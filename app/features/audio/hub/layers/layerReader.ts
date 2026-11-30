@@ -1,15 +1,117 @@
+import { registerTelemetryProbe } from '~/features/audio/devTelemetry';
+import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
 import { audioHub } from '../audioHub';
-import type { AudioHubReader } from '../types';
-import { NO_DOMINANT_LAYER, type AudioHubLayersReader, type HubLayers, type LayerTracker } from './types';
+import type { AudioHubReader, HubOnset } from '../types';
+import { LayerDescriptors, type DescriptorFrame } from './descriptors';
+import { DominantLayer } from './dominantLayer';
+import {
+    DESCRIPTOR_RING_HOPS,
+    FALLBACK_MIN_BAND_ENERGY,
+    LAYER_GATES,
+    LAYER_MAX_STEP_SECONDS,
+    ONSET_DECAY_TAU,
+    type GatedLayer,
+} from './layerConfig';
+import { SalienceGate } from './salienceGate';
+import { AnalyserSpectrumSource } from './spectrumSource';
+import {
+    NO_DOMINANT_LAYER,
+    type AudioHubLayersReader,
+    type HubLayers,
+    type LayerSpectrumSource,
+    type LayerTracker,
+} from './types';
 
-// STUB frozen with the contracts so the scene tasks can build against it; task S1 replaces the body and keeps the
-// exports (`LayerReader`, `audioHubLayers`). Every layer reads 0 and dominant -1.
+const SUB = HUB_BANDS.indexOf('sub');
+const KICK = HUB_BANDS.indexOf('kick');
+const BASS = HUB_BANDS.indexOf('bass');
+const LOW_MID = HUB_BANDS.indexOf('lowMid');
+const MID = HUB_BANDS.indexOf('mid');
+const HIGHS = HUB_BANDS.indexOf('highs');
+
+// The probe's columns, in the order the reader writes them.
+const PROBE_COLUMNS = [
+    'bassline',
+    'kick',
+    'snare',
+    'hats',
+    'low',
+    'mid',
+    'high',
+    'lead',
+    'percussive',
+    'brightness',
+    'dominant',
+] as const;
+
+export interface LayerReaderOptions {
+    // The hub the layers read; the app's singleton by default.
+    hub?: AudioHubReader;
+    // A fixed spectrum source, for offline specs and replays: it is used whatever the tracker's source, and the reader
+    // never disposes it.
+    spectrum?: LayerSpectrumSource;
+    // Builds the live spectrum source for the tracker's analyser; a spec injects a fake here.
+    createSpectrumSource?: (analyser: AnalyserNode) => LayerSpectrumSource;
+}
+
+// The hub's strength of the newest onset of one kind, decayed by its age.
+function decayedOnset(onset: Readonly<HubOnset>): number {
+    return onset.strength * Math.exp(-onset.sinceSeconds / ONSET_DECAY_TAU);
+}
+
+// The layers that come straight from the hub's snapshot; the lead is gated inside the descriptors, per hop.
+type SnapshotGatedLayer = Exclude<GatedLayer, 'lead'>;
+
+// Turns the hub's snapshot and the analyser's hops into the contract's layers (C1): gated bands and onsets from the
+// hub, and the descriptors read from a ring of hops at the hub's render time. Everything is preallocated (the spectrum
+// buffers are rebuilt only when the source changes), and `update` allocates nothing.
 export class LayerReader implements AudioHubLayersReader {
-    readonly layers: HubLayers;
+    public readonly layers: HubLayers;
     private readonly hub: AudioHubReader;
+    private readonly fixedSpectrum: LayerSpectrumSource | undefined;
+    private readonly createSpectrumSource: (analyser: AnalyserNode) => LayerSpectrumSource;
+    private readonly gates: Record<SnapshotGatedLayer, SalienceGate>;
+    private readonly gateList: SalienceGate[];
+    private readonly dominant = new DominantLayer();
 
-    constructor(hub: AudioHubReader = audioHub) {
-        this.hub = hub;
+    // The source of the current hops, its descriptors and the buffer a poll writes into; none without a source.
+    private spectrum: LayerSpectrumSource | undefined;
+    private descriptors: LayerDescriptors | undefined;
+    private power = new Float32Array(0);
+    private readonly frame: DescriptorFrame = { lead: 0, percussive: 0, percussiveValid: false, brightness: 0 };
+    // The newest hops' descriptors with the audio time of each, oldest overwritten first.
+    private readonly ringTimes = new Float64Array(DESCRIPTOR_RING_HOPS);
+    private readonly ringLead = new Float32Array(DESCRIPTOR_RING_HOPS);
+    private readonly ringPercussive = new Float32Array(DESCRIPTOR_RING_HOPS);
+    private readonly ringValid = new Uint8Array(DESCRIPTOR_RING_HOPS);
+    private readonly ringBrightness = new Float32Array(DESCRIPTOR_RING_HOPS);
+    private ringHead = 0;
+    private ringCount = 0;
+
+    private acquireCount = 0;
+    private tracker: LayerTracker | undefined;
+    // The tracker's source the live spectrum source was built for; a different object is a different source.
+    private boundSource: AnalyserNode | undefined;
+    private liveSpectrum: LayerSpectrumSource | undefined;
+    private unregisterProbe: (() => void) | undefined;
+    // The hub time of the last step; undefined after a restart, so the next step only learns the inputs.
+    private lastTime: number | undefined;
+
+    constructor(options: LayerReaderOptions = {}) {
+        this.hub = options.hub ?? audioHub;
+        this.fixedSpectrum = options.spectrum;
+        this.createSpectrumSource =
+            options.createSpectrumSource ?? ((analyser) => new AnalyserSpectrumSource(analyser));
+        this.gates = {
+            bassline: new SalienceGate(LAYER_GATES.bassline),
+            kick: new SalienceGate(LAYER_GATES.kick),
+            snare: new SalienceGate(LAYER_GATES.snare),
+            hats: new SalienceGate(LAYER_GATES.hats),
+            low: new SalienceGate(LAYER_GATES.low),
+            mid: new SalienceGate(LAYER_GATES.mid),
+            high: new SalienceGate(LAYER_GATES.high),
+        };
+        this.gateList = Object.values(this.gates);
         this.layers = {
             bassline: 0,
             kick: 0,
@@ -22,16 +124,221 @@ export class LayerReader implements AudioHubLayersReader {
             percussive: 0,
             brightness: 0,
             dominant: NO_DOMINANT_LAYER,
-            beat: hub.snapshot.beat,
+            beat: this.hub.snapshot.beat,
         };
+        if (this.fixedSpectrum) {
+            this.setSpectrum(this.fixedSpectrum);
+        }
     }
 
     public update(now?: number): void {
         this.hub.update(now);
+        if (!this.syncSource()) {
+            // A tracker with no source: nothing is playing, so every layer is at rest until one comes back.
+            this.restart();
+            return;
+        }
+        const time = this.hub.snapshot.time;
+        if (time === this.lastTime) {
+            return;
+        }
+        let dt = 0;
+        if (this.lastTime !== undefined) {
+            dt = time - this.lastTime;
+            // A seek, a stall or a hub reset: what the gates learned no longer describes the music now.
+            if (dt < 0 || dt > LAYER_MAX_STEP_SECONDS) {
+                this.restart();
+                dt = 0;
+            }
+        }
+        // The first step after a restart only learns the inputs, and shows nothing.
+        const first = this.lastTime === undefined;
+        this.lastTime = time;
+        this.step(dt, first);
     }
 
-    public acquire(_tracker?: LayerTracker): () => void {
-        return () => undefined;
+    public acquire(tracker?: LayerTracker): () => void {
+        this.acquireCount++;
+        this.tracker ??= tracker;
+        // Each mount starts from rest, so a scene that mounts mid-song does not flash.
+        this.restart();
+        if (this.acquireCount === 1 && import.meta.env.DEV) {
+            this.unregisterProbe = registerTelemetryProbe('layers', PROBE_COLUMNS, (out) => {
+                const layers = this.layers;
+                out[0] = layers.bassline;
+                out[1] = layers.kick;
+                out[2] = layers.snare;
+                out[3] = layers.hats;
+                out[4] = layers.low;
+                out[5] = layers.mid;
+                out[6] = layers.high;
+                out[7] = layers.lead;
+                out[8] = layers.percussive;
+                out[9] = layers.brightness;
+                out[10] = layers.dominant;
+            });
+        }
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            this.release();
+        };
+    }
+
+    private release(): void {
+        this.acquireCount--;
+        if (this.acquireCount > 0) return;
+        this.unregisterProbe?.();
+        this.unregisterProbe = undefined;
+        this.releaseSpectrum();
+        this.tracker = undefined;
+        this.boundSource = undefined;
+        this.restart();
+    }
+
+    // Follows the tracker's source: builds the live spectrum source for a new one and drops the old. Returns false when
+    // a tracker is bound but has no source.
+    private syncSource(): boolean {
+        const tracker = this.tracker;
+        if (!tracker) return true;
+        const source = tracker.getSource();
+        if (source !== this.boundSource) {
+            this.boundSource = source;
+            this.releaseSpectrum();
+            this.restart();
+            if (source && !this.fixedSpectrum) {
+                this.liveSpectrum = this.createSpectrumSource(source);
+                this.setSpectrum(this.liveSpectrum);
+            }
+        }
+        return source !== undefined;
+    }
+
+    // Drops the live spectrum source (the fixed one is the caller's to dispose) and its buffers.
+    private releaseSpectrum(): void {
+        this.liveSpectrum?.dispose();
+        this.liveSpectrum = undefined;
+        if (!this.fixedSpectrum) {
+            this.setSpectrum(undefined);
+        }
+    }
+
+    // Sizes the buffers for a source's bins; this is the only allocation after construction, once per source.
+    private setSpectrum(source: LayerSpectrumSource | undefined): void {
+        this.spectrum = source;
+        this.descriptors = source ? new LayerDescriptors(source.binCount, source.binHz) : undefined;
+        this.power = new Float32Array(source?.binCount ?? 0);
+        this.ringCount = 0;
+    }
+
+    // Every layer back to 0 with the gates forgetting their history: the next step learns the inputs and outputs 0.
+    private restart(): void {
+        this.lastTime = undefined;
+        for (const gate of this.gateList) {
+            gate.reset();
+        }
+        const layers = this.layers;
+        layers.bassline = 0;
+        layers.kick = 0;
+        layers.snare = 0;
+        layers.hats = 0;
+        layers.low = 0;
+        layers.mid = 0;
+        layers.high = 0;
+        layers.lead = 0;
+        layers.percussive = 0;
+        layers.brightness = 0;
+        layers.dominant = NO_DOMINANT_LAYER;
+        this.descriptors?.reset();
+        this.dominant.reset();
+        this.ringCount = 0;
+    }
+
+    // Takes the analyser's next hop, if one is due, and keeps its descriptors with its audio time.
+    private pollSpectrum(): void {
+        const spectrum = this.spectrum;
+        const descriptors = this.descriptors;
+        if (!spectrum || !descriptors) return;
+        const hopTime = spectrum.poll(this.power);
+        if (hopTime === undefined) return;
+        const frame = this.frame;
+        descriptors.process(hopTime, this.power, frame);
+        // A hop that is not newer than the ring's newest starts a new run (a clock that went back).
+        const newest = (this.ringHead - 1 + DESCRIPTOR_RING_HOPS) % DESCRIPTOR_RING_HOPS;
+        if (this.ringCount > 0 && hopTime <= this.ringTimes[newest]) {
+            this.ringCount = 0;
+        }
+        const slot = this.ringHead;
+        this.ringTimes[slot] = hopTime;
+        this.ringLead[slot] = frame.lead;
+        this.ringPercussive[slot] = frame.percussive;
+        this.ringValid[slot] = frame.percussiveValid ? 1 : 0;
+        this.ringBrightness[slot] = frame.brightness;
+        this.ringHead = (slot + 1) % DESCRIPTOR_RING_HOPS;
+        this.ringCount = Math.min(this.ringCount + 1, DESCRIPTOR_RING_HOPS);
+    }
+
+    // The hub's own measure of how percussive the moment is, for when the analyser has too few hops to split: the
+    // strongest onset (decayed) over the mean band energy.
+    private percussiveFromHub(): number {
+        const snapshot = this.hub.snapshot;
+        const bands = snapshot.bands;
+        let energy = 0;
+        for (let b = 0; b < bands.length; b++) {
+            energy += bands[b];
+        }
+        energy /= bands.length;
+        if (energy < FALLBACK_MIN_BAND_ENERGY) return 0;
+        const onsets = snapshot.onsets;
+        const strongest = Math.max(decayedOnset(onsets.kick), decayedOnset(onsets.snare), decayedOnset(onsets.highs));
+        return Math.min(1, strongest / energy);
+    }
+
+    // Writes the descriptors of the newest hop at or before the hub's render time; 0 when there is none yet.
+    private readDescriptors(time: number, first: boolean): void {
+        const layers = this.layers;
+        let found = -1;
+        for (let i = 0; i < this.ringCount; i++) {
+            const slot = (this.ringHead - 1 - i + DESCRIPTOR_RING_HOPS) % DESCRIPTOR_RING_HOPS;
+            if (this.ringTimes[slot] <= time) {
+                found = slot;
+                break;
+            }
+        }
+        if (found < 0) {
+            layers.lead = 0;
+            layers.brightness = 0;
+            layers.percussive = first ? 0 : this.percussiveFromHub();
+            return;
+        }
+        layers.lead = this.ringLead[found];
+        layers.brightness = this.ringBrightness[found];
+        layers.percussive = this.ringValid[found] === 1 ? this.ringPercussive[found] : this.percussiveFromHub();
+    }
+
+    private step(dt: number, first: boolean): void {
+        const snapshot = this.hub.snapshot;
+        const bands = snapshot.bands;
+        const onsets = snapshot.onsets;
+        const gates = this.gates;
+        const layers = this.layers;
+        // The bassline is the sub and bass bands, not the unshifted `gateBass.pulse`, so it lines up with the other layers.
+        layers.bassline = gates.bassline.step(Math.max(bands[SUB], bands[BASS]), dt);
+        layers.kick = gates.kick.step(decayedOnset(onsets.kick), dt);
+        layers.snare = gates.snare.step(decayedOnset(onsets.snare), dt);
+        layers.hats = gates.hats.step(decayedOnset(onsets.highs), dt);
+        layers.low = gates.low.step(Math.max(bands[SUB], bands[KICK], bands[BASS]), dt);
+        layers.mid = gates.mid.step(Math.max(bands[LOW_MID], bands[MID]), dt);
+        layers.high = gates.high.step(bands[HIGHS], dt);
+        this.pollSpectrum();
+        this.readDescriptors(snapshot.time, first);
+        layers.dominant = this.dominant.step(
+            Math.max(layers.kick, layers.snare, layers.hats),
+            layers.bassline,
+            layers.lead,
+            dt,
+        );
     }
 }
 
