@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultValues, groupBySection } from '~/components/ControlPanel/controls';
-import { bassInkControls } from './bassInkControls';
+import { BASS_INK_FOCUSED_DEFAULT, bassInkControls } from './bassInkControls';
 
 describe('bassInkControls', () => {
     it('has unique keys', () => {
@@ -28,8 +28,19 @@ describe('bassInkControls', () => {
         expect(groupBySection(bassInkControls).map((section) => section.name)).toEqual(['Response', 'Look', 'Colors']);
     });
 
+    it('puts the Focused checkbox first in Response, on by default', () => {
+        expect(BASS_INK_FOCUSED_DEFAULT).toBe(true);
+        expect(bassInkControls[0]).toEqual({
+            section: 'Response',
+            key: 'focused',
+            label: 'Focused',
+            type: 'checkbox',
+            default: BASS_INK_FOCUSED_DEFAULT,
+        });
+    });
+
     it('keeps the four existing controls unchanged, ahead of the Colors section', () => {
-        expect(bassInkControls.slice(0, 4).map((control) => [control.key, control.default])).toEqual([
+        expect(bassInkControls.slice(1, 5).map((control) => [control.key, control.default])).toEqual([
             ['intensity', 0.7],
             ['turbulence', 1],
             ['density', 0.8],

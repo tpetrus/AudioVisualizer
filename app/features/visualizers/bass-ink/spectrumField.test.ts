@@ -136,6 +136,53 @@ describe('SpectrumField', () => {
         expect(Math.max(...newestRow(field))).toBe(0);
     });
 
+    describe('write', () => {
+        const targets = new Float32Array(config.columns);
+
+        it('writes a row a frame from per-column targets, with the attack and release of update', () => {
+            const field = new SpectrumField();
+            targets[10] = 1;
+            const head = field.head;
+            field.write(targets, DT);
+            expect(field.head).toBe((head + 1) % config.rows);
+            const risen = newestRow(field)[10];
+            expect(risen).toBeGreaterThan(0);
+            expect(risen).toBeLessThan(255);
+            expect(newestRow(field)[11]).toBe(0);
+
+            for (let i = 0; i < 30; i++) field.write(targets, DT);
+            expect(newestRow(field)[10]).toBe(255);
+
+            targets[10] = 0;
+            field.write(targets, DT);
+            const fallen = newestRow(field)[10];
+            expect(fallen).toBeGreaterThan(200);
+            expect(fallen).toBeLessThan(255);
+            for (let i = 0; i < 120; i++) field.write(targets, DT);
+            expect(Math.max(...newestRow(field))).toBe(0);
+        });
+
+        it('clamps targets to 0..1 and treats a negative delta as no time', () => {
+            const field = new SpectrumField();
+            targets.fill(7);
+            for (let i = 0; i < 60; i++) field.write(targets, DT);
+            expect(Math.max(...newestRow(field))).toBe(255);
+            targets.fill(-3);
+            field.write(targets, -1);
+            expect(Math.min(...newestRow(field))).toBe(255);
+            targets.fill(0);
+        });
+
+        it('reports the mean of the newest row, and carries on from what update left', () => {
+            const field = new SpectrumField();
+            expect(field.newestMean()).toBe(0);
+            targets.fill(0.5);
+            for (let i = 0; i < 60; i++) field.write(targets, DT);
+            expect(field.newestMean()).toBeCloseTo(0.5, 3);
+            targets.fill(0);
+        });
+    });
+
     it('frees its texture', () => {
         const field = new SpectrumField();
         let disposed = false;

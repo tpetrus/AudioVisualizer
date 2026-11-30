@@ -5,6 +5,7 @@ import { Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
+import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { asTracker, FakeRhythmTracker } from '~/test/fakeEngines';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
@@ -19,6 +20,8 @@ import { writeOrbitPose } from './bassInkOrbit';
 import { FORMATION_COUNT, type DirectorCue, type PalettePair } from './bassInkTypes';
 import { formationOuterRadius, grownFitScale } from './framing';
 import { SprayPool } from './sprayPool';
+import { SpectrumField } from './spectrumField';
+import { readBandLevels } from '~/features/visualizers/shared/bandLevels';
 import { pointCountFor } from './renderBudget';
 import { useBassInkScene } from './useBassInkScene';
 
@@ -26,6 +29,12 @@ import { useBassInkScene } from './useBassInkScene';
 vi.mock('three', async (importOriginal) => {
     const { threeFakes } = await import('~/test/fakeThree');
     return { ...(await importOriginal<typeof import('three')>()), ...threeFakes };
+});
+
+// The band reader is real, but wrapped so a spec can tell that the focused look never calls it.
+vi.mock('~/features/visualizers/shared/bandLevels', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('~/features/visualizers/shared/bandLevels')>();
+    return { ...actual, readBandLevels: vi.fn(actual.readBandLevels) };
 });
 
 // The file playback the recording's clock reads from; a spec sets what it returns.
@@ -269,7 +278,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(33);
+    const out = new Float32Array(35);
     probeRead()(out);
     return out;
 }
@@ -300,8 +309,13 @@ function mountScene(initial: Partial<Props> = {}) {
     const resizes = installFakeResizeObserver();
     const tracker = new FakeRhythmTracker();
     const hub = new FakeAudioHub();
+    const layers = new FakeAudioHubLayers(hub);
     const containerRef = { current: createContainer(800, 600) };
-    const valuesRef: { current: BassInkControlValues } = { current: defaultValues(bassInkControls) };
+    // The specs outside "the focused look" cover the full-spectrum path (the Focused control off); that describe turns it
+    // on.
+    const valuesRef: { current: BassInkControlValues } = {
+        current: { ...defaultValues(bassInkControls), focused: false },
+    };
     const onViewChanged = vi.fn();
     const onEnhancedStatus = vi.fn();
 
@@ -310,6 +324,7 @@ function mountScene(initial: Partial<Props> = {}) {
             useBassInkScene(containerRef, {
                 analyser,
                 hub,
+                layers,
                 rhythm: asTracker(tracker),
                 valuesRef,
                 cameraLocked,
@@ -337,6 +352,7 @@ function mountScene(initial: Partial<Props> = {}) {
         frame,
         tracker,
         hub,
+        layers,
         valuesRef,
         onViewChanged,
         onEnhancedStatus,
@@ -1266,6 +1282,7 @@ describe('useBassInkScene', () => {
                     {
                         analyser: undefined,
                         hub: new FakeAudioHub(),
+                        layers: new FakeAudioHubLayers(),
                         rhythm: asTracker(new FakeRhythmTracker()),
                         valuesRef: { current: defaultValues(bassInkControls) },
                         cameraLocked: true,
@@ -1492,6 +1509,8 @@ describe('useBassInkScene', () => {
                     'orbitSpeed',
                     'enhancedActive',
                     'renderScale',
+                    'focused',
+                    'field',
                 ],
                 expect.any(Function),
             );
@@ -1933,14 +1952,16 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('renderScale');
-            expect(columns.at(-2)).toBe('enhancedActive');
-            expect(columns.at(-3)).toBe('orbitSpeed');
-            expect(columns.at(-4)).toBe('orbitAngle');
-            expect(columns.at(-5)).toBe('viewYaw');
-            expect(columns.at(-6)).toBe('viewTilt');
-            expect(columns.at(-7)).toBe('postActive');
-            expect(columns.at(-8)).toBe('sprayLive');
+            expect(columns.at(-1)).toBe('field');
+            expect(columns.at(-2)).toBe('focused');
+            expect(columns.at(-3)).toBe('renderScale');
+            expect(columns.at(-4)).toBe('enhancedActive');
+            expect(columns.at(-5)).toBe('orbitSpeed');
+            expect(columns.at(-6)).toBe('orbitAngle');
+            expect(columns.at(-7)).toBe('viewYaw');
+            expect(columns.at(-8)).toBe('viewTilt');
+            expect(columns.at(-9)).toBe('postActive');
+            expect(columns.at(-10)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2075,6 +2096,207 @@ describe('useBassInkScene', () => {
             unmount();
             expect(handle.dispose).toHaveBeenCalledTimes(1);
             expect(handle.dispose.mock.invocationCallOrder[0]).toBeLessThan(post.dispose.mock.invocationCallOrder[0]);
+        });
+    });
+
+    describe('the focused look', () => {
+        // The newest row of the field texture the cloud was last given, as 0..1 levels.
+        function newestRow(): number[] {
+            const [texture, head] = currentCloud().setSpectrum.mock.calls.at(-1)! as [
+                { image: { data: Uint8Array } },
+                number,
+            ];
+            const { columns, rows } = bassInkSceneConfig.spectrum;
+            const row = Math.round(head * rows - 0.5);
+            return Array.from(texture.image.data.slice(row * columns, (row + 1) * columns), (value) => value / 255);
+        }
+        const mean = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length;
+
+        function mountFocused(withSource = true) {
+            const { analyser, node } = createAnalyser();
+            const mounted = mountScene({ analyser: withSource ? node : undefined });
+            mounted.valuesRef.current = { ...mounted.valuesRef.current, focused: true };
+            analyser.setByteFrequencyData(51);
+            return { ...mounted, analyser, node };
+        }
+
+        beforeEach(() => {
+            vi.mocked(readBandLevels).mockClear();
+        });
+
+        it('is on by default, and the page hands the scene the default values', () => {
+            expect(defaultValues(bassInkControls).focused).toBe(true);
+        });
+
+        it('never calls SpectrumField.update or readBandLevels, and reads the spectrum only for the bass level', () => {
+            const update = vi.spyOn(SpectrumField.prototype, 'update');
+            const write = vi.spyOn(SpectrumField.prototype, 'write');
+            const { frame, layers, analyser } = mountFocused();
+            // Mounting ran one full-mode frame (the specs' default); only what follows the switch counts.
+            update.mockClear();
+            write.mockClear();
+            vi.mocked(readBandLevels).mockClear();
+            layers.set({ bassline: 0.8, kick: 1, mid: 0.5, hats: 0.6 });
+
+            for (let i = 0; i < 5; i++) frame();
+
+            expect(update).not.toHaveBeenCalled();
+            expect(readBandLevels).not.toHaveBeenCalled();
+            expect(write).toHaveBeenCalled();
+            expect(layers.update).toHaveBeenCalled();
+            expect(analyser.getByteFrequencyData).toHaveBeenCalled();
+            expect(readProbe()[0]).toBeCloseTo(0.2, 6);
+            update.mockRestore();
+            write.mockRestore();
+        });
+
+        it('keeps today path when the control is off', () => {
+            const update = vi.spyOn(SpectrumField.prototype, 'update');
+            const write = vi.spyOn(SpectrumField.prototype, 'write');
+            const { analyser, node } = createAnalyser();
+            const { frame, layers } = mountScene({ analyser: node });
+            analyser.setByteFrequencyData(51);
+            layers.set({ bassline: 1, kick: 1 });
+
+            frame();
+
+            expect(update).toHaveBeenCalled();
+            expect(write).not.toHaveBeenCalled();
+            expect(readBandLevels).toHaveBeenCalled();
+            expect(layers.update).not.toHaveBeenCalled();
+            update.mockRestore();
+            write.mockRestore();
+        });
+
+        it('rests flat with every layer at 0, whatever the spectrum does', () => {
+            const { frame, analyser } = mountFocused();
+            analyser.setByteFrequencyData(200);
+            for (let i = 0; i < 10; i++) frame();
+
+            expect(Math.max(...newestRow())).toBe(0);
+            expect(readProbe()[34]).toBe(0);
+            expect(currentCloud().setTexture).toHaveBeenLastCalledWith(0, 0, 1);
+        });
+
+        it('draws the layers on the field, each in its own column group, and reports the newest row', () => {
+            const { frame, layers } = mountFocused();
+            layers.set({ bassline: 1 });
+            for (let i = 0; i < 20; i++) frame();
+            const bassRow = newestRow();
+            const group = bassInkSceneConfig.spectrum.columns / 8;
+            expect(Math.max(...bassRow.slice(0, group))).toBeGreaterThan(0.5);
+            expect(Math.max(...bassRow.slice(-3 * group))).toBeLessThan(0.05);
+            expect(readProbe()[33]).toBe(1);
+            expect(readProbe()[34]).toBeCloseTo(mean(bassRow), 2);
+
+            layers.rest();
+            layers.set({ hats: 1 });
+            for (let i = 0; i < 40; i++) frame();
+            const hatsRow = newestRow();
+            expect(Math.max(...hatsRow.slice(-group))).toBeGreaterThan(0.5);
+            expect(Math.max(...hatsRow.slice(0, 2 * group))).toBeLessThan(0.05);
+        });
+
+        it('lets the mid and high texture follow the layers, not the tracker band onsets', () => {
+            const { frame, layers, tracker, valuesRef } = mountFocused();
+            valuesRef.current = { ...valuesRef.current, intensity: 1 };
+            tracker.state.bandOnsets[1] = 1;
+            tracker.state.bandOnsets[2] = 1;
+            for (let i = 0; i < 30; i++) frame();
+            expect(currentCloud().setTexture).toHaveBeenLastCalledWith(0, 0, 1);
+
+            layers.set({ snare: 1, hats: 1 });
+            for (let i = 0; i < 300; i++) frame();
+            const [mid, high] = currentCloud().setTexture.mock.calls.at(-1)!;
+            expect(mid).toBeGreaterThan(0.9);
+            expect(high).toBeGreaterThan(0.9);
+        });
+
+        it('drives the camera orbit from the layers', () => {
+            const { frame, layers } = mountFocused();
+            for (let i = 0; i < 100; i++) frame();
+            const rest = readProbe()[30];
+            layers.set({ bassline: 1, mid: 1, high: 1 });
+            for (let i = 0; i < 400; i++) frame();
+            expect(readProbe()[30]).toBeGreaterThan(rest);
+        });
+
+        it('leaves the swell, the punch, the bass gate and the kick ring alone when the dominant layer changes', () => {
+            function run(dominant: number) {
+                const { frame, layers, hub } = mountFocused();
+                layers.set({ bassline: 0.7, kick: 0.9, mid: 0.4, high: 0.4, dominant });
+                gateScript.calls = [];
+                const out: unknown[] = [];
+                for (let i = 0; i < 30; i++) {
+                    hub.setGateBass(i % 10 === 0 ? 0.8 : 0.1);
+                    frame();
+                    const probe = readProbe();
+                    out.push([
+                        probe[10],
+                        probe[16],
+                        probe[17],
+                        probe[20],
+                        probe[21],
+                        currentCloud().setSwell.mock.calls.at(-1),
+                        currentCloud().setPunch.mock.calls.at(-1),
+                        currentCore().setSwell.mock.calls.at(-1),
+                    ]);
+                }
+                return { out, gate: gateScript.calls.map((call) => call.bass) };
+            }
+
+            const none = run(-1);
+            for (const dominant of [0, 1, 2]) {
+                expect(run(dominant)).toEqual(none);
+            }
+        });
+
+        it('changes only the accent (the texture levels) with the dominant layer', () => {
+            const textureFor = (dominant: number) => {
+                const { frame, layers } = mountFocused();
+                layers.set({ mid: 1, high: 1, dominant });
+                for (let i = 0; i < 400; i++) frame();
+                return currentCloud().setTexture.mock.calls.at(-1)!.slice(0, 2) as number[];
+            };
+            const none = textureFor(-1);
+            expect(textureFor(1)[1]).toBeLessThan(none[1]);
+            expect(textureFor(2)[0]).toBeLessThan(none[0]);
+        });
+
+        it('fades the field with no source, in both modes', () => {
+            const { frame, layers, rerender, valuesRef } = mountFocused();
+            layers.set({ bassline: 1 });
+            for (let i = 0; i < 20; i++) frame();
+            const loud = Math.max(...newestRow());
+            expect(loud).toBeGreaterThan(0.5);
+
+            rerender({ analyser: undefined, cameraLocked: true });
+            for (let i = 0; i < 40; i++) frame();
+            expect(Math.max(...newestRow())).toBeLessThan(loud / 4);
+
+            // Full mode fades the same way.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            for (let i = 0; i < 60; i++) frame();
+            expect(Math.max(...newestRow())).toBeLessThan(0.02);
+        });
+
+        it('switches between the modes without a jump in the field', () => {
+            const { frame, layers, valuesRef, analyser } = mountFocused();
+            layers.set({ bassline: 1 });
+            for (let i = 0; i < 30; i++) frame();
+            const before = mean(newestRow());
+
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            analyser.setByteFrequencyData(51);
+            frame();
+            const during = mean(newestRow());
+            expect(Math.abs(during - before)).toBeLessThan(0.2);
+            expect(readProbe()[33]).toBe(0);
+
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame();
+            expect(Math.abs(mean(newestRow()) - during)).toBeLessThan(0.2);
+            expect(readProbe()[33]).toBe(1);
         });
     });
 

@@ -23,6 +23,9 @@ import { ViewSwing, type ViewAngles } from './viewSwing';
 import { createBandLevelState, readBandLevels, type BandLevels } from '~/features/visualizers/shared/bandLevels';
 import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import type { AudioHubReader } from '~/features/audio/hub/types';
+import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
+import { createInkFocusedState, stepFocusedBands, stepFocusedTargets, stepFocusedTexture } from './inkFocused';
+import type { FocusedTexture } from './inkFocused';
 import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelemetry';
 import { onRecordingClock } from '~/features/audio/devRecordingClock';
 import { createBassGateState, stepBassGate } from '~/features/rhythm/bassGate';
@@ -46,6 +49,8 @@ interface BassInkSceneOptions {
     analyser: AnalyserNode | undefined;
     // The app-wide audio hub: a stable instance, so the scene reads its snapshot without a ref.
     hub: AudioHubReader;
+    // The hub's focused layers (acquired by the page): what the cloud reacts to while the Focused control is on.
+    layers: AudioHubLayersReader;
     // The app-wide rhythm tracker: a stable instance, so the scene reads its state without a ref.
     rhythm: RhythmTracker;
     valuesRef: { readonly current: BassInkControlValues };
@@ -71,6 +76,7 @@ export function useBassInkScene(
     {
         analyser,
         hub,
+        layers: layersReader,
         rhythm,
         valuesRef,
         cameraLocked,
@@ -165,6 +171,11 @@ export function useBassInkScene(
         // True while a source feeds the envelope, so one that goes away and comes back starts afresh too.
         let bumpHasSource = false;
         const field = new SpectrumField();
+        // The focused look: the layers' per-column targets for the field and the texture levels, preallocated.
+        const focusedState = createInkFocusedState(field.columns, bassInkSceneConfig.spectrum.blurSigma);
+        const focusedTargets = new Float32Array(field.columns);
+        const focusedTexture: FocusedTexture = { mid: 0, high: 0 };
+        let focusedMode = valuesRef.current.focused;
         // The oldest row a point reads, as a texture-coordinate distance back from the newest one.
         const spectrumSpan = (field.rows - 1) / field.rows;
         const cue = director.cue;
@@ -366,6 +377,8 @@ export function useBassInkScene(
                     'orbitSpeed',
                     'enhancedActive',
                     'renderScale',
+                    'focused',
+                    'field',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -402,6 +415,8 @@ export function useBassInkScene(
                     out[30] = orbitSpeed;
                     out[31] = enhancedLook?.enabled ? 1 : 0;
                     out[32] = enhancedLook ? enhancedLook.renderScale : 1;
+                    out[33] = focusedMode ? 1 : 0;
+                    out[34] = field.newestMean();
                 },
             );
         }
@@ -501,6 +516,18 @@ export function useBassInkScene(
                 const gateDt = Number.isFinite(rawDt) ? Math.max(rawDt, 0) : 0;
                 const now = sceneTime;
 
+                // Focused reacts to the hub's layers; full reads the analyser's spectrum as before. A switch seeds the
+                // field's averages afresh (full only), and the levels carry over, so nothing flashes.
+                const focused = values.focused;
+                if (focused !== focusedMode) {
+                    focusedMode = focused;
+                    field.reset();
+                }
+                if (focused) {
+                    // Updates the hub first, so the gate bass below and the layers share one snapshot.
+                    layersReader.update();
+                }
+
                 const source = analyserRef.current;
                 if (source) {
                     // A new source: keep the scene and just rebind.
@@ -511,8 +538,15 @@ export function useBassInkScene(
                     source.getByteFrequencyData(spectrum);
                     lastLevel = bassLevel(spectrum, bassBins);
                     const binHz = source.context.sampleRate / source.fftSize;
-                    field.update(spectrum, binHz, dt);
-                    readBandLevels(spectrum, binHz, orbitConfig.bandEdges, bandState, bandLevels);
+                    if (focused) {
+                        // The spectrum above is read only for the bass level the set director's energy follows.
+                        stepFocusedTargets(layersReader.layers, focusedState, focusedTargets);
+                        field.write(focusedTargets, dt);
+                        stepFocusedBands(layersReader.layers, bandLevels);
+                    } else {
+                        field.update(spectrum, binHz, dt);
+                        readBandLevels(spectrum, binHz, orbitConfig.bandEdges, bandState, bandLevels);
+                    }
                 } else {
                     lastLevel = 0;
                     bandLevels.combined = 0;
@@ -605,16 +639,19 @@ export function useBassInkScene(
                 lastBrightness = brightnessMix.level;
 
                 const { turbulence, sparkle } = bassInkSceneConfig;
+                if (focused) {
+                    stepFocusedTexture(layersReader.layers, focusedTexture);
+                }
                 midLevel = followLevel(
                     midLevel,
-                    state.bandOnsets[1],
+                    focused ? focusedTexture.mid : state.bandOnsets[1],
                     turbulence.midAttackSeconds,
                     turbulence.midReleaseSeconds,
                     dt,
                 );
                 highLevel = followLevel(
                     highLevel,
-                    state.bandOnsets[2],
+                    focused ? focusedTexture.high : state.bandOnsets[2],
                     sparkle.attackSeconds,
                     sparkle.releaseSeconds,
                     dt,

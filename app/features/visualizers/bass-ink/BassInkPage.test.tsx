@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { audioHub } from '~/features/audio/hub/audioHub';
+import { audioHubLayers } from '~/features/audio/hub/layers/layerReader';
 import { BASS_INK_ANALYSER } from './bassInkAnalyser';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,6 +42,7 @@ describe('BassInkPage', () => {
         const { engine, tracker } = renderWithProviders(<BassInkPage />);
         expect(latestOptions().analyser).toBeUndefined();
         expect(latestOptions().hub).toBe(audioHub);
+        expect(latestOptions().layers).toBe(audioHubLayers);
         expect(latestOptions().rhythm).toBe(tracker);
 
         const analyser = asWebAudio<AnalyserNode>({});
