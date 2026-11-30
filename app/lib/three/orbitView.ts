@@ -7,6 +7,9 @@ const MOVED_THRESHOLD = 0.5;
 export interface OrbitView {
     setLocked(locked: boolean): void; // Picture can't be dragged, rotated or zoomed.
     reset: () => void; // Puts camera back where it started.
+    // Reports the view as changed or not from where the camera is now. Only for a scene that moves the camera itself
+    // (an auto-orbit): the controls report their own moves, but not one made outside them.
+    checkChanged(): void;
     dispose(): void;
 }
 
@@ -63,6 +66,7 @@ export function createOrbitView(
     return {
         setLocked,
         reset,
+        checkChanged: onChange,
         dispose,
     };
 }
