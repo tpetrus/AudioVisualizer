@@ -152,7 +152,8 @@ test.describe(`${first.name} fullscreen behavior`, () => {
     test('pseudo-fullscreen when element fullscreen is unavailable', async ({ page }) => {
         test.setTimeout(120_000);
         await disableNativeFullscreen(page);
-        await startVisualizer(page, first);
+        // Paused, so the 3 s hint cannot run out behind a slow software-rendered frame before it is checked.
+        await startWithPausedClock(page, first);
 
         await fullscreenButton(page).click();
         await expect(settingsButton(page)).toBeHidden();
