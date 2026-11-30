@@ -13,6 +13,10 @@ import { openSettings, openVisualizer, VISUALIZERS_UNDER_TEST } from './visualiz
 const STORAGE_KEY = 'audioVisualizer.enhancedGraphics';
 // Software WebGL is slow, and the enhanced look runs a bloom post chain on it, so every wait here is generous.
 const ENHANCED_READY_TIMEOUT = 90_000;
+// The first enhanced frame after the look loads, the canvas resizes or the route returns compiles its shaders, and
+// SwiftShader has no parallel shader compile, so that one frame can block the page for over 20 s. Pixel checks wait
+// this long for a frame.
+const FRAME_TIMEOUT = 60_000;
 // A mean channel value above this, on a 0..255 scale, means the picture is washed out (the cubes scene is mostly dark).
 const WASHED_OUT_MEAN = 200;
 // The share of near-white pixels above which the frame counts as blown out by glow.
@@ -85,7 +89,7 @@ async function expectNotWashedOut(page: Page): Promise<void> {
                 const { mean, whiteShare } = await canvasPixelStats(page);
                 return mean < WASHED_OUT_MEAN && whiteShare < WASHED_OUT_WHITE_SHARE;
             },
-            { message: 'the canvas is washed out (near white)', timeout: 20_000 },
+            { message: 'the canvas is washed out (near white)', timeout: FRAME_TIMEOUT },
         )
         .toBe(true);
 }
@@ -108,7 +112,7 @@ test.describe('cubes enhanced graphics', () => {
         await page.goto('/');
         await chooseInputDevice(page);
         await openVisualizer(page, cubes);
-        await expectCanvasRendering(page);
+        await expectCanvasRendering(page, { timeout: FRAME_TIMEOUT });
         await openSettings(page);
         await expect(enhancedSwitch(page)).toHaveAttribute('aria-checked', 'false');
         await expect(page.getByLabel('Glow', { exact: true })).toHaveCount(0);
@@ -124,7 +128,7 @@ test.describe('cubes enhanced graphics', () => {
         await openCubesEnhanced(page);
 
         await expectSingleCanvas(page);
-        await expectCanvasRendering(page);
+        await expectCanvasRendering(page, { timeout: FRAME_TIMEOUT });
         await expectNotWashedOut(page);
         expect(requested.length, 'the lazy enhanced chunk was requested').toBeGreaterThan(0);
         // Only the first panel section starts open, so the control is in the DOM but collapsed.
@@ -140,14 +144,14 @@ test.describe('cubes enhanced graphics', () => {
         await expect(toggle).toHaveAttribute('aria-checked', 'false');
         await expectSingleCanvas(page);
         await expect.poll(() => liveWebGLContexts(page), { message: 'live contexts after off' }).toBe(1);
-        await expectCanvasRendering(page);
+        await expectCanvasRendering(page, { timeout: FRAME_TIMEOUT });
 
         await toggle.click();
         await expect(toggle).toHaveAttribute('aria-checked', 'true');
         await expect(readyStatus(page)).toBeVisible({ timeout: ENHANCED_READY_TIMEOUT });
         await expectSingleCanvas(page);
         await expect.poll(() => liveWebGLContexts(page), { message: 'live contexts after on again' }).toBe(1);
-        await expectCanvasRendering(page);
+        await expectCanvasRendering(page, { timeout: FRAME_TIMEOUT });
         await expectNotWashedOut(page);
     });
 
@@ -160,7 +164,7 @@ test.describe('cubes enhanced graphics', () => {
 
         await expectSingleCanvas(page);
         await expect.poll(() => liveWebGLContexts(page), { message: 'live contexts after resizing' }).toBe(1);
-        await expectCanvasRendering(page);
+        await expectCanvasRendering(page, { timeout: FRAME_TIMEOUT });
         await expectNotWashedOut(page);
     });
 
@@ -175,6 +179,6 @@ test.describe('cubes enhanced graphics', () => {
 
         await openVisualizer(page, cubes);
         await expect.poll(() => liveWebGLContexts(page), { message: 'live contexts on return' }).toBe(1);
-        await expectCanvasRendering(page);
+        await expectCanvasRendering(page, { timeout: FRAME_TIMEOUT });
     });
 });
