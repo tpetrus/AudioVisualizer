@@ -334,8 +334,9 @@ export function useCubesScene(
                     });
                 }
 
-                // In focused mode the layer reader has just updated the hub.
-                if (!focusedNow) hub.update();
+                // Always update the hub here, also in focused mode: the layer reader updates the app's hub singleton,
+                // but a provider may hand this scene another hub, and a second update at the same time changes nothing.
+                hub.update();
                 const { beat } = snapshot;
                 if (beat.downbeatCount !== seenDownbeats) {
                     seenDownbeats = beat.downbeatCount;

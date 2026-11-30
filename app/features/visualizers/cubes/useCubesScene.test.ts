@@ -82,10 +82,13 @@ function createContainer(width: number, height: number): HTMLDivElement {
     return container;
 }
 
-function mountScene(initial: Partial<Props> = {}, { width = 800, height = 600 } = {}) {
+function mountScene(
+    initial: Partial<Props> = {},
+    { width = 800, height = 600, layersHub }: { width?: number; height?: number; layersHub?: FakeAudioHub } = {},
+) {
     const resizes = installFakeResizeObserver();
     const hub = new FakeAudioHub();
-    const layers = new FakeAudioHubLayers(hub);
+    const layers = new FakeAudioHubLayers(layersHub ?? hub);
     const containerRef = { current: createContainer(width, height) };
     const valuesRef: { current: CubesEnhancedControlValues } = { current: defaultValues(cubesEnhancedControls) };
     const onViewChanged = vi.fn();
@@ -184,8 +187,9 @@ describe('useCubesScene', () => {
             frame(16);
             frame(32);
 
-            // One catch-up call when the scene is built, then one per frame.
-            expect(hub.update).toHaveBeenCalledTimes(4);
+            // One catch-up call when the scene is built, then per frame one from the layer reader (Focused is on by
+            // default) and one from the scene itself.
+            expect(hub.update).toHaveBeenCalledTimes(7);
             // Read at the tracker's render time: the scene passes no time of its own.
             expect(hub.update).toHaveBeenCalledWith();
             expect(renderer.render).toHaveBeenCalledTimes(3);
@@ -279,13 +283,15 @@ describe('useCubesScene', () => {
             expect(cubeZ(gridMesh(), HATS_COLUMN)).toBe(calmHats);
         });
 
-        it('keeps the hub updated once per frame through the layer reader', () => {
-            const { hub, frame } = mountScene();
+        it('updates its own hub every frame even when the layer reader works on another hub', () => {
+            const layersHub = new FakeAudioHub();
+            const { hub, frame } = mountScene({}, { layersHub });
+            hub.update.mockClear();
 
             frame(16);
+            frame(32);
 
-            // The first frame at time 0, one catch-up call when the scene is built, then this frame.
-            expect(hub.update).toHaveBeenCalledTimes(3);
+            expect(hub.update).toHaveBeenCalledTimes(2);
         });
 
         it('rests with every column down', () => {
