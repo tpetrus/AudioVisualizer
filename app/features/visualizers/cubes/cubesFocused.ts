@@ -98,7 +98,8 @@ export function createAccentTintState(): AccentTintState {
 // Eases the tint toward the dominant layer's style. A different layer fades the old tint out before the new one comes
 // in, so the color never jumps. Touches nothing but `state`.
 export function stepAccentTint(state: AccentTintState, dominant: number, seconds: number): void {
-    const step = ACCENT_EASE_PER_SECOND * Math.min(seconds, 0.1);
+    // A non-finite step counts as no time, so `mix` can never become NaN and stick there.
+    const step = ACCENT_EASE_PER_SECOND * Math.min(Number.isFinite(seconds) ? seconds : 0, 0.1);
     const wanted = dominant >= 0 && dominant < CUBES_ACCENT_TINTS.length ? dominant : NO_DOMINANT_LAYER;
     if (wanted !== NO_DOMINANT_LAYER && (wanted === state.index || state.mix <= 0)) {
         state.index = wanted;

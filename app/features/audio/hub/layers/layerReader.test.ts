@@ -486,6 +486,8 @@ describe('LayerReader lifecycle', () => {
             'brightness',
             'dominant',
         ]);
+        // The probe only reports a reader that updated since its last read.
+        rig.at(1);
         Object.assign(rig.layers, {
             bassline: 0.5,
             kick: 0.25,
@@ -502,9 +504,59 @@ describe('LayerReader lifecycle', () => {
         const out = new Float32Array(11);
         read(out);
         expect(Array.from(out)).toEqual([0.5, 0.25, 0.125, 0.75, 0.5, 0.25, 0.125, 0.75, 0.5, 0.25, 2]);
+        // No update since that read: a full-mode recording shows zeros, not the stale focused values.
+        read(out);
+        expect(Array.from(out)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NO_DOMINANT_LAYER]);
+        rig.at(2);
+        read(out);
+        expect(out[0]).toBe(rig.layers.bassline);
         releaseA();
         expect(probe.unregister).not.toHaveBeenCalled();
         releaseB();
         expect(probe.unregister).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('LayerReader robustness', () => {
+    it('retries a failed spectrum source on the next update, warns once and keeps the layers following the hub', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        let fail = true;
+        const create = vi.fn(() => {
+            if (fail) throw new Error('analyser failed');
+            return fakeSpectrum();
+        });
+        const rig = new Rig((hub) => new LayerReader({ hub, createSpectrumSource: create }));
+        rig.reader.acquire(trackerOf({ value: fakeAnalyser() }));
+
+        rig.bands({ [BASS]: 0.1 });
+        rig.run(0.5);
+        rig.bands({ [BASS]: 1 });
+        expect(() => rig.run(0.2)).not.toThrow();
+        expect(rig.layers.bassline).toBeGreaterThan(0.3);
+        expect(create.mock.calls.length).toBeGreaterThan(1);
+        expect(warn).toHaveBeenCalledTimes(1);
+
+        fail = false;
+        const calls = create.mock.calls.length;
+        rig.run(0.1);
+        expect(create).toHaveBeenCalledTimes(calls + 1);
+        rig.run(0.1);
+        expect(create).toHaveBeenCalledTimes(calls + 1);
+        warn.mockRestore();
+    });
+
+    it('restarts instead of stepping on a time that is not finite', () => {
+        const rig = new Rig();
+        rig.bands({ [BASS]: 0.1 });
+        rig.run(0.5);
+        rig.bands({ [BASS]: 1 });
+        rig.run(0.2);
+        expect(rig.layers.bassline).toBeGreaterThan(0.3);
+
+        rig.hub.snapshot.time = Number.NaN;
+        rig.reader.update();
+        expect(rig.layers.bassline).toBe(0);
+        rig.reader.update();
+        expect(allLayers(rig.layers).every(Number.isFinite)).toBe(true);
     });
 });

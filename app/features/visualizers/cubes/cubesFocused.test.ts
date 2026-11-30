@@ -106,6 +106,17 @@ describe('stepAccentTint', () => {
         expect(state.mix).toBe(0);
     });
 
+    it('treats a step that is not finite as no time, so the mix never becomes NaN', () => {
+        const state = createAccentTintState();
+        stepAccentTint(state, 1, 0.016);
+        const mix = state.mix;
+        stepAccentTint(state, 1, Number.NaN);
+        stepAccentTint(state, 1, Infinity);
+        expect(state.mix).toBe(mix);
+        stepAccentTint(state, -1, Number.NaN);
+        expect(Number.isNaN(state.mix)).toBe(false);
+    });
+
     it('eases a dominant layer in, up to a cap, in its own style', () => {
         const state = createAccentTintState();
         stepAccentTint(state, 1, 0.016);

@@ -92,6 +92,12 @@ export class LayerReader implements AudioHubLayersReader {
     private tracker: LayerTracker | undefined;
     // The tracker's source the live spectrum source was built for; a different object is a different source.
     private boundSource: AnalyserNode | undefined;
+    // The tracker's source the reader last restarted for, so a failed build of its spectrum source restarts once and
+    // not on every retry (a restart every frame would hold every layer at 0).
+    private syncedSource: AnalyserNode | undefined;
+    private warnedSpectrum = false;
+    // Set by every update and cleared when the telemetry probe reads, so a row is only written for a reader that ran.
+    private updatedSinceProbe = false;
     private liveSpectrum: LayerSpectrumSource | undefined;
     private unregisterProbe: (() => void) | undefined;
     // The hub time of the last step; undefined after a restart, so the next step only learns the inputs.
@@ -132,6 +138,7 @@ export class LayerReader implements AudioHubLayersReader {
     }
 
     public update(now?: number): void {
+        this.updatedSinceProbe = true;
         this.hub.update(now);
         if (!this.syncSource()) {
             // A tracker with no source: nothing is playing, so every layer is at rest until one comes back.
@@ -139,6 +146,11 @@ export class LayerReader implements AudioHubLayersReader {
             return;
         }
         const time = this.hub.snapshot.time;
+        if (!Number.isFinite(time)) {
+            // A NaN time would pass the step check below (every comparison with it is false) and poison the gates.
+            this.restart();
+            return;
+        }
         if (time === this.lastTime) {
             return;
         }
@@ -159,11 +171,20 @@ export class LayerReader implements AudioHubLayersReader {
 
     public acquire(tracker?: LayerTracker): () => void {
         this.acquireCount++;
+        // The first tracker to acquire wins while it is held; the app has one tracker, so a later one is ignored.
         this.tracker ??= tracker;
         // Each mount starts from rest, so a scene that mounts mid-song does not flash.
         this.restart();
         if (this.acquireCount === 1 && import.meta.env.DEV) {
             this.unregisterProbe = registerTelemetryProbe('layers', PROBE_COLUMNS, (out) => {
+                // The layers keep their last values when the reader is not updated (a full-mode visualizer), and a
+                // recording must not show those as if the music did it.
+                if (!this.updatedSinceProbe) {
+                    out.fill(0, 0, 10);
+                    out[10] = NO_DOMINANT_LAYER;
+                    return;
+                }
+                this.updatedSinceProbe = false;
                 const layers = this.layers;
                 out[0] = layers.bassline;
                 out[1] = layers.kick;
@@ -194,6 +215,7 @@ export class LayerReader implements AudioHubLayersReader {
         this.releaseSpectrum();
         this.tracker = undefined;
         this.boundSource = undefined;
+        this.syncedSource = undefined;
         this.restart();
     }
 
@@ -203,14 +225,29 @@ export class LayerReader implements AudioHubLayersReader {
         const tracker = this.tracker;
         if (!tracker) return true;
         const source = tracker.getSource();
-        if (source !== this.boundSource) {
-            this.boundSource = source;
+        if (source !== this.syncedSource) {
+            this.syncedSource = source;
+            this.boundSource = undefined;
             this.releaseSpectrum();
             this.restart();
+        }
+        if (source !== this.boundSource) {
             if (source && !this.fixedSpectrum) {
-                this.liveSpectrum = this.createSpectrumSource(source);
-                this.setSpectrum(this.liveSpectrum);
+                try {
+                    this.liveSpectrum = this.createSpectrumSource(source);
+                    this.setSpectrum(this.liveSpectrum);
+                } catch (error) {
+                    // The source counts as bound only once its spectrum source exists, so the next update retries. The
+                    // hub's layers still follow meanwhile; only the descriptors wait for the analyser.
+                    this.liveSpectrum = undefined;
+                    if (import.meta.env.DEV && !this.warnedSpectrum) {
+                        this.warnedSpectrum = true;
+                        console.warn('LayerReader: the layer analyser could not be built, retrying', error);
+                    }
+                    return true;
+                }
             }
+            this.boundSource = source;
         }
         return source !== undefined;
     }

@@ -92,7 +92,9 @@ export const LAYER_HOP_SAMPLES = LAYER_FFT_SIZE / 2;
 // Descriptors (lead, percussive, brightness), computed once per analyser hop.
 
 // Hops of spectrum kept for the harmonic median, and the time window the median runs over. A window in seconds, not in
-// frames, so the result does not depend on the render rate; the capacity covers it at the highest sample rate in use.
+// frames, so the result does not depend on the render rate. The capacity is 24 hops, which covers about 128 ms at
+// 192 kHz (hops of 1024 samples), the highest rate in use, so there the window is cut to the newest 24 hops; at 48 kHz
+// 24 hops are about 512 ms and the whole 200 ms window fits.
 export const DESCRIPTOR_HISTORY_HOPS = 24;
 export const HARMONIC_WINDOW_SECONDS = 0.2;
 // Fewer hops than this in the window cannot tell a steady partial from a hit: the percussive value then comes from the
