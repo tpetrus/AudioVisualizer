@@ -111,13 +111,15 @@ interface FakeCloud {
     setSpectrum: ReturnType<typeof vi.fn>;
     setViewport: ReturnType<typeof vi.fn>;
     setRadius: ReturnType<typeof vi.fn>;
+    setFormationAlpha: ReturnType<typeof vi.fn>;
     activeIndex: number;
     blendProgress: number;
     showFormation: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
     restPosition: ReturnType<typeof vi.fn>;
 }
-const clouds = vi.hoisted(() => ({ instances: [] as unknown[] }));
+// `fail` makes the next cloud's constructor throw, to check what a setup that throws leaves behind.
+const clouds = vi.hoisted(() => ({ instances: [] as unknown[], fail: false }));
 vi.mock('./inkCloud', async () => {
     const { Object3D } = await import('three');
     const { bassInkSceneConfig: sceneConfig } = await import('./bassInkSceneConfig');
@@ -142,6 +144,7 @@ vi.mock('./inkCloud', async () => {
             setSpectrum = vi.fn();
             setViewport = vi.fn();
             setRadius = vi.fn();
+            setFormationAlpha = vi.fn();
             activeIndex = 0;
             blendProgress = 0;
             showFormation = vi.fn();
@@ -158,6 +161,10 @@ vi.mock('./inkCloud', async () => {
                 public maxPointSize: number,
                 public options?: { swellAmplitude?: number; displacementScale?: number; alphaScale?: number },
             ) {
+                if (clouds.fail) {
+                    clouds.fail = false;
+                    throw new Error('cloud failed');
+                }
                 clouds.instances.push(this);
             }
         },
@@ -199,6 +206,7 @@ vi.mock('./enhanced/bassInkEnhanced', () => ({
             context,
             materials,
             enabled: false,
+            failed: false,
             renderScale: 1,
             setEnabled: vi.fn((on: boolean) => {
                 handle.enabled = on;
@@ -215,6 +223,7 @@ vi.mock('./enhanced/bassInkEnhanced', () => ({
 }));
 interface FakeEnhanced {
     enabled: boolean;
+    failed: boolean;
     renderScale: number;
     setEnabled: ReturnType<typeof vi.fn>;
     setMaterials: ReturnType<typeof vi.fn>;
@@ -518,6 +527,30 @@ describe('useBassInkScene', () => {
             expect(radiusOf(cloud)).toBeCloseTo(atEnd, 1);
         });
 
+        it('blends the formation brightness like the fit, so a transition never steps the light', () => {
+            const { frame } = mountScene();
+            const cloud = currentCloud();
+            const alphaOf = () => cloud.setFormationAlpha.mock.calls.at(-1)![0] as number;
+            const [sphere, torus] = bassInkSceneConfig.cloud.formationAlpha;
+            // Mounted on the sphere: its brightness at once.
+            expect(cloud.setFormationAlpha.mock.calls[0][0]).toBe(sphere);
+
+            cloud.preparedIndex = 1;
+            cloud.transitioning = true;
+            cloud.blendProgress = 0.5;
+            for (let i = 0; i < 200; i++) frame();
+            expect(alphaOf()).toBeCloseTo((sphere + torus) / 2, 4);
+
+            // One frame of a jump in the target moves the brightness only part of the way.
+            cloud.blendProgress = 1;
+            const before = alphaOf();
+            frame(16);
+            expect(alphaOf()).toBeLessThan(before);
+            expect(alphaOf()).toBeGreaterThan(torus);
+            for (let i = 0; i < 200; i++) frame();
+            expect(alphaOf()).toBeCloseTo(torus, 4);
+        });
+
         it('refits a cloud rebuilt for a density change', () => {
             const { frame, valuesRef } = mountScene();
             frame();
@@ -527,6 +560,7 @@ describe('useBassInkScene', () => {
 
             expect(allClouds()).toHaveLength(2);
             expect(currentCloud().setRadius).toHaveBeenCalled();
+            expect(currentCloud().setFormationAlpha).toHaveBeenCalled();
         });
     });
 
@@ -1392,6 +1426,19 @@ describe('useBassInkScene', () => {
                 expect(removed).toBe(1);
                 expect(listeners).toHaveLength(0);
             });
+
+            it('adds no listener when the setup throws after reading the preference', () => {
+                const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+                clouds.fail = true;
+                try {
+                    expect(() => mountScene()).toThrow('cloud failed');
+                } finally {
+                    quiet.mockRestore();
+                    clouds.fail = false;
+                }
+                expect(window.matchMedia).toHaveBeenCalled();
+                expect(listeners).toHaveLength(0);
+            });
         });
 
         it('treats a missing matchMedia as no preference', () => {
@@ -1440,6 +1487,31 @@ describe('useBassInkScene', () => {
             expect(camera.position.z).toBeCloseTo(cameraConfig.distance, 9);
             expect(angleOf()).toBe(0);
             expect(speedOf()).toBe(0);
+            expect(onViewChanged).not.toHaveBeenCalled();
+        });
+
+        it('reports a changed view as soon as it is unlocked mid-orbit, and an unchanged one on relock', () => {
+            const { camera, frame, rerender, onViewChanged } = mountScene();
+            const start = camera.position.clone();
+            run(frame, 1200);
+            // Far enough off the starting pose to count as moved (the orbit view's threshold is 0.5).
+            expect(camera.position.distanceTo(start)).toBeGreaterThan(0.5);
+            expect(onViewChanged).not.toHaveBeenCalled();
+
+            rerender({ analyser: undefined, cameraLocked: false });
+            frame();
+            expect(onViewChanged).toHaveBeenCalledTimes(1);
+            expect(onViewChanged).toHaveBeenCalledWith(true);
+
+            rerender({ analyser: undefined, cameraLocked: true });
+            frame();
+            expect(onViewChanged).toHaveBeenLastCalledWith(false);
+        });
+
+        it('reports nothing when unlocked at the starting pose', () => {
+            const { frame, rerender, onViewChanged } = mountScene();
+            rerender({ analyser: undefined, cameraLocked: false });
+            frame();
             expect(onViewChanged).not.toHaveBeenCalled();
         });
 
@@ -2047,6 +2119,35 @@ describe('useBassInkScene', () => {
             expect(enhancedHandles()).toHaveLength(1);
             expect(onEnhancedStatus).toHaveBeenLastCalledWith('ready');
             warn.mockRestore();
+        });
+
+        it('reports an error once the look failed a shader, and never turns it back on', async () => {
+            const { frame, onEnhancedStatus, rerender } = mountScene({ enhanced: true });
+            frame();
+            await settle();
+            frame();
+            const handle = enhancedHandles()[0];
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('ready');
+
+            // The look switched itself off while rendering.
+            handle.failed = true;
+            handle.enabled = false;
+            const calls = handle.setEnabled.mock.calls.length;
+            frame();
+            frame();
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
+            expect(handle.setEnabled.mock.calls.slice(calls)).not.toContainEqual([true]);
+
+            // Off clears the status; on again reports the error again, with no new build.
+            rerender({ analyser: undefined, cameraLocked: true, enhanced: false });
+            frame();
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith(undefined);
+            rerender({ analyser: undefined, cameraLocked: true, enhanced: true });
+            frame();
+            await settle();
+            frame();
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
+            expect(enhancedHandles()).toHaveLength(1);
         });
 
         it('drops an import that resolves after unmount, building nothing', async () => {
