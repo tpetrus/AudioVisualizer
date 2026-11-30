@@ -510,6 +510,9 @@ export function useBassInkScene(
                 // Locking again puts the camera back at its starting spot, exactly as Reset view does; otherwise the
                 // dragged pose would stay and Reset view would still show.
                 if (locked && !wasLocked) resetCamera();
+                // Unlocking holds the camera wherever the auto-orbit left it, which is off the starting pose, so Reset view
+                // shows at once instead of only after the first drag.
+                if (!locked && wasLocked) orbit.checkChanged();
                 wasLocked = locked;
 
                 // The scene clock sums clamped deltas, so a stall cannot make the envelopes or the fades jump.
