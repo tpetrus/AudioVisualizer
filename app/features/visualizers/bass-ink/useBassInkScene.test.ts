@@ -20,7 +20,7 @@ import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { writeOrbitPose } from './bassInkOrbit';
 import { FORMATION_COUNT, type DirectorCue, type PalettePair } from './bassInkTypes';
 import { formationOuterRadius, grownFitScale } from './framing';
-import { FOCUSED_SWELL_SPREAD } from './inkFocused';
+import { FOCUSED_RIPPLE_GAIN } from './inkFocused';
 import { SprayPool } from './sprayPool';
 import { SpectrumField } from './spectrumField';
 import { readBandLevels } from '~/features/visualizers/shared/bandLevels';
@@ -120,6 +120,7 @@ interface FakeCloud {
     setSwell: ReturnType<typeof vi.fn>;
     setFlow: ReturnType<typeof vi.fn>;
     setSpectrum: ReturnType<typeof vi.fn>;
+    setResponse: ReturnType<typeof vi.fn>;
     setViewport: ReturnType<typeof vi.fn>;
     setRadius: ReturnType<typeof vi.fn>;
     setFormationAlpha: ReturnType<typeof vi.fn>;
@@ -153,6 +154,7 @@ vi.mock('./inkCloud', async () => {
             setSwell = vi.fn();
             setFlow = vi.fn();
             setSpectrum = vi.fn();
+            setResponse = vi.fn();
             setViewport = vi.fn();
             setRadius = vi.fn();
             setFormationAlpha = vi.fn();
@@ -2299,30 +2301,31 @@ describe('useBassInkScene', () => {
             expect(currentCloud().setTexture).toHaveBeenLastCalledWith(0, 0, 1);
         });
 
-        it('draws the layers on the field, each in its own column group, and reports the newest row', () => {
+        it('draws no outline from the layers alone: the shell takes its shape from the swell, like the core', () => {
             const { frame, layers } = mountFocused();
-            layers.set({ bassline: 1 });
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = 0;
+                out.glow = 0;
+            });
+            layers.set({ bassline: 1, kick: 1, snare: 1, hats: 1, mid: 1, high: 1, lead: 1, low: 1 });
             for (let i = 0; i < 20; i++) frame();
-            const bassRow = newestRow();
-            const group = bassInkSceneConfig.spectrum.columns / 8;
-            const bassPeak = Math.max(...bassRow.slice(0, group));
-            expect(bassPeak).toBeGreaterThan(0.5);
-            // The bassline lifts the whole outline too, but its own group stays highest.
-            expect(Math.min(...bassRow.slice(-3 * group))).toBeGreaterThan(0.3);
-            expect(Math.max(...bassRow.slice(-3 * group))).toBeLessThan(bassPeak);
+            expect(Math.max(...newestRow())).toBe(0);
             expect(readProbe()[33]).toBe(1);
-            expect(readProbe()[34]).toBeCloseTo(mean(bassRow), 2);
+            expect(readProbe()[34]).toBe(0);
+            swell.mockRestore();
+        });
 
-            layers.rest();
-            layers.set({ hats: 1 });
-            for (let i = 0; i < 40; i++) frame();
-            const hatsRow = newestRow();
-            // The hats are texture only: a low hill in their own group, nothing at the bass end.
-            expect(Math.max(...hatsRow.slice(-group))).toBeGreaterThan(0.15);
-            expect(Math.max(...hatsRow.slice(-group))).toBeLessThanOrEqual(0.3);
-            expect(Math.max(...hatsRow.slice(0, 2 * group))).toBeLessThan(0.05);
-            // A lumpy outline reports its detail; the standard look reports none.
-            expect(readProbe()[35]).toBeGreaterThan(0);
+        it('moves the shell and the core as one body in focused mode, and each on its own in the standard look', () => {
+            const { frame, valuesRef } = mountFocused();
+            frame();
+            // The shell's kickwave runs faster by the core's size, so both fronts reach their rims together; only the
+            // shell ripples.
+            expect(currentCloud().setResponse).toHaveBeenLastCalledWith(1 / bassInkSceneConfig.core.radiusScale, 1);
+            expect(currentCore().setResponse).toHaveBeenLastCalledWith(1, 0);
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame();
+            expect(currentCloud().setResponse).toHaveBeenLastCalledWith(1, 1);
+            expect(currentCore().setResponse).toHaveBeenLastCalledWith(1, 1);
         });
 
         it('lets the stars follow the texture layers in focused mode only', () => {
@@ -2351,7 +2354,7 @@ describe('useBassInkScene', () => {
             expect(readProbe()[35]).toBe(0);
         });
 
-        it("lifts the outline with the core's swell, written once the swell is known", () => {
+        it("ripples the outline with this frame's swell, written once and unsmoothed", () => {
             const { frame, layers, valuesRef } = mountFocused();
             layers.rest();
             for (let i = 0; i < 5; i++) frame();
@@ -2361,19 +2364,19 @@ describe('useBassInkScene', () => {
                 out.swell = 1;
                 out.glow = 0;
             });
-            // The first frame with a swell already lifts the targets it writes: the write comes after the swell, not
-            // a frame late. And it writes once a frame.
+            // The first frame with a swell already ripples the targets it writes, and the row is the targets as they
+            // are: the write comes after the swell, not a frame late, and adds no lag of its own.
             frame();
             expect(write).toHaveBeenCalledTimes(1);
+            expect(write.mock.calls[0][2]).toBe(false);
             const targets = write.mock.calls[0][0];
-            expect(Math.min(...targets)).toBeCloseTo(FOCUSED_SWELL_SPREAD, 5);
+            expect(Math.max(...targets)).toBeCloseTo(FOCUSED_RIPPLE_GAIN, 2);
+            newestRow().forEach((level, column) => expect(level).toBeCloseTo(targets[column], 2));
             for (let i = 0; i < 19; i++) frame();
             expect(write).toHaveBeenCalledTimes(20);
             write.mockRestore();
-            const row = newestRow();
-            expect(Math.min(...row)).toBeGreaterThan(0.8 * FOCUSED_SWELL_SPREAD);
-            // A round shell: no detail.
-            expect(readProbe()[35]).toBeCloseTo(0, 5);
+            // A ripple is uneven by design, and the probe says so.
+            expect(readProbe()[35]).toBeGreaterThan(0);
             swell.mockRestore();
             valuesRef.current = { ...valuesRef.current, focused: false };
             frame();
@@ -2447,11 +2450,15 @@ describe('useBassInkScene', () => {
         });
 
         it('fades the field with no source, in both modes', () => {
-            const { frame, layers, rerender, valuesRef } = mountFocused();
-            layers.set({ bassline: 1 });
+            const { frame, rerender, valuesRef } = mountFocused();
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = 1;
+                out.glow = 0;
+            });
             for (let i = 0; i < 20; i++) frame();
             const loud = Math.max(...newestRow());
-            expect(loud).toBeGreaterThan(0.5);
+            expect(loud).toBeGreaterThan(0.25);
+            swell.mockRestore();
 
             rerender({ analyser: undefined, cameraLocked: true });
             for (let i = 0; i < 40; i++) frame();

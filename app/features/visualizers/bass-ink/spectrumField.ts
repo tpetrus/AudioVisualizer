@@ -94,13 +94,14 @@ export class SpectrumField {
     }
 
     // Adds the next row from per-column targets (0..1, `columns` of them) instead of a spectrum: the focused look's
-    // layers. The levels follow them with the same attack and release as `update`, so the texture, the shaders and the
-    // head behave the same either way and a switch between the two never jumps.
-    write(targets: Float32Array, dtSeconds: number): void {
+    // ripple. With `follow` the levels follow them with the same attack and release as `update`; without it they are
+    // the targets themselves, for targets that are already smooth (the focused ripple rides the swell, and a release
+    // here made the shell fall later than the core).
+    write(targets: Float32Array, dtSeconds: number, follow = true): void {
         const config = this.config;
         const dt = Math.max(0, dtSeconds);
-        const rise = 1 - Math.exp(-dt / config.attackSeconds);
-        const fall = 1 - Math.exp(-dt / config.releaseSeconds);
+        const rise = follow ? 1 - Math.exp(-dt / config.attackSeconds) : 1;
+        const fall = follow ? 1 - Math.exp(-dt / config.releaseSeconds) : 1;
         this.head = (this.head + 1) % this.rows;
         const offset = this.head * this.columns;
         for (let column = 0; column < this.columns; column++) {

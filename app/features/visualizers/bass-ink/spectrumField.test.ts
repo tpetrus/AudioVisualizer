@@ -162,6 +162,20 @@ describe('SpectrumField', () => {
             expect(Math.max(...newestRow(field))).toBe(0);
         });
 
+        it('without follow, writes the targets as they are, up and down, with no lag', () => {
+            const field = new SpectrumField();
+            const direct = new Float32Array(config.columns);
+            direct[3] = 1;
+            direct[4] = 0.5;
+            field.write(direct, DT, false);
+            expect(newestRow(field)[3]).toBe(255);
+            expect(newestRow(field)[4]).toBe(128);
+            direct.fill(0);
+            field.write(direct, DT, false);
+            expect(Math.max(...newestRow(field))).toBe(0);
+            expect(field.newestMean()).toBe(0);
+        });
+
         it('clamps targets to 0..1 and treats a negative delta as no time', () => {
             const field = new SpectrumField();
             targets.fill(7);

@@ -3,38 +3,30 @@ import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import type { BandLevels } from '~/features/visualizers/shared/bandLevels';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import {
-    createInkFocusedState,
-    FOCUSED_BASS_SPREAD,
-    FOCUSED_DRUM_SPREAD,
-    FOCUSED_GROUP_COUNT,
-    FOCUSED_GROUP_SCALE,
-    FOCUSED_SWELL_SPREAD,
+    FOCUSED_RIPPLE_GAIN,
+    FOCUSED_RIPPLE_LOBES,
+    FOCUSED_RIPPLE_SPEED,
     stepFocusedBands,
+    stepFocusedRipple,
     stepFocusedStars,
-    stepFocusedTargets,
     stepFocusedTexture,
     type FocusedTexture,
 } from './inkFocused';
 
-const { columns, blurSigma } = bassInkSceneConfig.spectrum;
+const { columns } = bassInkSceneConfig.spectrum;
 
 function setup() {
     const fake = new FakeAudioHubLayers();
-    const state = createInkFocusedState(columns, blurSigma);
-    return { fake, layers: fake.layers, state, targets: new Float32Array(columns) };
+    return { fake, layers: fake.layers, targets: new Float32Array(columns) };
 }
 
-const group = columns / FOCUSED_GROUP_COUNT;
+const mean = (values: Float32Array) => values.reduce((sum, v) => sum + v, 0) / values.length;
 
 describe('inkFocused', () => {
-    it('gives one scale per column group', () => {
-        expect(FOCUSED_GROUP_SCALE).toHaveLength(FOCUSED_GROUP_COUNT);
-    });
-
-    it('rests at zero: no layers, no targets, no band levels and no texture', () => {
-        const { layers, state, targets } = setup();
+    it('rests at zero: no swell, no ripple, no band levels and no texture', () => {
+        const { layers, targets } = setup();
         targets.fill(1);
-        stepFocusedTargets(layers, 0, state, targets);
+        stepFocusedRipple(0, 12.3, targets);
         expect(Math.max(...targets)).toBe(0);
 
         const bands: BandLevels = { bass: 1, mids: 1, highs: 1, combined: 1 };
@@ -46,101 +38,40 @@ describe('inkFocused', () => {
         expect(texture).toEqual({ mid: 0, high: 0 });
     });
 
-    it('puts each layer in its own group, in low-to-high order, as a hill rather than a block', () => {
-        const { fake, layers, state, targets } = setup();
-        const names = ['bassline', 'kick', 'low', 'mid', 'snare', 'lead', 'high', 'hats'] as const;
-        names.forEach((name, index) => {
-            fake.rest();
-            fake.set({ [name]: 1 });
-            stepFocusedTargets(layers, 0, state, targets);
-            const peakAt = targets.indexOf(Math.max(...targets));
-            expect(Math.floor(peakAt / group)).toBe(index);
-            // The hill is soft: the peak is not a plateau of equal columns.
-            expect(targets[peakAt]).toBeGreaterThan(0.4 * FOCUSED_GROUP_SCALE[index]);
-            expect(targets[peakAt]).toBeLessThanOrEqual(FOCUSED_GROUP_SCALE[index]);
-            expect(targets[Math.floor(peakAt / group) * group]).toBeLessThan(targets[peakAt]);
-        });
+    it('ripples exactly as tall as the swell, so the shell moves with the core', () => {
+        const { targets } = setup();
+        stepFocusedRipple(1, 0.4, targets);
+        const full = Array.from(targets);
+        expect(Math.max(...full)).toBeCloseTo(FOCUSED_RIPPLE_GAIN, 2);
+        expect(Math.min(...full)).toBeCloseTo(0, 2);
+        expect(mean(targets)).toBeCloseTo(FOCUSED_RIPPLE_GAIN / 2, 5);
+        // Half the swell is half the ripple at every column: nothing but the swell sets its height.
+        stepFocusedRipple(0.5, 0.4, targets);
+        targets.forEach((value, column) => expect(value).toBeCloseTo(full[column] / 2, 6));
     });
 
-    it('keeps the lead small, since it only shapes the outline', () => {
-        const { fake, layers, state, targets } = setup();
-        fake.set({ lead: 1 });
-        stepFocusedTargets(layers, 0, state, targets);
-        expect(Math.max(...targets)).toBeLessThanOrEqual(0.25);
-    });
-
-    it('stays within 0..1 and treats bad values as 0', () => {
-        const { fake, layers, state, targets } = setup();
-        fake.set({ bassline: 5, kick: -2, snare: Number.NaN, hats: Number.POSITIVE_INFINITY });
-        stepFocusedTargets(layers, 0, state, targets);
-        expect(Math.min(...targets)).toBeGreaterThanOrEqual(0);
-        expect(Math.max(...targets)).toBeLessThanOrEqual(1);
-        stepFocusedBands(layers, { bass: 0, mids: 0, highs: 0, combined: 0 });
-    });
-
-    it('lifts the whole outline with the bassline, more than with a drum hit, and its own group highest', () => {
-        const { fake, layers, state, targets } = setup();
-        fake.set({ bassline: 1 });
-        stepFocusedTargets(layers, 0, state, targets);
-        // The far end of the outline, the hats' group, rises with the bass alone.
-        expect(targets[columns - 1]).toBeCloseTo(FOCUSED_BASS_SPREAD, 5);
-        expect(Math.min(...targets)).toBeCloseTo(FOCUSED_BASS_SPREAD, 5);
-        expect(targets.indexOf(Math.max(...targets))).toBeLessThan(group);
-
-        fake.rest();
-        fake.set({ kick: 1 });
-        stepFocusedTargets(layers, 0, state, targets);
-        expect(targets[columns - 1]).toBeCloseTo(FOCUSED_DRUM_SPREAD, 5);
-        expect(FOCUSED_BASS_SPREAD).toBeGreaterThan(FOCUSED_DRUM_SPREAD);
-
-        // The larger lift wins; the two never add up past it.
-        fake.set({ kick: 1, bassline: 0.5 });
-        stepFocusedTargets(layers, 0, state, targets);
-        expect(targets[columns - 1]).toBeCloseTo(Math.max(FOCUSED_DRUM_SPREAD, 0.5 * FOCUSED_BASS_SPREAD), 5);
-    });
-
-    it("lifts the whole outline with the core's swell, under a full drum hit", () => {
-        const { fake, layers, state, targets } = setup();
-        stepFocusedTargets(layers, 1, state, targets);
-        expect(Math.min(...targets)).toBeCloseTo(FOCUSED_SWELL_SPREAD, 5);
-        expect(Math.max(...targets)).toBeCloseTo(FOCUSED_SWELL_SPREAD, 5);
-        // A kick still rises out of the swell, so the beat stays visible on the shell.
-        expect(FOCUSED_DRUM_SPREAD).toBeGreaterThan(FOCUSED_SWELL_SPREAD);
-        fake.set({ kick: 1 });
-        stepFocusedTargets(layers, 1, state, targets);
-        expect(targets[columns - 1]).toBeCloseTo(FOCUSED_DRUM_SPREAD, 5);
-        // A bad swell reads as none, and the lift never adds to the layers' own.
-        fake.rest();
-        stepFocusedTargets(layers, Number.NaN, state, targets);
-        expect(Math.max(...targets)).toBe(0);
-        stepFocusedTargets(layers, 5, state, targets);
-        expect(Math.max(...targets)).toBeCloseTo(FOCUSED_SWELL_SPREAD, 5);
-    });
-
-    it('keeps the texture layers low, so they never shape the outline as the bass and the drums do', () => {
-        // A full kick's own hill (above its 0.5 lift) against each texture layer's at the same full value.
-        const { fake, layers, state, targets } = setup();
-        fake.set({ kick: 1 });
-        stepFocusedTargets(layers, 0, state, targets);
-        const kickPeak = Math.max(...targets);
-        expect(kickPeak).toBeGreaterThan(0.6);
-        for (const name of ['low', 'mid', 'lead', 'high', 'hats'] as const) {
-            fake.rest();
-            fake.set({ [name]: 1 });
-            stepFocusedTargets(layers, 0, state, targets);
-            expect(Math.max(...targets)).toBeLessThanOrEqual(0.3);
-            expect(Math.max(...targets)).toBeLessThan(kickPeak / 2);
+    it('has its lobes travel along the rim over time', () => {
+        const { targets } = setup();
+        stepFocusedRipple(1, 0, targets);
+        const before = Array.from(targets);
+        // A quarter of a lobe's period later, the pattern has moved a quarter of a lobe along the columns.
+        const lobe = columns / FOCUSED_RIPPLE_LOBES;
+        stepFocusedRipple(1, 0.25 / FOCUSED_RIPPLE_SPEED, targets);
+        for (let column = 0; column + lobe / 4 < columns; column++) {
+            expect(targets[column + lobe / 4]).toBeCloseTo(before[column], 5);
         }
+        // A whole period later it is back where it started.
+        stepFocusedRipple(1, 1 / FOCUSED_RIPPLE_SPEED, targets);
+        targets.forEach((value, column) => expect(value).toBeCloseTo(before[column], 5));
     });
 
-    it('handles a column count that does not divide into the groups', () => {
-        const fake = new FakeAudioHubLayers();
-        const state = createInkFocusedState(20, 1);
-        const out = new Float32Array(20);
-        fake.set({ hats: 1, bassline: 1 });
-        stepFocusedTargets(fake.layers, 0, state, out);
-        expect(out[0]).toBeGreaterThan(0);
-        expect(out[19]).toBeGreaterThan(0);
+    it('stays within 0..1 and reads a bad swell or clock as calm', () => {
+        const { targets } = setup();
+        stepFocusedRipple(Number.NaN, 1, targets);
+        expect(Math.max(...targets)).toBe(0);
+        stepFocusedRipple(5, Number.POSITIVE_INFINITY, targets);
+        expect(Math.max(...targets)).toBeLessThanOrEqual(FOCUSED_RIPPLE_GAIN + 1e-9);
+        expect(Math.min(...targets)).toBeGreaterThanOrEqual(0);
     });
 
     it('reads the orbit bands from the layers', () => {
@@ -175,22 +106,20 @@ describe('inkFocused', () => {
 
     describe('the dominant layer (AC10)', () => {
         function busy(dominant: number) {
-            const { fake, layers, state, targets } = setup();
+            const { fake, layers } = setup();
             fake.set({ bassline: 0.7, kick: 0.9, low: 0.4, mid: 0.5, snare: 0.6, lead: 0.3, high: 0.5, hats: 0.7 });
             fake.set({ dominant });
             const bands: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
             const texture: FocusedTexture = { mid: 0, high: 0 };
-            stepFocusedTargets(layers, 0, state, targets);
             stepFocusedBands(layers, bands);
             stepFocusedTexture(layers, texture);
-            return { targets: Array.from(targets), bands, texture };
+            return { bands, texture };
         }
 
-        it('never changes the field targets or the orbit levels', () => {
+        it('never changes the orbit levels', () => {
             const none = busy(-1);
             for (const dominant of [0, 1, 2]) {
                 const other = busy(dominant);
-                expect(other.targets).toEqual(none.targets);
                 expect(other.bands).toEqual(none.bands);
             }
         });

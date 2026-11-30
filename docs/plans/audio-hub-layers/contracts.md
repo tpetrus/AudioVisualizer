@@ -34,8 +34,9 @@ the contract. In short:
 - `focused: true` drives every music reaction that today reads the analyser's spectrum from `HubLayers` instead,
   through a pure step in `cubesFocused.ts` / `inkFocused.ts`:
   - cubes: the grid's band levels, which also feed the enhanced look's `CubesFxFrame.bands`;
-  - bass-ink: the `SpectrumField` rows (one column group per layer, shaders and `setSpectrum` unchanged; amended
-    2026-11-30: the core's swell from the hub's bass bump also lifts every column, so the shell follows the core), the orbit's
+  - bass-ink: the `SpectrumField` rows (shaders and `setSpectrum` unchanged; amended 2026-11-30: no longer one column
+    group per layer but a small ripple as tall as the core's swell from the hub's bass bump, `stepFocusedRipple`, and the
+    shell's kickwave runs faster by the core's size, `InkCloud.setResponse`, so the shell and the core move as one), the orbit's
     band levels (`bassInkOrbit`) and the mid and high texture levels (amended 2026-11-30: and the dust's star groups,
     `stepFocusedStars`).
 - In both modes what the scorecard replays is unchanged: cubes' `stepCubesBass` over `snapshot.gateBass`, and

@@ -24,13 +24,7 @@ import { createBandLevelState, readBandLevels, type BandLevels } from '~/feature
 import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import type { AudioHubReader } from '~/features/audio/hub/types';
 import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
-import {
-    createInkFocusedState,
-    stepFocusedBands,
-    stepFocusedStars,
-    stepFocusedTargets,
-    stepFocusedTexture,
-} from './inkFocused';
+import { stepFocusedBands, stepFocusedRipple, stepFocusedStars, stepFocusedTexture } from './inkFocused';
 import type { FocusedTexture } from './inkFocused';
 import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelemetry';
 import { onRecordingClock } from '~/features/audio/devRecordingClock';
@@ -177,8 +171,7 @@ export function useBassInkScene(
         // True while a source feeds the envelope, so one that goes away and comes back starts afresh too.
         let bumpHasSource = false;
         const field = new SpectrumField();
-        // The focused look: the layers' per-column targets for the field and the texture levels, preallocated.
-        const focusedState = createInkFocusedState(field.columns, bassInkSceneConfig.spectrum.blurSigma);
+        // The focused look: the shell's ripple for the field and the texture levels, preallocated.
         const focusedTargets = new Float32Array(field.columns);
         // The focused look's star levels (stepFocusedStars), preallocated.
         const starLevels = new Float32Array(DUST_SPARK_GROUPS);
@@ -615,10 +608,16 @@ export function useBassInkScene(
                 lastGateBass = source ? bump.step(lastGateRaw, dt) : 0;
                 swellFromBump(lastGateBass, swellOut);
                 if (source && focused) {
-                    // The outline swells with the core, so the two read as one body (see FOCUSED_SWELL_SPREAD).
-                    stepFocusedTargets(layersReader.layers, swellOut.swell, focusedState, focusedTargets);
-                    field.write(focusedTargets, dt);
+                    // The shell's only outline is a ripple on this frame's swell, written as is: the swell is already
+                    // smooth, and the field's own release made the shell fall later than the core.
+                    stepFocusedRipple(swellOut.swell, now, focusedTargets);
+                    field.write(focusedTargets, dt, false);
                 }
+                // One body in the focused look: the shell's kickwave runs faster by the core's size, so both fronts
+                // reach their rims at the same moment (the core's timing, which the user liked), and only the shell
+                // ripples. The standard look keeps both at their own.
+                cloud.setResponse(focused ? 1 / coreConfig.radiusScale : 1, 1);
+                core.setResponse(1, focused ? 0 : 1);
                 stepBassGate(lastGateBass, state, clock.locked, bassGate, gateDt);
                 const kickFired = kickRing.update(bassGate, now);
                 if (kickFired) {

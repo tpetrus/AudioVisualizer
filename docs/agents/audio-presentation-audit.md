@@ -235,6 +235,30 @@ light stays constant (`dustField.test.ts` checks it on the real points with one 
 cannot flash. On the same four tracks the probe's `stars` column follows the mean of those four layers with a
 correlation of 0.80 to 0.84, and the shell's numbers did not change (one more run each: 53, 40, 61 and 26 hits).
 
+### Bass-ink's shell and core as one body (2026-11-30)
+
+Following the swell only partly was not enough: the core often rose while the shell fell, and the other way round. Two
+causes, both in the focused look only:
+
+- A kick's shockwave is a front that travels out from the center at 7 world units a second. It crossed the core (about
+  1.3 units) in about 0.2 s but reached the shell's rim (about 3.4) about 0.3 s later, and at 128 bpm a beat is 0.47 s,
+  so the shell swelled as the core settled.
+- The shell's outline still followed the layers (the kick, the bassline and the snare lifts, the hills) through the
+  field's own release, while the core followed only the swell.
+
+Now the shell's front runs faster by the core's size (`InkCloud.setResponse(1 / radiusScale, 1)`), so both fronts reach
+their rims at the same moment, at the core's old timing, and pass in the same time. The outline drops the layers and is
+only a ripple: three lobes per side that travel around the rim (`stepFocusedRipple`), as tall as the swell at up to
+0.35 of the field's level, written without the field's attack and release. The core gets no ripple
+(`setResponse(1, 0)`), which tells the two apart. Breathing, the beat punch, the swell and the swirl already were the
+same for both. The music's detail stays in the stars.
+
+One `debug:viz` run per track, 30 s: the outline's mean follows the swell with a correlation of 1.00 on all four
+tracks, by construction. So the shell now scores exactly as the core's swell does: 62 of 64, 17 of 63, 61 of 62 and
+1 of 61 hits on imyourgirl, drums-128, syncopationbass2 and no-kick-124 (10, 30, 5 and 30 off the clicks). The swell
+follows the bass notes, not the beat (see above), so on drums-128 and no-kick-124 the shell is off the beat where the
+core is; the beat still shows on both through the shared beat punch once the tempo locks.
+
 ## Trio color wave on the hub layers (2026-11-30)
 
 Trio gained the same `Focused` switch (default on, `trioFocused.ts`): each sheet keeps its spectrum shape, but what its

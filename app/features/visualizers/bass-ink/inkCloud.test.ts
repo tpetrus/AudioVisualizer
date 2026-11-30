@@ -386,6 +386,38 @@ describe('InkCloud', () => {
             expect(Array.from(uniformOf(cloud, 'uEdge') as Float32Array)).toEqual(Array.from(palette.edge));
         });
 
+        it('scales the kickwave and the field by its response, and the defaults are the standard look', () => {
+            const shell = new InkCloud(100, 1, 64);
+            const core = new InkCloud(100, 1, 64, { displacementScale: 0.35 });
+            const { wave, spectrum, core: coreConfig } = bassInkSceneConfig;
+            expect(uniformOf(shell, 'uWaveSpeed')).toBe(wave.speed);
+            expect(uniformOf(core, 'uSpectrumAmp')).toBeCloseTo(spectrum.amplitude * 0.35, 6);
+
+            // The focused look: the shell's front runs faster by the core's size, so with the core at radiusScale of
+            // the shell's radius both fronts reach their rims at the same moment and are as long.
+            shell.setResponse(1 / coreConfig.radiusScale, 1);
+            core.setResponse(1, 0);
+            const shellRadius = 3;
+            const coreRadius = shellRadius * coreConfig.radiusScale;
+            const shellArrival = shellRadius / (uniformOf(shell, 'uWaveSpeed') as number);
+            const coreArrival = coreRadius / (uniformOf(core, 'uWaveSpeed') as number);
+            expect(shellArrival).toBeCloseTo(coreArrival, 9);
+            const shellPass = (uniformOf(shell, 'uWaveWidth') as number) / (uniformOf(shell, 'uWaveSpeed') as number);
+            const corePass = (uniformOf(core, 'uWaveWidth') as number) / (uniformOf(core, 'uWaveSpeed') as number);
+            expect(shellPass).toBeCloseTo(corePass, 9);
+            expect(uniformOf(core, 'uSpectrumAmp')).toBe(0);
+            expect(uniformOf(shell, 'uSpectrumAmp')).toBeCloseTo(spectrum.amplitude, 6);
+
+            // Back to the standard look: the construction values, including the core's displacement scale.
+            shell.setResponse(1, 1);
+            core.setResponse(1, 1);
+            expect(uniformOf(shell, 'uWaveSpeed')).toBe(wave.speed);
+            expect(uniformOf(shell, 'uWaveWidth')).toBe(wave.width);
+            expect(uniformOf(core, 'uSpectrumAmp')).toBeCloseTo(spectrum.amplitude * 0.35, 6);
+            shell.dispose();
+            core.dispose();
+        });
+
         it('computes the surface scale from its uniforms, matching the vertex shader line', () => {
             const { cloud, cue, kicks } = setup();
             // The same factors in the same order as the shader's `breath` and `scale` lines.

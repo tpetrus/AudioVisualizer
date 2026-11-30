@@ -18,7 +18,7 @@ function depthFar(radius: number): number {
 // Set-once scales for a cloud that is not the shell, such as the dense core inside it. Each maps onto uniforms written
 // at construction that no per-frame method touches (update, setRadius, setPunch, setSwell and setTexture write other
 // uniforms), so the scaled value stays for the cloud's life. setFormationAlpha multiplies on top of alphaScale and
-// never replaces it.
+// never replaces it, and setResponse scales the wave and the spectrum on top.
 export interface InkCloudOptions {
     // Bass swell as a share of the radius (uSwellAmp); the default is the shell's.
     swellAmplitude?: number;
@@ -46,6 +46,8 @@ export class InkCloud {
     // uAlpha before setFormationAlpha: the sprite's alpha times the options' alphaScale.
     private readonly baseAlpha: number;
     private readonly kickTimes = new Float32Array(KICK_SLOTS);
+    // The spectrum amplitude after displacementScale, which setResponse scales.
+    private readonly spectrumAmp: number;
     private readonly kickStrengths = new Float32Array(KICK_SLOTS);
     private readonly core = new Float32Array(3);
     private readonly edge = new Float32Array(3);
@@ -76,6 +78,7 @@ export class InkCloud {
         const displacementScale = options.displacementScale ?? 1;
         const alphaScale = options.alphaScale ?? 1;
         this.baseAlpha = config.sprite.baseAlpha * alphaScale;
+        this.spectrumAmp = config.spectrum.amplitude * displacementScale;
 
         const a = new THREE.BufferAttribute(new Float32Array(pointCount * 3), 3);
         const b = new THREE.BufferAttribute(new Float32Array(pointCount * 3), 3);
@@ -112,7 +115,7 @@ export class InkCloud {
             uSpectrum: { value: null },
             uSpectrumHead: { value: 0 },
             uSpectrumSpan: { value: 0 },
-            uSpectrumAmp: { value: config.spectrum.amplitude * displacementScale },
+            uSpectrumAmp: { value: this.spectrumAmp },
             uSqueeze: { value: config.cloud.tensionSqueeze },
             uBreathAmp: { value: config.cloud.breathingAmplitude },
             uPunchAmp: { value: config.cloud.beatPunch },
@@ -303,6 +306,18 @@ export class InkCloud {
     // keeps it in 0..1. Only a side that holds the disc moves with it.
     setFlow(phase: number): void {
         this.uniforms.uFlowPhase.value = phase;
+    }
+
+    // How this cloud answers a kick and the field, for the focused look's one-body motion. `waveSpeedScale` multiplies
+    // the kick shockwave's speed and width, so its front crosses a cloud of another size in the same time and with the
+    // same duration (the shell at 1 / radiusScale reaches its rim when the core's front reaches the core's).
+    // `spectrumGain` multiplies the field's displacement (0 turns it off). Both 1 is the standard look. Cheap: three
+    // uniform writes, safe every frame.
+    setResponse(waveSpeedScale: number, spectrumGain: number): void {
+        const { wave } = bassInkSceneConfig;
+        this.uniforms.uWaveSpeed.value = wave.speed * waveSpeedScale;
+        this.uniforms.uWaveWidth.value = wave.width * waveSpeedScale;
+        this.uniforms.uSpectrumAmp.value = this.spectrumAmp * spectrumGain;
     }
 
     // 0..1 beat punch for this frame (from the motion clock, already weighted by the bass presence).
