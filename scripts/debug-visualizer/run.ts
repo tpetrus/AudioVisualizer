@@ -224,6 +224,11 @@ async function applyToggles(page: Page, toggles: readonly string[]): Promise<voi
     for (const label of toggles) {
         const box = page.getByLabel(label, { exact: true });
         if (!(await box.count())) throw new UserError(`No setting labeled "${label}" on this visualizer.`);
+        // Only the first panel section starts open; a checkbox in a closed one cannot be clicked until it is opened.
+        const section = box.first().locator('xpath=ancestor::details[1]');
+        if ((await section.count()) && !(await section.evaluate((element) => (element as HTMLDetailsElement).open))) {
+            await section.locator('summary').first().click();
+        }
         await box.first().click();
     }
     if (openedPanel) {
@@ -284,6 +289,7 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
             ...(then === undefined ? {} : { then }),
             ...(after === undefined ? {} : { after }),
             ...(settle > 0 ? { settle } : {}),
+            ...(toggles.length > 0 ? { toggles } : {}),
         }) + '\n',
     );
     // The same for ground-truth beats, so debug:summary can print the alignment report.

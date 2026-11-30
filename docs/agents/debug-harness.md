@@ -318,7 +318,7 @@ export function attachTelemetry(engine: AudioEngine, onsets?: { bandOnsets: Arra
     RMS, since hub-regressions S4; from S7 of the hub plan until then the hub's normalized low end, and before it
     BassPulse's own RMS), `fast`, `slow`, `ratio` (1 at rest), `out` (the bass flash, `cubes/cubesBass.ts`).
   - `trio-color-wave`: `in` (bass sheet frame level before balancing), `peak` (its decaying peak), `out` (bass level
-    after balancing).
+    after balancing), `focused` (1 or 0) and `shown` (`out` after the focused gate, the reaction column).
   - `dancing-character`: `in` (bass input to the gate), `out` (gate output), `gateOpen`, `gateScore`, `gateWeight`,
     `tempoLocked` (booleans as 0/1), then the tempo columns of C5.
 

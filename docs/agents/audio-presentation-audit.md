@@ -162,3 +162,43 @@ and in cubes' center columns. Now the bassline also lifts every column of both s
   imyourgirl, 6 to 3 on syncopationbass2, which now passes).
 - On drums-128, a drum-only track whose kick the bassline also reads, the lifted floor holds a little between kicks, so
   a soft kick rises less above it: cubes lose 2 hits and bass-ink 2 to 4. That is the cost of the bass reading larger.
+
+## Trio color wave on the hub layers (2026-11-30)
+
+Trio gained the same `Focused` switch (default on, `trioFocused.ts`): each sheet keeps its spectrum shape, but what its
+nearest row reaches is scaled by its band's layer (bass: `bassline`, `kick` or `low`; mids: `mid`, `snare` or half the
+`lead`; highs: `high` or `hats`), and `brightness` eases the bars' tip tint. The reaction column is
+`trio-color-wave.shown`, the bass sheet's balanced level after the gate (equal to `out` with Focused off). One
+`debug:viz --seconds 40 --headless` run per cell, scored with `debug:summary --reaction trio-color-wave.shown`:
+
+| Track | Focused hits | Full hits | Focused off | Full off | Median reaction (focused / full) |
+|---|---|---|---|---|---|
+| imyourgirl | 65 of 75 (87%) | 70 of 75 (93%) | 17 | 30 (43% fewer) | 31 / 28 ms |
+| drums-128 | 31 of 63 (49%) | 17 of 63 (27%) | 3 | 46 (93% fewer) | 49 / 17 ms |
+| syncopationbass2 | 60 of 62 (97%) | 6 of 62 (10%) | 3 | 36 (92% fewer) | 60 / 68 ms |
+
+- Full mode's bass sheet barely falls between beats on drums-128 and syncopationbass2 (a sustained low end keeps it up),
+  so most of its "reactions" are wobble off the beat; focused lets it fall and rise on the bass events.
+- On imyourgirl focused misses 5 more beats than full: which beats, and why, is not yet looked into.
+
+## The dancer's bass gate on the hub layers (2026-11-30)
+
+The audio-hub-layers work recommended trying `layers.bassline` or `layers.kick` as the input of the dancer's bass gate.
+`npm run probe:gate-inputs` now steps both as candidates (`layerBassline`, `layerKick`, each straight into the gate,
+read from a `LayerReader` over the replay's own hub). Measured over 300 seeded random-bass patterns and the 16 kick
+tracks of `.debug-in`:
+
+| Input | False opens, 120 beats (bound 6) | False opens, 400 beats (bound 16) | Lock to first opening, sum over 16 tracks |
+|---|---|---|---|
+| `gateBass` (shipped) | 3 | 15 | 60.0 s |
+| `layerBassline` | 2 | 18 | 263.5 s |
+| `layerKick` | 3 | 12 | 88.7 s |
+
+- `layerBassline` breaks the 400-beat bound and opens late or never on most kick tracks, probably because it is
+  salience-gated: a bassline that repeats (exactly what the gate looks for) stops standing out from its own history.
+- `layerKick` opens fewer patterns and is faster on the synthetic drum tracks (drums-150 0.6 s against 3.0 s), but much
+  slower on real music (imyourgirl 9.0 s against 0.15 s, summer2000 21.6 s against 6.1 s, syncopationbass 7.2 s against
+  1.7 s). Through the dancer's bump envelope it was slower still (115.1 s).
+- So the dancer keeps `gateBass`. A combined gate (open on either) would sum the false opens past the bound, as
+  `twoGates` already does (28 at 400 beats).
+

@@ -2,6 +2,8 @@ import { type RefObject, useCallback, useRef } from 'react';
 import * as THREE from 'three';
 import { BANDS } from './trioColorWaveConfig';
 import { TrioColorWaveSheet } from './trioColorWaveSheet';
+import { stepTrioGates, stepTrioTipTint, TRIO_TIP_TINT_BASE } from './trioFocused';
+import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
 import type { TrioAllControlValues } from './trioLookControls';
 import { isHardwareForced, resolveTrioLookMode } from './trioLookMode';
 import type { CreateTrioEnhancedLook, ReducedMotionSource, TrioEnhancedLook } from './enhanced/trioEnhancedTypes';
@@ -41,6 +43,8 @@ interface TrioColorWaveSceneOptions {
     valuesRef: { readonly current: TrioAllControlValues };
     // The app-wide tracker. The standard path ignores it; the enhanced look reads beats and kick onsets from it.
     rhythm?: RhythmTracker;
+    // The hub's focused layers (acquired by the page): what the bars' heights follow while the Focused control is on.
+    layersReader: AudioHubLayersReader;
     // Called when the enhanced look's progress changes (never per frame): undefined while standard.
     onEnhancedStatus?: (status: EnhancedGraphicsStatus | undefined) => void;
     // A test seam for the lazy chunk; the page never passes it.
@@ -57,6 +61,7 @@ export function useTrioColorWaveScene(
         analyser,
         valuesRef,
         rhythm,
+        layersReader,
         onEnhancedStatus,
         loadEnhancedLook = loadDefaultLook,
         cameraLocked,
@@ -90,15 +95,22 @@ export function useTrioColorWaveScene(
         resetViewRef.current = orbit.reset;
 
         let boundAnalyser: AnalyserNode | undefined;
+        // Focused mode: each sheet's gate (BANDS order) and the tips' tint, preallocated.
+        const gates = new Float32Array(BANDS.length);
+        let tipTint = TRIO_TIP_TINT_BASE;
 
         // DEV only: the bass sheet is the last one, at the back.
         let unregisterProbe: (() => void) | undefined;
         if (import.meta.env.DEV) {
             const bassSheet = sheets[sheets.length - 1];
-            unregisterProbe = registerTelemetryProbe('trio-color-wave', ['in', 'peak', 'out'], (out) => {
+            // `shown` is the level after the focused gate (the reaction column), `focused` 1 or 0.
+            const columns = ['in', 'peak', 'out', 'focused', 'shown'];
+            unregisterProbe = registerTelemetryProbe('trio-color-wave', columns, (out) => {
                 out[0] = bassSheet.frameLevel;
                 out[1] = bassSheet.peak;
                 out[2] = bassSheet.balancedLevel;
+                out[3] = valuesRef.current.focused ? 1 : 0;
+                out[4] = bassSheet.shownLevel;
             });
         }
 
@@ -258,10 +270,21 @@ export function useTrioColorWaveScene(
                     boundAnalyser = source;
                 }
 
-                for (const sheet of sheets) {
-                    sheet.place(values.moveX, values.moveY);
-                    sheet.update(values);
+                // Focused: the bars stand only as tall as their band's layer, and the tips drift with the brightness. Off:
+                // the full spectrum as before, with the mesh's own tint.
+                if (values.focused) {
+                    layersReader.update();
+                    stepTrioGates(layersReader.layers, gates);
+                    tipTint = stepTrioTipTint(tipTint, layersReader.layers.brightness, delta / 1000);
+                } else {
+                    gates.fill(1);
+                    tipTint = TRIO_TIP_TINT_BASE;
                 }
+                sheets.forEach((sheet, index) => {
+                    sheet.place(values.moveX, values.moveY);
+                    sheet.update(values, gates[index]);
+                    sheet.setTipTint(tipTint);
+                });
 
                 if (look && mix !== mixTarget) {
                     const step = Math.min(lastDeltaSeconds, MAX_FADE_STEP_SECONDS) / FADE_SECONDS;

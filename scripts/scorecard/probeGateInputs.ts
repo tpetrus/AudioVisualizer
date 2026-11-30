@@ -28,7 +28,8 @@ Kick tracks: for every kick track in <folder> (default ${DEFAULT_DIR}), prints t
 input's first opening (the rest of the track if it never opens) and the sum per input.
 Inputs: gateBass (the hub's gate-input bass, shipped since S4), hubLowEnd (the hub's normalized low end, from the hub
 until S4), frameTimed (BassPulse's pre-hub chain read at the newest delivered worklet frame), prehub (BassPulse at the
-render time, before the hub) and twoGates (hubLowEnd and gateBass, open when either is).`;
+render time, before the hub), twoGates (hubLowEnd and gateBass, open when either is), and layerBassline and layerKick
+(the hub layers' bassline and kick, straight into the gate).`;
 
 interface ProbeArgs {
     patterns: number;

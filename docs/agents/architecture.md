@@ -104,8 +104,9 @@ visualizer render loop: hub.update() ─▶ hub.snapshot (one preallocated objec
 ### Hub layers: `hub/layers/` (focused signals)
 An opt-in reader on top of the hub that turns its snapshot, plus a few descriptors of its own analyser, into named
 musical layers a visualizer can react to without touching FFT bins. It is separate from the hub so the hub's snapshot
-(and everything the dancer and the scorecard read) stays as it is; only the visualizers that call it pay for it. Cubes
-and bass-ink use it by default (their `Focused` control; off restores their full-spectrum mapping). Contracts:
+(and everything the dancer and the scorecard read) stays as it is; only the visualizers that call it pay for it. Cubes,
+bass-ink and trio color wave use it by default (their `Focused` control; off restores their full-spectrum mapping).
+Trio keeps each sheet's spectrum shape and scales its height by the band's layer. Contracts:
 `docs/plans/audio-hub-layers/contracts.md`; types in `hub/layers/types.ts`.
 
 - **`useAudioHubLayers()`** returns the reader (`AudioHubLayersContext`, the `audioHubLayers` singleton by default;

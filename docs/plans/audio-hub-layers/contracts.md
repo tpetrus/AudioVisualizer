@@ -45,8 +45,20 @@ the contract. In short:
 
 ## C4 Frozen files (invariant)
 
-No diff in `app/features/audio/hub/types.ts`, `app/features/audio/hub/audioHub.ts`,
-`app/features/visualizers/dancing-character/**` and `app/features/visualizers/trio-color-wave/**`.
+No diff in `app/features/audio/hub/types.ts` and `app/features/audio/hub/audioHub.ts`.
+
+Amended 2026-11-30 (approved by the user): dancing-character and trio-color-wave were frozen too, as the plan's
+non-goal. The user then asked for the recommendations made for them, in this PR, so they are no longer frozen:
+
+- Trio color wave gains a `Focused` checkbox (section `Motion`, default `TRIO_FOCUSED_DEFAULT`, `true`, exported from
+  `trioFocused.ts`). Focused keeps each sheet's spectrum shape and scales what its nearest row reaches by its band's
+  layer (`stepTrioGates`: highs from `high`/`hats`, mids from `mid`/`snare` and half the `lead`, bass from
+  `bassline`/`kick`/`low`); `brightness` only eases the bars' tip tint (`stepTrioTipTint`), never a height. Off runs
+  today's path unchanged.
+- The dancer's bass gate may take a layer as its input only if `probe:gate-inputs` shows it within the gate specs'
+  false-open bounds and no slower from the lock on the kick tracks than `gateBass`, and `scorecard:check` passes.
+  Measured 2026-11-30 (`docs/agents/audio-presentation-audit.md`): neither `bassline` nor `kick` qualifies, so the
+  dancer is unchanged; `probe:gate-inputs` keeps both as candidates.
 
 ## Telemetry (DEV only)
 
