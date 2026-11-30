@@ -36,11 +36,21 @@ describe('stepCubesFocused', () => {
         ] as const;
         for (const [layer, first, last] of cases) {
             const levels = settle({ ...REST, [layer]: 1 });
+            // A kick or snare also lifts the other columns a little; the bassline and the hats stay in their own.
+            const elsewhere = layer === 'kick' || layer === 'snare' ? 0.5 : 0;
             for (let column = 0; column < 20; column++) {
-                if (column >= first && column <= last) expect(levels[column]).toBeGreaterThan(0.3);
-                else expect(levels[column]).toBe(0);
+                if (column >= first && column <= last) expect(levels[column]).toBeGreaterThan(elsewhere);
+                else expect(levels[column]).toBeCloseTo(elsewhere, 5);
             }
         }
+    });
+
+    it('lifts every column by a share of the louder drum hit, and the group above it', () => {
+        const levels = settle({ ...REST, kick: 0.5 });
+        expect(levels[0]).toBeCloseTo(0.25, 5);
+        expect(levels[19]).toBeCloseTo(0.25, 5);
+        expect(levels[8]).toBeGreaterThan(0.25);
+        expect(settle({ ...REST, hats: 1 })[0]).toBe(0);
     });
 
     it('shapes a group as a hill, not a flat block', () => {
@@ -58,14 +68,15 @@ describe('stepCubesFocused', () => {
         expect(Math.max(...loud)).toBeLessThanOrEqual(1);
     });
 
-    it('rises fast and falls by Smoothing', () => {
+    it('rises fast and falls by Smoothing, scaled down because the layers already fall on their own', () => {
         const levels = new Float32Array(20);
         stepCubesFocused(levels, { ...REST, bassline: 1 }, RESPONSE);
         const risen = levels[2];
         // 60% of the way up in one frame.
         expect(risen).toBeGreaterThan(0.3);
         stepCubesFocused(levels, REST, RESPONSE);
-        expect(levels[2]).toBeCloseTo(risen * 0.85, 5);
+        // RESPONSE's Smoothing 0.85 times the focused scale 0.6.
+        expect(levels[2]).toBeCloseTo(risen * 0.85 * 0.6, 5);
         const slow = new Float32Array(20).fill(0.8);
         const quick = new Float32Array(20).fill(0.8);
         stepCubesFocused(slow, REST, { ...RESPONSE, smoothing: 0.95 });

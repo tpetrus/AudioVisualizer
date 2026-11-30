@@ -12,10 +12,18 @@ const SNARE_END = 0.8;
 // A group's columns rise from this fraction of its layer to the full value in the middle of the group and fall back,
 // so a layer is a hill, not a flat block.
 const GROUP_EDGE = 0.4;
+// A kick or a snare also lifts every column by this share of its value, on top of its own group: the drum hit is the
+// most obvious rhythm in most music, and confined to a quarter of the columns a softer hit barely moved the skyline
+// (debug:viz on drums-128 missed the unaccented kicks). The hats stay in their group: they are too busy to move it all.
+const DRUM_SPREAD = 0.5;
 // The panel's default Sensitivity, which the focused grid treats as "1:1": a full layer reaches a full column there.
 const SENSITIVITY_REFERENCE = 0.6;
-// The same fast rise as the spectrum grid; the fall follows Smoothing.
+// The same fast rise as the spectrum grid; the fall follows Smoothing, scaled down. The layers already fall at their own
+// release (an onset layer within about a quarter of a second), so the grid's own smoothing only needs to soften that:
+// at the spectrum grid's full Smoothing a column was still a third of the way up when the next beat came, so beats
+// blurred into one another and a hit barely rose above the last one (measured on drums-128 with debug:viz).
 const RISE = 0.6;
+const FOCUSED_SMOOTHING_SCALE = 0.6;
 // Levels below this are snapped to 0, so the grid is exactly at rest rather than decaying forever.
 const REST_EPSILON = 1e-4;
 
@@ -34,7 +42,7 @@ export interface FocusedResponse {
 }
 
 // Fills `levels` (one value per column from the center outward) from the layers. Only bassline, kick, snare and hats
-// shape the heights; lead, brightness and the dominant layer never do (they are heuristics, not a primary pulse).
+// shape the heights (a kick or snare also lifts every column a little); lead, brightness and the dominant layer never do (they are heuristics, not a primary pulse).
 export function stepCubesFocused(
     levels: Float32Array,
     layers: Pick<HubLayers, 'bassline' | 'kick' | 'snare' | 'hats'>,
@@ -42,6 +50,8 @@ export function stepCubesFocused(
 ): void {
     const count = levels.length;
     const gain = sensitivity / SENSITIVITY_REFERENCE;
+    const fall = smoothing * FOCUSED_SMOOTHING_SCALE;
+    const drums = Math.max(layers.kick, layers.snare) * DRUM_SPREAD;
     for (let column = 0; column < count; column++) {
         const position = (column + 0.5) / count;
         let layer: number;
@@ -66,10 +76,10 @@ export function stepCubesFocused(
         }
         const along = (position - start) / (end - start);
         const shape = GROUP_EDGE + (1 - GROUP_EDGE) * Math.sin(Math.PI * along);
-        const target = Math.min(1, Math.max(0, layer * shape * gain));
+        const target = Math.min(1, Math.max(0, Math.max(layer * shape, drums) * gain));
 
         const level = levels[column];
-        const next = target > level ? level + (target - level) * RISE : level * smoothing + target * (1 - smoothing);
+        const next = target > level ? level + (target - level) * RISE : level * fall + target * (1 - fall);
         levels[column] = next < REST_EPSILON ? 0 : next;
     }
 }

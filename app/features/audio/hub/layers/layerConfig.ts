@@ -48,7 +48,9 @@ const ONSET_GATE: SalienceGateConfig = {
     deviationTau: 4,
     k: 0.5,
     floor: 0.05,
-    span: 0.4,
+    // Narrow enough that a moderate hit in a steady pattern (an unaccented kick, measured with debug:viz on drums-128)
+    // still reads as a clear hit rather than half of one.
+    span: 0.3,
     attackTau: 0.008,
     releaseTau: 0.16,
 };
