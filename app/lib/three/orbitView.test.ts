@@ -43,6 +43,22 @@ describe('createOrbitView', () => {
         expect(onViewChanged).toHaveBeenCalledWith(true);
     });
 
+    it('checkChanged reports a camera moved outside the controls, and an unmoved one not at all', () => {
+        const onViewChanged = vi.fn();
+        const { camera, view } = setup({ onViewChanged });
+
+        view.checkChanged();
+        expect(onViewChanged).not.toHaveBeenCalled();
+
+        camera.position.x = 5;
+        view.checkChanged();
+        expect(onViewChanged).toHaveBeenCalledTimes(1);
+        expect(onViewChanged).toHaveBeenCalledWith(true);
+
+        view.reset();
+        expect(onViewChanged).toHaveBeenLastCalledWith(false);
+    });
+
     it('only reports the change once while the view stays changed', () => {
         const onViewChanged = vi.fn();
         const { element, view } = setup({ onViewChanged });
