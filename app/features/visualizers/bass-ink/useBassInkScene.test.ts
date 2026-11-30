@@ -1402,6 +1402,20 @@ describe('useBassInkScene', () => {
                 expect(angleOf()).toBe(stopped);
             });
 
+            it('keeps the stars to their plain twinkle, and lets them follow the layers once it is off', () => {
+                const { frame, layers, scene, valuesRef } = mountScene();
+                valuesRef.current = { ...valuesRef.current, focused: true };
+                // The scene adds the shell, the core, the dust and the spray in this order.
+                const spark = ((scene.children[2] as Points).material as ShaderMaterial).uniforms.uSpark
+                    .value as Float32Array;
+                layers.set({ hats: 1 });
+                run(frame, 30);
+                expect(Math.max(...spark)).toBe(0);
+                listeners.forEach((listener) => listener({ matches: false }));
+                run(frame, 30);
+                expect(spark[0]).toBeGreaterThan(0.9);
+            });
+
             it('removes its listener on unmount', () => {
                 const { unmount } = mountScene();
                 expect(listeners).toHaveLength(1);
@@ -2228,16 +2242,33 @@ describe('useBassInkScene', () => {
             expect(Math.max(...sparkOf())).toBe(0);
         });
 
+        it('reports no outline detail without a source, rather than the last shape', () => {
+            const { frame, layers } = mountFocused(false);
+            layers.set({ hats: 1 });
+            for (let i = 0; i < 5; i++) frame();
+            expect(readProbe()[33]).toBe(1);
+            expect(readProbe()[35]).toBe(0);
+        });
+
         it("lifts the outline with the core's swell, written once the swell is known", () => {
             const { frame, layers, valuesRef } = mountFocused();
             layers.rest();
             for (let i = 0; i < 5; i++) frame();
             expect(Math.max(...newestRow())).toBe(0);
+            const write = vi.spyOn(SpectrumField.prototype, 'write');
             const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
                 out.swell = 1;
                 out.glow = 0;
             });
-            for (let i = 0; i < 20; i++) frame();
+            // The first frame with a swell already lifts the targets it writes: the write comes after the swell, not
+            // a frame late. And it writes once a frame.
+            frame();
+            expect(write).toHaveBeenCalledTimes(1);
+            const targets = write.mock.calls[0][0];
+            expect(Math.min(...targets)).toBeCloseTo(FOCUSED_SWELL_SPREAD, 5);
+            for (let i = 0; i < 19; i++) frame();
+            expect(write).toHaveBeenCalledTimes(20);
+            write.mockRestore();
             const row = newestRow();
             expect(Math.min(...row)).toBeGreaterThan(0.8 * FOCUSED_SWELL_SPREAD);
             // A round shell: no detail.

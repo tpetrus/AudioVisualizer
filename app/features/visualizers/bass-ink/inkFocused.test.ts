@@ -66,7 +66,7 @@ describe('inkFocused', () => {
         const { fake, layers, state, targets } = setup();
         fake.set({ lead: 1 });
         stepFocusedTargets(layers, 0, state, targets);
-        expect(Math.max(...targets)).toBeLessThanOrEqual(0.5);
+        expect(Math.max(...targets)).toBeLessThanOrEqual(0.25);
     });
 
     it('stays within 0..1 and treats bad values as 0', () => {
@@ -118,12 +118,19 @@ describe('inkFocused', () => {
     });
 
     it('keeps the texture layers low, so they never shape the outline as the bass and the drums do', () => {
-        const names = ['bassline', 'kick', 'low', 'mid', 'snare', 'lead', 'high', 'hats'] as const;
-        names.forEach((name, index) => {
-            const shaping = name === 'bassline' || name === 'kick' || name === 'snare';
-            if (shaping) expect(FOCUSED_GROUP_SCALE[index]).toBe(1);
-            else expect(FOCUSED_GROUP_SCALE[index]).toBeLessThanOrEqual(0.3);
-        });
+        // A full kick's own hill (above its 0.5 lift) against each texture layer's at the same full value.
+        const { fake, layers, state, targets } = setup();
+        fake.set({ kick: 1 });
+        stepFocusedTargets(layers, 0, state, targets);
+        const kickPeak = Math.max(...targets);
+        expect(kickPeak).toBeGreaterThan(0.6);
+        for (const name of ['low', 'mid', 'lead', 'high', 'hats'] as const) {
+            fake.rest();
+            fake.set({ [name]: 1 });
+            stepFocusedTargets(layers, 0, state, targets);
+            expect(Math.max(...targets)).toBeLessThanOrEqual(0.3);
+            expect(Math.max(...targets)).toBeLessThan(kickPeak / 2);
+        }
     });
 
     it('handles a column count that does not divide into the groups', () => {

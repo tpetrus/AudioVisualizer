@@ -436,7 +436,8 @@ export function useBassInkScene(
                     for (let column = 0; column < focusedTargets.length; column++) {
                         detail += Math.abs(focusedTargets[column] - mean);
                     }
-                    out[35] = focusedMode ? detail / focusedTargets.length : 0;
+                    // Without a source the targets are not written and would report the last frame's shape.
+                    out[35] = focusedMode && analyserRef.current ? detail / focusedTargets.length : 0;
                     // The stars' mean followed level: how much of the music's detail the background is showing.
                     const sparks = dust.sparkLevels;
                     let stars = 0;
@@ -729,8 +730,11 @@ export function useBassInkScene(
                     spray.emit(cloud, shellRadius * surface, sprayPerBurst, now, swellOut.swell);
                 }
                 spray.update(now, paletteShown, values.intensity);
-                if (focused) stepFocusedStars(layersReader.layers, starLevels);
-                dust.update(now, highLevel, paletteShown, focused ? starLevels : undefined);
+                // With reduced motion the stars get no levels, so they settle back to the plain slow twinkle: the
+                // sparks make single points flicker faster, which is motion the user asked not to see.
+                const sparking = focused && !reducedMotion;
+                if (sparking) stepFocusedStars(layersReader.layers, starLevels);
+                dust.update(now, highLevel, paletteShown, sparking ? starLevels : undefined);
 
                 postSettings.trails = values.trails;
                 postSettings.glow = values.glow;

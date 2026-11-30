@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { bassInkConfig } from './bassInkConfig';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import type { PalettePair } from './bassInkTypes';
 import { DUST_SPARK_GROUPS, DustField } from './dustField';
@@ -158,10 +159,16 @@ describe('DustField', () => {
             for (const count of counts) expect(count).toBeGreaterThan(900);
         });
 
+        it('has as many groups as the shaders have vec4 lanes', () => {
+            // uSpark and uSparkPhase are vec4 and the shader picks one of four lanes: a fifth group would get no spark.
+            expect(DUST_SPARK_GROUPS).toBe(4);
+        });
+
         it('keeps the whole field at its mean light with one group fully sparked, on the real points', () => {
-            // A busy hat line must never read as a flash: the sparked group swings around the same mean.
-            for (const seed of [1, 2, 3]) {
-                const geometry = new DustField(800, seed, 64).object.geometry;
+            // A busy hat line must never read as a flash: the sparked group swings around the same mean. The scene's
+            // seed, at the smallest field it builds (8000 points at most on a software renderer, 8% of them dust).
+            for (const seed of [bassInkConfig.director.formationSeed, 1, 2]) {
+                const geometry = new DustField(640, seed, 64).object.geometry;
                 const rand = geometry.getAttribute('aRand').array;
                 const group = geometry.getAttribute('aGroup').array;
                 for (const phase of [0, 0.3, 0.7]) {
@@ -170,7 +177,7 @@ describe('DustField', () => {
                         const spark = group[i] === 0 ? 1 : 0;
                         sum += dustTwinkle(rand[i], phase, config.twinkleDepth, spark, spark * 0.4, config.sparkDepth);
                     }
-                    expect(Math.abs(sum / rand.length - 1)).toBeLessThanOrEqual(0.03);
+                    expect(Math.abs(sum / rand.length - 1)).toBeLessThanOrEqual(0.025);
                 }
             }
         });

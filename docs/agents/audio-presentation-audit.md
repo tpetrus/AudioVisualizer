@@ -207,7 +207,7 @@ changes, focused look only:
 
 - The core's swell lifts every column by 0.45 of its value (`FOCUSED_SWELL_SPREAD`), under a full drum hit's 0.5 so a
   kick still rises out of it; the largest lift wins, as before.
-- The texture layers (low, mid, lead, high and hats) shape the outline at 0.2 to 0.3 of their old height; the
+- The texture layers (low, mid, lead, high and hats) shape the outline at 0.2 to 0.3 of their value (it was 0.5 to 1); the
   bassline, the kick and the snare keep theirs.
 
 One `debug:viz` run per cell, 30 s, scored on `bass-ink.field`. Alignment is the correlation of `field` with `swell`,
