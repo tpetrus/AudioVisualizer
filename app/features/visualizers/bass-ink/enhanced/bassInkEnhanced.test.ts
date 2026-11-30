@@ -17,7 +17,8 @@ const rec = vi.hoisted(() => {
         enabled = true;
         dispose = vi.fn();
     }
-    return { Pass, blooms: [] as unknown[], grades: [] as unknown[] };
+    // failGrade makes the next grade pass throw in its constructor.
+    return { Pass, blooms: [] as unknown[], grades: [] as unknown[], failGrade: false };
 });
 
 vi.mock('three/addons/postprocessing/ShaderPass.js', () => ({
@@ -25,6 +26,7 @@ vi.mock('three/addons/postprocessing/ShaderPass.js', () => ({
         uniforms: Record<string, { value: unknown }>;
         constructor(public shader: { uniforms: Record<string, { value: unknown }> }) {
             super();
+            if (rec.failGrade) throw new Error('grade failed');
             this.uniforms = shader.uniforms;
             rec.grades.push(this);
         }
@@ -59,7 +61,10 @@ type Bloom = Recorded & {
 type Grade = Recorded & { uniforms: Record<string, { value: unknown }> };
 
 function setup(size = { width: 800, height: 600 }, pixelRatio = 2) {
-    const renderer = { getPixelRatio: () => pixelRatio } as unknown as THREE.WebGLRenderer;
+    const renderer = {
+        getPixelRatio: () => pixelRatio,
+        debug: { onShaderError: null },
+    } as unknown as THREE.WebGLRenderer;
     const setExtraPasses = vi.fn();
     const post = { setExtraPasses } as unknown as BassInkPost;
     const cloud = new InkCloud(64, 1, 64);
@@ -165,7 +170,7 @@ describe('setEnabled', () => {
     });
 
     it('restores the strings the material had when it was attached, not the standard ones', () => {
-        const renderer = { getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer;
+        const renderer = { getPixelRatio: () => 1, debug: { onShaderError: null } } as unknown as THREE.WebGLRenderer;
         const post = { setExtraPasses: vi.fn() } as unknown as BassInkPost;
         const make = (tag: string) =>
             new THREE.ShaderMaterial({ vertexShader: `v-${tag}`, fragmentShader: `f-${tag}`, uniforms: {} });
@@ -192,16 +197,26 @@ describe('setEnabled', () => {
         expect(materials.shell.vertexShader).toBe(shaders.enhancedInkVertexShader);
     });
 
-    it('does not allocate when unchanged', () => {
-        const { handle } = setup();
+    it('creates nothing and hands the post nothing when unchanged', () => {
+        const { handle, materials, setExtraPasses } = setup();
         handle.setEnabled(true);
-        const before = process.memoryUsage().heapUsed;
-        for (let i = 0; i < 200000; i++) handle.setEnabled(true);
-        expect(process.memoryUsage().heapUsed - before).toBeLessThan(2_000_000);
+        const uniformCounts = Object.values(materials).map((m) => Object.keys(m.uniforms).length);
+        const defines = Object.values(materials).map((m) => m.defines);
+        for (let i = 0; i < 1000; i++) {
+            handle.setEnabled(true);
+            handle.setGlow(1);
+            handle.step(1 / 120);
+        }
+        // No new passes, no new uniforms, the same defines objects, and the post asked once (at the build).
+        expect(rec.blooms).toHaveLength(1);
+        expect(rec.grades).toHaveLength(1);
+        expect(setExtraPasses).toHaveBeenCalledTimes(1);
+        expect(Object.values(materials).map((m) => Object.keys(m.uniforms).length)).toEqual(uniformCounts);
+        Object.values(materials).forEach((m, i) => expect(m.defines).toBe(defines[i]));
     });
 
     it('leaves standard uniform values alone and adds the uEnh uniforms', () => {
-        const renderer = { getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer;
+        const renderer = { getPixelRatio: () => 1, debug: { onShaderError: null } } as unknown as THREE.WebGLRenderer;
         const post = { setExtraPasses: vi.fn() } as unknown as BassInkPost;
         const cloud = new InkCloud(8, 1, 64);
         const dust = new DustField(8, 1, 64);
@@ -282,17 +297,91 @@ describe('setGlow', () => {
 });
 
 describe('render scale', () => {
-    it('steps down one level per slow window and stops at the lowest', () => {
+    it('steps down one level per slow window while each step helps, and stops at the lowest', () => {
+        const { handle, bloom } = setup();
+        handle.setEnabled(true);
+        // A GPU-bound machine: each step makes the frames faster, but still over the budget.
+        feed(handle, 1 / 25, config.ENHANCED_FRAME_WINDOW);
+        expect(handle.renderScale).toBe(0.75);
+        feed(handle, 1 / 35, config.ENHANCED_FRAME_WINDOW);
+        expect(handle.renderScale).toBe(0.5);
+        feed(handle, 1 / 45, config.ENHANCED_FRAME_WINDOW * 3);
+        expect(handle.renderScale).toBe(0.5);
+        const [w] = bloom.sizes[bloom.sizes.length - 1];
+        expect(w).toBe(Math.round(1600 * config.ENHANCED_BLOOM_RESOLUTION_SHARE * 0.5 * 2));
+    });
+
+    it('undoes a step that did not make the frames faster and stops stepping (a 30 Hz display)', () => {
         const { handle, bloom } = setup();
         handle.setEnabled(true);
         feed(handle, SLOW, config.ENHANCED_FRAME_WINDOW);
         expect(handle.renderScale).toBe(0.75);
+        // Every frame still takes 1/30 s: the display holds them, not the GPU.
         feed(handle, SLOW, config.ENHANCED_FRAME_WINDOW);
-        expect(handle.renderScale).toBe(0.5);
-        feed(handle, SLOW, config.ENHANCED_FRAME_WINDOW * 3);
-        expect(handle.renderScale).toBe(0.5);
+        expect(handle.renderScale).toBe(1);
+        feed(handle, SLOW, config.ENHANCED_FRAME_WINDOW * 4);
+        expect(handle.renderScale).toBe(1);
         const [w] = bloom.sizes[bloom.sizes.length - 1];
-        expect(w).toBe(Math.round(1600 * config.ENHANCED_BLOOM_RESOLUTION_SHARE * 0.5 * 2));
+        expect(w).toBe(Math.round(1600 * config.ENHANCED_BLOOM_RESOLUTION_SHARE * 2));
+    });
+
+    it('keeps a step that helped, then undoes only the one that did not', () => {
+        const { handle } = setup();
+        handle.setEnabled(true);
+        feed(handle, 1 / 25, config.ENHANCED_FRAME_WINDOW);
+        feed(handle, 1 / 33, config.ENHANCED_FRAME_WINDOW);
+        expect(handle.renderScale).toBe(0.5);
+        // Display-bound now at 30 Hz: the last step gave nothing back.
+        feed(handle, 1 / 33, config.ENHANCED_FRAME_WINDOW);
+        expect(handle.renderScale).toBe(0.75);
+        feed(handle, 1 / 33, config.ENHANCED_FRAME_WINDOW * 3);
+        expect(handle.renderScale).toBe(0.75);
+    });
+
+    it('shrinks the sprites with each level and raises their gains so each point keeps its light', () => {
+        const { handle, materials } = setup();
+        handle.setEnabled(true);
+        const light = (m: THREE.ShaderMaterial) => {
+            const u = m.uniforms;
+            const area = (u.uEnhSpriteScale.value as number) ** 2;
+            return [u.uEnhBody, u.uEnhHalo, u.uEnhCoreGain].map((g) => (g.value as number) * area);
+        };
+        const full = Object.values(materials).map(light);
+        expect(materials.shell.uniforms.uEnhSpriteScale.value).toBe(config.ENHANCED_INK.spriteScale);
+
+        feed(handle, 1 / 25, config.ENHANCED_FRAME_WINDOW);
+        feed(handle, 1 / 35, config.ENHANCED_FRAME_WINDOW);
+        const lowest = config.ENHANCED_POINT_SCALES[2];
+        expect(materials.shell.uniforms.uEnhSpriteScale.value).toBeCloseTo(
+            config.ENHANCED_INK.spriteScale * lowest,
+            12,
+        );
+        expect(materials.dust.uniforms.uEnhSpriteScale.value).toBeCloseTo(
+            config.ENHANCED_DUST.spriteScale * lowest,
+            12,
+        );
+        expect(materials.spray.uniforms.uEnhSpriteScale.value).toBeCloseTo(
+            config.ENHANCED_SPRAY.spriteScale * lowest,
+            12,
+        );
+        Object.values(materials).forEach((m, i) => {
+            light(m).forEach((value, j) => expect(value).toBeCloseTo(full[i][j], 12));
+        });
+    });
+
+    it('gives materials attached after a step the current level', () => {
+        const { handle } = setup();
+        handle.setEnabled(true);
+        feed(handle, 1 / 25, config.ENHANCED_FRAME_WINDOW);
+        const cloud = new InkCloud(8, 9, 64);
+        const core = new InkCloud(8, 10, 64);
+        const dust = new DustField(8, 9, 64);
+        const spray = new SprayPool(8, 9, 64);
+        handle.setMaterials({ shell: cloud.material, core: core.material, dust: dust.material, spray: spray.material });
+        expect(cloud.material.uniforms.uEnhSpriteScale.value).toBeCloseTo(
+            config.ENHANCED_INK.spriteScale * config.ENHANCED_POINT_SCALES[1],
+            12,
+        );
     });
 
     it('waits for a full window, never steps on fast frames and never steps back up', () => {
@@ -304,6 +393,7 @@ describe('render scale', () => {
         expect(handle.renderScale).toBe(1);
         feed(handle, SLOW, 1);
         expect(handle.renderScale).toBe(0.75);
+        // The step helped (fast frames now), so it stays, and fast frames never step back up.
         feed(handle, FAST, config.ENHANCED_FRAME_WINDOW * 5);
         expect(handle.renderScale).toBe(0.75);
     });
@@ -426,6 +516,185 @@ describe('setMaterials', () => {
     });
 });
 
+describe('shader errors', () => {
+    type Handler = (gl: unknown, program: unknown, vertex: unknown, fragment: unknown) => void;
+    // A context whose shaders are plain strings, so getShaderSource can hand them back.
+    const gl = {
+        getShaderSource: (shader: string) => shader,
+        getProgramInfoLog: () => 'link failed',
+        getShaderInfoLog: () => '',
+    };
+    function withHandler(previous: Handler | null = null) {
+        const debug: { onShaderError: Handler | null } = { onShaderError: previous };
+        const renderer = { getPixelRatio: () => 1, debug } as unknown as THREE.WebGLRenderer;
+        const post = { setExtraPasses: vi.fn() } as unknown as BassInkPost;
+        const cloud = new InkCloud(8, 1, 64);
+        const core = new InkCloud(8, 2, 64);
+        const dust = new DustField(8, 1, 64);
+        const spray = new SprayPool(8, 1, 64);
+        const materials = { shell: cloud.material, core: core.material, dust: dust.material, spray: spray.material };
+        const handle = buildBassInkEnhanced({ renderer, post, size: { width: 100, height: 100 } }, materials);
+        const fire = (vertex: string, fragment: string) => debug.onShaderError!(gl, {}, vertex, fragment);
+        return { debug, handle, materials, fire };
+    }
+
+    it('installs a handler, and on its own program puts the standard look back, warns once and stays off', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { debug, handle, materials, fire } = withHandler();
+        expect(debug.onShaderError).toBeTypeOf('function');
+        handle.setEnabled(true);
+        expect(materials.shell.vertexShader).toBe(shaders.enhancedInkVertexShader);
+
+        fire(shaders.enhancedInkVertexShader, shaders.enhancedInkFragmentShader);
+        expect(handle.failed).toBe(true);
+        expect(handle.enabled).toBe(false);
+        expect(materials.shell.vertexShader).toBe(inkVertexShader);
+        expect(materials.shell.defines.BASS_INK_ENHANCED).toBeUndefined();
+        expect(warn).toHaveBeenCalledTimes(1);
+
+        // A second failing program (the dust, the grade) warns no more, and switching on does nothing.
+        fire(shaders.gradeVertexShader, shaders.gradeFragmentShader);
+        handle.setEnabled(true);
+        expect(handle.enabled).toBe(false);
+        expect(materials.shell.vertexShader).toBe(inkVertexShader);
+        expect(warn).toHaveBeenCalledTimes(1);
+        warn.mockRestore();
+    });
+
+    it('recognizes the grade pass program by its uEnh uniforms', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { handle, fire } = withHandler();
+        handle.setEnabled(true);
+        fire(shaders.gradeVertexShader, shaders.gradeFragmentShader);
+        expect(handle.failed).toBe(true);
+        warn.mockRestore();
+    });
+
+    it('hands any other program to the previous handler, or logs it as three.js would', () => {
+        const previous = vi.fn();
+        const chained = withHandler(previous);
+        chained.fire(inkVertexShader, inkFragmentShader);
+        expect(previous).toHaveBeenCalledWith(gl, {}, inkVertexShader, inkFragmentShader);
+        expect(chained.handle.failed).toBe(false);
+
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const plain = withHandler();
+        plain.fire(dustVertexShader, dustFragmentShader);
+        expect(error).toHaveBeenCalledTimes(1);
+        expect(error.mock.calls[0][0]).toContain('Shader Error');
+        expect(plain.handle.failed).toBe(false);
+        error.mockRestore();
+    });
+
+    it('puts the previous handler back on dispose, unless something replaced it since', () => {
+        const previous = vi.fn();
+        const first = withHandler(previous);
+        first.handle.dispose();
+        expect(first.debug.onShaderError).toBe(previous);
+
+        const second = withHandler(previous);
+        const later = vi.fn();
+        second.debug.onShaderError = later;
+        second.handle.dispose();
+        expect(second.debug.onShaderError).toBe(later);
+    });
+
+    it('ignores its own programs after dispose', () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { handle, debug } = withHandler();
+        const handler = debug.onShaderError!;
+        handle.dispose();
+        handler(gl, {}, shaders.enhancedInkVertexShader, shaders.enhancedInkFragmentShader);
+        expect(handle.failed).toBe(false);
+        error.mockRestore();
+    });
+
+    it('no standard shader reads a uEnh uniform or names the define, so none is mistaken for the look', () => {
+        for (const source of [
+            inkVertexShader,
+            inkFragmentShader,
+            dustVertexShader,
+            dustFragmentShader,
+            sprayVertexShader,
+            sprayFragmentShader,
+        ]) {
+            expect(source).not.toContain('uEnh');
+            expect(source).not.toContain('BASS_INK_ENHANCED');
+        }
+    });
+});
+
+describe('a build that throws', () => {
+    // A material whose uniforms cannot take the uEnh additions, so attaching it throws after the passes went to the post.
+    function brokenMaterial(): THREE.ShaderMaterial {
+        const material = new THREE.ShaderMaterial({ vertexShader: 'void main() {}', fragmentShader: 'void main() {}' });
+        material.uniforms = Object.freeze({}) as Record<string, THREE.IUniform>;
+        return material;
+    }
+    const renderer = { getPixelRatio: () => 1, debug: { onShaderError: null } } as unknown as THREE.WebGLRenderer;
+    const size = { width: 100, height: 100 };
+
+    it('takes its passes out of the post, frees them, restores attached materials and rethrows', () => {
+        const setExtraPasses = vi.fn();
+        const post = { setExtraPasses } as unknown as BassInkPost;
+        const cloud = new InkCloud(8, 1, 64);
+        const dust = new DustField(8, 1, 64);
+        expect(() =>
+            buildBassInkEnhanced(
+                { renderer, post, size },
+                { shell: cloud.material, core: cloud.material, dust: dust.material, spray: brokenMaterial() },
+            ),
+        ).toThrow(TypeError);
+        // The shader-error handler is installed last, so a throwing build never leaves it behind.
+        expect((renderer as unknown as { debug: { onShaderError: unknown } }).debug.onShaderError).toBeNull();
+        const bloom = rec.blooms[0] as Bloom;
+        const grade = rec.grades[0] as Grade;
+        expect(setExtraPasses.mock.calls.map((call) => call[0] as unknown)).toEqual([[bloom, grade], []]);
+        expect(bloom.dispose).toHaveBeenCalledTimes(1);
+        expect(grade.dispose).toHaveBeenCalledTimes(1);
+        expect(cloud.material.vertexShader).toBe(inkVertexShader);
+        expect(cloud.material.defines.BASS_INK_ENHANCED).toBeUndefined();
+    });
+
+    it('rethrows the original error even when undoing fails too', () => {
+        const setExtraPasses = vi.fn((passes: unknown[]) => {
+            if (passes.length === 0) throw new Error('post gone');
+        });
+        const post = { setExtraPasses } as unknown as BassInkPost;
+        const cloud = new InkCloud(8, 1, 64);
+        expect(() =>
+            buildBassInkEnhanced(
+                { renderer, post, size },
+                { shell: cloud.material, core: cloud.material, dust: brokenMaterial(), spray: brokenMaterial() },
+            ),
+        ).toThrow(TypeError);
+        expect((rec.blooms[0] as Bloom).dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it('frees the bloom when the grade pass cannot be built, and hands the post no pass', () => {
+        const setExtraPasses = vi.fn();
+        const post = { setExtraPasses } as unknown as BassInkPost;
+        rec.failGrade = true;
+        try {
+            expect(() =>
+                buildBassInkEnhanced(
+                    { renderer, post, size },
+                    {
+                        shell: new InkCloud(8, 1, 64).material,
+                        core: new InkCloud(8, 2, 64).material,
+                        dust: new DustField(8, 1, 64).material,
+                        spray: new SprayPool(8, 1, 64).material,
+                    },
+                ),
+            ).toThrow('grade failed');
+        } finally {
+            rec.failGrade = false;
+        }
+        expect((rec.blooms[0] as Bloom).dispose).toHaveBeenCalledTimes(1);
+        expect(setExtraPasses.mock.calls.map((call) => call[0] as unknown)).toEqual([[]]);
+    });
+});
+
 describe('dispose', () => {
     it('restores the standard look, clears the extra passes and frees each pass once, idempotently', () => {
         const { handle, materials, setExtraPasses, bloom, grade } = setup();
@@ -461,6 +730,42 @@ describe('shaders', () => {
 
     it.each(pairs)('%s: the fragment stage has no time or music input', (_name, _vertex, fragment) => {
         expect(fragment).not.toMatch(/uTime|uKick|uSpectrum|uHigh\b|uMid\b|uSwell\b|uPunch|uBreath/);
+    });
+
+    // Every input the music or time can reach is a standard uniform, so a variant may only add constant `uEnh*` ones.
+    // Checked per stage against the standard shaders of the same kind: a new music input in either stage fails here.
+    const uniforms = (source: string) => [...source.matchAll(/^\s*uniform\s+\w+\s+(\w+)/gm)].map((m) => m[1]);
+    const standardPairs: [string, string, string, string, string][] = [
+        ['ink', inkVertexShader, inkFragmentShader, shaders.enhancedInkVertexShader, shaders.enhancedInkFragmentShader],
+        [
+            'dust',
+            dustVertexShader,
+            dustFragmentShader,
+            shaders.enhancedDustVertexShader,
+            shaders.enhancedDustFragmentShader,
+        ],
+        [
+            'spray',
+            sprayVertexShader,
+            sprayFragmentShader,
+            shaders.enhancedSprayVertexShader,
+            shaders.enhancedSprayFragmentShader,
+        ],
+    ];
+    it.each(standardPairs)(
+        '%s: both stages add only uEnh uniforms over the standard shaders',
+        (_name, vertex, fragment, enhancedVertex, enhancedFragment) => {
+            // A stage may read a uniform either standard stage already had: the value is the same one.
+            const standard = new Set([...uniforms(vertex), ...uniforms(fragment)]);
+            for (const name of [...uniforms(enhancedVertex), ...uniforms(enhancedFragment)]) {
+                if (standard.has(name)) continue;
+                expect(name).toMatch(/^uEnh/);
+            }
+        },
+    );
+
+    it('the grade pass reads only its input image and uEnh constants', () => {
+        for (const name of uniforms(shaders.gradeFragmentShader)) expect(name).toMatch(/^(tDiffuse|uEnh\w+)$/);
     });
 
     it('the ink variant keeps every varying and uniform the standard vertex shader declares', () => {
