@@ -61,7 +61,7 @@ const LEAD_GATE: SalienceGateConfig = {
     floor: 0.06,
     span: 0.3,
     attackTau: 0.05,
-    releaseTau: 0.6,
+    releaseTau: 0.4,
 };
 
 export const LAYER_GATES: Readonly<Record<GatedLayer, SalienceGateConfig>> = {
@@ -86,3 +86,41 @@ export const LAYER_MAX_STEP_SECONDS = 0.25;
 // The layer analyser: the window, and the hop in samples of audio time after which the next one is taken.
 export const LAYER_FFT_SIZE = 2048;
 export const LAYER_HOP_SAMPLES = LAYER_FFT_SIZE / 2;
+
+// Descriptors (lead, percussive, brightness), computed once per analyser hop.
+
+// Hops of spectrum kept for the harmonic median, and the time window the median runs over. A window in seconds, not in
+// frames, so the result does not depend on the render rate; the capacity covers it at the highest sample rate in use.
+export const DESCRIPTOR_HISTORY_HOPS = 24;
+export const HARMONIC_WINDOW_SECONDS = 0.2;
+// Fewer hops than this in the window cannot tell a steady partial from a hit: the percussive value then comes from the
+// hub's onsets instead.
+export const HARMONIC_MIN_HOPS = 3;
+
+// The band the lead is looked for in, and the range the centroid is normalized over (on a log scale).
+export const LEAD_MIN_HZ = 300;
+export const LEAD_MAX_HZ = 4000;
+export const BRIGHTNESS_MIN_HZ = 200;
+export const BRIGHTNESS_MAX_HZ = 8000;
+
+// A hop's mean power per bin, in dB, below which the descriptors read 0 (room hiss, silence) and above which, by
+// LEVEL_SPAN_DB, they count in full. Music read from the analyser sits well above the floor.
+export const LEVEL_FLOOR_DB = -90;
+export const LEVEL_SPAN_DB = 20;
+
+// Added to every power before the flatness's logarithm, so empty bins do not send the geometric mean to 0.
+export const FLATNESS_EPSILON = 1e-14;
+
+// Time constants, in seconds, of the descriptors' followers. The lead is held for a while after the tone stops; the
+// percussive value follows hits quickly and falls slower; brightness is a slow shaping value.
+export const LEAD_RISE_TAU = 0.1;
+export const LEAD_FALL_TAU = 0.4;
+export const PERCUSSIVE_RISE_TAU = 0.03;
+export const PERCUSSIVE_FALL_TAU = 0.15;
+export const BRIGHTNESS_TAU = 0.15;
+
+// Hops kept, with their descriptors, for the read at the hub's render time (about a second at 48 kHz).
+export const DESCRIPTOR_RING_HOPS = 96;
+
+// The percussive fallback needs this much mean band energy to say anything: below it the hub is at rest.
+export const FALLBACK_MIN_BAND_ENERGY = 0.02;
