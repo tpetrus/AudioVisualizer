@@ -467,6 +467,14 @@ export function useBassInkScene(
                 return;
             }
             if (enhancedFailed) return;
+            // A shader of the look failed while rendering; the look already went back to the standard shaders and logged
+            // it. It stays failed (the same sources would fail again), so turning the preference off and on reports the
+            // error again instead of retrying.
+            if (enhancedLook?.failed) {
+                enhancedFailed = true;
+                reportEnhanced('error');
+                return;
+            }
             if (!enhancedLook) {
                 if (!enhancedLoading) loadEnhanced();
                 return;
@@ -502,6 +510,9 @@ export function useBassInkScene(
                 // Locking again puts the camera back at its starting spot, exactly as Reset view does; otherwise the
                 // dragged pose would stay and Reset view would still show.
                 if (locked && !wasLocked) resetCamera();
+                // Unlocking holds the camera wherever the auto-orbit left it, which is off the starting pose, so Reset view
+                // shows at once instead of only after the first drag.
+                if (!locked && wasLocked) orbit.checkChanged();
                 wasLocked = locked;
 
                 // The scene clock sums clamped deltas, so a stall cannot make the envelopes or the fades jump.
