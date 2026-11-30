@@ -11,9 +11,11 @@ import { blur, createKernel, type BandLevels } from '~/features/visualizers/shar
 const GROUP_LAYERS = ['bassline', 'kick', 'low', 'mid', 'snare', 'lead', 'high', 'hats'] as const;
 export const FOCUSED_GROUP_COUNT = GROUP_LAYERS.length;
 
-// How tall each group's hill gets at a layer value of 1. The lead is a guess at a voice, so it never dominates the
-// picture; the broad band layers are a little lower than the event layers so a hit still stands out of the bed.
-export const FOCUSED_GROUP_SCALE: readonly number[] = [1, 1, 0.8, 0.85, 1, 0.5, 0.85, 1];
+// How tall each group's hill gets at a layer value of 1. Only the bassline, the kick and the snare shape the outline at
+// full height. The broad bands, the lead and the hats are only texture: at 0.8 to 1 every hat and partial bent its own
+// part of the outline, so the shell looked busy and muddy beside the core, which only swells with the bass (user
+// feedback, measured with the probe's `detail` column).
+export const FOCUSED_GROUP_SCALE: readonly number[] = [1, 1, 0.3, 0.3, 1, 0.2, 0.3, 0.3];
 
 // A kick or a snare also lifts every column by this share of its value, on top of its own group: the drum hit is the
 // most obvious rhythm in most music, and confined to an eighth of the outline it barely moved the cloud (debug:viz on
@@ -24,6 +26,11 @@ export const FOCUSED_DRUM_SPREAD = 0.5;
 // bassline confined to its eighth of the outline the bass showed almost only in the core's swell. Now a new or louder
 // bass note pushes the whole outer shape out; its own group still rises highest.
 export const FOCUSED_BASS_SPREAD = 0.6;
+
+// The core's bass swell (swellFromBump) lifts every column by up to this share too, so the shell grows and shrinks with
+// the core rather than on its own: with only the layers, the outline's size followed the swell on syncopationbass2 but
+// not at all on drums-128 (correlation 0.06) or no-kick-124 (-0.43).
+export const FOCUSED_SWELL_SPREAD = 0.45;
 
 // The lead only adds a little to the orbit's mid level, for the same reason it is small on the outline.
 const LEAD_ORBIT_SHARE = 0.5;
@@ -94,9 +101,10 @@ export function createInkFocusedState(columns: number, blurSigma: number): InkFo
     return { groupOf, hill, raw: new Float32Array(columns), kernel: createKernel(blurSigma) };
 }
 
-// Writes the field's per-column targets (0..1) from the layers: a hill per layer, blurred, with the bassline, a kick or a
-// snare also lifting every column (whichever lifts most). Every layer at 0 gives all 0.
-export function stepFocusedTargets(layers: HubLayers, state: InkFocusedState, out: Float32Array): void {
+// Writes the field's per-column targets (0..1) from the layers and the core's swell (0..1): a hill per layer, blurred,
+// with the swell, the bassline, a kick or a snare also lifting every column (whichever lifts most). Every layer and the
+// swell at 0 give all 0.
+export function stepFocusedTargets(layers: HubLayers, swell: number, state: InkFocusedState, out: Float32Array): void {
     const { groupOf, hill, raw } = state;
     for (let column = 0; column < raw.length; column++) {
         const group = groupOf[column];
@@ -106,6 +114,7 @@ export function stepFocusedTargets(layers: HubLayers, state: InkFocusedState, ou
     const spread = Math.max(
         Math.max(clamp01(layers.kick), clamp01(layers.snare)) * FOCUSED_DRUM_SPREAD,
         clamp01(layers.bassline) * FOCUSED_BASS_SPREAD,
+        clamp01(swell) * FOCUSED_SWELL_SPREAD,
     );
     for (let column = 0; column < out.length; column++) {
         out[column] = Math.min(1, Math.max(out[column], spread));

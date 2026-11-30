@@ -12,6 +12,7 @@ import { FakeRenderer } from '~/test/fakeThree';
 import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAudio';
 import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import { getActivePlayback, type FilePlayback } from '~/features/audio/devFileSource';
+import * as bassInkBass from './bassInkBass';
 import { bassInkConfig } from './bassInkConfig';
 import { bassInkControls, type BassInkControlValues } from './bassInkControls';
 import { MAX_HUE_CYCLES_PER_SECOND } from './bassInkColor';
@@ -19,6 +20,7 @@ import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { writeOrbitPose } from './bassInkOrbit';
 import { FORMATION_COUNT, type DirectorCue, type PalettePair } from './bassInkTypes';
 import { formationOuterRadius, grownFitScale } from './framing';
+import { FOCUSED_SWELL_SPREAD } from './inkFocused';
 import { SprayPool } from './sprayPool';
 import { SpectrumField } from './spectrumField';
 import { readBandLevels } from '~/features/visualizers/shared/bandLevels';
@@ -278,7 +280,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(35);
+    const out = new Float32Array(36);
     probeRead()(out);
     return out;
 }
@@ -1511,6 +1513,7 @@ describe('useBassInkScene', () => {
                     'renderScale',
                     'focused',
                     'field',
+                    'detail',
                 ],
                 expect.any(Function),
             );
@@ -1952,16 +1955,17 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('field');
-            expect(columns.at(-2)).toBe('focused');
-            expect(columns.at(-3)).toBe('renderScale');
-            expect(columns.at(-4)).toBe('enhancedActive');
-            expect(columns.at(-5)).toBe('orbitSpeed');
-            expect(columns.at(-6)).toBe('orbitAngle');
-            expect(columns.at(-7)).toBe('viewYaw');
-            expect(columns.at(-8)).toBe('viewTilt');
-            expect(columns.at(-9)).toBe('postActive');
-            expect(columns.at(-10)).toBe('sprayLive');
+            expect(columns.at(-1)).toBe('detail');
+            expect(columns.at(-2)).toBe('field');
+            expect(columns.at(-3)).toBe('focused');
+            expect(columns.at(-4)).toBe('renderScale');
+            expect(columns.at(-5)).toBe('enhancedActive');
+            expect(columns.at(-6)).toBe('orbitSpeed');
+            expect(columns.at(-7)).toBe('orbitAngle');
+            expect(columns.at(-8)).toBe('viewYaw');
+            expect(columns.at(-9)).toBe('viewTilt');
+            expect(columns.at(-10)).toBe('postActive');
+            expect(columns.at(-11)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2196,8 +2200,32 @@ describe('useBassInkScene', () => {
             layers.set({ hats: 1 });
             for (let i = 0; i < 40; i++) frame();
             const hatsRow = newestRow();
-            expect(Math.max(...hatsRow.slice(-group))).toBeGreaterThan(0.5);
+            // The hats are texture only: a low hill in their own group, nothing at the bass end.
+            expect(Math.max(...hatsRow.slice(-group))).toBeGreaterThan(0.15);
+            expect(Math.max(...hatsRow.slice(-group))).toBeLessThanOrEqual(0.3);
             expect(Math.max(...hatsRow.slice(0, 2 * group))).toBeLessThan(0.05);
+            // A lumpy outline reports its detail; the standard look reports none.
+            expect(readProbe()[35]).toBeGreaterThan(0);
+        });
+
+        it("lifts the outline with the core's swell, written once the swell is known", () => {
+            const { frame, layers, valuesRef } = mountFocused();
+            layers.rest();
+            for (let i = 0; i < 5; i++) frame();
+            expect(Math.max(...newestRow())).toBe(0);
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = 1;
+                out.glow = 0;
+            });
+            for (let i = 0; i < 20; i++) frame();
+            const row = newestRow();
+            expect(Math.min(...row)).toBeGreaterThan(0.8 * FOCUSED_SWELL_SPREAD);
+            // A round shell: no detail.
+            expect(readProbe()[35]).toBeCloseTo(0, 5);
+            swell.mockRestore();
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame();
+            expect(readProbe()[35]).toBe(0);
         });
 
         it('lets the mid and high texture follow the layers, not the tracker band onsets', () => {

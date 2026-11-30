@@ -199,6 +199,34 @@ A ring starts when its layer rises through 0.25 after falling below 0.15, so one
 - The median reaction is 38 to 60 ms, a little later than before (31 to 52 ms): a ring follows its layer up for its
   first 0.06 s before its strength is known.
 
+### Bass-ink's shell following its core (2026-11-30)
+
+The core swells with the hub's bass bump (`swellFromBump`) and reads clearly, but in the focused look the shell's
+outline had its own mind: every layer bent its own eighth of it, and its size barely followed the core's swell. Two
+changes, focused look only:
+
+- The core's swell lifts every column by 0.45 of its value (`FOCUSED_SWELL_SPREAD`), under a full drum hit's 0.5 so a
+  kick still rises out of it; the largest lift wins, as before.
+- The texture layers (low, mid, lead, high and hats) shape the outline at 0.2 to 0.3 of their old height; the
+  bassline, the kick and the snare keep theirs.
+
+One `debug:viz` run per cell, 30 s, scored on `bass-ink.field`. Alignment is the correlation of `field` with `swell`,
+and detail is the mean of the probe's new `detail` column:
+
+| Track | Alignment before, after | Detail before, after | Hits before, after | Off-beat before, after |
+|---|---|---|---|---|
+| imyourgirl | 0.68, 0.86 | 0.048, 0.009 | 51, 52 | 8, 6 |
+| drums-128 | 0.06, 0.57 | 0.052, 0.009 | 48, 39 | 0, 2 |
+| syncopationbass2 | 0.91, 0.90 | 0.031, 0.012 | 61, 62 | 2, 2 |
+| no-kick-124 | -0.43, 0.47 | 0.064, 0.006 | 32, 27 | 1, 14 |
+
+- The shell now grows and shrinks with the core on every track, and its outline is five to ten times rounder.
+- The core itself follows the bass notes, not the beat: on drums-128 its swell hits 19 of 63 beats with 29 off, and on
+  no-kick-124 1 of 61 with 30 off. Where it is off the beat the shell now partly is too: drums-128 loses 9 hits and
+  no-kick-124 reacts 14 times off the clicks. That is the cost of the shell reading as one body with the core.
+- A swell lift of 0.8, above the drums, aligned the shell even more (0.79 to 0.88) but took the beat out of it on those
+  two tracks (19 of 63 and 1 of 61 hits), so 0.45 was kept.
+
 ## Trio color wave on the hub layers (2026-11-30)
 
 Trio gained the same `Focused` switch (default on, `trioFocused.ts`): each sheet keeps its spectrum shape, but what its

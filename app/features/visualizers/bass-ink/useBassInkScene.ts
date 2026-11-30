@@ -379,6 +379,7 @@ export function useBassInkScene(
                     'renderScale',
                     'focused',
                     'field',
+                    'detail',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -417,6 +418,16 @@ export function useBassInkScene(
                     out[32] = enhancedLook ? enhancedLook.renderScale : 1;
                     out[33] = focusedMode ? 1 : 0;
                     out[34] = field.newestMean();
+                    // How uneven the focused outline is: the columns' mean distance from their mean. 0 is a round shell
+                    // that only grows and shrinks; the rest is shape the eye has to follow (0 in the standard look).
+                    let mean = 0;
+                    for (let column = 0; column < focusedTargets.length; column++) mean += focusedTargets[column];
+                    mean /= focusedTargets.length;
+                    let detail = 0;
+                    for (let column = 0; column < focusedTargets.length; column++) {
+                        detail += Math.abs(focusedTargets[column] - mean);
+                    }
+                    out[35] = focusedMode ? detail / focusedTargets.length : 0;
                 },
             );
         }
@@ -539,9 +550,8 @@ export function useBassInkScene(
                     lastLevel = bassLevel(spectrum, bassBins);
                     const binHz = source.context.sampleRate / source.fftSize;
                     if (focused) {
-                        // The spectrum above is read only for the bass level the set director's energy follows.
-                        stepFocusedTargets(layersReader.layers, focusedState, focusedTargets);
-                        field.write(focusedTargets, dt);
+                        // The spectrum above is read only for the bass level the set director's energy follows. The
+                        // field is written below, once the core's swell for this frame is known.
                         stepFocusedBands(layersReader.layers, bandLevels);
                     } else {
                         field.update(spectrum, binHz, dt);
@@ -567,6 +577,11 @@ export function useBassInkScene(
                 lastGateRaw = source ? hub.snapshot.gateBass.pulse : 0;
                 lastGateBass = source ? bump.step(lastGateRaw, dt) : 0;
                 swellFromBump(lastGateBass, swellOut);
+                if (source && focused) {
+                    // The outline swells with the core, so the two read as one body (see FOCUSED_SWELL_SPREAD).
+                    stepFocusedTargets(layersReader.layers, swellOut.swell, focusedState, focusedTargets);
+                    field.write(focusedTargets, dt);
+                }
                 stepBassGate(lastGateBass, state, clock.locked, bassGate, gateDt);
                 const kickFired = kickRing.update(bassGate, now);
                 if (kickFired) {
