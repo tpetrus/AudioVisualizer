@@ -139,3 +139,26 @@ reactions, and still hits at least half the beats on the no-kick track.
   migration check's 10 ms; moving the layer features into the worklet (the plan's O2, its Q2) is the way to win it back.
 - The tuning behind these numbers: the onset gates' `span` is 0.3, cubes' focused fall is its Smoothing scaled by 0.6,
   and a kick or snare lifts every column of both scenes by half its value (`DRUM_SPREAD`, `FOCUSED_DRUM_SPREAD`).
+
+### With the bassline spread (2026-11-30)
+
+DJ sets are bass-forward, and with the bassline confined to its own columns the bass showed mostly in bass-ink's core
+and in cubes' center columns. Now the bassline also lifts every column of both scenes by 0.6 of its value (`BASS_SPREAD`,
+`FOCUSED_BASS_SPREAD`), more than a drum hit's 0.5; the larger lift wins and the two never add. The focused cells again
+(full mode did not change, so its columns above still hold):
+
+| Scene | Track | Focused hits | Focused off (full) | Median reaction | Result |
+|---|---|---|---|---|---|
+| cubes | drums-128 | 56 of 61 (92%) | 4 (21) | 52 ms | hit share 5 short |
+| cubes | imyourgirl | 72 of 75 (96%) | 20 (31) | 31 ms | pass |
+| cubes | syncopationbass2 | 59 of 61 (97%) | 3 (20) | 49 ms | pass |
+| cubes | no-kick-124 | 32 of 59 (54%) | 3 (30) | 50 ms | pass |
+| bass-ink | drums-128 | 51 of 63 (81%) | 0 (8) | 61 ms | hit share 3% short (51, 51 and 49 over three runs) |
+| bass-ink | imyourgirl | 61 of 75 (81%) | 7 (25) | 39 ms | pass |
+| bass-ink | syncopationbass2 | 61 of 62 (98%) | 3 (8, 63% fewer) | 57 ms | pass (was 1 short) |
+| bass-ink | no-kick-124 | 32 of 61 (52%) | 1 (28) | 51 ms | pass |
+
+- On the bass-forward tracks the scenes hit as many beats or more, and bass-ink's off reactions halve (13 to 7 on
+  imyourgirl, 6 to 3 on syncopationbass2, which now passes).
+- On drums-128, a drum-only track whose kick the bassline also reads, the lifted floor holds a little between kicks, so
+  a soft kick rises less above it: cubes lose 2 hits and bass-ink 2 to 4. That is the cost of the bass reading larger.

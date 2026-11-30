@@ -2184,8 +2184,11 @@ describe('useBassInkScene', () => {
             for (let i = 0; i < 20; i++) frame();
             const bassRow = newestRow();
             const group = bassInkSceneConfig.spectrum.columns / 8;
-            expect(Math.max(...bassRow.slice(0, group))).toBeGreaterThan(0.5);
-            expect(Math.max(...bassRow.slice(-3 * group))).toBeLessThan(0.05);
+            const bassPeak = Math.max(...bassRow.slice(0, group));
+            expect(bassPeak).toBeGreaterThan(0.5);
+            // The bassline lifts the whole outline too, but its own group stays highest.
+            expect(Math.min(...bassRow.slice(-3 * group))).toBeGreaterThan(0.3);
+            expect(Math.max(...bassRow.slice(-3 * group))).toBeLessThan(bassPeak);
             expect(readProbe()[33]).toBe(1);
             expect(readProbe()[34]).toBeCloseTo(mean(bassRow), 2);
 

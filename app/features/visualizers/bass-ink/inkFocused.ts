@@ -20,6 +20,11 @@ export const FOCUSED_GROUP_SCALE: readonly number[] = [1, 1, 0.8, 0.85, 1, 0.5, 
 // imyourgirl reacted on 11 of 75 tapped beats). The hats stay in their group: they are too busy to move it all.
 export const FOCUSED_DRUM_SPREAD = 0.5;
 
+// The bassline lifts every column as well, by a larger share than the drums: DJ sets are bass-forward, and with the
+// bassline confined to its eighth of the outline the bass showed almost only in the core's swell. Now a new or louder
+// bass note pushes the whole outer shape out; its own group still rises highest.
+export const FOCUSED_BASS_SPREAD = 0.6;
+
 // The lead only adds a little to the orbit's mid level, for the same reason it is small on the outline.
 const LEAD_ORBIT_SHARE = 0.5;
 
@@ -89,8 +94,8 @@ export function createInkFocusedState(columns: number, blurSigma: number): InkFo
     return { groupOf, hill, raw: new Float32Array(columns), kernel: createKernel(blurSigma) };
 }
 
-// Writes the field's per-column targets (0..1) from the layers: a hill per layer, blurred, with a kick or snare also
-// lifting every column a little. Every layer at 0 gives all 0.
+// Writes the field's per-column targets (0..1) from the layers: a hill per layer, blurred, with the bassline, a kick or a
+// snare also lifting every column (whichever lifts most). Every layer at 0 gives all 0.
 export function stepFocusedTargets(layers: HubLayers, state: InkFocusedState, out: Float32Array): void {
     const { groupOf, hill, raw } = state;
     for (let column = 0; column < raw.length; column++) {
@@ -98,9 +103,12 @@ export function stepFocusedTargets(layers: HubLayers, state: InkFocusedState, ou
         raw[column] = clamp01(layerValue(layers, group)) * FOCUSED_GROUP_SCALE[group] * hill[column];
     }
     blur(raw, state.kernel, out);
-    const drums = Math.max(clamp01(layers.kick), clamp01(layers.snare)) * FOCUSED_DRUM_SPREAD;
+    const spread = Math.max(
+        Math.max(clamp01(layers.kick), clamp01(layers.snare)) * FOCUSED_DRUM_SPREAD,
+        clamp01(layers.bassline) * FOCUSED_BASS_SPREAD,
+    );
     for (let column = 0; column < out.length; column++) {
-        out[column] = Math.min(1, Math.max(out[column], drums));
+        out[column] = Math.min(1, Math.max(out[column], spread));
     }
 }
 

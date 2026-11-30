@@ -16,6 +16,10 @@ const GROUP_EDGE = 0.4;
 // most obvious rhythm in most music, and confined to a quarter of the columns a softer hit barely moved the skyline
 // (debug:viz on drums-128 missed the unaccented kicks). The hats stay in their group: they are too busy to move it all.
 const DRUM_SPREAD = 0.5;
+// The bassline lifts every column too, by a larger share than the drums: DJ sets are bass-forward, and with the
+// bassline confined to the center columns the outer skyline did not move with it at all. A new or louder bass note
+// raises the whole grid; the center still rises highest, so the skyline keeps reading low to high.
+const BASS_SPREAD = 0.6;
 // The panel's default Sensitivity, which the focused grid treats as "1:1": a full layer reaches a full column there.
 const SENSITIVITY_REFERENCE = 0.6;
 // The same fast rise as the spectrum grid; the fall follows Smoothing, scaled down. The layers already fall at their own
@@ -42,7 +46,8 @@ export interface FocusedResponse {
 }
 
 // Fills `levels` (one value per column from the center outward) from the layers. Only bassline, kick, snare and hats
-// shape the heights (a kick or snare also lifts every column a little); lead, brightness and the dominant layer never do (they are heuristics, not a primary pulse).
+// shape the heights (the bassline, a kick or a snare also lifts every column, whichever is larger); lead, brightness
+// and the dominant layer never do (they are heuristics, not a primary pulse).
 export function stepCubesFocused(
     levels: Float32Array,
     layers: Pick<HubLayers, 'bassline' | 'kick' | 'snare' | 'hats'>,
@@ -51,7 +56,7 @@ export function stepCubesFocused(
     const count = levels.length;
     const gain = sensitivity / SENSITIVITY_REFERENCE;
     const fall = smoothing * FOCUSED_SMOOTHING_SCALE;
-    const drums = Math.max(layers.kick, layers.snare) * DRUM_SPREAD;
+    const spread = Math.max(layers.kick * DRUM_SPREAD, layers.snare * DRUM_SPREAD, layers.bassline * BASS_SPREAD);
     for (let column = 0; column < count; column++) {
         const position = (column + 0.5) / count;
         let layer: number;
@@ -76,7 +81,7 @@ export function stepCubesFocused(
         }
         const along = (position - start) / (end - start);
         const shape = GROUP_EDGE + (1 - GROUP_EDGE) * Math.sin(Math.PI * along);
-        const target = Math.min(1, Math.max(0, Math.max(layer * shape, drums) * gain));
+        const target = Math.min(1, Math.max(0, Math.max(layer * shape, spread) * gain));
 
         const level = levels[column];
         const next = target > level ? level + (target - level) * RISE : level * fall + target * (1 - fall);

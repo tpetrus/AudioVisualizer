@@ -4,6 +4,8 @@ import type { BandLevels } from '~/features/visualizers/shared/bandLevels';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import {
     createInkFocusedState,
+    FOCUSED_BASS_SPREAD,
+    FOCUSED_DRUM_SPREAD,
     FOCUSED_GROUP_COUNT,
     FOCUSED_GROUP_SCALE,
     stepFocusedBands,
@@ -72,6 +74,27 @@ describe('inkFocused', () => {
         expect(Math.min(...targets)).toBeGreaterThanOrEqual(0);
         expect(Math.max(...targets)).toBeLessThanOrEqual(1);
         stepFocusedBands(layers, { bass: 0, mids: 0, highs: 0, combined: 0 });
+    });
+
+    it('lifts the whole outline with the bassline, more than with a drum hit, and its own group highest', () => {
+        const { fake, layers, state, targets } = setup();
+        fake.set({ bassline: 1 });
+        stepFocusedTargets(layers, state, targets);
+        // The far end of the outline, the hats' group, rises with the bass alone.
+        expect(targets[columns - 1]).toBeCloseTo(FOCUSED_BASS_SPREAD, 5);
+        expect(Math.min(...targets)).toBeCloseTo(FOCUSED_BASS_SPREAD, 5);
+        expect(targets.indexOf(Math.max(...targets))).toBeLessThan(group);
+
+        fake.rest();
+        fake.set({ kick: 1 });
+        stepFocusedTargets(layers, state, targets);
+        expect(targets[columns - 1]).toBeCloseTo(FOCUSED_DRUM_SPREAD, 5);
+        expect(FOCUSED_BASS_SPREAD).toBeGreaterThan(FOCUSED_DRUM_SPREAD);
+
+        // The larger lift wins; the two never add up past it.
+        fake.set({ kick: 1, bassline: 0.5 });
+        stepFocusedTargets(layers, state, targets);
+        expect(targets[columns - 1]).toBeCloseTo(Math.max(FOCUSED_DRUM_SPREAD, 0.5 * FOCUSED_BASS_SPREAD), 5);
     });
 
     it('handles a column count that does not divide into the groups', () => {

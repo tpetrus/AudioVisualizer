@@ -36,12 +36,14 @@ describe('stepCubesFocused', () => {
         ] as const;
         for (const [layer, first, last] of cases) {
             const levels = settle({ ...REST, [layer]: 1 });
-            // A kick or snare also lifts the other columns a little; the bassline and the hats stay in their own.
-            const elsewhere = layer === 'kick' || layer === 'snare' ? 0.5 : 0;
+            // The bassline, a kick or a snare also lifts the other columns; the hats stay in their own.
+            const elsewhere = layer === 'bassline' ? 0.6 : layer === 'hats' ? 0 : 0.5;
             for (let column = 0; column < 20; column++) {
-                if (column >= first && column <= last) expect(levels[column]).toBeGreaterThan(elsewhere);
+                // A group's edge may sit at the spread; its middle rises above it.
+                if (column >= first && column <= last) expect(levels[column]).toBeGreaterThanOrEqual(elsewhere - 1e-6);
                 else expect(levels[column]).toBeCloseTo(elsewhere, 5);
             }
+            expect(levels[Math.round((first + last) / 2)]).toBeGreaterThan(elsewhere);
         }
     });
 
@@ -51,6 +53,14 @@ describe('stepCubesFocused', () => {
         expect(levels[19]).toBeCloseTo(0.25, 5);
         expect(levels[8]).toBeGreaterThan(0.25);
         expect(settle({ ...REST, hats: 1 })[0]).toBe(0);
+    });
+
+    it('lifts the whole skyline with the bassline, more than with a drum hit, without adding the two', () => {
+        const bass = settle({ ...REST, bassline: 1 });
+        expect(bass[19]).toBeCloseTo(0.6, 5);
+        expect(bass[2]).toBeGreaterThan(bass[19]);
+        expect(settle({ ...REST, bassline: 1, kick: 1 })[19]).toBeCloseTo(0.6, 5);
+        expect(settle({ ...REST, bassline: 0.5, kick: 1 })[19]).toBeCloseTo(0.5, 5);
     });
 
     it('shapes a group as a hill, not a flat block', () => {

@@ -271,16 +271,17 @@ describe('useCubesScene', () => {
             const calmBass = cubeZ(gridMesh(), BASS_COLUMN);
             const calmHats = cubeZ(gridMesh(), HATS_COLUMN);
 
-            layers.set({ bassline: 1 });
+            // The hats stay in their own columns (the bassline and the drums lift the whole grid).
+            layers.set({ hats: 1 });
             frame(32);
             frame(48);
 
             expect(analyser.getByteFrequencyData).not.toHaveBeenCalled();
             expect(updateBandLevels).not.toHaveBeenCalled();
             expect(layers.update).toHaveBeenCalled();
-            expect(cubeZ(gridMesh(), BASS_COLUMN)).toBeGreaterThan(calmBass);
-            // The loud spectrum moved nothing else: only the bassline is up.
-            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBe(calmHats);
+            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBeGreaterThan(calmHats);
+            // The loud spectrum moved nothing else: only the hats are up.
+            expect(cubeZ(gridMesh(), BASS_COLUMN)).toBe(calmBass);
         });
 
         it('updates its own hub every frame even when the layer reader works on another hub', () => {
