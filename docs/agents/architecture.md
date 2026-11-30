@@ -101,6 +101,45 @@ visualizer render loop: hub.update() ─▶ hub.snapshot (one preallocated objec
 | `beat` | `phase`, `barPhase` (`undefined` until known), `tempo` (BPM, 0 unknown), `confidence`, `locked` (tempo and phase known), `beatsPerBar`, `barLocked` (a confident meter: gate downbeat effects on it), `beatCount`, `downbeatCount` |
 | `section` | `changeCount` (song changes) and `lastChangeTime` (when the hub first saw the current one) |
 
+### Hub layers: `hub/layers/` (focused signals)
+An opt-in reader on top of the hub that turns its snapshot, plus a few descriptors of its own analyser, into named
+musical layers a visualizer can react to without touching FFT bins. It is separate from the hub so the hub's snapshot
+(and everything the dancer and the scorecard read) stays as it is; only the visualizers that call it pay for it. Cubes
+and bass-ink use it by default (their `Focused` control; off restores their full-spectrum mapping). Contracts:
+`docs/plans/audio-hub-layers/contracts.md`; types in `hub/layers/types.ts`.
+
+- **`useAudioHubLayers()`** returns the reader (`AudioHubLayersContext`, the `audioHubLayers` singleton by default;
+  specs provide `FakeAudioHubLayers` from `app/test/fakeAudioHubLayers.ts`) and acquires it while the component is
+  mounted. Acquiring binds the layer analyser (fftSize 2048, smoothing 0, read as linear power) to the tracker's source
+  and restarts the gates; the last release unbinds it. A page passes the reader to its scene hook like the hub.
+- **`update(now?)`**, once per frame: updates the hub first, then the layers, so calling `hub.update()` as well costs
+  nothing. A second call at the same time does nothing; it allocates nothing.
+- **Salience gates** (`salienceGate.ts`): each layer is compared with a slow running mean and deviation of its own
+  input and only opens when it clears `mean + k * deviation + floor`, with a fast attack and a slow release, so a
+  layer reads 0 between the moments it stands out. Constants are in `layerConfig.ts`.
+- **Restarts:** every layer goes back to 0 (no flash) on a new source, on each acquire, when the hub's time steps back
+  or by more than 250 ms (a seek, a stall, a hidden tab), and while the tracker has no source.
+- **Time basis:** every layer describes the hub's render time (sync offset applied). The descriptors are computed per
+  analyser hop, stamped with its audio time and read from a ring at the render time, so they line up with the bands
+  and onsets and do not depend on the frame rate.
+
+`reader.layers` (one preallocated object; never copy it into React state). Every value is 0..1 and 0 at rest, in
+silence and with no source. Latency is on top of the hub's own (a few tens of milliseconds for bands and onsets):
+
+| Layer | Reacts to | From | Added latency |
+|---|---|---|---|
+| `bassline` | a new or louder bass note; a held one fades out of it after a few seconds | hub bands `sub`, `bass` | attack 12 ms, release 0.3 s |
+| `kick` / `snare` / `hats` | a drum hit that stands out from that kind's recent hits | hub onsets `kick`, `snare`, `highs`, decayed by age (0.12 s) | attack 8 ms, release 0.16 s |
+| `low` / `mid` / `high` | a rise in that range: `sub`+`kick`+`bass`, `lowMid`+`mid`, `highs` | hub bands | attack 12 ms, release 0.3 s |
+| `lead` | heuristic lead or vocal presence: harmonic, not flat, 300 Hz-4 kHz, held. Pads and guitars can raise it | layer analyser | a hop (21 ms) plus rise 0.1 s, fall 0.4 s |
+| `percussive` | percussive against harmonic energy (1 drums, 0 sustained tones), a causal median split over 200 ms of hops; the hub's onsets over its bands until 3 hops are held | layer analyser | a hop plus rise 30 ms, fall 0.15 s |
+| `brightness` | spectral centroid, 200 Hz (0) to 8 kHz (1) on a log scale | layer analyser | a hop plus 0.15 s |
+| `dominant` | which of `drums` (max of kick, snare, hats), `bassline`, `lead` stands out most, an index into `DOMINANT_LAYERS` or -1. It switches only when another leads by 0.12 for 0.5 s | the layers above | at least the 0.5 s hold |
+| `beat` | the hub's `snapshot.beat`, by reference | hub | none |
+
+`lead`, `percussive`, `brightness` and `dominant` are for slow shaping (color, texture, an accent's style), never for a
+primary pulse: they are heuristics. The bass pulse the scorecard replays stays on `snapshot.gateBass`.
+
 **When a private analyser is still right:** when a visualizer needs a raw or fine spectrum, for example a column per
 log band whose count follows the window width (cubes) or a waveform. Ask for it with `useAnalyser(settings)` and use it
 for that only; band levels, onsets, the bass and the beat come from the hub. Measured reaction delays and the migration
@@ -179,7 +218,8 @@ scene alive across source switches with no cross-effect plumbing. If the analyse
 the audio part and keeps rendering.
 
 **Audio features come from the hub.** Band levels, onsets, the bass and the beat are read from `useAudioHub()`'s
-snapshot after `hub.update()` (see "Audio hub" in section 1), never derived again in the visualizer. Only a raw or fine
+snapshot after `hub.update()` (see "Audio hub" in section 1), never derived again in the visualizer. A visualizer that
+should react only to what stands out in the music reads `useAudioHubLayers()` instead ("Hub layers" in section 1). Only a raw or fine
 spectrum justifies an analyser of the visualizer's own: `useAnalyser(settings)` gives a node only it owns (cubes' columns),
 and the engine's tap (`useAnalyser()`) has fixed settings that may not be changed. Nodes a visualizer taps from an
 analyser itself (`source.connect(myAnalyser)`) are disconnected on rebind and on dispose (`TrioColorWaveSheet`).
