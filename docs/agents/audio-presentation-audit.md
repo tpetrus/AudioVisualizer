@@ -104,3 +104,38 @@ close to the allowance, which is why one run is not compared with one run.
   `cubes.out` reacts on 16 of 61, as before (16 to 19).
 - The p95 of `cubes.out` rose from 42 to 67 ms to 59 to 74 ms.
 - The synthetic onset F part of the check does not apply to cubes, which reads no onsets.
+
+## Focused layers versus full spectrum (AC7, 2026-11-30)
+
+Cubes and bass-ink react by default to the hub layers (`hub/layers/`, see "Hub layers" in `architecture.md`); their
+`Focused` switch off restores the full-spectrum mapping. Each row is one `debug:viz --seconds 40 --headless` run on
+this machine (focused, then `--toggle Focused` for full), scored with `debug:summary --reaction <column>` against the
+track's tapped `.beats.json`. The reaction column is what moves the scene: `cubes.grid` (the mean column height) and
+`bass-ink.field` (the mean of the newest `SpectrumField` row). "Off" counts reactions that start outside every tapped
+beat's 0.25 s window. The criterion: focused hits at least the full-mode share of beats, has at least 30% fewer off
+reactions, and still hits at least half the beats on the no-kick track.
+
+| Scene | Track | Focused hits | Full hits | Focused off | Full off | Median reaction (focused / full) | Result |
+|---|---|---|---|---|---|---|---|
+| cubes | drums-128 | 58 of 61 (95%) | 61 of 61 (100%) | 0 | 21 | 49 / 24 ms | hit share 3 short |
+| cubes | imyourgirl | 70 of 75 (93%) | 56 of 74 (76%) | 20 | 31 (35% fewer) | 31 / 24 ms | pass |
+| cubes | syncopationbass2 | 60 of 61 (98%) | 48 of 61 (79%) | 4 | 20 (80% fewer) | 49 / 28 ms | pass |
+| cubes | no-kick-124 | 33 of 59 (56%) | 52 of 59 | 0 | 30 | 52 / 28 ms | pass |
+| bass-ink | drums-128 | 53 of 63 (84%) | 52 of 62 (84%) | 0 | 8 | 57 / 31 ms | pass |
+| bass-ink | imyourgirl | 59 of 75 (79%) | 53 of 75 (71%) | 13 | 25 (48% fewer) | 38 / 31 ms | pass |
+| bass-ink | syncopationbass2 | 61 of 62 (98%) | 51 of 62 (82%) | 6 | 8 (25% fewer) | 49 / 39 ms | off 1 short |
+| bass-ink | no-kick-124 | 34 of 61 (56%) | 30 of 60 | 0 | 28 | 51 / 25 ms | pass |
+
+- Two cells miss narrowly. Cubes on drums-128 misses the soft kick that opens every fourth bar (58, 57 and 58 of 61 over
+  three runs; a wider drum spread did not fix it reliably and was not kept): its rise is about 0.13 against a threshold
+  of 0.15, set by the burst on the first beat when every gate opens at once after silence. Bass-ink on
+  syncopationbass2 has 6 off reactions against 8: five are syncopated snare hits the snare layer reads at 0.9 or more,
+  real drum events off the tapped quarter notes, and one is the start of the music.
+- Focused mode is sparser everywhere: off reactions fall from 8-31 to 0-20, and on the no-kick track the scenes rest
+  between the snares (0 off against 28-30) while still meeting half the beats.
+- Focused reacts about 10 to 25 ms later than full (median 38-57 ms against 24-39 ms). Full mode reads the newest audio
+  from the analyser; the layers read the hub's onsets and bands, which come from worklet frames a batch old (see
+  "Audio hub" in `architecture.md`). Every reaction still lands well inside the 0.25 s window. This is larger than the
+  migration check's 10 ms; moving the layer features into the worklet (the plan's O2, its Q2) is the way to win it back.
+- The tuning behind these numbers: the onset gates' `span` is 0.3, cubes' focused fall is its Smoothing scaled by 0.6,
+  and a kick or snare lifts every column of both scenes by half its value (`DRUM_SPREAD`, `FOCUSED_DRUM_SPREAD`).
