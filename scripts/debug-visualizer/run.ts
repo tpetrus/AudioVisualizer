@@ -125,6 +125,8 @@ interface PlayOptions {
     then: string | undefined;
     // Seconds waited between the navigation and choosing the track again, set on the follow play of a --then run.
     settle: number;
+    // The settings-panel checkboxes clicked on this visualizer before the recording (--toggle).
+    toggles: readonly string[];
 }
 
 // Opens another visualizer without reloading the page: to the landing page, then the visualizer's own card, as a
@@ -206,6 +208,30 @@ async function chooseTrackAgain(page: Page, trackPath: string, previousPosition:
     }
 }
 
+// Clicks each named checkbox of the settings panel once, as a user would: open the panel if it is closed, click, then
+// put the panel back. Run once the track plays, because the visualizer and its panel only render with a source. A
+// label that is not on this visualizer's panel is an error rather than a silent no-op, so a typo cannot record the
+// wrong mode.
+async function applyToggles(page: Page, toggles: readonly string[]): Promise<void> {
+    if (toggles.length === 0) return;
+    await closeSourceDialog(page);
+    const settings = page.getByRole('button', { name: '☰ Settings' });
+    let openedPanel = false;
+    if (await settings.count()) {
+        await settings.click();
+        openedPanel = true;
+    }
+    for (const label of toggles) {
+        const box = page.getByLabel(label, { exact: true });
+        if (!(await box.count())) throw new UserError(`No setting labeled "${label}" on this visualizer.`);
+        await box.first().click();
+    }
+    if (openedPanel) {
+        const close = page.getByRole('button', { name: '✕ Close' });
+        if (await close.count()) await close.click();
+    }
+}
+
 // Records one play of the track that is already running: resets the recorder, waits for the range to be played, then
 // writes the CSV and prints the summary. Returns the last playback position seen.
 async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
@@ -223,6 +249,7 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
         after,
         then,
         settle,
+        toggles,
     } = options;
     await closeSourceDialog(page);
 
@@ -338,6 +365,7 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
     const playNote = plays > 1 ? ` play=${play}/${plays}` : '';
     console.log(`Run: viz=${viz} track=${track}${playNote} from=${num(from)} s seconds=${num(seconds)}${clampNote}`);
     if (noNormalize) console.log('Options: volume normalization off (--no-normalize)');
+    if (toggles.length > 0) console.log(`Options: toggled ${toggles.join(', ')} (--toggle)`);
     console.log(`Rows: ${rowCount}, measured mean fps: ${num(fps)}`);
     if (snapshot.overflowed)
         console.log('Warning: the recorder filled up and stopped; the tail of the run is missing from the CSV.');
@@ -369,6 +397,7 @@ async function main(): Promise<void> {
         settle,
         headless,
         noNormalize,
+        toggles,
     } = parsed.args;
 
     // Validate everything that needs no browser first, so a typo costs nothing.
@@ -483,6 +512,9 @@ async function main(): Promise<void> {
                 // Choose the track again the way a user would; the old playback restarts from 0.
                 await chooseTrackAgain(page, trackPath, lastPosition);
             }
+            // The first play and a --then play each start on a freshly mounted visualizer with its default controls;
+            // a reselect keeps the page, and its controls, as they were.
+            if (play === 1 || then !== undefined) await applyToggles(page, toggles);
             lastPosition = await recordPlay(page, {
                 viz: play === 2 && then !== undefined ? then : viz,
                 track,
@@ -497,6 +529,7 @@ async function main(): Promise<void> {
                 after: play === 2 && then !== undefined ? viz : undefined,
                 then: play === 1 ? then : undefined,
                 settle: play === 2 && then !== undefined ? settle : 0,
+                toggles,
             });
         }
     } finally {
