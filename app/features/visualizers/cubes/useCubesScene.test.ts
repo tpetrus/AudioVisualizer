@@ -256,7 +256,7 @@ describe('useCubesScene', () => {
     });
 
     describe('focused mode', () => {
-        // The center column (band 0) holds the bassline, the outermost columns the hats.
+        // The center column (band 0) holds the bassline's mound; the outermost columns are where a kick's ring ends.
         const BASS_COLUMN = 21 * 32 + 16;
         const HATS_COLUMN = 0 * 32 + 16;
 
@@ -271,17 +271,37 @@ describe('useCubesScene', () => {
             const calmBass = cubeZ(gridMesh(), BASS_COLUMN);
             const calmHats = cubeZ(gridMesh(), HATS_COLUMN);
 
-            // The hats stay in their own columns (the bassline and the drums lift the whole grid).
-            layers.set({ hats: 1 });
+            // The bassline raises the middle only; the hats raise nothing (they only speed up the spin).
+            layers.set({ bassline: 1, hats: 1 });
             frame(32);
             frame(48);
 
             expect(analyser.getByteFrequencyData).not.toHaveBeenCalled();
             expect(updateBandLevels).not.toHaveBeenCalled();
             expect(layers.update).toHaveBeenCalled();
-            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBeGreaterThan(calmHats);
-            // The loud spectrum moved nothing else: only the hats are up.
-            expect(cubeZ(gridMesh(), BASS_COLUMN)).toBe(calmBass);
+            expect(cubeZ(gridMesh(), BASS_COLUMN)).toBeGreaterThan(calmBass);
+            // The loud spectrum moved nothing else: the edge is still at rest.
+            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBe(calmHats);
+        });
+
+        it("sends a kick's ring from the middle out to the edge", () => {
+            // Six rows above the middle of the outermost column: the middle row is raised by any level at all, but
+            // this one only by a tall column, which the ring makes and the brief whole-grid thump does not.
+            const EDGE_HIGH = 0 * 32 + 22;
+            const { frame, gridMesh, layers } = mountScene();
+            frame(16);
+            layers.set({ kick: 1 });
+            frame(32);
+            layers.set({ kick: 0 });
+            const edge: number[] = [];
+            for (let i = 3; i <= 40; i++) {
+                frame(i * 16);
+                edge.push(cubeZ(gridMesh(), EDGE_HIGH));
+            }
+            // Still down while the ring crosses the grid, then up when it arrives, about 0.45 s after the kick.
+            expect(Math.max(...edge.slice(0, 10))).toBe(0);
+            expect(Math.max(...edge)).toBeGreaterThan(0);
+            expect(edge.findIndex((z) => z > 0)).toBeGreaterThan(15);
         });
 
         it('updates its own hub every frame even when the layer reader works on another hub', () => {

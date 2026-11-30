@@ -2,119 +2,208 @@ import { describe, expect, it } from 'vitest';
 import {
     CUBES_ACCENT_TINTS,
     createAccentTintState,
+    createCubesFocusedState,
+    focusedSpin,
     stepAccentTint,
     stepCubesFocused,
     type FocusedResponse,
 } from './cubesFocused';
 
 const RESPONSE: FocusedResponse = { sensitivity: 0.6, smoothing: 0.85 };
-const REST = { bassline: 0, kick: 0, snare: 0, hats: 0 };
+const REST = { bassline: 0, kick: 0, snare: 0 };
+const FRAME = 1 / 60;
+const COLUMNS = 21;
 
-function settle(layers: typeof REST, response = RESPONSE, columns = 20): Float32Array {
+type Layers = typeof REST;
+
+// A grid and its ripples, stepped frame by frame.
+function grid(columns = COLUMNS) {
     const levels = new Float32Array(columns);
-    for (let i = 0; i < 60; i++) stepCubesFocused(levels, layers, response);
+    const state = createCubesFocusedState();
+    const step = (layers: Layers, response = RESPONSE, seconds = FRAME) =>
+        stepCubesFocused(levels, layers, response, state, seconds);
+    return { levels, state, step };
+}
+
+function settle(layers: Layers, response = RESPONSE): Float32Array {
+    const { levels, step } = grid();
+    for (let i = 0; i < 60; i++) step(layers, response);
     return levels;
+}
+
+// The column a ring is highest at, from the middle (0) outward.
+const peakColumn = (levels: Float32Array) => levels.indexOf(Math.max(...levels));
+
+// One hit of the layer: a frame at the hit's value, then the layer falls back to rest. Returns the grid after `frames`.
+function hit(layer: 'kick' | 'snare', frames: number, value = 1) {
+    const g = grid();
+    g.step({ ...REST, [layer]: value });
+    for (let i = 1; i < frames; i++) g.step(REST);
+    return g;
 }
 
 describe('stepCubesFocused', () => {
     it('leaves every column at 0 at rest', () => {
-        expect(Array.from(settle(REST))).toEqual(new Array(20).fill(0));
+        expect(Array.from(settle(REST))).toEqual(new Array(COLUMNS).fill(0));
     });
 
     it('snaps a falling level to exactly 0 rather than decaying forever', () => {
-        const levels = settle({ ...REST, bassline: 1 });
-        for (let i = 0; i < 400; i++) stepCubesFocused(levels, REST, RESPONSE);
-        expect(Array.from(levels)).toEqual(new Array(20).fill(0));
+        const { levels, step } = grid();
+        for (let i = 0; i < 60; i++) step({ ...REST, bassline: 1 });
+        for (let i = 0; i < 400; i++) step(REST);
+        expect(Array.from(levels)).toEqual(new Array(COLUMNS).fill(0));
     });
 
-    it('gives each layer its own run of columns, low to high', () => {
-        const cases = [
-            ['bassline', 0, 5],
-            ['kick', 6, 10],
-            ['snare', 11, 15],
-            ['hats', 16, 19],
-        ] as const;
-        for (const [layer, first, last] of cases) {
-            const levels = settle({ ...REST, [layer]: 1 });
-            // The bassline, a kick or a snare also lifts the other columns; the hats stay in their own.
-            const elsewhere = layer === 'bassline' ? 0.6 : layer === 'hats' ? 0 : 0.5;
-            for (let column = 0; column < 20; column++) {
-                // A group's edge may sit at the spread; its middle rises above it.
-                if (column >= first && column <= last) expect(levels[column]).toBeGreaterThanOrEqual(elsewhere - 1e-6);
-                else expect(levels[column]).toBeCloseTo(elsewhere, 5);
+    describe('the bassline mound', () => {
+        it('is highest in the middle and falls to 0 toward the edges', () => {
+            const levels = settle({ ...REST, bassline: 1 });
+            expect(levels[0]).toBeCloseTo(1, 5);
+            for (let column = 1; column < COLUMNS; column++) {
+                expect(levels[column]).toBeLessThanOrEqual(levels[column - 1]);
             }
-            expect(levels[Math.round((first + last) / 2)]).toBeGreaterThan(elsewhere);
-        }
+            expect(levels[COLUMNS - 1]).toBe(0);
+        });
+
+        it('grows wider and taller with the bassline', () => {
+            const quiet = settle({ ...REST, bassline: 0.3 });
+            const loud = settle({ ...REST, bassline: 1 });
+            expect(loud[0]).toBeGreaterThan(quiet[0]);
+            const width = (levels: Float32Array) => levels.filter((level) => level > 0.01).length;
+            expect(width(loud)).toBeGreaterThan(width(quiet));
+        });
     });
 
-    it('lifts every column by a share of the louder drum hit, and the group above it', () => {
-        const levels = settle({ ...REST, kick: 0.5 });
-        expect(levels[0]).toBeCloseTo(0.25, 5);
-        expect(levels[19]).toBeCloseTo(0.25, 5);
-        expect(levels[8]).toBeGreaterThan(0.25);
-        expect(settle({ ...REST, hats: 1 })[0]).toBe(0);
+    describe('the kick ripple', () => {
+        it('starts in the middle and travels out to the edges', () => {
+            expect(peakColumn(hit('kick', 2).levels)).toBeLessThanOrEqual(2);
+            const middle = peakColumn(hit('kick', 12).levels);
+            const late = peakColumn(hit('kick', 22).levels);
+            expect(middle).toBeGreaterThan(2);
+            expect(late).toBeGreaterThan(middle);
+        });
+
+        it('lifts the whole grid for a moment as the ring sets off, then lets it go', () => {
+            expect(hit('kick', 2).levels[COLUMNS - 1]).toBeGreaterThan(0.1);
+            // Where the ring has passed, the thump has gone too.
+            expect(hit('kick', 20).levels[0]).toBeLessThan(0.05);
+        });
+
+        it('sends one ring per hit: a held kick sends no other until it fell back', () => {
+            const g = grid();
+            for (let i = 0; i < 30; i++) g.step({ ...REST, kick: 1 });
+            expect(g.state.kicks.strength.filter((strength) => strength > 0)).toHaveLength(1);
+            g.step(REST);
+            g.step({ ...REST, kick: 1 });
+            expect(g.state.kicks.strength.filter((strength) => strength > 0)).toHaveLength(2);
+        });
+
+        it('takes the peak of its first frames as its strength', () => {
+            const g = grid();
+            g.step({ ...REST, kick: 0.3 });
+            g.step({ ...REST, kick: 0.9 });
+            expect(g.state.kicks.strength[g.state.kicks.newest]).toBeCloseTo(0.9, 6);
+            // Past its first 0.06 s the ring keeps its strength, whatever the layer does.
+            for (let i = 0; i < 4; i++) g.step({ ...REST, kick: 0.5 });
+            for (let i = 0; i < 10; i++) g.step({ ...REST, kick: 1 });
+            expect(g.state.kicks.strength[g.state.kicks.newest]).toBeCloseTo(0.9, 6);
+        });
+
+        it('ignores a hit below the trigger', () => {
+            expect(Math.max(...hit('kick', 5, 0.2).levels)).toBe(0);
+        });
+
+        it('frees its slot once it has left the grid, and reuses the oldest when too many run at once', () => {
+            const g = hit('kick', 40);
+            expect(g.state.kicks.strength.every((strength) => strength === 0)).toBe(true);
+            const busy = grid();
+            for (let i = 0; i < 8; i++) {
+                busy.step({ ...REST, kick: 1 });
+                busy.step(REST);
+            }
+            // Six slots: the seventh and eighth hits took slots 0 and 1 again.
+            expect(busy.state.kicks.newest).toBe(1);
+        });
     });
 
-    it('lifts the whole skyline with the bassline, more than with a drum hit, without adding the two', () => {
-        const bass = settle({ ...REST, bassline: 1 });
-        expect(bass[19]).toBeCloseTo(0.6, 5);
-        expect(bass[2]).toBeGreaterThan(bass[19]);
-        expect(settle({ ...REST, bassline: 1, kick: 1 })[19]).toBeCloseTo(0.6, 5);
-        expect(settle({ ...REST, bassline: 0.5, kick: 1 })[19]).toBeCloseTo(0.5, 5);
+    it('starts a snare ring at the edges and sends it in, lower than a kick', () => {
+        const early = peakColumn(hit('snare', 2).levels);
+        const late = peakColumn(hit('snare', 14).levels);
+        expect(early).toBeGreaterThanOrEqual(COLUMNS - 3);
+        expect(late).toBeLessThan(early);
+        expect(Math.max(...hit('snare', 8).levels)).toBeLessThan(Math.max(...hit('kick', 8).levels));
     });
 
-    it('shapes a group as a hill, not a flat block', () => {
-        const levels = settle({ ...REST, snare: 1 });
-        // Columns 11..15: the middle one is the highest, the edges lower.
-        expect(levels[13]).toBeGreaterThan(levels[11]);
-        expect(levels[13]).toBeGreaterThan(levels[15]);
+    it('takes the tallest of the mound, the rings and the thump, never their sum', () => {
+        const g = grid();
+        g.step({ bassline: 1, kick: 1, snare: 1 });
+        for (const level of g.levels) expect(level).toBeLessThanOrEqual(1);
+        expect(g.levels[0]).toBeCloseTo(0.6, 5);
     });
 
     it('scales with Sensitivity and clamps at 1', () => {
         const low = settle({ ...REST, bassline: 0.5 }, { ...RESPONSE, sensitivity: 0.3 });
         const high = settle({ ...REST, bassline: 0.5 }, { ...RESPONSE, sensitivity: 1.2 });
-        expect(high[2]).toBeGreaterThan(low[2]);
+        expect(high[0]).toBeGreaterThan(low[0]);
         const loud = settle({ ...REST, bassline: 1 }, { ...RESPONSE, sensitivity: 2 });
         expect(Math.max(...loud)).toBeLessThanOrEqual(1);
     });
 
     it('rises fast and falls by Smoothing, scaled down because the layers already fall on their own', () => {
-        const levels = new Float32Array(20);
-        stepCubesFocused(levels, { ...REST, bassline: 1 }, RESPONSE);
-        const risen = levels[2];
+        const { levels, step } = grid();
+        step({ ...REST, bassline: 1 });
+        const risen = levels[0];
         // 60% of the way up in one frame.
-        expect(risen).toBeGreaterThan(0.3);
-        stepCubesFocused(levels, REST, RESPONSE);
+        expect(risen).toBeCloseTo(0.6, 5);
+        step(REST);
         // RESPONSE's Smoothing 0.85 times the focused scale 0.6.
-        expect(levels[2]).toBeCloseTo(risen * 0.85 * 0.6, 5);
-        const slow = new Float32Array(20).fill(0.8);
-        const quick = new Float32Array(20).fill(0.8);
-        stepCubesFocused(slow, REST, { ...RESPONSE, smoothing: 0.95 });
-        stepCubesFocused(quick, REST, { ...RESPONSE, smoothing: 0.5 });
-        expect(slow[0]).toBeGreaterThan(quick[0]);
+        expect(levels[0]).toBeCloseTo(risen * 0.85 * 0.6, 5);
     });
 
-    it('works in place on the levels it is given', () => {
-        const levels = new Float32Array(20);
+    it('caps a long step and treats a bad one as no time, so a stall cannot jump a ring across', () => {
+        const capped = hit('kick', 1);
+        capped.step(REST, RESPONSE, 5);
+        const tenth = hit('kick', 1);
+        tenth.step(REST, RESPONSE, 0.1);
+        expect(capped.state.kicks.age[0]).toBeCloseTo(tenth.state.kicks.age[0], 6);
+        const bad = hit('kick', 1);
+        bad.step(REST, RESPONSE, Number.NaN);
+        bad.step(REST, RESPONSE, -1);
+        expect(bad.state.kicks.age[0]).toBe(0);
+    });
+
+    it('works in place on the levels it is given, and handles a one-column grid', () => {
+        const { levels, step } = grid();
         const before = levels.buffer;
-        stepCubesFocused(levels, { ...REST, kick: 1 }, RESPONSE);
+        step({ ...REST, kick: 1 });
         expect(levels.buffer).toBe(before);
+        const single = grid(1);
+        single.step({ ...REST, bassline: 1 });
+        expect(single.levels[0]).toBeCloseTo(0.6, 5);
     });
 
-    it('does not read lead, brightness or the dominant layer: extra fields change no height', () => {
-        const base = { ...REST, bassline: 0.7, kick: 0.4 };
+    it('does not read the hats, lead, brightness or the dominant layer: extra fields change no height', () => {
+        const base = { ...REST, bassline: 0.7 };
         const a = settle(base);
-        const b = settle({ ...base, lead: 1, brightness: 1, dominant: 2 } as typeof base);
+        const b = settle({ ...base, hats: 1, lead: 1, brightness: 1, dominant: 2 } as Layers);
         expect(Array.from(b)).toEqual(Array.from(a));
     });
 
     it('treats a NaN or infinite layer as 0 and stays within 0..1', () => {
-        const levels = settle({ bassline: Number.NaN, kick: Number.POSITIVE_INFINITY, snare: -1, hats: 0.5 });
+        const levels = settle({ bassline: Number.NaN, kick: Number.POSITIVE_INFINITY, snare: -1 });
         for (const level of levels) {
             expect(Number.isFinite(level)).toBe(true);
             expect(level).toBeGreaterThanOrEqual(0);
             expect(level).toBeLessThanOrEqual(1);
         }
+    });
+});
+
+describe('focusedSpin', () => {
+    it('spins the raised cubes faster with the hats, and as the panel says without them', () => {
+        expect(focusedSpin(0.4, 0)).toBe(0.4);
+        expect(focusedSpin(0.4, 1)).toBeCloseTo(1, 6);
+        expect(focusedSpin(0.4, Number.NaN)).toBe(0.4);
+        expect(focusedSpin(0.4, 5)).toBeCloseTo(1, 6);
     });
 });
 

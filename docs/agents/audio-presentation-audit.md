@@ -142,6 +142,8 @@ reactions, and still hits at least half the beats on the no-kick track.
 
 ### With the bassline spread (2026-11-30)
 
+The cubes rows of this section were superseded the same day ("Cubes on bass-ink's model" below); bass-ink's hold.
+
 DJ sets are bass-forward, and with the bassline confined to its own columns the bass showed mostly in bass-ink's core
 and in cubes' center columns. Now the bassline also lifts every column of both scenes by 0.6 of its value (`BASS_SPREAD`,
 `FOCUSED_BASS_SPREAD`), more than a drum hit's 0.5; the larger lift wins and the two never add. The focused cells again
@@ -162,6 +164,38 @@ and in cubes' center columns. Now the bassline also lifts every column of both s
   imyourgirl, 6 to 3 on syncopationbass2, which now passes).
 - On drums-128, a drum-only track whose kick the bassline also reads, the lifted floor holds a little between kicks, so
   a soft kick rises less above it: cubes lose 2 hits and bass-ink 2 to 4. That is the cost of the bass reading larger.
+
+### Cubes on bass-ink's model (2026-11-30)
+
+Focused cubes still felt muddy: four layers drove four runs of columns at once (bassline, kick, snare, hats), the hats
+were active nearly all the time and kept the edges moving, and the spreads lifted the whole grid on top, so nothing
+led. Bass-ink reads clearly because every input has one job. The focused grid now does the same (`cubesFocused.ts`):
+
+- the bassline is one mound in the middle that grows taller and wider with it (bass-ink's swell);
+- a kick sends a ring from the middle out to the edges in about 0.45 s (bass-ink's kick ring), and a snare one from
+  the edges in, a little lower, so a kick-snare pattern reads as out, in, out, in;
+- each hit also lifts the whole grid for about 0.1 s (0.3 of a kick, 0.2 of a snare), as bass-ink's beat punch does;
+- the hats raise nothing: they only make the raised cubes spin faster (bass-ink's glints).
+
+A ring starts when its layer rises through 0.25 after falling below 0.15, so one hit sends one ring. One
+`debug:viz --seconds 40 --headless` run per cell; full mode did not change, so its columns in the AC7 table hold:
+
+| Track | Focused hits | Before (bassline spread) | Full hits | Focused off | Before | Full off | Median reaction |
+|---|---|---|---|---|---|---|---|
+| imyourgirl | 56 of 75 (75%) | 72 of 75 | 56 of 74 (76%) | 7 | 20 | 31 | 38 ms |
+| drums-128 | 56 of 61 (92%) | 56 of 61 | 61 of 61 | 2 | 4 | 21 | 59 ms |
+| syncopationbass2 | 60 of 61 (98%) | 59 of 61 | 48 of 61 | 2 | 3 | 20 | 60 ms |
+| no-kick-124 | 31 of 59 (53%) | 32 of 59 | 52 of 59 | 2 | 3 | 30 | 56 ms |
+
+- Off-beat reactions fall again on every track (7 against full mode's 31 on imyourgirl).
+- The grid mean (`cubes.grid`) undercounts a ring: a ring moves a few columns at a time, so its rise in the mean is
+  small, and when a snare's ring arrives at the middle just as the next kick's leaves, the mean barely changes although
+  both are on screen (imyourgirl at 10.8 s, 17.9 s and 18.8 s: the kick layer at 0.93 to 0.95, the mean flat). The misses
+  looked at in the first 22 s of imyourgirl were those, or snare-only beats whose smaller lift stays under the scoring
+  threshold; the rest of the 19 were not checked. On
+  imyourgirl the hit share is one point under full mode's, so AC7's hit criterion misses there by that point.
+- The median reaction is 38 to 60 ms, a little later than before (31 to 52 ms): a ring follows its layer up for its
+  first 0.06 s before its strength is known.
 
 ## Trio color wave on the hub layers (2026-11-30)
 

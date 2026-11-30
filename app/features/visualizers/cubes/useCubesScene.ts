@@ -5,7 +5,14 @@ import { type BinRange, createBandBins, updateBandLevels } from './bands';
 import { CubeGrid, gridSizeForView } from './cubeGrid';
 import { createCubesBassEnvelope, stepCubesBass } from './cubesBass';
 import type { CubesEnhancedControlValues } from './cubesControls';
-import { CUBES_ACCENT_TINTS, createAccentTintState, stepAccentTint, stepCubesFocused } from './cubesFocused';
+import {
+    CUBES_ACCENT_TINTS,
+    createAccentTintState,
+    createCubesFocusedState,
+    focusedSpin,
+    stepAccentTint,
+    stepCubesFocused,
+} from './cubesFocused';
 import type {
     CubesEnhancedLookApi,
     CubesEnhancedSettings,
@@ -127,6 +134,8 @@ export function useCubesScene(
         const raisedColor = new THREE.Color();
         // Focused mode: the dominant layer's accent tint, mixed into the raised color. Colors only, never heights.
         const accentTint = createAccentTintState();
+        // The focused grid's ripples, kept across frames (and across mode switches, where they simply run out).
+        const focusedState = createCubesFocusedState();
         const accentColors = CUBES_ACCENT_TINTS.map((hex) => new THREE.Color(hex));
         const shownRaisedColor = new THREE.Color();
         let focusedNow = false;
@@ -316,10 +325,13 @@ export function useCubesScene(
                     // The layer reader updates the hub first. The spectrum is not read at all: the columns follow the
                     // layers. The levels carry over from the last frame, so switching modes eases instead of flashing.
                     layersReader.update();
-                    stepCubesFocused(levels, layersReader.layers, {
-                        sensitivity: values.sensitivity,
-                        smoothing: values.smoothing,
-                    });
+                    stepCubesFocused(
+                        levels,
+                        layersReader.layers,
+                        { sensitivity: values.sensitivity, smoothing: values.smoothing },
+                        focusedState,
+                        delta / 1000,
+                    );
                     stepAccentTint(accentTint, layersReader.layers.dominant, delta / 1000);
                 } else if (source) {
                     // A new source: keep the scene and just rebind.
@@ -358,7 +370,7 @@ export function useCubesScene(
 
                 grid.update(levels, {
                     depth: values.depth,
-                    spin: values.spin,
+                    spin: focusedNow ? focusedSpin(values.spin, layersReader.layers.hats) : values.spin,
                     restingColor,
                     raisedColor: shownRaisedColor,
                     backdropLift: (pulse + downbeatAccent * DOWNBEAT_ACCENT_LIFT) * MAX_BACKDROP_LIFT,
