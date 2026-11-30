@@ -407,12 +407,20 @@ describe('InkCloud', () => {
             expect(shellPass).toBeCloseTo(corePass, 9);
             expect(uniformOf(core, 'uSpectrumAmp')).toBe(0);
             expect(uniformOf(shell, 'uSpectrumAmp')).toBeCloseTo(spectrum.amplitude, 6);
+            // The wider shell front tints as much less, so a kick moves no more of the cloud's color than a thin ring.
+            const { bands } = bassInkSceneConfig;
+            expect((uniformOf(shell, 'uBassTint') as number) * (uniformOf(shell, 'uWaveWidth') as number)).toBeCloseTo(
+                bands.bassTint * wave.width,
+                9,
+            );
+            expect(uniformOf(core, 'uBassTint')).toBe(bands.bassTint);
 
             // Back to the standard look: the construction values, including the core's displacement scale.
             shell.setResponse(1, 1);
             core.setResponse(1, 1);
             expect(uniformOf(shell, 'uWaveSpeed')).toBe(wave.speed);
             expect(uniformOf(shell, 'uWaveWidth')).toBe(wave.width);
+            expect(uniformOf(shell, 'uBassTint')).toBe(bassInkSceneConfig.bands.bassTint);
             expect(uniformOf(core, 'uSpectrumAmp')).toBeCloseTo(spectrum.amplitude * 0.35, 6);
             shell.dispose();
             core.dispose();

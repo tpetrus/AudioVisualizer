@@ -234,7 +234,8 @@ export const bassInkSceneConfig = {
         bassTint: 0.6,
         // ... and every point would shift by this share of the bass swell. It is 0: the swell follows every bass bump with
         // no rate limit and tints the whole cloud at once, and the picked core can be a saturated red, so a whole-frame
-        // hue pulse could become a red flash (WCAG 2.3.1). The kick-wave tint above is a thin moving ring instead.
+        // hue pulse could become a red flash (WCAG 2.3.1). The kick-wave tint above is a thin moving ring instead (the
+        // focused look's wider shell front tints less to match, see InkCloud.setResponse).
         swellTint: 0,
         // The glinting points shift toward the palette edge, mixed toward white by highWhite, by this share of the
         // followed high band.

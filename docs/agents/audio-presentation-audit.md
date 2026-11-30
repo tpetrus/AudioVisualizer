@@ -246,12 +246,18 @@ causes, both in the focused look only:
 - The shell's outline still followed the layers (the kick, the bassline and the snare lifts, the hills) through the
   field's own release, while the core followed only the swell.
 
-Now the shell's front runs faster by the core's size (`InkCloud.setResponse(1 / radiusScale, 1)`), so both fronts reach
-their rims at the same moment, at the core's old timing, and pass in the same time. The outline drops the layers and is
-only a ripple: three lobes per side that travel around the rim (`stepFocusedRipple`), as tall as the swell at up to
-0.35 of the field's level, written without the field's attack and release. The core gets no ripple
-(`setResponse(1, 0)`), which tells the two apart. Breathing, the beat punch, the swell and the swirl already were the
-same for both. The music's detail stays in the stars.
+Now the shell's front runs faster by the core's size, and a little slower by how much more the core swells than the
+shell at that moment (the core's `swellAmplitude` is 0.35 against the shell's 0.12, so at a full swell the core's rim is
+relatively further out): `InkCloud.setResponse((1 + 0.12 s) / ((1 + 0.35 s) * radiusScale), 1)` for swell `s`. Both
+fronts then reach their rims at the same moment at any swell, at the core's old timing, and pass in the same time. A
+wider front would tint the whole shell at once, so `setResponse` lowers the shell's kick tint by as much as it widens
+the front, and a kick moves no more of the cloud's color than the thin ring did (the red-flash concern in
+`bands.swellTint`). The outline drops the layers and is only a ripple: three lobes per side that travel around the rim
+(`stepFocusedRipple`), as tall as the swell at up to 0.35 of the field's level, written without the field's attack and
+release except for 0.5 s after a switch between the looks, and held still (still rising and falling) under reduced
+motion. The core gets no ripple (`setResponse(1, 0)`), which tells the two apart. Breathing, the beat punch and the
+swirl were already the same for both, and both swell on the same signal, the core by more. The music's detail stays in
+the stars.
 
 One `debug:viz` run per track, 30 s: the outline's mean follows the swell with a correlation of 1.00 on all four
 tracks, by construction. So the shell now scores exactly as the core's swell does: 62 of 64, 17 of 63, 61 of 62 and

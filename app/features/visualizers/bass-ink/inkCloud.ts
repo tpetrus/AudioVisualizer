@@ -311,12 +311,15 @@ export class InkCloud {
     // How this cloud answers a kick and the field, for the focused look's one-body motion. `waveSpeedScale` multiplies
     // the kick shockwave's speed and width, so its front crosses a cloud of another size in the same time and with the
     // same duration (the shell at 1 / radiusScale reaches its rim when the core's front reaches the core's).
-    // `spectrumGain` multiplies the field's displacement (0 turns it off). Both 1 is the standard look. Cheap: three
-    // uniform writes, safe every frame.
+    // `spectrumGain` multiplies the field's displacement (0 turns it off). Both 1 is the standard look. A wider front
+    // tints as many more points at once, and the picked core can be a saturated red, so a scale above 1 lowers the kick
+    // tint by as much: the share of the cloud's color a kick moves stays the thin ring's (bands.swellTint explains the
+    // red-flash risk). Cheap: four uniform writes, safe every frame.
     setResponse(waveSpeedScale: number, spectrumGain: number): void {
-        const { wave } = bassInkSceneConfig;
+        const { wave, bands } = bassInkSceneConfig;
         this.uniforms.uWaveSpeed.value = wave.speed * waveSpeedScale;
         this.uniforms.uWaveWidth.value = wave.width * waveSpeedScale;
+        this.uniforms.uBassTint.value = bands.bassTint / Math.max(1, waveSpeedScale);
         this.uniforms.uSpectrumAmp.value = this.spectrumAmp * spectrumGain;
     }
 

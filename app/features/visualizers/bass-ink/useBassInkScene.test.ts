@@ -20,6 +20,7 @@ import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { writeOrbitPose } from './bassInkOrbit';
 import { FORMATION_COUNT, type DirectorCue, type PalettePair } from './bassInkTypes';
 import { formationOuterRadius, grownFitScale } from './framing';
+import * as inkFocused from './inkFocused';
 import { FOCUSED_RIPPLE_GAIN } from './inkFocused';
 import { SprayPool } from './sprayPool';
 import { SpectrumField } from './spectrumField';
@@ -2315,8 +2316,71 @@ describe('useBassInkScene', () => {
             swell.mockRestore();
         });
 
+        it('eases the outline after a switch between the looks, then writes the ripple as is', () => {
+            const { frame, valuesRef } = mountFocused();
+            const write = vi.spyOn(SpectrumField.prototype, 'write');
+            frame();
+            expect(write.mock.calls.at(-1)![2]).toBe(true);
+            for (let i = 0; i < 40; i++) frame();
+            expect(write.mock.calls.at(-1)![2]).toBe(false);
+            // Off and on again eases again.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame();
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame();
+            expect(write.mock.calls.at(-1)![2]).toBe(true);
+            write.mockRestore();
+        });
+
+        it('holds the ripple still under reduced motion, still as tall as the swell', () => {
+            vi.stubGlobal(
+                'matchMedia',
+                vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+            );
+            const ripple = vi.spyOn(inkFocused, 'stepFocusedRipple');
+            const { frame } = mountFocused();
+            for (let i = 0; i < 5; i++) frame();
+            for (const call of ripple.mock.calls) expect(call[1]).toBe(0);
+            ripple.mockRestore();
+            vi.unstubAllGlobals();
+        });
+
+        it('gives a cloud rebuilt for a density change its response before its first update', () => {
+            const { frame, valuesRef } = mountFocused();
+            frame();
+            valuesRef.current = { ...valuesRef.current, density: 0.5 };
+            for (let i = 0; i < 6; i++) frame(100);
+            expect(allClouds()).toHaveLength(2);
+            for (const rebuilt of [currentCloud(), currentCore()]) {
+                expect(rebuilt.setResponse.mock.invocationCallOrder[0]).toBeLessThan(
+                    rebuilt.update.mock.invocationCallOrder[0],
+                );
+            }
+            expect(currentCore().setResponse.mock.calls[0]).toEqual([1, 0]);
+        });
+
+        it("runs the shell's kickwave faster by how much more the core swells, so the fronts meet the rims together", () => {
+            const { frame } = mountFocused();
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = 1;
+                out.glow = 0;
+            });
+            frame();
+            const { core: coreConfig, cloud: shellConfig, wave } = bassInkSceneConfig;
+            const scale = currentCloud().setResponse.mock.calls.at(-1)![0] as number;
+            // The rims at full swell, for a shell of radius 1 and the core inside it, and each front's arrival.
+            const shellRim = 1 + shellConfig.swellAmplitude;
+            const coreRim = coreConfig.radiusScale * (1 + coreConfig.swellAmplitude);
+            expect(shellRim / (wave.speed * scale)).toBeCloseTo(coreRim / wave.speed, 9);
+            swell.mockRestore();
+        });
+
         it('moves the shell and the core as one body in focused mode, and each on its own in the standard look', () => {
             const { frame, valuesRef } = mountFocused();
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = 0;
+                out.glow = 0;
+            });
             frame();
             // The shell's kickwave runs faster by the core's size, so both fronts reach their rims together; only the
             // shell ripples.
@@ -2326,6 +2390,7 @@ describe('useBassInkScene', () => {
             frame();
             expect(currentCloud().setResponse).toHaveBeenLastCalledWith(1, 1);
             expect(currentCore().setResponse).toHaveBeenLastCalledWith(1, 1);
+            swell.mockRestore();
         });
 
         it('lets the stars follow the texture layers in focused mode only', () => {
@@ -2357,13 +2422,16 @@ describe('useBassInkScene', () => {
         it("ripples the outline with this frame's swell, written once and unsmoothed", () => {
             const { frame, layers, valuesRef } = mountFocused();
             layers.rest();
-            for (let i = 0; i < 5; i++) frame();
-            expect(Math.max(...newestRow())).toBe(0);
-            const write = vi.spyOn(SpectrumField.prototype, 'write');
+            let swellNow = 0;
             const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
-                out.swell = 1;
+                out.swell = swellNow;
                 out.glow = 0;
             });
+            // Past the ease that follows the switch to the focused look.
+            for (let i = 0; i < 40; i++) frame();
+            expect(Math.max(...newestRow())).toBe(0);
+            const write = vi.spyOn(SpectrumField.prototype, 'write');
+            swellNow = 1;
             // The first frame with a swell already ripples the targets it writes, and the row is the targets as they
             // are: the write comes after the swell, not a frame late, and adds no lag of its own.
             frame();

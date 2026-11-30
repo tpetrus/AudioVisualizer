@@ -43,6 +43,9 @@ const MAX_PIXEL_RATIO = 2;
 const DENSITY_SETTLE_SECONDS = 0.25;
 // The fit follows a change of target (a formation baked mid-fade) with this time constant, so the size never jumps.
 const FIT_FOLLOW_SECONDS = 0.15;
+// How long the outline eases after a switch between the focused and the standard look: a few of the field's release
+// times, so the rim moves to its new shape over a moment rather than in one frame.
+const SWITCH_EASE_SECONDS = 0.5;
 
 interface BassInkSceneOptions {
     // Still owned for the spectrum field and the energy level; the gate's bass comes from the hub.
@@ -173,6 +176,8 @@ export function useBassInkScene(
         const field = new SpectrumField();
         // The focused look: the shell's ripple for the field and the texture levels, preallocated.
         const focusedTargets = new Float32Array(field.columns);
+        // Seconds left in which the field still eases after a switch between the looks (see the switch below).
+        let switchEaseSeconds = 0;
         // The focused look's star levels (stepFocusedStars), preallocated.
         const starLevels = new Float32Array(DUST_SPARK_GROUPS);
         const focusedTexture: FocusedTexture = { mid: 0, high: 0 };
@@ -558,11 +563,13 @@ export function useBassInkScene(
                 const now = sceneTime;
 
                 // Focused reacts to the hub's layers; full reads the analyser's spectrum as before. A switch seeds the
-                // field's averages afresh (full only), and the levels carry over, so nothing flashes.
+                // field's averages afresh (full only), and the levels carry over: the ripple is written as is, so for
+                // its first frames after a switch it eases in like the spectrum would, rather than snapping the rim.
                 const focused = values.focused;
                 if (focused !== focusedMode) {
                     focusedMode = focused;
                     field.reset();
+                    switchEaseSeconds = SWITCH_EASE_SECONDS;
                 }
                 if (focused) {
                     // Updates the hub first, so the gate bass below and the layers share one snapshot.
@@ -610,14 +617,11 @@ export function useBassInkScene(
                 if (source && focused) {
                     // The shell's only outline is a ripple on this frame's swell, written as is: the swell is already
                     // smooth, and the field's own release made the shell fall later than the core.
-                    stepFocusedRipple(swellOut.swell, now, focusedTargets);
-                    field.write(focusedTargets, dt, false);
+                    // Under reduced motion the lobes hold still; they still rise and fall with the swell.
+                    stepFocusedRipple(swellOut.swell, reducedMotion ? 0 : now, focusedTargets);
+                    field.write(focusedTargets, dt, switchEaseSeconds > 0);
                 }
-                // One body in the focused look: the shell's kickwave runs faster by the core's size, so both fronts
-                // reach their rims at the same moment (the core's timing, which the user liked), and only the shell
-                // ripples. The standard look keeps both at their own.
-                cloud.setResponse(focused ? 1 / coreConfig.radiusScale : 1, 1);
-                core.setResponse(1, focused ? 0 : 1);
+                switchEaseSeconds = Math.max(0, switchEaseSeconds - dt);
                 stepBassGate(lastGateBass, state, clock.locked, bassGate, gateDt);
                 const kickFired = kickRing.update(bassGate, now);
                 if (kickFired) {
@@ -724,6 +728,16 @@ export function useBassInkScene(
                 const flowSwell = Number.isFinite(swellOut.swell) ? Math.max(0, swellOut.swell) : 0;
                 flowPhase = (flowPhase + (discFlow.speed + discFlow.swellGain * flowSwell) * dt) % 1;
                 cloud.setFlow(flowPhase);
+                // One body in the focused look: the shell's kickwave runs faster by the core's size, and a little slower
+                // by how much more the core swells than the shell right now, so both fronts reach their rims at the same
+                // moment at any swell (the core's timing, which the user liked); only the shell ripples. The standard look keeps both
+                // at their own. Here, after a density rebuild, so a new cloud never renders a frame without it.
+                const swellNow = swellOut.swell;
+                const shellWave =
+                    (1 + bassInkSceneConfig.cloud.swellAmplitude * swellNow) /
+                    ((1 + coreConfig.swellAmplitude * swellNow) * coreConfig.radiusScale);
+                cloud.setResponse(focused ? shellWave : 1, 1);
+                core.setResponse(1, focused ? 0 : 1);
                 cloud.update(cue, breathing, kickRing, paletteShown, lastBrightness, now);
                 core.update(cue, breathing, kickRing, paletteShown, lastBrightness, now);
                 applyFit(dt);
