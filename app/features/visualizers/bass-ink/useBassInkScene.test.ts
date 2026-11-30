@@ -280,7 +280,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(36);
+    const out = new Float32Array(37);
     probeRead()(out);
     return out;
 }
@@ -1514,6 +1514,7 @@ describe('useBassInkScene', () => {
                     'focused',
                     'field',
                     'detail',
+                    'stars',
                 ],
                 expect.any(Function),
             );
@@ -1955,17 +1956,18 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('detail');
-            expect(columns.at(-2)).toBe('field');
-            expect(columns.at(-3)).toBe('focused');
-            expect(columns.at(-4)).toBe('renderScale');
-            expect(columns.at(-5)).toBe('enhancedActive');
-            expect(columns.at(-6)).toBe('orbitSpeed');
-            expect(columns.at(-7)).toBe('orbitAngle');
-            expect(columns.at(-8)).toBe('viewYaw');
-            expect(columns.at(-9)).toBe('viewTilt');
-            expect(columns.at(-10)).toBe('postActive');
-            expect(columns.at(-11)).toBe('sprayLive');
+            expect(columns.at(-1)).toBe('stars');
+            expect(columns.at(-2)).toBe('detail');
+            expect(columns.at(-3)).toBe('field');
+            expect(columns.at(-4)).toBe('focused');
+            expect(columns.at(-5)).toBe('renderScale');
+            expect(columns.at(-6)).toBe('enhancedActive');
+            expect(columns.at(-7)).toBe('orbitSpeed');
+            expect(columns.at(-8)).toBe('orbitAngle');
+            expect(columns.at(-9)).toBe('viewYaw');
+            expect(columns.at(-10)).toBe('viewTilt');
+            expect(columns.at(-11)).toBe('postActive');
+            expect(columns.at(-12)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2206,6 +2208,24 @@ describe('useBassInkScene', () => {
             expect(Math.max(...hatsRow.slice(0, 2 * group))).toBeLessThan(0.05);
             // A lumpy outline reports its detail; the standard look reports none.
             expect(readProbe()[35]).toBeGreaterThan(0);
+        });
+
+        it('lets the stars follow the texture layers in focused mode only', () => {
+            const { frame, layers, valuesRef, scene } = mountFocused();
+            // The scene adds the shell, the core, the dust and the spray in this order.
+            const sparkOf = () =>
+                ((scene.children[2] as Points).material as ShaderMaterial).uniforms.uSpark.value as Float32Array;
+            layers.set({ hats: 1, lead: 1 });
+            for (let i = 0; i < 20; i++) frame();
+            const spark = sparkOf();
+            expect(spark[0]).toBeGreaterThan(0.9);
+            expect(spark[3]).toBeGreaterThan(0.9);
+            expect(spark[1]).toBe(0);
+            expect(readProbe()[36]).toBeCloseTo((spark[0] + spark[3]) / 4, 5);
+            // The standard look hands the stars nothing, so they settle back to the plain twinkle.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            for (let i = 0; i < 300; i++) frame();
+            expect(Math.max(...sparkOf())).toBe(0);
         });
 
         it("lifts the outline with the core's swell, written once the swell is known", () => {

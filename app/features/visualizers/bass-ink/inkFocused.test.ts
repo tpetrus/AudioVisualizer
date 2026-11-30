@@ -10,6 +10,7 @@ import {
     FOCUSED_GROUP_SCALE,
     FOCUSED_SWELL_SPREAD,
     stepFocusedBands,
+    stepFocusedStars,
     stepFocusedTargets,
     stepFocusedTexture,
     type FocusedTexture,
@@ -144,6 +145,17 @@ describe('inkFocused', () => {
         expect(bands.mids).toBeCloseTo(0.5, 6);
         expect(bands.highs).toBeCloseTo(0.4, 6);
         expect(bands.combined).toBeCloseTo((0.6 + 0.5 + 0.4) / 3, 6);
+    });
+
+    it("reads the stars from the texture layers in the dust's group order, and nothing from the bass or drums", () => {
+        const { fake, layers } = setup();
+        const stars = new Float32Array(4).fill(1);
+        fake.set({ bassline: 1, kick: 1, snare: 1, low: 1 });
+        stepFocusedStars(layers, stars);
+        expect(Array.from(stars)).toEqual([0, 0, 0, 0]);
+        fake.set({ hats: 0.25, high: 0.5, mid: Number.NaN, lead: 2 });
+        stepFocusedStars(layers, stars);
+        expect(Array.from(stars)).toEqual([0.25, 0.5, 0, 1]);
     });
 
     it('reads the texture from snare or mid and hats or high', () => {

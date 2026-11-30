@@ -131,6 +131,15 @@ export function stepFocusedBands(layers: HubLayers, out: BandLevels): void {
     out.combined = (out.bass + out.mids + out.highs) / 3;
 }
 
+// The focused look's star levels, in DustField's group order (hats, high, mid, lead): the texture layers that the shell
+// only hints at, so the detail of the music still shows, in the background, without taking over the cloud.
+export function stepFocusedStars(layers: HubLayers, out: Float32Array): void {
+    out[0] = clamp01(layers.hats);
+    out[1] = clamp01(layers.high);
+    out[2] = clamp01(layers.mid);
+    out[3] = clamp01(layers.lead);
+}
+
 // The mid and high texture levels from the layers (snare and mid for the swirl, hats and high for the glints), scaled by
 // the dominant layer's accent. This is the only step that reads the dominant layer.
 export function stepFocusedTexture(layers: HubLayers, out: FocusedTexture): void {

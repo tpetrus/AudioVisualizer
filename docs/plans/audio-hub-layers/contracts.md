@@ -36,7 +36,8 @@ the contract. In short:
   - cubes: the grid's band levels, which also feed the enhanced look's `CubesFxFrame.bands`;
   - bass-ink: the `SpectrumField` rows (one column group per layer, shaders and `setSpectrum` unchanged; amended
     2026-11-30: the core's swell from the hub's bass bump also lifts every column, so the shell follows the core), the orbit's
-    band levels (`bassInkOrbit`) and the mid and high texture levels.
+    band levels (`bassInkOrbit`) and the mid and high texture levels (amended 2026-11-30: and the dust's star groups,
+    `stepFocusedStars`).
 - In both modes what the scorecard replays is unchanged: cubes' `stepCubesBass` over `snapshot.gateBass`, and
   bass-ink's bump, bass gate, kick ring, set director and its energy envelope. The energy envelope keeps reading
   `bassLevel` of the analyser's spectrum in focused mode too: it paces the set director over seconds and is replayed by

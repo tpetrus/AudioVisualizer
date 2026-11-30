@@ -188,6 +188,14 @@ export const bassInkSceneConfig = {
         // Dust takes the palette's edge color mixed toward white by this share, so it follows the pickers but stays
         // a neutral backdrop.
         whiteMix: 0.4,
+        // The focused look's stars: each point follows one texture layer (stepFocusedStars), so the detail the shell no
+        // longer draws still shows, in the background. A full layer deepens its points' twinkle by sparkDepth (0.5 on
+        // top of twinkleDepth swings them between 0 and twice their mean) and runs their phase up to sparkSpeed extra
+        // cycles a second. The levels are followed fast up and slower down, so a hat reads as a tick and not a strobe.
+        sparkDepth: 0.5,
+        sparkSpeed: 3,
+        sparkAttackSeconds: 0.03,
+        sparkReleaseSeconds: 0.3,
     },
     spray: {
         // Points thrown off the shell on bass hits, from a fixed pool that is reused, newest overwriting oldest.

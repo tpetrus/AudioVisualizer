@@ -11,7 +11,7 @@ import { BrightnessMix } from './brightnessMix';
 import { advanceHuePhase, writeCustomPalette } from './bassInkColor';
 import { bassBinCount, bassLevel, EnergyTracker, followLevel } from './energyEnvelope';
 import { formationOuterRadius, grownFitScale } from './framing';
-import { DustField } from './dustField';
+import { DUST_SPARK_GROUPS, DustField } from './dustField';
 import { InkCloud } from './inkCloud';
 import { KickRing } from './kickRing';
 import { advance, beatPunch, createMotionClock } from './motionClock';
@@ -24,7 +24,13 @@ import { createBandLevelState, readBandLevels, type BandLevels } from '~/feature
 import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import type { AudioHubReader } from '~/features/audio/hub/types';
 import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
-import { createInkFocusedState, stepFocusedBands, stepFocusedTargets, stepFocusedTexture } from './inkFocused';
+import {
+    createInkFocusedState,
+    stepFocusedBands,
+    stepFocusedStars,
+    stepFocusedTargets,
+    stepFocusedTexture,
+} from './inkFocused';
 import type { FocusedTexture } from './inkFocused';
 import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelemetry';
 import { onRecordingClock } from '~/features/audio/devRecordingClock';
@@ -174,6 +180,8 @@ export function useBassInkScene(
         // The focused look: the layers' per-column targets for the field and the texture levels, preallocated.
         const focusedState = createInkFocusedState(field.columns, bassInkSceneConfig.spectrum.blurSigma);
         const focusedTargets = new Float32Array(field.columns);
+        // The focused look's star levels (stepFocusedStars), preallocated.
+        const starLevels = new Float32Array(DUST_SPARK_GROUPS);
         const focusedTexture: FocusedTexture = { mid: 0, high: 0 };
         let focusedMode = valuesRef.current.focused;
         // The oldest row a point reads, as a texture-coordinate distance back from the newest one.
@@ -380,6 +388,7 @@ export function useBassInkScene(
                     'focused',
                     'field',
                     'detail',
+                    'stars',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -428,6 +437,11 @@ export function useBassInkScene(
                         detail += Math.abs(focusedTargets[column] - mean);
                     }
                     out[35] = focusedMode ? detail / focusedTargets.length : 0;
+                    // The stars' mean followed level: how much of the music's detail the background is showing.
+                    const sparks = dust.sparkLevels;
+                    let stars = 0;
+                    for (let g = 0; g < DUST_SPARK_GROUPS; g++) stars += sparks[g];
+                    out[36] = stars / DUST_SPARK_GROUPS;
                 },
             );
         }
@@ -715,7 +729,8 @@ export function useBassInkScene(
                     spray.emit(cloud, shellRadius * surface, sprayPerBurst, now, swellOut.swell);
                 }
                 spray.update(now, paletteShown, values.intensity);
-                dust.update(now, highLevel, paletteShown);
+                if (focused) stepFocusedStars(layersReader.layers, starLevels);
+                dust.update(now, highLevel, paletteShown, focused ? starLevels : undefined);
 
                 postSettings.trails = values.trails;
                 postSettings.glow = values.glow;

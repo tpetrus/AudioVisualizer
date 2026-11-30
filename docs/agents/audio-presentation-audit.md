@@ -227,6 +227,14 @@ and detail is the mean of the probe's new `detail` column:
 - A swell lift of 0.8, above the drums, aligned the shell even more (0.79 to 0.88) but took the beat out of it on those
   two tracks (19 of 63 and 1 of 61 hits), so 0.45 was kept.
 
+The detail the shell no longer draws moved to the stars (the background dust). Every star belongs to one of four groups,
+each following one texture layer: the hats, the high band, the mid band or the lead. A busy layer deepens its stars'
+twinkle (`sparkDepth`, up to between 0 and twice their mean) and runs it faster (`sparkSpeed`), followed in 0.03 s and
+released over 0.3 s. Both only change how a star swings around its own mean, with random phases, so the field's total
+light stays constant (`dustField.test.ts` checks it on the real points with one group fully sparked) and a busy hat line
+cannot flash. On the same four tracks the probe's `stars` column follows the mean of those four layers with a
+correlation of 0.80 to 0.84, and the shell's numbers did not change (one more run each: 53, 40, 61 and 26 hits).
+
 ## Trio color wave on the hub layers (2026-11-30)
 
 Trio gained the same `Focused` switch (default on, `trioFocused.ts`): each sheet keeps its spectrum shape, but what its
