@@ -107,6 +107,15 @@ describe('stepCubesFocused', () => {
         const b = settle({ ...base, lead: 1, brightness: 1, dominant: 2 } as typeof base);
         expect(Array.from(b)).toEqual(Array.from(a));
     });
+
+    it('treats a NaN or infinite layer as 0 and stays within 0..1', () => {
+        const levels = settle({ bassline: Number.NaN, kick: Number.POSITIVE_INFINITY, snare: -1, hats: 0.5 });
+        for (const level of levels) {
+            expect(Number.isFinite(level)).toBe(true);
+            expect(level).toBeGreaterThanOrEqual(0);
+            expect(level).toBeLessThanOrEqual(1);
+        }
+    });
 });
 
 describe('stepAccentTint', () => {

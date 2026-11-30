@@ -33,7 +33,8 @@ export function stepTrioGates(
 }
 
 // Eases the bars' tip tint toward the sound's brightness and returns it. The brightness is a descriptor, so it only
-// tints the tips: it never changes a height.
+// tints the tips: it never changes a height. Only the standard look shows it: the enhanced look draws its own bars,
+// whose tint is its own.
 export function stepTrioTipTint(current: number, brightness: number, seconds: number): number {
     const target = TRIO_TIP_TINT_BASE + TIP_TINT_RANGE * clamp01(brightness);
     const step = Math.min(

@@ -167,9 +167,9 @@ and in cubes' center columns. Now the bassline also lifts every column of both s
 
 Trio gained the same `Focused` switch (default on, `trioFocused.ts`): each sheet keeps its spectrum shape, but what its
 nearest row reaches is scaled by its band's layer (bass: `bassline`, `kick` or `low`; mids: `mid`, `snare` or half the
-`lead`; highs: `high` or `hats`), and `brightness` eases the bars' tip tint. The reaction column is
+`lead`; highs: `high` or `hats`), and `brightness` eases the bars' tip tint (standard look only: the enhanced look draws its own bars). The reaction column is
 `trio-color-wave.shown`, the bass sheet's balanced level after the gate (equal to `out` with Focused off). One
-`debug:viz --seconds 40 --headless` run per cell, scored with `debug:summary --reaction trio-color-wave.shown`:
+`debug:viz --seconds 40 --headless` run per cell (single runs, so a few beats either way is noise), scored with `debug:summary --reaction trio-color-wave.shown`:
 
 | Track | Focused hits | Full hits | Focused off | Full off | Median reaction (focused / full) |
 |---|---|---|---|---|---|
@@ -177,8 +177,9 @@ nearest row reaches is scaled by its band's layer (bass: `bassline`, `kick` or `
 | drums-128 | 31 of 63 (49%) | 17 of 63 (27%) | 3 | 46 (93% fewer) | 49 / 17 ms |
 | syncopationbass2 | 60 of 62 (97%) | 6 of 62 (10%) | 3 | 36 (92% fewer) | 60 / 68 ms |
 
-- Full mode's bass sheet barely falls between beats on drums-128 and syncopationbass2 (a sustained low end keeps it up),
-  so most of its "reactions" are wobble off the beat; focused lets it fall and rise on the bass events.
+- With Focused off, most of the bass sheet's reactions on drums-128 and syncopationbass2 land off the tapped beats;
+  focused cuts them to 3. Focused drums-128 hits 49% of the beats, under the 50% the AC7 criterion asks of the
+  no-kick track (trio is not part of AC7).
 - On imyourgirl focused misses 5 more beats than full: which beats, and why, is not yet looked into.
 
 ## The dancer's bass gate on the hub layers (2026-11-30)
@@ -198,7 +199,8 @@ tracks of `.debug-in`:
   salience-gated: a bassline that repeats (exactly what the gate looks for) stops standing out from its own history.
 - `layerKick` opens fewer patterns and is faster on the synthetic drum tracks (drums-150 0.6 s against 3.0 s), but much
   slower on real music (imyourgirl 9.0 s against 0.15 s, summer2000 21.6 s against 6.1 s, syncopationbass 7.2 s against
-  1.7 s). Through the dancer's bump envelope it was slower still (115.1 s).
+  1.7 s). Through the dancer's bump envelope it was slower still (115.1 s, measured with a temporary candidate that was not
+  kept in the probe).
 - So the dancer keeps `gateBass`. A combined gate (open on either) would sum the false opens past the bound, as
   `twoGates` already does (28 at 400 beats).
 

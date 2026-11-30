@@ -45,6 +45,11 @@ export interface FocusedResponse {
     smoothing: number;
 }
 
+// Layers are 0..1, but a bad value (NaN or infinite) must never reach the levels: the fall filter would keep it forever.
+function clamp01(value: number): number {
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+}
+
 // Fills `levels` (one value per column from the center outward) from the layers. Only bassline, kick, snare and hats
 // shape the heights (the bassline, a kick or a snare also lifts every column, whichever is larger); lead, brightness
 // and the dominant layer never do (they are heuristics, not a primary pulse).
@@ -53,29 +58,33 @@ export function stepCubesFocused(
     layers: Pick<HubLayers, 'bassline' | 'kick' | 'snare' | 'hats'>,
     { sensitivity, smoothing }: FocusedResponse,
 ): void {
+    const bassline = clamp01(layers.bassline);
+    const kick = clamp01(layers.kick);
+    const snare = clamp01(layers.snare);
+    const hats = clamp01(layers.hats);
     const count = levels.length;
     const gain = sensitivity / SENSITIVITY_REFERENCE;
     const fall = smoothing * FOCUSED_SMOOTHING_SCALE;
-    const spread = Math.max(layers.kick * DRUM_SPREAD, layers.snare * DRUM_SPREAD, layers.bassline * BASS_SPREAD);
+    const spread = Math.max(kick * DRUM_SPREAD, snare * DRUM_SPREAD, bassline * BASS_SPREAD);
     for (let column = 0; column < count; column++) {
         const position = (column + 0.5) / count;
         let layer: number;
         let start: number;
         let end: number;
         if (position < BASSLINE_END) {
-            layer = layers.bassline;
+            layer = bassline;
             start = 0;
             end = BASSLINE_END;
         } else if (position < KICK_END) {
-            layer = layers.kick;
+            layer = kick;
             start = BASSLINE_END;
             end = KICK_END;
         } else if (position < SNARE_END) {
-            layer = layers.snare;
+            layer = snare;
             start = KICK_END;
             end = SNARE_END;
         } else {
-            layer = layers.hats;
+            layer = hats;
             start = SNARE_END;
             end = 1;
         }

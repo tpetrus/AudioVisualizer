@@ -7,6 +7,7 @@ import { OnsetExtractor } from '../../../app/features/rhythm/onsetExtractor';
 import { RhythmAnalyzer } from '../../../app/features/rhythm/rhythmAnalyzer';
 import { RhythmTracker } from '../../../app/features/rhythm/rhythmTracker';
 import { TEST_SAMPLE_RATE, concat, renderTrack, silence } from '../../../app/features/rhythm/testSignals';
+import { onBeatBassPcm, RANDOM_BASS_SAMPLE_RATE } from './gateInputs';
 import { RENDER_HZ, pushBatchToAnalyzer, replayPcm } from './replay';
 
 // The real import is a Vite worker-URL query that only exists in the bundler.
@@ -95,6 +96,20 @@ describe('replayPcm', () => {
         const first = replayPcm(click, TEST_SAMPLE_RATE);
         const second = replayPcm(click.slice(), TEST_SAMPLE_RATE);
         expect(second).toEqual(first);
+    });
+
+    it('steps the layer candidates beside the shipped gate without changing what the scorecard reads', () => {
+        const pcm = onBeatBassPcm(16);
+        const first = replayPcm(pcm, RANDOM_BASS_SAMPLE_RATE, { lockedTempo: 120 });
+        const second = replayPcm(pcm, RANDOM_BASS_SAMPLE_RATE, { lockedTempo: 120 });
+        for (const summary of [first.gateInputs.layerBassline, first.gateInputs.layerKick]) {
+            expect(summary.firstOpenSeconds === null || typeof summary.firstOpenSeconds === 'number').toBe(true);
+            expect(typeof summary.openShare).toBe('number');
+        }
+        expect(second.gate).toEqual(first.gate);
+        expect(second.prehubGate).toEqual(first.prehubGate);
+        expect(second.gateInputs.hubLowEnd).toEqual(first.gateInputs.hubLowEnd);
+        expect(Array.from(second.cubes.pulse)).toEqual(Array.from(first.cubes.pulse));
     });
 });
 

@@ -280,11 +280,13 @@ export function useTrioColorWaveScene(
                     gates.fill(1);
                     tipTint = TRIO_TIP_TINT_BASE;
                 }
-                sheets.forEach((sheet, index) => {
+                // An indexed loop, not forEach: forEach would create a closure every frame.
+                for (let index = 0; index < sheets.length; index++) {
+                    const sheet = sheets[index];
                     sheet.place(values.moveX, values.moveY);
                     sheet.update(values, gates[index]);
                     sheet.setTipTint(tipTint);
-                });
+                }
 
                 if (look && mix !== mixTarget) {
                     const step = Math.min(lastDeltaSeconds, MAX_FADE_STEP_SECONDS) / FADE_SECONDS;

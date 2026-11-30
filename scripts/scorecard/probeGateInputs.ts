@@ -77,7 +77,7 @@ function printFalseOpens(patterns: number, beatCounts: readonly number[]): void 
             GATE_INPUTS.map((input) => `${input} ${control[input] ? 'yes' : 'NO'}`).join(', '),
     );
     console.log(`Random bass: patterns of ${patterns} that open the gate`);
-    console.log(['beats', ...GATE_INPUTS, 'bound'].map((text) => pad(text, 11)).join(''));
+    console.log(['beats', ...GATE_INPUTS, 'bound'].map((text) => pad(text, 14)).join(''));
     for (const beats of beatCounts) {
         const started = Date.now();
         const counts = countFalseOpens(patterns, beats, (seed) => {
@@ -86,7 +86,7 @@ function printFalseOpens(patterns: number, beatCounts: readonly number[]): void 
         const bound = FALSE_OPEN_BOUNDS[beats];
         const cells = GATE_INPUTS.map((input) => String(counts[input]));
         console.log(
-            [String(beats), ...cells, bound === undefined ? '-' : String(bound)].map((text) => pad(text, 11)).join('') +
+            [String(beats), ...cells, bound === undefined ? '-' : String(bound)].map((text) => pad(text, 14)).join('') +
                 `   (${((Date.now() - started) / 1000).toFixed(0)} s)`,
         );
     }
@@ -99,7 +99,7 @@ function printKickTracks(dir: string): void {
     const kickTracks = sources.filter((source) => resolveTrack(source.name).kick);
     console.log('Kick tracks: seconds from the dancer lock to the first opening (rest of the track if never)');
     console.log(
-        ['track', 'lock', ...GATE_INPUTS].map((text, i) => (i === 0 ? text.padEnd(24) : pad(text, 11))).join(''),
+        ['track', 'lock', ...GATE_INPUTS].map((text, i) => (i === 0 ? text.padEnd(24) : pad(text, 14))).join(''),
     );
     const sums = {} as Record<GateInput, number>;
     for (const input of GATE_INPUTS) sums[input] = 0;
@@ -107,7 +107,7 @@ function printKickTracks(dir: string): void {
         const replay = replayPcm(source.pcm, source.sampleRate);
         const after = secondsAfterLock(replay);
         if (after === undefined) {
-            console.log(`${source.name.padEnd(24)}${pad('never', 11)}`);
+            console.log(`${source.name.padEnd(24)}${pad('never', 14)}`);
             continue;
         }
         const cells = GATE_INPUTS.map((input) => {
@@ -117,13 +117,13 @@ function printKickTracks(dir: string): void {
         console.log(
             [
                 source.name.padEnd(24),
-                pad(replay.dancerLockSeconds!.toFixed(2), 11),
-                ...cells.map((c) => pad(c, 11)),
+                pad(replay.dancerLockSeconds!.toFixed(2), 14),
+                ...cells.map((c) => pad(c, 14)),
             ].join(''),
         );
     }
     console.log(
-        ['sum'.padEnd(24), pad('', 11), ...GATE_INPUTS.map((input) => pad(sums[input].toFixed(1), 11))].join(''),
+        ['sum'.padEnd(24), pad('', 14), ...GATE_INPUTS.map((input) => pad(sums[input].toFixed(1), 14))].join(''),
     );
 }
 

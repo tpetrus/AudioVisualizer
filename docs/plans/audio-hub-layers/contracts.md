@@ -53,7 +53,7 @@ non-goal. The user then asked for the recommendations made for them, in this PR,
 - Trio color wave gains a `Focused` checkbox (section `Motion`, default `TRIO_FOCUSED_DEFAULT`, `true`, exported from
   `trioFocused.ts`). Focused keeps each sheet's spectrum shape and scales what its nearest row reaches by its band's
   layer (`stepTrioGates`: highs from `high`/`hats`, mids from `mid`/`snare` and half the `lead`, bass from
-  `bassline`/`kick`/`low`); `brightness` only eases the bars' tip tint (`stepTrioTipTint`), never a height. Off runs
+  `bassline`/`kick`/`low`); `brightness` only eases the bars' tip tint (`stepTrioTipTint`, standard look only), never a height. Off runs
   today's path unchanged.
 - The dancer's bass gate may take a layer as its input only if `probe:gate-inputs` shows it within the gate specs'
   false-open bounds and no slower from the lock on the kick tracks than `gateBass`, and `scorecard:check` passes.
