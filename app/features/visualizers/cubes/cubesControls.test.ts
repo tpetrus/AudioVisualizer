@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultValues, groupBySection } from '~/components/ControlPanel/controls';
-import { cubesControls, cubesEnhancedControls } from './cubesControls';
+import { CUBES_FOCUSED_DEFAULT, cubesControls, cubesEnhancedControls } from './cubesControls';
 
 describe('cubesControls', () => {
     it('has unique keys', () => {
@@ -29,9 +29,22 @@ describe('cubesControls', () => {
     it('only depends on a checkbox control that exists', () => {
         for (const control of cubesControls) {
             if (!('shownWhen' in control)) continue;
-            const controller = cubesControls.find((other) => other.key === control.shownWhen);
+            // A leading '!' means shown while the checkbox is off.
+            const controller = cubesControls.find((other) => other.key === control.shownWhen.replace(/^!/, ''));
             expect(controller?.type).toBe('checkbox');
         }
+    });
+
+    it('puts the Focused switch first in Response, on by default, and shows the noise gate only without it', () => {
+        expect(CUBES_FOCUSED_DEFAULT).toBe(true);
+        expect(cubesControls[0]).toMatchObject({
+            section: 'Response',
+            key: 'focused',
+            label: 'Focused',
+            type: 'checkbox',
+            default: true,
+        });
+        expect(cubesControls.find((control) => control.key === 'threshold')).toMatchObject({ shownWhen: '!focused' });
     });
 
     it('produces a default value for every control and groups them into sections', () => {

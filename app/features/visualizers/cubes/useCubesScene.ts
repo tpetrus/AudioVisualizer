@@ -5,6 +5,7 @@ import { type BinRange, createBandBins, updateBandLevels } from './bands';
 import { CubeGrid, gridSizeForView } from './cubeGrid';
 import { createCubesBassEnvelope, stepCubesBass } from './cubesBass';
 import type { CubesEnhancedControlValues } from './cubesControls';
+import { CUBES_ACCENT_TINTS, createAccentTintState, stepAccentTint, stepCubesFocused } from './cubesFocused';
 import type {
     CubesEnhancedLookApi,
     CubesEnhancedSettings,
@@ -17,6 +18,7 @@ import { useThreeScene } from '~/hooks/useThreeScene';
 import type { EnhancedGraphicsStatus } from '~/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle';
 import { FrameRateMonitor, isSlowNoticeDismissed, SLOW_FRAME_OPTIONS } from '~/features/settings/frameRateMonitor';
 import type { AudioHubReader } from '~/features/audio/hub/types';
+import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
 import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelemetry';
 import { createOrbitView } from '~/lib/three/orbitView';
 import { disposeScene } from '~/lib/three/disposeScene';
@@ -48,6 +50,8 @@ interface CubesSceneOptions {
     analyser: AnalyserNode | undefined;
     // The app-wide audio hub: a stable instance, so the scene reads its snapshot without a ref.
     hub: AudioHubReader;
+    // The opt-in layer reader: read only while the Focused switch is on.
+    layersReader: AudioHubLayersReader;
     // The superset of the standard values: the Enhanced controls are only read while the enhanced look is active.
     valuesRef: { readonly current: CubesEnhancedControlValues };
     // Locked means the picture can't be dragged, rotated or zoomed.
@@ -67,6 +71,7 @@ export function useCubesScene(
     {
         analyser,
         hub,
+        layersReader,
         valuesRef,
         cameraLocked,
         onViewChanged,
@@ -120,6 +125,11 @@ export function useCubesScene(
         const bass = createCubesBassEnvelope();
         const restingColor = new THREE.Color();
         const raisedColor = new THREE.Color();
+        // Focused mode: the dominant layer's accent tint, mixed into the raised color. Colors only, never heights.
+        const accentTint = createAccentTintState();
+        const accentColors = CUBES_ACCENT_TINTS.map((hex) => new THREE.Color(hex));
+        const shownRaisedColor = new THREE.Color();
+        let focusedNow = false;
 
         const { snapshot } = hub;
         // The snapshot is only refreshed by update(), so it may be stale (the hub started, or this page was left and
@@ -135,13 +145,21 @@ export function useCubesScene(
         // DEV only: reports the bass envelope's latest values to the telemetry recorder (zeros until the hub has data).
         let unregisterProbe: (() => void) | undefined;
         if (import.meta.env.DEV) {
-            unregisterProbe = registerTelemetryProbe('cubes', ['in', 'fast', 'slow', 'ratio', 'out'], (out) => {
-                out[0] = bass.input;
-                out[1] = bass.fast;
-                out[2] = bass.slow;
-                out[3] = bass.ratio;
-                out[4] = bass.pulse;
-            });
+            unregisterProbe = registerTelemetryProbe(
+                'cubes',
+                ['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid'],
+                (out) => {
+                    out[0] = bass.input;
+                    out[1] = bass.fast;
+                    out[2] = bass.slow;
+                    out[3] = bass.ratio;
+                    out[4] = bass.pulse;
+                    out[5] = focusedNow ? 1 : 0;
+                    let sum = 0;
+                    for (let column = 0; column < levels.length; column++) sum += levels[column];
+                    out[6] = levels.length > 0 ? sum / levels.length : 0;
+                },
+            );
         }
 
         const bindAudio = (source: AnalyserNode) => {
@@ -168,7 +186,13 @@ export function useCubesScene(
             barLocked: false,
             dt: 0,
         };
-        const fxSettings: CubesEnhancedSettings = { glow: 0, particles: 0, cameraMotion: 0, restingColor, raisedColor };
+        const fxSettings: CubesEnhancedSettings = {
+            glow: 0,
+            particles: 0,
+            cameraMotion: 0,
+            restingColor,
+            raisedColor: shownRaisedColor,
+        };
 
         // Reduced motion is followed live, so the look calms down or comes back without a reload.
         const motionQuery =
@@ -287,7 +311,17 @@ export function useCubesScene(
                 raisedColor.set(values.raisedColor);
 
                 const source = analyserRef.current;
-                if (source) {
+                focusedNow = values.focused;
+                if (focusedNow) {
+                    // The layer reader updates the hub first. The spectrum is not read at all: the columns follow the
+                    // layers. The levels carry over from the last frame, so switching modes eases instead of flashing.
+                    layersReader.update();
+                    stepCubesFocused(levels, layersReader.layers, {
+                        sensitivity: values.sensitivity,
+                        smoothing: values.smoothing,
+                    });
+                    stepAccentTint(accentTint, layersReader.layers.dominant, delta / 1000);
+                } else if (source) {
                     // A new source: keep the scene and just rebind.
                     if (source !== boundAnalyser) {
                         bindAudio(source);
@@ -300,7 +334,8 @@ export function useCubesScene(
                     });
                 }
 
-                hub.update();
+                // In focused mode the layer reader has just updated the hub.
+                if (!focusedNow) hub.update();
                 const { beat } = snapshot;
                 if (beat.downbeatCount !== seenDownbeats) {
                     seenDownbeats = beat.downbeatCount;
@@ -314,11 +349,17 @@ export function useCubesScene(
                 const pulse = stepCubesBass(bass, snapshot.gateBass, delta / 1000, values);
                 backgroundColor.copy(restingColor).multiplyScalar((pulse * MAX_BACKGROUND_FLASH) ** DISPLAY_GAMMA);
 
+                // The dominant layer only tints the raised cubes; full mode shows the chosen color untouched.
+                shownRaisedColor.copy(raisedColor);
+                if (focusedNow && accentTint.mix > 0) {
+                    shownRaisedColor.lerp(accentColors[accentTint.index], accentTint.mix);
+                }
+
                 grid.update(levels, {
                     depth: values.depth,
                     spin: values.spin,
                     restingColor,
-                    raisedColor,
+                    raisedColor: shownRaisedColor,
                     backdropLift: (pulse + downbeatAccent * DOWNBEAT_ACCENT_LIFT) * MAX_BACKDROP_LIFT,
                 });
 
