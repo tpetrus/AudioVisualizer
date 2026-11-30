@@ -204,10 +204,14 @@ function distinctColours(page: Page): Promise<number> {
     );
 }
 
-// Passes once the canvas shows more than a single flat colour.
-export async function expectCanvasRendering(page: Page): Promise<void> {
+// Passes once the canvas shows more than a single flat colour. A poll that times out also gets this message, even when
+// no frame came at all (one read waits for the next animation frame), so heavy scenes pass a longer `timeout`.
+export async function expectCanvasRendering(
+    page: Page,
+    { timeout = 20_000 }: { timeout?: number } = {},
+): Promise<void> {
     await expect
-        .poll(() => distinctColours(page), { message: 'the canvas is still a single flat colour', timeout: 20_000 })
+        .poll(() => distinctColours(page), { message: 'the canvas is still a single flat colour', timeout })
         .toBeGreaterThan(8);
 }
 

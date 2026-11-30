@@ -139,13 +139,13 @@ export function useBassInkScene(
         resetViewRef.current = resetCamera;
         let wasLocked = cameraLockedRef.current;
 
-        // Reduced motion stops the orbit, live: the preference is read now and again whenever it changes.
+        // Reduced motion stops the orbit, live: the preference is read now and again whenever it changes. The listener is
+        // added at the very end of the setup (see below), after everything that can throw.
         const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
         let reducedMotion = motionQuery?.matches ?? false;
         const onMotionChange = (event: MediaQueryListEvent) => {
             reducedMotion = event.matches;
         };
-        motionQuery?.addEventListener('change', onMotionChange);
 
         const software = isSoftwareRenderer(renderer);
         // Trails and a glow over the picture. One settings object is reused so applying them allocates nothing.
@@ -274,24 +274,31 @@ export function useBassInkScene(
         // The fit for what the cloud shows now: a blend of the two formations while a fade runs, with the same smoothing
         // the shader applies. Right after a retarget froze a blend (no active formation) it aims at the prepared one.
         let fit = 1;
+        // The shell's formation brightness (bassInkSceneConfig.cloud.formationAlpha), blended and followed like the fit,
+        // so a transition between a dense formation and the sphere changes the light gradually, never in a step.
+        const formationAlpha = bassInkSceneConfig.cloud.formationAlpha;
+        let alpha = 1;
         // The shell's world radius as last given to setRadius, which spray bursts leave from.
         let shellRadius = bassInkSceneConfig.cloud.radius;
-        const fitTarget = (): number => {
+        const formationTarget = (values: ArrayLike<number>, current: number): number => {
             const from = cloud.activeIndex;
             const to = cloud.preparedIndex;
             if (from < 0) {
-                return to >= 0 ? fits[to] : fit;
+                return to >= 0 ? values[to] : current;
             }
             if (!cloud.transitioning || to < 0) {
-                return fits[from];
+                return values[from];
             }
             const t = cloud.blendProgress;
-            return fits[from] + (fits[to] - fits[from]) * t * t * (3 - 2 * t);
+            return values[from] + (values[to] - values[from]) * t * t * (3 - 2 * t);
         };
-        // Sets the radius at once (mount, resize, a rebuilt cloud) or lets it follow over `dt` seconds.
+        // Sets the radius and the brightness at once (mount, resize, a rebuilt cloud) or lets them follow over `dt`
+        // seconds.
         const applyFit = (dt: number) => {
-            const target = fitTarget();
-            fit = dt > 0 ? fit + (target - fit) * (1 - Math.exp(-dt / FIT_FOLLOW_SECONDS)) : target;
+            const follow = dt > 0 ? 1 - Math.exp(-dt / FIT_FOLLOW_SECONDS) : 1;
+            fit += (formationTarget(fits, fit) - fit) * follow;
+            alpha += (formationTarget(formationAlpha, alpha) - alpha) * follow;
+            cloud.setFormationAlpha(alpha);
             shellRadius = bassInkSceneConfig.cloud.radius * fit;
             cloud.setRadius(shellRadius);
             // The core is a share of the shell's world radius (framing.ts checks its envelope at that size), not of the fit
@@ -501,6 +508,14 @@ export function useBassInkScene(
                 return;
             }
             if (enhancedFailed) return;
+            // A shader of the look failed while rendering; the look already went back to the standard shaders and logged
+            // it. It stays failed (the same sources would fail again), so turning the preference off and on reports the
+            // error again instead of retrying.
+            if (enhancedLook?.failed) {
+                enhancedFailed = true;
+                reportEnhanced('error');
+                return;
+            }
             if (!enhancedLook) {
                 if (!enhancedLoading) loadEnhanced();
                 return;
@@ -522,6 +537,10 @@ export function useBassInkScene(
             boundAnalyser = source;
         };
 
+        // Last, so a setup that throws leaves no listener behind: useThreeScene only calls dispose on a handle it got, and
+        // it does not abort the signal when the setup throws.
+        motionQuery?.addEventListener('change', onMotionChange);
+
         return {
             camera,
 
@@ -532,6 +551,9 @@ export function useBassInkScene(
                 // Locking again puts the camera back at its starting spot, exactly as Reset view does; otherwise the
                 // dragged pose would stay and Reset view would still show.
                 if (locked && !wasLocked) resetCamera();
+                // Unlocking holds the camera wherever the auto-orbit left it, which is off the starting pose, so Reset view
+                // shows at once instead of only after the first drag.
+                if (!locked && wasLocked) orbit.checkChanged();
                 wasLocked = locked;
 
                 // The scene clock sums clamped deltas, so a stall cannot make the envelopes or the fades jump.
