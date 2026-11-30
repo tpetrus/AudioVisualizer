@@ -9,6 +9,7 @@ import {
     CUBES_ACCENT_TINTS,
     createAccentTintState,
     createCubesFocusedState,
+    resetCubesFocusedState,
     focusedSpin,
     stepAccentTint,
     stepCubesFocused,
@@ -134,7 +135,8 @@ export function useCubesScene(
         const raisedColor = new THREE.Color();
         // Focused mode: the dominant layer's accent tint, mixed into the raised color. Colors only, never heights.
         const accentTint = createAccentTintState();
-        // The focused grid's ripples, kept across frames (and across mode switches, where they simply run out).
+        // The focused grid's ripples, kept across frames. They only age while focused, so they are cleared each time
+        // Focused comes on: a ring frozen when it went off would otherwise come back with no hit behind it.
         const focusedState = createCubesFocusedState();
         const accentColors = CUBES_ACCENT_TINTS.map((hex) => new THREE.Color(hex));
         const shownRaisedColor = new THREE.Color();
@@ -320,6 +322,7 @@ export function useCubesScene(
                 raisedColor.set(values.raisedColor);
 
                 const source = analyserRef.current;
+                if (values.focused && !focusedNow) resetCubesFocusedState(focusedState);
                 focusedNow = values.focused;
                 if (focusedNow) {
                     // The layer reader updates the hub first. The spectrum is not read at all: the columns follow the

@@ -11,6 +11,7 @@ import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAudio';
 import * as bands from './bands';
+import * as cubesFocused from './cubesFocused';
 import { CubeGrid } from './cubeGrid';
 import { cubesEnhancedControls, type CubesEnhancedControlValues } from './cubesControls';
 import type { CubesEnhancedLookOptions } from './enhanced/cubesEnhancedTypes';
@@ -282,6 +283,36 @@ describe('useCubesScene', () => {
             expect(cubeZ(gridMesh(), BASS_COLUMN)).toBeGreaterThan(calmBass);
             // The loud spectrum moved nothing else: the edge is still at rest.
             expect(cubeZ(gridMesh(), HATS_COLUMN)).toBe(calmHats);
+        });
+
+        it('passes the hats to the spin of the raised cubes, and only in focused mode', () => {
+            const spin = vi.spyOn(cubesFocused, 'focusedSpin');
+            const { frame, layers, valuesRef } = mountScene();
+            layers.set({ hats: 0.8 });
+            frame(16);
+            expect(spin).toHaveBeenLastCalledWith(valuesRef.current.spin, 0.8);
+            spin.mockClear();
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame(32);
+            expect(spin).not.toHaveBeenCalled();
+        });
+
+        it('clears the rings when Focused comes back on, so a ring cut off by the switch does not return', () => {
+            const reset = vi.spyOn(cubesFocused, 'resetCubesFocusedState');
+            const { frame, layers, valuesRef } = mountScene();
+            frame(16);
+            reset.mockClear();
+            layers.set({ kick: 1 });
+            frame(32);
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame(48);
+            expect(reset).not.toHaveBeenCalled();
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            layers.set({ kick: 0 });
+            frame(64);
+            expect(reset).toHaveBeenCalledTimes(1);
+            frame(80);
+            expect(reset).toHaveBeenCalledTimes(1);
         });
 
         it("sends a kick's ring from the middle out to the edge", () => {

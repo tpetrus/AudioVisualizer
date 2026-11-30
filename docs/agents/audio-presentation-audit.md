@@ -188,12 +188,14 @@ A ring starts when its layer rises through 0.25 after falling below 0.15, so one
 | no-kick-124 | 31 of 59 (53%) | 32 of 59 | 52 of 59 | 2 | 3 | 30 | 56 ms |
 
 - Off-beat reactions fall again on every track (7 against full mode's 31 on imyourgirl).
+- AC7's hit criterion (at least full mode's share) misses in two cells: drums-128 by 5 hits (56 against 61 of 61, as
+  before this change) and imyourgirl by one point (75% against 76%). Both are accepted for the clearer picture and the
+  far fewer off-beat reactions; syncopationbass2 is above full mode and no-kick-124 above half.
 - The grid mean (`cubes.grid`) undercounts a ring: a ring moves a few columns at a time, so its rise in the mean is
   small, and when a snare's ring arrives at the middle just as the next kick's leaves, the mean barely changes although
   both are on screen (imyourgirl at 10.8 s, 17.9 s and 18.8 s: the kick layer at 0.93 to 0.95, the mean flat). The misses
   looked at in the first 22 s of imyourgirl were those, or snare-only beats whose smaller lift stays under the scoring
-  threshold; the rest of the 19 were not checked. On
-  imyourgirl the hit share is one point under full mode's, so AC7's hit criterion misses there by that point.
+  threshold; the rest of the 19 were not checked.
 - The median reaction is 38 to 60 ms, a little later than before (31 to 52 ms): a ring follows its layer up for its
   first 0.06 s before its strength is known.
 

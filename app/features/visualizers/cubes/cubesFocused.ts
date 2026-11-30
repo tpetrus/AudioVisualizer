@@ -35,8 +35,9 @@ const RIPPLE_FOLLOW_SECONDS = 0.06;
 const KICK_THUMP = 0.3;
 const SNARE_THUMP = 0.2;
 const THUMP_SECONDS = 0.1;
-// At most this many ripples of each kind at once; at the speed above even sixteenths at 180 bpm need fewer.
-const MAX_RIPPLES = 6;
+// At most this many ripples of each kind at once. A ring lives about 0.6 s, so sixteenths at 180 bpm (83 ms apart) keep
+// 7 alive; when more come, the oldest, already at the far side, gives way.
+const MAX_RIPPLES = 8;
 // How much faster a fully raised cube spins at full hats.
 const HATS_SPIN_GAIN = 1.5;
 // The longest step a frame may take: a stall must not jump a ripple across the grid.
@@ -94,6 +95,20 @@ function createRippleSet(): RippleSet {
 
 export function createCubesFocusedState(): CubesFocusedState {
     return { kicks: createRippleSet(), snares: createRippleSet() };
+}
+
+function resetRippleSet(set: RippleSet): void {
+    set.age.fill(0);
+    set.strength.fill(0);
+    set.next = 0;
+    set.newest = -1;
+    set.armed = true;
+}
+
+// Clears every ring, in place, as if no hit had come yet.
+export function resetCubesFocusedState(state: CubesFocusedState): void {
+    resetRippleSet(state.kicks);
+    resetRippleSet(state.snares);
 }
 
 // Layers are 0..1, but a bad value (NaN or infinite) must never reach the levels: the fall filter would keep it forever.

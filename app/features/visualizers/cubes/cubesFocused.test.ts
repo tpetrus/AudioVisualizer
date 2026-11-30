@@ -4,6 +4,7 @@ import {
     createAccentTintState,
     createCubesFocusedState,
     focusedSpin,
+    resetCubesFocusedState,
     stepAccentTint,
     stepCubesFocused,
     type FocusedResponse,
@@ -116,11 +117,11 @@ describe('stepCubesFocused', () => {
             const g = hit('kick', 40);
             expect(g.state.kicks.strength.every((strength) => strength === 0)).toBe(true);
             const busy = grid();
-            for (let i = 0; i < 8; i++) {
+            for (let i = 0; i < 10; i++) {
                 busy.step({ ...REST, kick: 1 });
                 busy.step(REST);
             }
-            // Six slots: the seventh and eighth hits took slots 0 and 1 again.
+            // Eight slots: the ninth and tenth hits took slots 0 and 1 again.
             expect(busy.state.kicks.newest).toBe(1);
         });
     });
@@ -134,10 +135,22 @@ describe('stepCubesFocused', () => {
     });
 
     it('takes the tallest of the mound, the rings and the thump, never their sum', () => {
+        // In the middle on the first frame: the mound 0.3, the kick's ring 0.3 and its thump 0.09 all overlap, and
+        // nothing is near the clamp. The tallest is 0.3, and the level rises 60% of the way to it.
         const g = grid();
-        g.step({ bassline: 1, kick: 1, snare: 1 });
-        for (const level of g.levels) expect(level).toBeLessThanOrEqual(1);
-        expect(g.levels[0]).toBeCloseTo(0.6, 5);
+        g.step({ bassline: 0.3, kick: 0.3, snare: 0 });
+        expect(g.levels[0]).toBeCloseTo(0.3 * 0.6, 5);
+    });
+
+    it('clears every ring on reset, as if no hit had come yet', () => {
+        const g = hit('kick', 3);
+        resetCubesFocusedState(g.state);
+        expect(g.state.kicks.strength.every((strength) => strength === 0)).toBe(true);
+        expect(g.state.kicks.newest).toBe(-1);
+        expect(g.state.kicks.next).toBe(0);
+        expect(g.state.kicks.armed).toBe(true);
+        for (let i = 0; i < 60; i++) g.step(REST);
+        expect(Math.max(...g.levels)).toBe(0);
     });
 
     it('scales with Sensitivity and clamps at 1', () => {
