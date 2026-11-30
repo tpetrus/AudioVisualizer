@@ -92,7 +92,8 @@ fullscreen exit control's scrim over the scene, use the important modifier (`bg-
 this is a settings value and belongs next to the key it depends on. `shouldShowEnhancedGraphicsPrompt(): boolean` is true
 only when the flag is absent, `ENHANCED_GRAPHICS_KEY` is absent, and storage can be read and written; any throw reads
 as false. `markEnhancedGraphicsPromptSeen(): void` never throws. Turn on calls `setEnhancedGraphics(true)`, then marks
-the prompt seen. Not now and Escape only mark it seen.
+the prompt seen. Not now and Escape only mark it seen. Follow-up UDS-F5: it is also marked seen as soon as it opens, so a
+reload or a closed tab instead of an answer does not show it again.
 
 ## C4 Enhanced graphics binding (react), frozen
 
@@ -110,8 +111,9 @@ above).
    as the first block of the open settings panel. The panel keeps rendering it through the existing `header` prop, so
    the visualizer pages do not change.
 3. First-visit prompt, `app/features/landing/EnhancedGraphicsPrompt.tsx`, on `Dialog`: title "Turn on enhanced
-   graphics?", body "Richer lighting, reflections and sky. Needs a strong GPU and downloads up to about 30 MB. You can
-   change this any time in Graphics settings.", buttons Turn on (primary, focused first) and Not now (secondary).
+   graphics?", body "Richer lighting, glow and depth in the visualizers. Needs a strong GPU, and the dancing character
+   downloads up to about 30 MB. You can change this any time in Graphics settings." (widened from the approved "Richer
+   lighting, reflections and sky" once main gave the cubes, the trio and bass ink an enhanced look too), buttons Turn on (primary, focused first) and Not now (secondary).
    Behavior is set by C3: it shows once, never when an enhanced graphics value is stored, and never while the audio
    source dialog is open.
 4. Gating: the Recommended badge and the prompt both depend on `useCapabilityHint`. The badge replaces the old "Your
