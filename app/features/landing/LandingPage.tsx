@@ -37,8 +37,8 @@ export function LandingPage() {
                     {capturing ? 'Audio settings' : 'Connect audio'}
                 </Button>
             </div>
-            {/* The same horizontal padding as the cards below, so the Graphics section lines up with them. */}
-            <div className="px-2 pb-2">
+            {/* Centered under the centered audio line above it, with the same horizontal padding as the cards below. */}
+            <div className="px-2 pb-2 text-center">
                 <EnhancedGraphicsToggle />
             </div>
 
