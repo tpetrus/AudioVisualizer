@@ -103,7 +103,10 @@ track's report prints its tap noise floor beside the beat error.
     rises above its level just before the click by 20 percent of the column's range, within 250 ms (for a counter
     column such as `kicks` or `beats`, the first increment). A click with no reaction is a miss. It prints
     `reactionOffsetMs` as the median and p95 of reaction time minus click time, in ms, with hits, misses and the
-    frame allowance (the median row interval; a reaction can be read up to that much late). Example:
+    frame allowance (the median row interval; a reaction can be read up to that much late). It also counts every
+    separate reaction of the column over the recording (a rise by the same fraction of its range from its lowest point
+    since the previous reaction fell back, or one counter increment) and how many of them start outside every
+    click's 0.25 s window (`off the clicks`), so a sparser, better-aimed reaction can be told from a busy one. Example:
     `--reaction cubes.out`. Logic: `scripts/debug-visualizer/reactionOffset.ts`.
   - **Normalization off:** `npm run debug:viz -- ... --no-normalize` turns the engine's volume normalization off for the
     run through `window.__vizTelemetry.setNormalize(false)` (the hook also has `normalize()`). The harness opens a new
