@@ -36,8 +36,11 @@ the contract. In short:
   - cubes: the grid's band levels, which also feed the enhanced look's `CubesFxFrame.bands`;
   - bass-ink: the `SpectrumField` rows (one column group per layer, shaders and `setSpectrum` unchanged), the orbit's
     band levels (`bassInkOrbit`) and the mid and high texture levels.
-- In both modes the bass pulse that the scorecard replays is unchanged: cubes' `stepCubesBass` over
-  `snapshot.gateBass`, bass-ink's bump, bass gate, kick ring and energy envelope.
+- In both modes what the scorecard replays is unchanged: cubes' `stepCubesBass` over `snapshot.gateBass`, and
+  bass-ink's bump, bass gate, kick ring, set director and its energy envelope. The energy envelope keeps reading
+  `bassLevel` of the analyser's spectrum in focused mode too: it paces the set director over seconds and is replayed by
+  `scripts/scorecard/engine/setDirector.ts`, so it is not a per-bin reaction. Focused bass-ink never calls
+  `SpectrumField.update` or `readBandLevels`.
 - The dominant layer changes only an accent's color or shape, never the primary bass pulse (AC10).
 
 ## C4 Frozen files (invariant)
