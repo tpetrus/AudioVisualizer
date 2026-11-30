@@ -1,0 +1,119 @@
+import { DOMINANT_LAYERS, type HubLayers } from '~/features/audio/hub/layers/types';
+import { blur, createKernel, type BandLevels } from '~/features/visualizers/shared/bandLevels';
+
+// The focused look of bass ink (contract C3 of docs/plans/audio-hub-layers): instead of every partial of the analyser
+// spectrum, the cloud reacts to the hub's salience-gated musical layers. All steps are pure and allocation-free; the
+// scene owns the buffers (createInkFocusedState) and passes them in.
+
+// The layers drawn on the outline, from the lowest column group to the highest. Each owns one group of the field's
+// columns, so the outline reads like a spectrum (bass on one side, air on the other) but only where a layer stands out.
+// The lead sits between the mids and the highs: it is a heuristic, so it only shapes the outline.
+const GROUP_LAYERS = ['bassline', 'kick', 'low', 'mid', 'snare', 'lead', 'high', 'hats'] as const;
+export const FOCUSED_GROUP_COUNT = GROUP_LAYERS.length;
+
+// How tall each group's hill gets at a layer value of 1. The lead is a guess at a voice, so it never dominates the
+// picture; the broad band layers are a little lower than the event layers so a hit still stands out of the bed.
+export const FOCUSED_GROUP_SCALE: readonly number[] = [1, 1, 0.8, 0.85, 1, 0.5, 0.85, 1];
+
+// The lead only adds a little to the orbit's mid level, for the same reason it is small on the outline.
+const LEAD_ORBIT_SHARE = 0.5;
+
+// What the dominant layer changes: only how strongly the mid swirl and the high glints show, so the accent's character
+// follows who leads (AC10). Indexed like DOMINANT_LAYERS (drums, bassline, lead). With no dominant layer both are 1.
+// Every scale is at most 1, so an accent never makes the picture brighter than the layers alone.
+const ACCENT_MID_SCALE: readonly number[] = [1, 1, 0.75];
+const ACCENT_HIGH_SCALE: readonly number[] = [1, 0.7, 1];
+
+// Preallocated tables and buffers for the steps, so a frame allocates nothing.
+export interface InkFocusedState {
+    // Which group a column belongs to, and how high the group's hill is at that column (0..1).
+    readonly groupOf: Uint8Array;
+    readonly hill: Float32Array;
+    readonly raw: Float32Array;
+    readonly kernel: Float32Array;
+}
+
+// The mid and high texture levels the cloud's swirl and glints follow, 0..1.
+export interface FocusedTexture {
+    mid: number;
+    high: number;
+}
+
+function clamp01(value: number): number {
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+}
+
+function layerValue(layers: HubLayers, group: number): number {
+    switch (GROUP_LAYERS[group]) {
+        case 'bassline':
+            return layers.bassline;
+        case 'kick':
+            return layers.kick;
+        case 'low':
+            return layers.low;
+        case 'mid':
+            return layers.mid;
+        case 'snare':
+            return layers.snare;
+        case 'lead':
+            return layers.lead;
+        case 'high':
+            return layers.high;
+        default:
+            return layers.hats;
+    }
+}
+
+// `columns` is the field's column count; `blurSigma` the same blur the spectrum uses, so the hills are as soft as it.
+export function createInkFocusedState(columns: number, blurSigma: number): InkFocusedState {
+    const groupOf = new Uint8Array(columns);
+    const hill = new Float32Array(columns);
+    const sizes = new Uint16Array(FOCUSED_GROUP_COUNT);
+    for (let column = 0; column < columns; column++) {
+        const group = Math.min(FOCUSED_GROUP_COUNT - 1, Math.floor((column * FOCUSED_GROUP_COUNT) / columns));
+        groupOf[column] = group;
+        sizes[group]++;
+    }
+    // Each group is a sine hill, so neighboring layers meet at the valleys instead of in a block of equal columns.
+    const seen = new Uint16Array(FOCUSED_GROUP_COUNT);
+    for (let column = 0; column < columns; column++) {
+        const group = groupOf[column];
+        hill[column] = Math.sin((Math.PI * (seen[group] + 0.5)) / sizes[group]);
+        seen[group]++;
+    }
+    return { groupOf, hill, raw: new Float32Array(columns), kernel: createKernel(blurSigma) };
+}
+
+// Writes the field's per-column targets (0..1) from the layers: a hill per layer, blurred. Every layer at 0 gives all 0.
+export function stepFocusedTargets(layers: HubLayers, state: InkFocusedState, out: Float32Array): void {
+    const { groupOf, hill, raw } = state;
+    for (let column = 0; column < raw.length; column++) {
+        const group = groupOf[column];
+        raw[column] = clamp01(layerValue(layers, group)) * FOCUSED_GROUP_SCALE[group] * hill[column];
+    }
+    blur(raw, state.kernel, out);
+    for (let column = 0; column < out.length; column++) {
+        out[column] = Math.min(1, out[column]);
+    }
+}
+
+// The orbit's band levels from the layers: bass from the bassline and the low band, mids from the mid band (and a
+// little of the lead and snare), highs from the high band and the hats, each 0..1; combined is their mean, like
+// readBandLevels'. A layer is 0 at rest, so a quiet bar lets the camera settle to its floor speed.
+export function stepFocusedBands(layers: HubLayers, out: BandLevels): void {
+    out.bass = Math.max(clamp01(layers.bassline), clamp01(layers.low));
+    out.mids = Math.max(clamp01(layers.mid), clamp01(layers.snare), clamp01(layers.lead) * LEAD_ORBIT_SHARE);
+    out.highs = Math.max(clamp01(layers.high), clamp01(layers.hats));
+    out.combined = (out.bass + out.mids + out.highs) / 3;
+}
+
+// The mid and high texture levels from the layers (snare and mid for the swirl, hats and high for the glints), scaled by
+// the dominant layer's accent. This is the only step that reads the dominant layer.
+export function stepFocusedTexture(layers: HubLayers, out: FocusedTexture): void {
+    const dominant = layers.dominant;
+    const known = Number.isInteger(dominant) && dominant >= 0 && dominant < DOMINANT_LAYERS.length;
+    const midScale = known ? ACCENT_MID_SCALE[dominant] : 1;
+    const highScale = known ? ACCENT_HIGH_SCALE[dominant] : 1;
+    out.mid = Math.max(clamp01(layers.mid), clamp01(layers.snare)) * midScale;
+    out.high = Math.max(clamp01(layers.high), clamp01(layers.hats)) * highScale;
+}

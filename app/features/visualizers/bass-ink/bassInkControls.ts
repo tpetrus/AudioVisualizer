@@ -1,6 +1,17 @@
 import type { ControlDefinition, ControlValues } from '~/components/ControlPanel/controls';
 
+// Focused: the cloud reacts to the hub's salience-gated layers instead of every partial of the spectrum. On by default;
+// off runs the full-spectrum look.
+export const BASS_INK_FOCUSED_DEFAULT = true;
+
 export const bassInkControls = [
+    {
+        section: 'Response',
+        key: 'focused',
+        label: 'Focused',
+        type: 'checkbox',
+        default: BASS_INK_FOCUSED_DEFAULT,
+    },
     {
         section: 'Response',
         key: 'intensity',
