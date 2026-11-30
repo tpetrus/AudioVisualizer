@@ -23,8 +23,9 @@ export function EnhancedGraphicsToggle({ status, className, description }: Enhan
 
     return (
         <Section title={ENHANCED_GRAPHICS_STRINGS.sectionTitle} className={className}>
-            {/* Wraps, so in the 340px panel the badge drops under the switch instead of squeezing it. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text">
+            {/* Wraps, so in the 340px panel the badge drops under the switch instead of squeezing it. Inline, so a
+                centered container (the landing page) centers it too; align-top drops the inline baseline gap. */}
+            <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 align-top text-sm text-text">
                 <Switch
                     label={ENHANCED_GRAPHICS_STRINGS.label}
                     checked={enhanced}
