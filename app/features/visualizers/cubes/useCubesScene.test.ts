@@ -6,9 +6,11 @@ import { defaultValues } from '~/components/ControlPanel/controls';
 import type { EnhancedGraphicsStatus } from '~/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle';
 import { dismissSlowNotice, resetSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
+import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAudio';
+import * as bands from './bands';
 import { CubeGrid } from './cubeGrid';
 import { cubesEnhancedControls, type CubesEnhancedControlValues } from './cubesControls';
 import type { CubesEnhancedLookOptions } from './enhanced/cubesEnhancedTypes';
@@ -83,6 +85,7 @@ function createContainer(width: number, height: number): HTMLDivElement {
 function mountScene(initial: Partial<Props> = {}, { width = 800, height = 600 } = {}) {
     const resizes = installFakeResizeObserver();
     const hub = new FakeAudioHub();
+    const layers = new FakeAudioHubLayers(hub);
     const containerRef = { current: createContainer(width, height) };
     const valuesRef: { current: CubesEnhancedControlValues } = { current: defaultValues(cubesEnhancedControls) };
     const onViewChanged = vi.fn();
@@ -95,6 +98,7 @@ function mountScene(initial: Partial<Props> = {}, { width = 800, height = 600 } 
             useCubesScene(containerRef, {
                 analyser,
                 hub,
+                layersReader: layers,
                 valuesRef,
                 cameraLocked,
                 onViewChanged,
@@ -121,6 +125,7 @@ function mountScene(initial: Partial<Props> = {}, { width = 800, height = 600 } 
         gridMesh,
         frame,
         hub,
+        layers,
         valuesRef,
         onViewChanged,
         statuses,
@@ -201,7 +206,8 @@ describe('useCubesScene', () => {
     describe('audio', () => {
         it('binds a new analyser: leaves its settings to its owner, reads the spectrum and raises the cubes the spectrum drives', () => {
             const { analyser, node } = createAnalyser();
-            const { frame, gridMesh } = mountScene({ analyser: node });
+            const { frame, gridMesh, valuesRef } = mountScene({ analyser: node });
+            valuesRef.current = { ...valuesRef.current, focused: false };
             const calmZ = cubeZ(gridMesh(), 21 * 32 + 16);
 
             // A loud spectrum puts the center column well above its resting height.
@@ -219,7 +225,8 @@ describe('useCubesScene', () => {
         it('rebinds when the analyser changes: the new source is read', () => {
             const first = createAnalyser();
             const second = createAnalyser();
-            const { frame, rerender } = mountScene({ analyser: first.node });
+            const { frame, rerender, valuesRef } = mountScene({ analyser: first.node });
+            valuesRef.current = { ...valuesRef.current, focused: false };
 
             rerender({ analyser: second.node, cameraLocked: true });
             second.analyser.setByteFrequencyData(200);
@@ -241,6 +248,121 @@ describe('useCubesScene', () => {
 
             expect(analyser.getByteFrequencyData).toHaveBeenCalledTimes(reads);
             expect(renderer.render).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe('focused mode', () => {
+        // The center column (band 0) holds the bassline, the outermost columns the hats.
+        const BASS_COLUMN = 21 * 32 + 16;
+        const HATS_COLUMN = 0 * 32 + 16;
+
+        afterEach(() => vi.restoreAllMocks());
+
+        it('never reads the spectrum or the full-spectrum bands, and the grid follows the layers', () => {
+            const updateBandLevels = vi.spyOn(bands, 'updateBandLevels');
+            const { analyser, node } = createAnalyser();
+            const { frame, gridMesh, layers } = mountScene({ analyser: node });
+            analyser.setByteFrequencyData(255);
+            frame(16);
+            const calmBass = cubeZ(gridMesh(), BASS_COLUMN);
+            const calmHats = cubeZ(gridMesh(), HATS_COLUMN);
+
+            layers.set({ bassline: 1 });
+            frame(32);
+            frame(48);
+
+            expect(analyser.getByteFrequencyData).not.toHaveBeenCalled();
+            expect(updateBandLevels).not.toHaveBeenCalled();
+            expect(layers.update).toHaveBeenCalled();
+            expect(cubeZ(gridMesh(), BASS_COLUMN)).toBeGreaterThan(calmBass);
+            // The loud spectrum moved nothing else: only the bassline is up.
+            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBe(calmHats);
+        });
+
+        it('keeps the hub updated once per frame through the layer reader', () => {
+            const { hub, frame } = mountScene();
+
+            frame(16);
+
+            // The first frame at time 0, one catch-up call when the scene is built, then this frame.
+            expect(hub.update).toHaveBeenCalledTimes(3);
+        });
+
+        it('rests with every column down', () => {
+            const { frame, gridMesh } = mountScene();
+
+            frame(16);
+            frame(32);
+
+            // The middle rows of every column sit half raised at rest (the fill's soft edge); a far row is down.
+            expect(cubeZ(gridMesh(), 21 * 32)).toBe(0);
+            expect(cubeZ(gridMesh(), BASS_COLUMN)).toBe(0.5);
+            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBe(0.5);
+        });
+
+        it('reads the full spectrum again with Focused off, and leaves the layers alone', () => {
+            const updateBandLevels = vi.spyOn(bands, 'updateBandLevels');
+            const { analyser, node } = createAnalyser();
+            const { frame, valuesRef, layers } = mountScene({ analyser: node });
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            layers.update.mockClear();
+            layers.set({ bassline: 1, kick: 1, snare: 1, hats: 1 });
+
+            frame(16);
+
+            expect(analyser.getByteFrequencyData).toHaveBeenCalled();
+            expect(updateBandLevels).toHaveBeenCalled();
+            expect(layers.update).not.toHaveBeenCalled();
+        });
+
+        it('eases between the modes without a jump in the levels', () => {
+            const { analyser, node } = createAnalyser();
+            const { frame, valuesRef, gridMesh } = mountScene({ analyser: node });
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            analyser.setByteFrequencyData(255);
+            for (let i = 1; i <= 20; i++) frame(i * 16);
+            const loud = cubeZ(gridMesh(), BASS_COLUMN);
+
+            // Focused with quiet layers: the grid falls by the Smoothing, not to rest at once.
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame(21 * 16);
+
+            const next = cubeZ(gridMesh(), BASS_COLUMN);
+            expect(next).toBeGreaterThan(loud * 0.5);
+            expect(next).toBeLessThanOrEqual(loud);
+        });
+
+        it('tints the raised cubes for the dominant layer without moving the pulse or the heights', () => {
+            const run = (dominant: number) => {
+                const { frame, layers, gridMesh, scene } = mountScene();
+                layers.set({ bassline: 1, dominant });
+                for (let i = 1; i <= 30; i++) frame(i * 16);
+                const mesh = gridMesh()!;
+                const color = new Color();
+                mesh.getColorAt(BASS_COLUMN, color);
+                return { z: cubeZ(mesh, BASS_COLUMN), background: (scene.background as Color).getHex(), color };
+            };
+
+            const none = run(-1);
+            const lead = run(2);
+
+            expect(lead.z).toBe(none.z);
+            expect(lead.background).toBe(none.background);
+            expect(lead.color.getHex()).not.toBe(none.color.getHex());
+        });
+
+        it('reports the mode and the grid mean on the probe', () => {
+            const { frame, layers, valuesRef } = mountScene();
+            layers.set({ bassline: 1 });
+            frame(16);
+
+            const focused = readProbe(7);
+            expect(focused[5]).toBe(1);
+            expect(focused[6]).toBeGreaterThan(0);
+
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame(32);
+            expect(readProbe(7)[5]).toBe(0);
         });
     });
 
@@ -333,6 +455,7 @@ describe('useCubesScene', () => {
                     {
                         analyser: undefined,
                         hub,
+                        layersReader: new FakeAudioHubLayers(hub),
                         valuesRef: { current: defaultValues(cubesEnhancedControls) },
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
@@ -365,6 +488,7 @@ describe('useCubesScene', () => {
                     {
                         analyser: undefined,
                         hub,
+                        layersReader: new FakeAudioHubLayers(hub),
                         valuesRef: { current: defaultValues(cubesEnhancedControls) },
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
@@ -491,6 +615,7 @@ describe('useCubesScene', () => {
                     {
                         analyser: undefined,
                         hub: new FakeAudioHub(),
+                        layersReader: new FakeAudioHubLayers(),
                         valuesRef: { current: defaultValues(cubesEnhancedControls) },
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
@@ -524,10 +649,11 @@ describe('useCubesScene', () => {
 
             expect(telemetry.register).toHaveBeenCalledWith(
                 'cubes',
-                ['in', 'fast', 'slow', 'ratio', 'out'],
+                ['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid'],
                 expect.any(Function),
             );
-            expect(Array.from(readProbe(5))).toEqual([0, 0, 0, 1, 0]);
+            // Focused is on by default, and the grid is at rest.
+            expect(Array.from(readProbe(7))).toEqual([0, 0, 0, 1, 0, 1, 0]);
         });
 
         it('reads the bass envelope values and ticks with the frame time in seconds', () => {
