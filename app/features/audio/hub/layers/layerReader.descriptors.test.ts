@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { LayerReader } from './layerReader';
-import type { LayerSpectrumSource } from './types';
+import { DOMINANT_HOLD_SECONDS } from './layerConfig';
+import { DOMINANT_LAYERS, NO_DOMINANT_LAYER, type LayerSpectrumSource } from './types';
 
 // Specs of the reader's descriptors (lead, percussive, brightness) with a synthetic analyser: the audio is a function
 // of audio time, the hub is a fake whose render time is the audio clock minus a sync offset.
@@ -245,5 +246,69 @@ describe('LayerReader hop ring', () => {
         expect(next).toBe(times.length);
         expect(Number.isFinite(reader.layers.brightness)).toBe(true);
         expect(reader.layers.brightness).toBeGreaterThan(0);
+    });
+});
+
+describe('LayerReader dominant layer (AC9)', () => {
+    // Drums alone for 6 s, then a sustained lead tone alone for 6 s, then drums alone again.
+    const section = (time: number) => (time < 6 ? 'drums' : time < 12 ? 'lead' : 'drums');
+    const scenario: Scenario = (time) => ({
+        tone: section(time) === 'lead',
+        hit: section(time) === 'drums' && time % 0.5 < 0.1,
+    });
+
+    it('reports drums, then lead, then drums, switching once per change and never within the hold time', () => {
+        const hub = new FakeAudioHub();
+        const source = new ScenarioSource(scenario);
+        const reader = new LayerReader({ hub, spectrum: source });
+        const fps = 60;
+        const answers: { time: number; dominant: number }[] = [];
+        let lastKick = -Infinity;
+        for (let i = 1; i <= 18 * fps; i++) {
+            const time = i / fps;
+            source.clock.audio = time;
+            const hitStart = Math.floor(time / 0.5) * 0.5;
+            if (section(time) === 'drums' && hitStart > lastKick) {
+                lastKick = hitStart;
+                hub.fireOnset('kick', { time: hitStart, strength: 0.9 });
+            }
+            hub.snapshot.onsets.kick.sinceSeconds = Math.max(0, time - hub.snapshot.onsets.kick.lastTime);
+            hub.setBands(section(time) === 'drums' ? [0.1, 0.5, 0.1, 0.1, 0.1, 0.2] : [0, 0, 0, 0.1, 0.3, 0.1]);
+            reader.update(time);
+            answers.push({ time, dominant: reader.layers.dominant });
+        }
+
+        // The sequence of distinct answers once something stands out, ignoring the -1 before the first.
+        const changes: { time: number; dominant: number }[] = [];
+        for (const answer of answers) {
+            const previous = changes.at(-1)?.dominant ?? NO_DOMINANT_LAYER;
+            if (answer.dominant !== previous) changes.push(answer);
+        }
+        const named = changes.filter((change) => change.dominant !== NO_DOMINANT_LAYER);
+        expect(named.map((change) => DOMINANT_LAYERS[change.dominant])).toEqual(['drums', 'lead', 'drums']);
+        // The lead section starts at 6 s and the drums come back at 12 s: each switch lands inside its own section.
+        expect(named[1].time).toBeGreaterThan(6);
+        expect(named[1].time).toBeLessThan(12);
+        expect(named[2].time).toBeGreaterThan(12);
+        for (let i = 1; i < changes.length; i++) {
+            expect(changes[i].time - changes[i - 1].time).toBeGreaterThanOrEqual(DOMINANT_HOLD_SECONDS - 1e-9);
+        }
+    });
+});
+
+describe('LayerReader cost', () => {
+    // Advisory: a generous bound so a slow CI runner is not flaky; the plan's target is 0.3 ms per frame.
+    it('averages under 1 ms per update with live-sized hops', () => {
+        const hub = new FakeAudioHub();
+        const source = new ScenarioSource(drumsWithTone);
+        const reader = new LayerReader({ hub, spectrum: source });
+        hub.setBands([0.1, 0.5, 0.2, 0.3, 0.3, 0.2]);
+        const updates = 2000;
+        const start = performance.now();
+        for (let i = 1; i <= updates; i++) {
+            source.clock.audio = i / 60;
+            reader.update(i / 60);
+        }
+        expect((performance.now() - start) / updates).toBeLessThan(1);
     });
 });

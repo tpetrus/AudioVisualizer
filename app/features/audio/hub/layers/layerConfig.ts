@@ -124,3 +124,13 @@ export const DESCRIPTOR_RING_HOPS = 96;
 
 // The percussive fallback needs this much mean band energy to say anything: below it the hub is at rest.
 export const FALLBACK_MIN_BAND_ENERGY = 0.02;
+
+// The dominant layer. Each candidate's score is its layer value smoothed with a fast rise and a slow fall (a drum hit is
+// a flash, so its score is a rate of hits, not a spike). The dominant layer changes only when another candidate leads
+// the current one by DOMINANT_MARGIN, or the current one is under the floor, and that has held for DOMINANT_HOLD_SECONDS;
+// it also stays at least that long once chosen. With every score under DOMINANT_FLOOR nothing is dominant.
+export const DOMINANT_RISE_TAU = 0.12;
+export const DOMINANT_FALL_TAU = 0.5;
+export const DOMINANT_FLOOR = 0.12;
+export const DOMINANT_MARGIN = 0.12;
+export const DOMINANT_HOLD_SECONDS = 0.5;

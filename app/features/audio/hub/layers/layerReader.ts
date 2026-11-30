@@ -3,6 +3,7 @@ import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
 import { audioHub } from '../audioHub';
 import type { AudioHubReader, HubOnset } from '../types';
 import { LayerDescriptors, type DescriptorFrame } from './descriptors';
+import { DominantLayer } from './dominantLayer';
 import {
     DESCRIPTOR_RING_HOPS,
     FALLBACK_MIN_BAND_ENERGY,
@@ -71,6 +72,7 @@ export class LayerReader implements AudioHubLayersReader {
     private readonly createSpectrumSource: (analyser: AnalyserNode) => LayerSpectrumSource;
     private readonly gates: Record<SnapshotGatedLayer, SalienceGate>;
     private readonly gateList: SalienceGate[];
+    private readonly dominant = new DominantLayer();
 
     // The source of the current hops, its descriptors and the buffer a poll writes into; none without a source.
     private spectrum: LayerSpectrumSource | undefined;
@@ -249,6 +251,7 @@ export class LayerReader implements AudioHubLayersReader {
         layers.brightness = 0;
         layers.dominant = NO_DOMINANT_LAYER;
         this.descriptors?.reset();
+        this.dominant.reset();
         this.ringCount = 0;
     }
 
@@ -330,6 +333,12 @@ export class LayerReader implements AudioHubLayersReader {
         layers.high = gates.high.step(bands[HIGHS], dt);
         this.pollSpectrum();
         this.readDescriptors(snapshot.time, first);
+        layers.dominant = this.dominant.step(
+            Math.max(layers.kick, layers.snare, layers.hats),
+            layers.bassline,
+            layers.lead,
+            dt,
+        );
     }
 }
 
