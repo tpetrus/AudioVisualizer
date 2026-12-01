@@ -3,8 +3,10 @@
 // on the same data and in step, but read as two materials (user request: the inner sphere with more inertia).
 // Pure and allocation-free; the scene owns the state.
 
-// A spring's natural frequency (Hz) and damping ratio. 2.2 Hz puts the core's peak about 0.1 s after the shell's, well
-// inside a beat at 180 bpm (0.33 s); 0.6 lets it overshoot by about a tenth, enough to feel weight without wobbling.
+// A spring's natural frequency (Hz) and damping ratio. At 2.2 Hz the core trails the shell by about 0.1 s on real
+// tracks (debug:viz), and the peak of a short swell (0.03 s up, 0.3 s down) comes about 0.18 s after the shell's and at
+// about three quarters of its height: a heavy body does not take a brief push in full. 0.6 lets a held swell overshoot
+// by about a tenth, enough to feel weight without wobbling. Higher is lighter and closer in step.
 export const CORE_INERTIA_HZ = 2.2;
 export const CORE_INERTIA_DAMPING = 0.6;
 

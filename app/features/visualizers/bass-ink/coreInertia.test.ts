@@ -29,15 +29,17 @@ describe('coreInertia', () => {
         expect(shown.at(-1)).toBeCloseTo(0.8, 3);
     });
 
-    it('peaks after a short pulse, by about a tenth of a second', () => {
+    it('peaks about 0.18 s after a short pulse, at about three quarters of its height', () => {
         // A swell-like pulse: up in 0.03 s, down over 0.3 s.
         const pulse = (t: number) => (t < 0.03 ? t / 0.03 : Math.exp(-(t - 0.03) / 0.3));
         const shown = follow(pulse, 1.5);
         const raw = Array.from({ length: shown.length }, (_, i) => pulse(i * DT));
         const lag = (shown.indexOf(Math.max(...shown)) - raw.indexOf(Math.max(...raw))) * DT;
-        expect(lag).toBeGreaterThan(0.05);
-        expect(lag).toBeLessThan(0.25);
-        expect(CORE_INERTIA_HZ).toBeGreaterThan(1);
+        expect(lag).toBeGreaterThan(0.15);
+        expect(lag).toBeLessThan(0.22);
+        expect(Math.max(...shown)).toBeGreaterThan(0.7);
+        expect(Math.max(...shown)).toBeLessThan(0.82);
+        expect(CORE_INERTIA_HZ).toBe(2.2);
     });
 
     it('moves the same at 30, 60 and 144 fps', () => {

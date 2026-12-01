@@ -596,7 +596,7 @@ export function useBassInkScene(
                     const binHz = source.context.sampleRate / source.fftSize;
                     if (focused) {
                         // The spectrum above is read only for the bass level the set director's energy follows. The
-                        // field is written below, once the core's swell for this frame is known.
+                        // field is written below, once this frame's swell is known.
                         stepFocusedBands(layersReader.layers, bandLevels);
                     } else {
                         field.update(spectrum, binHz, dt);
@@ -666,7 +666,6 @@ export function useBassInkScene(
                     enhancedLook?.setMaterials(currentMaterials());
                     cloud.setViewport(pixelHeight(viewHeight), cameraConfig.fov);
                     cloud.setSwell(swellOut.swell);
-                    core.setSwell(coreSwell);
                     cloud.object.rotation.set(
                         bassInkSceneConfig.cloud.tilt + viewAngles.tilt,
                         drift + viewAngles.yaw,
@@ -728,9 +727,10 @@ export function useBassInkScene(
                 const punch = beatPunch(clock) * Math.min(1, energy.ratio);
                 // The core takes the same swell and punch with more weight in the focused look, so the two shapes move
                 // in step but look like two materials. The standard look keeps the core on the raw signals, and holds the
-                // bodies there so the focused look picks up without a jump.
+                // bodies there so the focused look picks up without a jump; for the ease after a switch the bodies keep
+                // following, so the core settles onto the raw signals rather than snapping to them.
                 let corePunch = punch;
-                if (focused) {
+                if (focused || switchEaseSeconds > 0) {
                     coreSwell = stepInertia(coreSwellBody, swellOut.swell, dt);
                     corePunch = stepInertia(corePunchBody, punch, dt);
                 } else {
@@ -749,10 +749,12 @@ export function useBassInkScene(
                 flowPhase = (flowPhase + (discFlow.speed + discFlow.swellGain * flowSwell) * dt) % 1;
                 cloud.setFlow(flowPhase);
                 // One body in the focused look: the shell's kickwave runs faster by the core's size, and a little slower
-                // by how much more the core swells than the shell right now, so both fronts reach their rims at the same
-                // moment at any swell (the core's timing, which the user liked); only the shell ripples. The standard look keeps both
-                // at their own. Here, after a density rebuild, so a new cloud never renders a frame without it.
-                // The rims as drawn this frame: the core's at its own, heavier swell.
+                // by how much more the core swells than the shell right now, so the two rims as drawn this frame (the
+                // core's at its own, heavier swell) are reached at the same moment; only the shell ripples. The scale is
+                // set anew each frame and a front's place is its age times it, so while the core catches up with a swell
+                // the shell's ring speeds up and slows a little: the match is per frame, close rather than exact. The
+                // standard look keeps both at their own. Here, after a density rebuild, so a new cloud never renders a
+                // frame without it.
                 const shellWave =
                     (1 + bassInkSceneConfig.cloud.swellAmplitude * swellOut.swell) /
                     ((1 + coreConfig.swellAmplitude * coreSwell) * coreConfig.radiusScale);

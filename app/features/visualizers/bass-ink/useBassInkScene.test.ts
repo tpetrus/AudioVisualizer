@@ -13,6 +13,7 @@ import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAu
 import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import { getActivePlayback, type FilePlayback } from '~/features/audio/devFileSource';
 import * as bassInkBass from './bassInkBass';
+import * as motionClock from './motionClock';
 import { bassInkConfig } from './bassInkConfig';
 import { bassInkControls, type BassInkControlValues } from './bassInkControls';
 import { MAX_HUE_CYCLES_PER_SECOND } from './bassInkColor';
@@ -2398,16 +2399,39 @@ describe('useBassInkScene', () => {
             // It catches up within a beat.
             for (let i = 0; i < 20; i++) frame();
             expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeGreaterThan(0.9);
-            // The standard look: the core takes the swell as it is.
+            // The standard look: the core settles onto the swell over the switch's ease, then takes it as it is.
             valuesRef.current = { ...valuesRef.current, focused: false };
             swellNow = 0.3;
             frame();
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeGreaterThan(0.5);
+            for (let i = 0; i < 40; i++) frame();
             expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBe(0.3);
             // Back to focused: it starts from what it showed, with no jump.
             valuesRef.current = { ...valuesRef.current, focused: true };
             frame();
             expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeCloseTo(0.3, 2);
             swell.mockRestore();
+        });
+
+        it("gives the core's beat punch the same weight, and the raw punch in the standard look", () => {
+            const punch = vi.spyOn(motionClock, 'beatPunch').mockReturnValue(0);
+            const { frame, valuesRef, tracker } = mountFocused();
+            tracker.state.bandOnsets[0] = 0;
+            for (let i = 0; i < 40; i++) frame();
+            punch.mockReturnValue(1);
+            frame();
+            const shellPunch = currentCloud().setPunch.mock.calls.at(-1)![0] as number;
+            const corePunch = currentCore().setPunch.mock.calls.at(-1)![0] as number;
+            expect(corePunch).toBeLessThan(shellPunch / 2);
+            for (let i = 0; i < 40; i++) frame();
+            expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBeCloseTo(
+                currentCloud().setPunch.mock.calls.at(-1)![0] as number,
+                2,
+            );
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            for (let i = 0; i < 40; i++) frame();
+            expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBe(currentCloud().setPunch.mock.calls.at(-1)![0]);
+            punch.mockRestore();
         });
 
         it('moves the shell and the core as one body in focused mode, and each on its own in the standard look', () => {
