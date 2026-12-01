@@ -19,6 +19,12 @@ export class KickRing implements KickRingView {
     count = 0;
     private seenBumps: number | undefined;
 
+    // Takes `gate`'s pulse counter as seen, so moving the ring to another source (the focused look's SwellKicks and back)
+    // does not count the difference between the two counters as a kick.
+    resync(gate: KickSource): void {
+        this.seenBumps = Number.isFinite(gate.bumpCount) ? gate.bumpCount : undefined;
+    }
+
     // Returns true when this frame recorded a kick: the gate started a new pulse since the previous call.
     update(gate: KickSource, nowSeconds: number): boolean {
         // A counter, not a level, so a pulse is never missed or counted twice whatever the frame rate. The first call

@@ -44,6 +44,9 @@ the contract. In short:
   `bassLevel` of the analyser's spectrum in focused mode too: it paces the set director over seconds and is replayed by
   `scripts/scorecard/engine/setDirector.ts`, so it is not a per-bin reaction. Focused bass-ink never calls
   `SpectrumField.update` or `readBandLevels`.
+- Amended 2026-11-30: focused bass-ink learns nothing about the beat. Its kick ring reads the hub's kick layer through
+  `LayerKicks` instead of the bass gate, it has no beat punch, and it breathes at the free rate. The bass gate still
+  steps every frame (telemetry), and what the scorecard replays for bass-ink is the standard look's path.
 - The dominant layer changes only an accent's color or shape, never the primary bass pulse (AC10).
 
 ## C4 Frozen files (invariant)

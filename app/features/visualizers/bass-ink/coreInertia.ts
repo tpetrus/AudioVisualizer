@@ -1,6 +1,6 @@
-// The core's weight in the focused look: it follows the same swell and beat punch as the shell, but as a heavy body on
-// a spring, so it reaches a pulse a moment later, carries a little past it and settles more slowly. The two still move
-// on the same data and in step, but read as two materials (user request: the inner sphere with more inertia).
+// The core's weight in the focused look: it follows the same swell as the shell, but as a heavy body on a spring, so
+// it reaches a pulse a moment later, carries a little past it and settles more slowly. The two still move on the same
+// data and in step, but read as two materials (user request: the inner sphere with more inertia).
 // Pure and allocation-free; the scene owns the state.
 
 // A spring's natural frequency (Hz) and damping ratio. At 2.2 Hz the core trails the shell by about 0.1 s on real

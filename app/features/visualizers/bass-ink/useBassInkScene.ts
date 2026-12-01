@@ -6,7 +6,7 @@ import type { BassInkControlValues } from './bassInkControls';
 import { BassInkPost, type PostSettings } from './bassInkPost';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { FORMATION_COUNT, type PalettePair } from './bassInkTypes';
-import { swellFromBump, type BassSwell } from './bassInkBass';
+import { LayerKicks, swellFromBump, type BassSwell } from './bassInkBass';
 import { BrightnessMix } from './brightnessMix';
 import { advanceHuePhase, writeCustomPalette } from './bassInkColor';
 import { bassBinCount, bassLevel, EnergyTracker, followLevel } from './energyEnvelope';
@@ -160,6 +160,12 @@ export function useBassInkScene(
         // Set logic: all of it framework-free and preallocated.
         const energy = new EnergyTracker();
         const kickRing = new KickRing();
+        // The focused look's kicks, from the hub's kick layer (see LayerKicks), and which source the ring last read.
+        const layerKicks = new LayerKicks();
+        let kicksFromLayer = false;
+        // The focused look's breathing phase: free-running, so it never follows a tempo the tracker learned. In the
+        // standard look it follows the clock's, so a switch carries on from where the breath was.
+        let freeBreath = 0;
         const director = new SetDirector();
         const clock = createMotionClock();
         const brightnessMix = new BrightnessMix();
@@ -179,7 +185,6 @@ export function useBassInkScene(
         const focusedTargets = new Float32Array(field.columns);
         // The core's weight in the focused look (coreInertia.ts): its own swell and punch, followed as a heavy body.
         const coreSwellBody = createInertia();
-        const corePunchBody = createInertia();
         let coreSwell = 0;
         // Seconds left in which the field still eases after a switch between the looks (see the switch below).
         let switchEaseSeconds = 0;
@@ -617,7 +622,11 @@ export function useBassInkScene(
                 rhythm.updatePhase();
                 hub.update();
                 const state = rhythm.state;
-                const breathing = advance(clock, state, dt);
+                const lockedBreath = advance(clock, state, dt);
+                // Focused learns nothing about the beat: it breathes at the free rate, with no beat punch below and
+                // kicks from the swell.
+                freeBreath = focused ? (freeBreath + dt / bassInkConfig.motion.freeBreathingSeconds) % 1 : lockedBreath;
+                const breathing = focused ? freeBreath : lockedBreath;
                 // The gate trusts the beat exactly when the breathing does, so the two never disagree about the tempo.
                 lastGateRaw = source ? hub.snapshot.gateBass.pulse : 0;
                 lastGateBass = source ? bump.step(lastGateRaw, dt) : 0;
@@ -631,7 +640,13 @@ export function useBassInkScene(
                 }
                 switchEaseSeconds = Math.max(0, switchEaseSeconds - dt);
                 stepBassGate(lastGateBass, state, clock.locked, bassGate, gateDt);
-                const kickFired = kickRing.update(bassGate, now);
+                // The layers are read only in the focused look; the standard look feeds 0, which re-arms the trigger.
+                layerKicks.step(focused ? layersReader.layers.kick : 0, now);
+                if (focused !== kicksFromLayer) {
+                    kicksFromLayer = focused;
+                    kickRing.resync(focused ? layerKicks : bassGate);
+                }
+                const kickFired = kickRing.update(focused ? layerKicks : bassGate, now);
                 if (kickFired) {
                     lastKickStrength = kickRing.strengths[(kickRing.count - 1) % kickRing.strengths.length];
                 }
@@ -724,22 +739,19 @@ export function useBassInkScene(
                 // The punch fades with the bass, so a breakdown with the bass pulled out calms down with it.
                 cloud.setSpectrum(field.texture, field.headCoordinate, spectrumSpan);
                 core.setSpectrum(field.texture, field.headCoordinate, spectrumSpan);
-                const punch = beatPunch(clock) * Math.min(1, energy.ratio);
-                // The core takes the same swell and punch with more weight in the focused look, so the two shapes move
-                // in step but look like two materials. The standard look keeps the core on the raw signals, and holds the
-                // bodies there so the focused look picks up without a jump; for the ease after a switch the bodies keep
-                // following, so the core settles onto the raw signals rather than snapping to them.
-                let corePunch = punch;
+                const punch = focused ? 0 : beatPunch(clock) * Math.min(1, energy.ratio);
+                // The core takes the same swell with more weight in the focused look, so the two shapes move in step but
+                // look like two materials. The standard look keeps the core on the raw swell, and holds the body there so
+                // the focused look picks up without a jump; for the ease after a switch the body keeps following, so the
+                // core settles onto the raw swell rather than snapping to it. (The focused look has no beat punch.)
                 if (focused || switchEaseSeconds > 0) {
                     coreSwell = stepInertia(coreSwellBody, swellOut.swell, dt);
-                    corePunch = stepInertia(corePunchBody, punch, dt);
                 } else {
                     coreSwell = swellOut.swell;
                     holdInertia(coreSwellBody, swellOut.swell);
-                    holdInertia(corePunchBody, punch);
                 }
                 cloud.setPunch(punch);
-                core.setPunch(corePunch);
+                core.setPunch(punch);
                 cloud.setSwell(swellOut.swell);
                 core.setSwell(coreSwell);
                 // The galaxy disc streams inward along its arms, faster while the bass swells. Only the fractional part

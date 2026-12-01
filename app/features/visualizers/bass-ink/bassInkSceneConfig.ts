@@ -63,6 +63,13 @@ export const bassInkSceneConfig = {
         // Peak of a bass glow at full swell. Smaller than a kick flash (0.35): every bass pulse glows, so it is only a
         // lift, and it goes through the BrightnessMix's soft cap and the governor like every other flash.
         glowAmount: 0.25,
+        // The focused look's kicks (LayerKicks): a shockwave starts when the hub's kick layer rises through kickArm, once
+        // it has fallen below kickRearm since the last, and at most every kickMinIntervalSeconds (5 a second). The levels
+        // are the cubes' ring trigger's. A shockwave is displacement; the flash a kick asks for still goes through the
+        // governor's limit like every other.
+        kickArm: 0.25,
+        kickRearm: 0.15,
+        kickMinIntervalSeconds: 0.2,
     },
     wave: {
         // Kick shockwave: world units per second the front travels, so it crosses the cloud in about a second.

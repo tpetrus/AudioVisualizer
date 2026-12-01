@@ -280,6 +280,51 @@ core peaks about 0.18 s after the shell and at about three quarters of its heigh
 is (higher is lighter, closer in step and fuller). Switching to the standard look, the core settles onto the raw
 signals over the same 0.5 s as the outline instead of snapping to them.
 
+### Focused bass-ink learns nothing about the beat (2026-11-30)
+
+The user saw bass-ink go muddy in DJ sets and react to the wrong part of the music, then lock on again after a shape
+change. A shape change resets nothing that listens; it comes with a detected song change (the set director's
+transition), and that is when the tracker drops its tempo and the bass gate forgets where it learned the kick lands
+(`rhythm/bassGate.ts`). The kick shockwaves and their flash (from the gate) and the beat punch (from the beat clock)
+depend on that learning, and a DJ can stop a song and start another at any moment. So the focused look now learns
+nothing about the beat:
+
+- Kicks come from the hub's kick layer (`LayerKicks`, the cubes' ring trigger levels 0.25 and 0.15, at most 5 a
+  second; the flash still goes through the governor). The layer is judged only against its last few seconds.
+- No beat punch, and the breath runs at the free rate (one every 4 s).
+- The swell, the core's weight, the ripple and the stars are unchanged.
+
+The swell itself was tried first as the kick source, as the user suggested, and measured: it follows the bass level,
+so on drums-128 a bass note that starts about 0.2 s before the beat raised it early, and a kick landing on a sounding
+note raised nothing. One `debug:viz` run per cell, 30 s, scored on the probe's `kicks` with `debug:summary --reaction`
+(hits of the tapped beats, kicks off the clicks):
+
+| Track | Bass gate (standard look) | Swell | Kick layer (kept) |
+|---|---|---|---|
+| drums-128 | 51 of 62, 0 off | 17 of 63, 14 off | 32 of 63, 0 off |
+| syncopationbass2 | 47 of 62, 4 off | 60 of 62, 0 off | 60 of 62, 2 off |
+| no-kick-124 | no kicks | 1 of 61, 30 off | 3 of 61, 0 off |
+| imyourgirl | not run | not run | 44 of 64, 8 off |
+
+drums-128 has a kick on every other tapped beat: the kick layer peaks at 0.6 to 1.0 on those and stays under 0.1 on
+the others, so its 32 hits are its kicks. The gate scores higher there because, once locked, it pulses on every beat of
+the clock whether a kick sounds or not.
+
+A hard cut, as a DJ might make: imyourgirl (135 bpm) to its end, then syncopationbass2 (128 bpm) at once (a scratch
+mix; the tapped beats joined). Kicks hitting the tapped beats:
+
+| Window | Bass gate | Swell | Kick layer |
+|---|---|---|---|
+| First song | 69 of 72, 0 off | 62 of 72, 0 off | 49 of 72, 7 off |
+| First 4 s after the cut | 7 of 7, 2 off | 7 of 7, 1 off | 7 of 7, 2 off |
+| 4 to 10 s after | 12 of 12 | 12 of 12 | 12 of 12 |
+| Rest of the second song | 43 of 43 | 43 of 43 | 42 of 43 |
+
+On this cut all three picked up the new song at once, so a clean cut alone did not reproduce the muddiness; the
+case the user describes (the gate holding a wrong lock until the next song change) still needs a mix that shows it.
+The kick layer's cost is imyourgirl, where some beats carry no kick-like hit (49 of 72 in the mix's first song, 44 of
+64 alone).
+
 ## Trio color wave on the hub layers (2026-11-30)
 
 Trio gained the same `Focused` switch (default on, `trioFocused.ts`): each sheet keeps its spectrum shape, but what its

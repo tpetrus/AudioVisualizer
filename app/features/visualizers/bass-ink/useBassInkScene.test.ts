@@ -2413,25 +2413,49 @@ describe('useBassInkScene', () => {
             swell.mockRestore();
         });
 
-        it("gives the core's beat punch the same weight, and the raw punch in the standard look", () => {
-            const punch = vi.spyOn(motionClock, 'beatPunch').mockReturnValue(0);
-            const { frame, valuesRef, tracker } = mountFocused();
-            tracker.state.bandOnsets[0] = 0;
+        it('learns nothing about the beat in the focused look: no beat punch, and a free breath', () => {
+            const punch = vi.spyOn(motionClock, 'beatPunch').mockReturnValue(1);
+            const { frame, valuesRef } = mountFocused();
             for (let i = 0; i < 40; i++) frame();
-            punch.mockReturnValue(1);
+            expect(currentCloud().setPunch.mock.calls.at(-1)![0]).toBe(0);
+            expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBe(0);
+            // The breath runs at the free rate, one every freeBreathingSeconds, whatever the tracker says.
+            const breathOf = () => currentCloud().update.mock.calls.at(-1)![1] as number;
+            const before = breathOf();
             frame();
-            const shellPunch = currentCloud().setPunch.mock.calls.at(-1)![0] as number;
-            const corePunch = currentCore().setPunch.mock.calls.at(-1)![0] as number;
-            expect(corePunch).toBeLessThan(shellPunch / 2);
-            for (let i = 0; i < 40; i++) frame();
-            expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBeCloseTo(
-                currentCloud().setPunch.mock.calls.at(-1)![0] as number,
-                2,
-            );
+            const step = (breathOf() - before + 1) % 1;
+            expect(step).toBeCloseTo(0.016 / bassInkConfig.motion.freeBreathingSeconds, 4);
+            // The standard look punches on the beat as before.
             valuesRef.current = { ...valuesRef.current, focused: false };
-            for (let i = 0; i < 40; i++) frame();
+            frame();
+            expect(currentCloud().setPunch.mock.calls.at(-1)![0]).toBeGreaterThan(0);
             expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBe(currentCloud().setPunch.mock.calls.at(-1)![0]);
             punch.mockRestore();
+        });
+
+        it("starts a kick on each hit of the hub's kick layer in the focused look, and never on a switch", () => {
+            const { frame, layers, valuesRef } = mountFocused();
+            const kicks = () => readProbe()[10];
+            layers.rest();
+            for (let i = 0; i < 5; i++) frame();
+            const start = kicks();
+            layers.set({ kick: 1 });
+            frame();
+            expect(kicks()).toBe(start + 1);
+            for (let i = 0; i < 10; i++) frame();
+            expect(kicks()).toBe(start + 1);
+            layers.set({ kick: 0 });
+            for (let i = 0; i < 5; i++) frame();
+            layers.set({ kick: 0.9 });
+            frame();
+            expect(kicks()).toBe(start + 2);
+            // Moving the ring to the bass gate and back counts nothing by itself.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame();
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            layers.set({ kick: 0.9 });
+            frame();
+            expect(kicks()).toBe(start + 2);
         });
 
         it('moves the shell and the core as one body in focused mode, and each on its own in the standard look', () => {
