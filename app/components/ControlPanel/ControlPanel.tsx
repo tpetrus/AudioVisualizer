@@ -1,5 +1,5 @@
-import { type ReactNode, type SyntheticEvent, useMemo, useState } from 'react';
-import { Badge, Button, Checkbox, IconButton } from '~/components/ui';
+import { type ReactNode, useMemo, useState } from 'react';
+import { Badge, Button, Checkbox, IconButton, SettingRow, SettingsDisclosure, SettingsGroup } from '~/components/ui';
 import { ControlInput } from './ControlInput';
 import { type ControlDefinition, type ControlValue, groupBySection, isModified, isShown } from './controls';
 import styles from './ControlPanel.module.css';
@@ -48,8 +48,7 @@ export function ControlPanel({
         () => new Set(sections.slice(0, 1).map((section) => section.name)),
     );
 
-    const onSectionToggle = (name: string, event: SyntheticEvent<HTMLDetailsElement>) => {
-        const open = event.currentTarget.open;
+    const onSectionToggle = (name: string, open: boolean) => {
         setOpenSections((current) => {
             if (current.has(name) === open) {
                 return current;
@@ -132,84 +131,96 @@ export function ControlPanel({
                 {!collapsed && (
                     <div>
                         {header}
-                        {sections.map((section) => {
-                            const modifiedCount = section.controls.filter((definition) =>
-                                isModified(definition, values[definition.key]),
-                            ).length;
-                            return (
-                                <details
-                                    key={section.name}
-                                    className={styles.section}
-                                    open={openSections.has(section.name)}
-                                    onToggle={(event) => onSectionToggle(section.name, event)}
-                                >
-                                    <summary>
-                                        {section.name}
-                                        {modifiedCount > 0 && (
-                                            <span
-                                                className={styles.modified}
-                                                title="Settings changed from their defaults"
-                                            >
-                                                <Badge tone="warning">{modifiedCount} changed</Badge>
-                                            </span>
-                                        )}
-                                    </summary>
-                                    {section.controls
-                                        .filter((definition) => isShown(definition, values))
-                                        .map((definition) => {
-                                            const value = values[definition.key];
-                                            return (
-                                                <div key={definition.key} className={styles.controlRow}>
-                                                    <label htmlFor={definition.key}>{definition.label}</label>
-                                                    <ControlInput
-                                                        definition={definition}
-                                                        value={value}
-                                                        onChange={(next) => onChange(definition.key, next)}
-                                                    />
-                                                    {definition.type === 'range' && (
-                                                        <span className={styles.value}>{value}</span>
-                                                    )}
-                                                    <IconButton
-                                                        size="sm"
-                                                        className={styles.fieldReset}
-                                                        title="Reset to default"
-                                                        aria-label={`Reset ${definition.label} to default`}
-                                                        style={{
-                                                            visibility: isModified(definition, value)
-                                                                ? 'visible'
-                                                                : 'hidden',
-                                                        }}
-                                                        onClick={() => onChange(definition.key, definition.default)}
+                        <SettingsGroup
+                            variant="flush"
+                            title="Settings"
+                            hideTitle
+                            className={styles.settings}
+                            footer={
+                                <>
+                                    <Button size="sm" className={styles.reset} onClick={onResetAll}>
+                                        Reset all
+                                    </Button>
+                                    <Button size="sm" className={styles.reset} onClick={() => setAudioDialogOpen(true)}>
+                                        Audio settings
+                                    </Button>
+                                    <Checkbox
+                                        className={styles.statsToggle}
+                                        checked={showStats}
+                                        onCheckedChange={setShowStats}
+                                        label="Show performance stats"
+                                    />
+                                    <Checkbox
+                                        className={styles.statsToggle}
+                                        checked={showRhythm}
+                                        onCheckedChange={setShowRhythm}
+                                        label="Show rhythm stats"
+                                    />
+                                </>
+                            }
+                        >
+                            {sections.map((section) => {
+                                const modifiedCount = section.controls.filter((definition) =>
+                                    isModified(definition, values[definition.key]),
+                                ).length;
+                                return (
+                                    <SettingsDisclosure
+                                        key={section.name}
+                                        kind="section"
+                                        summary={section.name}
+                                        summaryExtra={
+                                            modifiedCount > 0 && (
+                                                <span title="Settings changed from their defaults">
+                                                    <Badge tone="warning">{modifiedCount} changed</Badge>
+                                                </span>
+                                            )
+                                        }
+                                        open={openSections.has(section.name)}
+                                        onToggle={(open) => onSectionToggle(section.name, open)}
+                                    >
+                                        {section.controls
+                                            .filter((definition) => isShown(definition, values))
+                                            .map((definition) => {
+                                                const value = values[definition.key];
+                                                return (
+                                                    <SettingRow
+                                                        key={definition.key}
+                                                        label={definition.label}
+                                                        controlId={definition.key}
+                                                        value={definition.type === 'range' ? value : undefined}
+                                                        action={
+                                                            // Hidden rather than removed, so the row keeps its width
+                                                            // when the reset button appears.
+                                                            <IconButton
+                                                                size="sm"
+                                                                className={styles.fieldReset}
+                                                                title="Reset to default"
+                                                                aria-label={`Reset ${definition.label} to default`}
+                                                                style={{
+                                                                    visibility: isModified(definition, value)
+                                                                        ? 'visible'
+                                                                        : 'hidden',
+                                                                }}
+                                                                onClick={() =>
+                                                                    onChange(definition.key, definition.default)
+                                                                }
+                                                            >
+                                                                ↺
+                                                            </IconButton>
+                                                        }
                                                     >
-                                                        ↺
-                                                    </IconButton>
-                                                </div>
-                                            );
-                                        })}
-                                </details>
-                            );
-                        })}
-
-                        <div className={styles.footer}>
-                            <Button size="sm" className={styles.reset} onClick={onResetAll}>
-                                Reset all
-                            </Button>
-                            <Button size="sm" className={styles.reset} onClick={() => setAudioDialogOpen(true)}>
-                                Audio settings
-                            </Button>
-                            <Checkbox
-                                className={styles.statsToggle}
-                                checked={showStats}
-                                onCheckedChange={setShowStats}
-                                label="Show performance stats"
-                            />
-                            <Checkbox
-                                className={styles.statsToggle}
-                                checked={showRhythm}
-                                onCheckedChange={setShowRhythm}
-                                label="Show rhythm stats"
-                            />
-                        </div>
+                                                        <ControlInput
+                                                            definition={definition}
+                                                            value={value}
+                                                            onChange={(next) => onChange(definition.key, next)}
+                                                        />
+                                                    </SettingRow>
+                                                );
+                                            })}
+                                    </SettingsDisclosure>
+                                );
+                            })}
+                        </SettingsGroup>
                     </div>
                 )}
             </div>

@@ -24,31 +24,21 @@
     width: 340px;
 }
 
-.section {
-    margin-top: 8px;
-    border-top: 1px solid var(--color-border);
+/* The shared settings spacing is 12px between rows. The panel has to stay short enough for a 720px-high screen, so rows
+   and sections sit 8px apart here, as they did before. These unlayered rules win over the shared utility classes. */
+.settings > div:nth-of-type(1) {
+    gap: 8px;
+}
+
+.settings [data-settings-disclosure='section'] > div {
+    gap: 8px;
     padding-top: 6px;
 }
 
-.section > summary {
-    font-weight: bold;
-    user-select: none;
-}
-
-.modified {
-    margin-left: 6px;
-    font-weight: normal;
-}
-
-.controlRow {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.settings > div:nth-of-type(2) {
     margin-top: 8px;
-}
-
-.controlRow label {
-    flex: 0 0 110px;
+    padding-top: 8px;
+    gap: 8px;
 }
 
 /* The slider and a dropdown take the row's spare width instead of their own intrinsic size. */
@@ -61,11 +51,6 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-ui);
     background: var(--color-surface-2);
-}
-
-.value {
-    flex: 0 0 38px;
-    text-align: right;
 }
 
 .fieldReset {
@@ -85,20 +70,14 @@
     flex: 0 0 auto;
 }
 
-.footer {
-    margin-top: 8px;
-    border-top: 1px solid var(--color-border);
-    padding-top: 2px;
-}
-
+/* Each footer control takes its own line, as the footer's controls always did. */
 .reset {
-    margin-top: 8px;
     width: 100%;
 }
 
 .statsToggle {
     display: flex;
-    margin-top: 10px;
+    width: 100%;
     /* The Checkbox primitive sets text-sm; the panel's controls use the panel's 13px. */
     font-size: inherit;
 }

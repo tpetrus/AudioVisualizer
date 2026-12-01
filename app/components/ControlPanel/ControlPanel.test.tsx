@@ -124,6 +124,60 @@ describe('ControlPanel', () => {
         await waitFor(() => expect(response).not.toHaveAttribute('open'));
     });
 
+    it('renders each section as a settings disclosure and keeps its open state across re-renders', async () => {
+        const { user, container } = await openPanel();
+        const sections = Array.from(container.querySelectorAll('details'));
+        expect(sections).toHaveLength(2);
+        sections.forEach((section) => expect(section).toHaveAttribute('data-settings-disclosure', 'section'));
+
+        await user.click(within(sections[1]).getByText('Look'));
+        await waitFor(() => expect(sections[1]).toHaveAttribute('open'));
+
+        // A change elsewhere re-renders the panel; the sections must stay as the user left them.
+        fireEvent.change(screen.getByLabelText('Sensitivity'), { target: { value: '1.5' } });
+        expect(sections[0]).toHaveAttribute('open');
+        expect(sections[1]).toHaveAttribute('open');
+    });
+
+    it('shows the changed count as a badge inside the section summary', async () => {
+        const { container } = await openPanel();
+        fireEvent.change(screen.getByLabelText('Sensitivity'), { target: { value: '1.5' } });
+        const summary = container.querySelector('details > summary') as HTMLElement;
+        const badge = within(summary).getByText('1 changed');
+        expect(badge.closest('[title]')).toHaveAttribute('title', 'Settings changed from their defaults');
+    });
+
+    it('renders each control as a row with a range value and a reset action', async () => {
+        const { user, container } = await openPanel();
+        const rows = Array.from(container.querySelectorAll('[data-setting-row]'));
+        expect(rows).toHaveLength(5);
+        expect(within(rows[0] as HTMLElement).getByText('1')).toBeInTheDocument();
+        expect(within(rows[0] as HTMLElement).getByLabelText('Reset Sensitivity to default')).toBeInTheDocument();
+
+        await user.click(screen.getByText('Look'));
+        await waitFor(() => expect(container.querySelectorAll('[data-setting-row]')).toHaveLength(5));
+        // The checkbox and color rows show no value, only a (hidden) reset.
+        const bump = screen.getByLabelText('Bass bump').closest('[data-setting-row]') as HTMLElement;
+        expect(within(bump).getByLabelText('Reset Bass bump to default')).toHaveStyle({ visibility: 'hidden' });
+        const tint = screen.getByLabelText('Tint').closest('[data-setting-row]') as HTMLElement;
+        expect(within(tint).queryByText('#ff0000')).not.toBeInTheDocument();
+    });
+
+    it('focuses a control when its label is clicked', async () => {
+        const { user } = await openPanel();
+        await user.click(screen.getByText('Sensitivity'));
+        expect(screen.getByLabelText('Sensitivity')).toHaveFocus();
+    });
+
+    it('keeps the footer inside the settings group', async () => {
+        await openPanel();
+        const group = screen.getByRole('group', { name: 'Settings' });
+        expect(within(group).getByRole('button', { name: 'Reset all' })).toBeInTheDocument();
+        expect(within(group).getByRole('button', { name: 'Audio settings' })).toBeInTheDocument();
+        expect(within(group).getByRole('checkbox', { name: /performance stats/i })).toBeInTheDocument();
+        expect(within(group).getByRole('checkbox', { name: /rhythm stats/i })).toBeInTheDocument();
+    });
+
     it('shows every control of a section with its label and current value', async () => {
         const { user } = await openPanel();
         expect(screen.getByLabelText('Sensitivity')).toHaveValue('1');
