@@ -247,9 +247,13 @@ export const enhancedInkFragmentShader = [
 // stays constant over time.
 export const enhancedDustVertexShader = /*glsl*/ `
 attribute float aRand;
+attribute float aGroup;
 
 uniform float uPhase;
 uniform float uDepth;
+uniform vec4 uSpark;
+uniform vec4 uSparkPhase;
+uniform float uSparkDepth;
 uniform float uSize;
 uniform float uPointScale;
 uniform float uMaxPointSize;
@@ -266,7 +270,9 @@ varying float vTwinkle;
 varying float vEnhDepth;
 
 void main() {
-    vTwinkle = 1.0 + uDepth * sin(6.2831853 * (uPhase + aRand));
+    vec4 pick = vec4(equal(vec4(aGroup), vec4(0.0, 1.0, 2.0, 3.0)));
+    float spark = dot(uSpark, pick);
+    vTwinkle = 1.0 + (uDepth + uSparkDepth * spark) * sin(6.2831853 * (uPhase + dot(uSparkPhase, pick) + aRand));
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     float nearK = 1.0 - clamp((-mv.z - uEnhNear) / max(uEnhFar - uEnhNear, 0.0001), 0.0, 1.0);

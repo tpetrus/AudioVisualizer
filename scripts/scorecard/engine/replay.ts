@@ -1,5 +1,7 @@
 import { AudioHub } from '../../../app/features/audio/hub/audioHub';
 import { BassBump, BUMP_GAIN, BUMP_MARGIN, hubLowEnd } from '../../../app/features/audio/hub/bassBump';
+import { LayerReader } from '../../../app/features/audio/hub/layers/layerReader';
+import type { LayerSpectrumSource } from '../../../app/features/audio/hub/layers/types';
 import type { TempoSample } from '../../../app/features/rhythm/eval/metrics';
 import { BandOnsets } from '../../../app/features/rhythm/bandOnsets';
 import { createBassGateState, stepBassGate } from '../../../app/features/rhythm/bassGate';
@@ -116,6 +118,10 @@ export interface ReplayResult {
         frameTimed: GateSummary;
         // The gate fed as before S4: the hub's normalized low end through the bump envelope tuned for it.
         hubLowEnd: GateSummary;
+        // The gates fed by the hub layers' bassline and kick (hub/layers), read straight from the layer reader over the
+        // same hub snapshot: the candidates of the audio-hub-layers plan for the dancer's gate.
+        layerBassline: GateSummary;
+        layerKick: GateSummary;
     };
 }
 
@@ -181,6 +187,10 @@ class GateTally {
         };
     }
 }
+
+// The layer reader's spectrum source offline: it never has a hop, so only the hub-fed layers (bassline, kick and the
+// rest) move. The gate candidates read only those.
+const NO_HOPS: LayerSpectrumSource = { binCount: 1, binHz: 1, poll: () => undefined, dispose: () => {} };
 
 function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTrace?: GateTraceSink): ReplayResult {
     const seconds = pcm.length / sampleRate;
@@ -251,6 +261,21 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
     const prehubTally = new GateTally();
     const frameTimedTally = new GateTally();
     const lowEndTally = new GateTally();
+    // The layer candidates read the replay's own hub through a view whose update does nothing, so the hub is stepped once
+    // per tick exactly as before and the shipped gate's input cannot change.
+    const layers = new LayerReader({
+        hub: {
+            get snapshot() {
+                return hub.snapshot;
+            },
+            update: () => {},
+        },
+        spectrum: NO_HOPS,
+    });
+    const layerBasslineGate = createBassGateState();
+    const layerKickGate = createBassGateState();
+    const layerBasslineTally = new GateTally();
+    const layerKickTally = new GateTally();
     // The cubes' trigger, at full strength so its pulse is the reaction the scorecard scores.
     const cubesEnvelope = createCubesBassEnvelope();
     const cubesSettings = { bassBump: true, bgPulse: 1 };
@@ -308,6 +333,11 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
             RENDER_DT,
         );
         lowEndTally.tick(lowEndGate.open, time);
+        layers.update(time);
+        stepBassGate(layers.layers.bassline, rhythm, tempoLocked, layerBasslineGate, RENDER_DT);
+        layerBasslineTally.tick(layerBasslineGate.open, time);
+        stepBassGate(layers.layers.kick, rhythm, tempoLocked, layerKickGate, RENDER_DT);
+        layerKickTally.tick(layerKickGate.open, time);
     };
 
     // Every tick strictly before `until` has happened by the time a batch that arrives at `until` is delivered; a tick at
@@ -386,6 +416,11 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         dancerLockSeconds,
         prehubGate: prehubTally.summary(),
         cubes: { pulse: cubesPulse, prehubPulse: prehubCubesPulse },
-        gateInputs: { frameTimed: frameTimedTally.summary(), hubLowEnd: lowEndTally.summary() },
+        gateInputs: {
+            frameTimed: frameTimedTally.summary(),
+            hubLowEnd: lowEndTally.summary(),
+            layerBassline: layerBasslineTally.summary(),
+            layerKick: layerKickTally.summary(),
+        },
     };
 }

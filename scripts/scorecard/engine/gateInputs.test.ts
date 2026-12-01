@@ -24,6 +24,8 @@ function replayWith(fields: {
     hubLowEnd: number | null;
     frameTimed: number | null;
     prehub: number | null;
+    layerBassline?: number | null;
+    layerKick?: number | null;
 }): ReplayResult {
     const gate = (firstOpenSeconds: number | null) => ({ firstOpenSeconds, openShare: 0 });
     return {
@@ -31,7 +33,12 @@ function replayWith(fields: {
         dancerLockSeconds: fields.lock,
         gate: gate(fields.gateBass),
         prehubGate: gate(fields.prehub),
-        gateInputs: { frameTimed: gate(fields.frameTimed), hubLowEnd: gate(fields.hubLowEnd) },
+        gateInputs: {
+            frameTimed: gate(fields.frameTimed),
+            hubLowEnd: gate(fields.hubLowEnd),
+            layerBassline: gate(fields.layerBassline ?? null),
+            layerKick: gate(fields.layerKick ?? null),
+        },
     } as ReplayResult;
 }
 
@@ -72,9 +79,33 @@ describe('earlierOpening', () => {
 
 describe('firstOpenings and secondsAfterLock', () => {
     it('take two gates from the hub low end and gate bass gates only', () => {
-        const replay = replayWith({ lock: 3, gateBass: 7, hubLowEnd: 9, frameTimed: 6, prehub: 4 });
-        expect(firstOpenings(replay)).toEqual({ gateBass: 7, hubLowEnd: 9, frameTimed: 6, prehub: 4, twoGates: 7 });
-        expect(secondsAfterLock(replay)).toEqual({ gateBass: 4, hubLowEnd: 6, frameTimed: 3, prehub: 1, twoGates: 4 });
+        const replay = replayWith({
+            lock: 3,
+            gateBass: 7,
+            hubLowEnd: 9,
+            frameTimed: 6,
+            prehub: 4,
+            layerBassline: 8,
+            layerKick: 5,
+        });
+        expect(firstOpenings(replay)).toEqual({
+            gateBass: 7,
+            hubLowEnd: 9,
+            frameTimed: 6,
+            prehub: 4,
+            twoGates: 7,
+            layerBassline: 8,
+            layerKick: 5,
+        });
+        expect(secondsAfterLock(replay)).toEqual({
+            gateBass: 4,
+            hubLowEnd: 6,
+            frameTimed: 3,
+            prehub: 1,
+            twoGates: 4,
+            layerBassline: 5,
+            layerKick: 2,
+        });
     });
 
     it('count the rest of the track for a gate that never opens', () => {
@@ -92,6 +123,8 @@ describe('firstOpenings and secondsAfterLock', () => {
             frameTimed: 15,
             prehub: 3,
             twoGates: 15,
+            layerBassline: 15,
+            layerKick: 15,
         });
     });
 

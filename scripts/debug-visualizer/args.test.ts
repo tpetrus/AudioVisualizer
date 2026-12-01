@@ -46,6 +46,7 @@ describe('parseArgs', () => {
             settle: 0,
             headless: false,
             noNormalize: false,
+            toggles: [],
         });
     });
 
@@ -62,6 +63,7 @@ describe('parseArgs', () => {
             settle: 0,
             headless: true,
             noNormalize: false,
+            toggles: [],
         });
     });
 
@@ -354,6 +356,24 @@ describe('--no-normalize and --reaction', () => {
         expect(parseSummaryArgs(['a.csv', '--reaction', 'cubes.out'])).toMatchObject({
             args: { reaction: 'cubes.out' },
         });
+    });
+});
+
+describe('--toggle', () => {
+    const base = ['--dir', 'd', '--track', 't.wav', '--viz', 'cubes'];
+
+    it('collects every label in order, trimmed', () => {
+        const parsed = parseArgs([...base, '--toggle', 'Focused', '--toggle', ' Bass bump ']);
+        expect(parsed.kind === 'run' && parsed.args.toggles).toEqual(['Focused', 'Bass bump']);
+    });
+
+    it('needs a label', () => {
+        for (const tail of [['--toggle'], ['--toggle', '--headless'], ['--toggle', '  ']]) {
+            expect(parseArgs([...base, ...tail])).toEqual({
+                kind: 'error',
+                message: '--toggle needs the label of a checkbox.',
+            });
+        }
     });
 });
 

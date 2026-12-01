@@ -93,6 +93,36 @@ export class SpectrumField {
         this.texture.needsUpdate = true;
     }
 
+    // Adds the next row from per-column targets (0..1, `columns` of them) instead of a spectrum: the focused look's
+    // ripple. With `follow` the levels follow them with the same attack and release as `update`; without it they are
+    // the targets themselves, for targets that are already smooth (the focused ripple rides the swell, and a release
+    // here made the shell fall later than the core).
+    write(targets: Float32Array, dtSeconds: number, follow = true): void {
+        const config = this.config;
+        const dt = Math.max(0, dtSeconds);
+        const rise = follow ? 1 - Math.exp(-dt / config.attackSeconds) : 1;
+        const fall = follow ? 1 - Math.exp(-dt / config.releaseSeconds) : 1;
+        this.head = (this.head + 1) % this.rows;
+        const offset = this.head * this.columns;
+        for (let column = 0; column < this.columns; column++) {
+            const target = Math.min(1, Math.max(0, targets[column]));
+            const current = this.levels[column];
+            const next = current + (target - current) * (target > current ? rise : fall);
+            this.levels[column] = next;
+            this.data[offset + column] = Math.round(next * 255);
+        }
+        this.texture.needsUpdate = true;
+    }
+
+    // The mean level (0..1) of the newest row, for the dev telemetry.
+    newestMean(): number {
+        let total = 0;
+        for (let column = 0; column < this.columns; column++) {
+            total += this.levels[column];
+        }
+        return total / this.columns;
+    }
+
     // Lets the field fall flat when there is no source, so the cloud settles instead of freezing mid-wave. The next
     // source is different music, so its first frame seeds the averages again.
     fade(dtSeconds: number): void {

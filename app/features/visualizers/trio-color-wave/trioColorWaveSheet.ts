@@ -41,6 +41,8 @@ export class TrioColorWaveSheet {
     // The latest frame's level before and after balancing.
     public frameLevel = 0;
     public balancedLevel = 0;
+    // The balanced level after the focused gate: what the nearest row is raised toward (equal to it when not focused).
+    public shownLevel = 0;
 
     private source?: AnalyserNode;
     private analyser?: AnalyserNode;
@@ -94,8 +96,9 @@ export class TrioColorWaveSheet {
     }
 
     // The nearest row follows the spectrum directly; every other row chases the row in front of it, rising and
-    // falling more slowly the further back it is.
-    public update(values: TrioColorWaveControlValues): void {
+    // falling more slowly the further back it is. `gate` (0..1, focused mode) scales what the nearest row reaches, after
+    // the band's loudness balancing, so the balance still learns the band's level while its layer rests.
+    public update(values: TrioColorWaveControlValues, gate = 1): void {
         const analyser = this.analyser;
         if (!analyser) {
             return;
@@ -118,6 +121,7 @@ export class TrioColorWaveSheet {
         const gain = balanceGain(this.peak, TARGET_LEVEL, PEAK_FLOOR);
         this.frameLevel = frameMax;
         this.balancedLevel = frameMax * gain;
+        this.shownLevel = this.balancedLevel * gate;
         const growth = Math.pow(values.heightGrowth, this.index);
         const scale = gain * values[heightKey] * values.masterHeight * FRONT_HEIGHT_SCALE * growth;
         const lastRow = this.sheetCount * FLAG_DEPTH - 1;
@@ -133,7 +137,7 @@ export class TrioColorWaveSheet {
 
             for (let column = 0; column < FLAG_WIDTH; column++) {
                 const slot = row * FLAG_WIDTH + column;
-                const target = row === FLAG_DEPTH - 1 ? this.blurred[column] : this.heights[slot + FLAG_WIDTH];
+                const target = row === FLAG_DEPTH - 1 ? this.blurred[column] * gate : this.heights[slot + FLAG_WIDTH];
                 const current = this.heights[slot];
                 const next =
                     target > current ? current + (target - current) * riseRate : Math.max(target, current - fallStep);
@@ -143,6 +147,11 @@ export class TrioColorWaveSheet {
         }
 
         this.flags.heightAttribute.needsUpdate = true;
+    }
+
+    // The tint of the bars' sharpened tips (the mesh's tipTint, 0.5 by default).
+    public setTipTint(value: number): void {
+        this.flags.material.uniforms.tipTint.value = value;
     }
 
     public dispose(): void {

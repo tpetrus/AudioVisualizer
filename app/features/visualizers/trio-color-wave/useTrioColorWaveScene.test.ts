@@ -3,10 +3,12 @@ import { renderHook } from '@testing-library/react';
 import { ACESFilmicToneMapping, Color, type Mesh, type PerspectiveCamera, type Scene } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
+import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAudio';
 import { BANDS, BASE_HEIGHT, FLAG_DISTANCE, FLAG_WIDTH, SHEET_SPACING } from './trioColorWaveConfig';
+import { TRIO_TIP_TINT_BASE } from './trioFocused';
 import { trioAllControls, type TrioAllControlValues } from './trioLookControls';
 import { useTrioColorWaveScene } from './useTrioColorWaveScene';
 
@@ -44,18 +46,28 @@ interface Props {
     cameraLocked: boolean;
 }
 
-function mountScene(initial: Partial<Props> = {}) {
+// The specs outside "focused mode" drive the full-spectrum path; focused mode has its own block.
+function mountScene(initial: Partial<Props> = {}, { focused = false }: { focused?: boolean } = {}) {
     installFakeResizeObserver();
     const container = document.createElement('div');
     Object.defineProperty(container, 'clientWidth', { value: 800 });
     Object.defineProperty(container, 'clientHeight', { value: 600 });
     const containerRef = { current: container };
-    const valuesRef: { current: TrioAllControlValues } = { current: defaultValues(trioAllControls) };
+    const valuesRef: { current: TrioAllControlValues } = {
+        current: { ...defaultValues(trioAllControls), focused },
+    };
     const onViewChanged = vi.fn();
+    const layers = new FakeAudioHubLayers();
 
     const hook = renderHook(
         ({ analyser, cameraLocked }: Props) =>
-            useTrioColorWaveScene(containerRef, { analyser, valuesRef, cameraLocked, onViewChanged }),
+            useTrioColorWaveScene(containerRef, {
+                analyser,
+                valuesRef,
+                layersReader: layers,
+                cameraLocked,
+                onViewChanged,
+            }),
         { initialProps: { analyser: undefined, cameraLocked: true, ...initial } as Props },
     );
 
@@ -66,7 +78,7 @@ function mountScene(initial: Partial<Props> = {}) {
     // Sheets in the order of BANDS: highs (front), mids, bass (back).
     const sheets = () => scene.children.filter((child): child is Mesh => (child as Mesh).isMesh);
 
-    return { ...hook, renderer, scene, camera, sheets, frame, valuesRef, onViewChanged, container };
+    return { ...hook, renderer, scene, camera, sheets, frame, valuesRef, onViewChanged, container, layers };
 }
 
 function heightsOf(sheet: Mesh): ArrayLike<number> {
@@ -187,6 +199,68 @@ describe('useTrioColorWaveScene', () => {
         });
     });
 
+    describe('focused mode', () => {
+        function loud() {
+            const { context, node } = createAnalyser();
+            const mounted = mountScene({ analyser: node }, { focused: true });
+            context.createdAnalysers.forEach((tap) => tap.setByteFrequencyData(255));
+            return mounted;
+        }
+        const tipTintOf = (sheet: Mesh) =>
+            (sheet.material as unknown as { uniforms: { tipTint: { value: number } } }).uniforms.tipTint.value;
+
+        it('is on by default', () => {
+            expect(defaultValues(trioAllControls).focused).toBe(true);
+        });
+
+        it('keeps every bar flat with the layers at rest, however loud the spectrum', () => {
+            const { sheets, frame, layers } = loud();
+            for (let i = 1; i <= 10; i++) frame(16 * i);
+
+            expect(layers.update).toHaveBeenCalled();
+            sheets().forEach((sheet) => expect(tallestBar(sheet)).toBe(0));
+        });
+
+        it('raises only the sheet whose layer stands out: the bass sheet on the bassline', () => {
+            const { sheets, frame, layers } = loud();
+            layers.set({ bassline: 1 });
+            for (let i = 1; i <= 10; i++) frame(16 * i);
+
+            const [highs, mids, bass] = sheets();
+            expect(tallestBar(bass)).toBeGreaterThan(0);
+            expect(tallestBar(mids)).toBe(0);
+            expect(tallestBar(highs)).toBe(0);
+        });
+
+        it('raises the highs on the hats and the mids on the snare', () => {
+            const { sheets, frame, layers } = loud();
+            layers.set({ hats: 1, snare: 1 });
+            for (let i = 1; i <= 10; i++) frame(16 * i);
+
+            const [highs, mids, bass] = sheets();
+            expect(tallestBar(highs)).toBeGreaterThan(0);
+            expect(tallestBar(mids)).toBeGreaterThan(0);
+            expect(tallestBar(bass)).toBe(0);
+        });
+
+        it('tints the tips with the brightness, and Focused off restores the plain tint and the full spectrum', () => {
+            const { sheets, frame, layers, valuesRef } = loud();
+            layers.set({ brightness: 1 });
+            for (let i = 1; i <= 60; i++) frame(16 * i);
+            sheets().forEach((sheet) => expect(tipTintOf(sheet)).toBeGreaterThan(TRIO_TIP_TINT_BASE + 0.2));
+
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            layers.update.mockClear();
+            frame(16 * 61);
+            frame(16 * 62);
+            expect(layers.update).not.toHaveBeenCalled();
+            sheets().forEach((sheet) => {
+                expect(tipTintOf(sheet)).toBe(TRIO_TIP_TINT_BASE);
+                expect(tallestBar(sheet)).toBeGreaterThan(0);
+            });
+        });
+    });
+
     describe('camera controls', () => {
         it('starts locked, unlocks on the next frame and reports a moved view', () => {
             const { renderer, camera, rerender, frame, onViewChanged } = mountScene();
@@ -219,6 +293,7 @@ describe('useTrioColorWaveScene', () => {
                     {
                         analyser: undefined,
                         valuesRef: { current: defaultValues(trioAllControls) },
+                        layersReader: new FakeAudioHubLayers(),
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
                     },
@@ -250,10 +325,10 @@ describe('useTrioColorWaveScene', () => {
 
             expect(telemetry.register).toHaveBeenCalledWith(
                 'trio-color-wave',
-                ['in', 'peak', 'out'],
+                ['in', 'peak', 'out', 'focused', 'shown'],
                 expect.any(Function),
             );
-            expect(Array.from(readProbe(3))).toEqual([0, 0, 0]);
+            expect(Array.from(readProbe(5))).toEqual([0, 0, 0, 0, 0]);
         });
 
         it('reads the bass sheet levels and ticks with the frame time in seconds', () => {
@@ -265,11 +340,28 @@ describe('useTrioColorWaveScene', () => {
             frame(16);
             frame(40);
 
-            const [level, peak, balanced] = readProbe(3);
+            const [level, peak, balanced, focused, shown] = readProbe(5);
             expect(level).toBeGreaterThan(0);
             expect(peak).toBeGreaterThanOrEqual(level);
             expect(balanced).toBeGreaterThan(0);
+            // Not focused: what is shown is the balanced level itself.
+            expect(focused).toBe(0);
+            expect(shown).toBe(balanced);
             expect(telemetry.tick).toHaveBeenLastCalledWith(0.024);
+        });
+
+        it('reports the gated level while focused', () => {
+            const { context, node } = createAnalyser();
+            const { frame, layers } = mountScene({ analyser: node }, { focused: true });
+            context.createdAnalysers[2].setByteFrequencyData(200);
+            layers.set({ bassline: 0.5 });
+
+            frame(16);
+            frame(40);
+
+            const [, , balanced, focused, shown] = readProbe(5);
+            expect(focused).toBe(1);
+            expect(shown).toBeCloseTo(balanced * 0.5, 5);
         });
 
         it('unregisters when the scene is torn down', () => {

@@ -1,4 +1,5 @@
 import type { ControlDefinition, ControlValues } from '~/components/ControlPanel/controls';
+import { TRIO_FOCUSED_DEFAULT } from './trioFocused';
 
 export const trioColorWaveControls = [
     // Heights
@@ -93,7 +94,9 @@ export const trioColorWaveControls = [
         step: 500,
         default: 16000,
     },
-    // How the bars move
+    // How the bars move. Focused: the bars stand only as tall as their band's hub layer (see trioFocused.ts); off, they
+    // follow the full spectrum as before.
+    { section: 'Motion', key: 'focused', label: 'Focused', type: 'checkbox', default: TRIO_FOCUSED_DEFAULT },
     {
         section: 'Motion',
         key: 'smoothing',
