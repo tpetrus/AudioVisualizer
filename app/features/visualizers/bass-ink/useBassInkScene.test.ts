@@ -292,7 +292,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(37);
+    const out = new Float32Array(38);
     probeRead()(out);
     return out;
 }
@@ -1604,6 +1604,7 @@ describe('useBassInkScene', () => {
                     'field',
                     'detail',
                     'stars',
+                    'coreSwell',
                 ],
                 expect.any(Function),
             );
@@ -2045,18 +2046,19 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('stars');
-            expect(columns.at(-2)).toBe('detail');
-            expect(columns.at(-3)).toBe('field');
-            expect(columns.at(-4)).toBe('focused');
-            expect(columns.at(-5)).toBe('renderScale');
-            expect(columns.at(-6)).toBe('enhancedActive');
-            expect(columns.at(-7)).toBe('orbitSpeed');
-            expect(columns.at(-8)).toBe('orbitAngle');
-            expect(columns.at(-9)).toBe('viewYaw');
-            expect(columns.at(-10)).toBe('viewTilt');
-            expect(columns.at(-11)).toBe('postActive');
-            expect(columns.at(-12)).toBe('sprayLive');
+            expect(columns.at(-1)).toBe('coreSwell');
+            expect(columns.at(-2)).toBe('stars');
+            expect(columns.at(-3)).toBe('detail');
+            expect(columns.at(-4)).toBe('field');
+            expect(columns.at(-5)).toBe('focused');
+            expect(columns.at(-6)).toBe('renderScale');
+            expect(columns.at(-7)).toBe('enhancedActive');
+            expect(columns.at(-8)).toBe('orbitSpeed');
+            expect(columns.at(-9)).toBe('orbitAngle');
+            expect(columns.at(-10)).toBe('viewYaw');
+            expect(columns.at(-11)).toBe('viewTilt');
+            expect(columns.at(-12)).toBe('postActive');
+            expect(columns.at(-13)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2368,10 +2370,43 @@ describe('useBassInkScene', () => {
             frame();
             const { core: coreConfig, cloud: shellConfig, wave } = bassInkSceneConfig;
             const scale = currentCloud().setResponse.mock.calls.at(-1)![0] as number;
-            // The rims at full swell, for a shell of radius 1 and the core inside it, and each front's arrival.
+            // The rims as drawn, for a shell of radius 1 and the core inside it (at its own, heavier swell), and each
+            // front's arrival.
+            const coreSwell = currentCore().setSwell.mock.calls.at(-1)![0] as number;
             const shellRim = 1 + shellConfig.swellAmplitude;
-            const coreRim = coreConfig.radiusScale * (1 + coreConfig.swellAmplitude);
+            const coreRim = coreConfig.radiusScale * (1 + coreConfig.swellAmplitude * coreSwell);
             expect(shellRim / (wave.speed * scale)).toBeCloseTo(coreRim / wave.speed, 9);
+            swell.mockRestore();
+        });
+
+        it('gives the core more weight in the focused look: the same swell, reached later, and raw in the standard look', () => {
+            const { frame, valuesRef } = mountFocused();
+            let swellNow = 0;
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = swellNow;
+                out.glow = 0;
+            });
+            for (let i = 0; i < 10; i++) frame();
+            swellNow = 1;
+            frame();
+            const shellFirst = currentCloud().setSwell.mock.calls.at(-1)![0] as number;
+            const coreFirst = currentCore().setSwell.mock.calls.at(-1)![0] as number;
+            expect(shellFirst).toBe(1);
+            expect(coreFirst).toBeGreaterThan(0);
+            expect(coreFirst).toBeLessThan(0.2);
+            expect(readProbe()[37]).toBeCloseTo(coreFirst, 6);
+            // It catches up within a beat.
+            for (let i = 0; i < 20; i++) frame();
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeGreaterThan(0.9);
+            // The standard look: the core takes the swell as it is.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            swellNow = 0.3;
+            frame();
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBe(0.3);
+            // Back to focused: it starts from what it showed, with no jump.
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame();
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeCloseTo(0.3, 2);
             swell.mockRestore();
         });
 

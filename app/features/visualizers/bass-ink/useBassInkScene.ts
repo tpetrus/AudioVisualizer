@@ -11,6 +11,7 @@ import { BrightnessMix } from './brightnessMix';
 import { advanceHuePhase, writeCustomPalette } from './bassInkColor';
 import { bassBinCount, bassLevel, EnergyTracker, followLevel } from './energyEnvelope';
 import { formationOuterRadius, grownFitScale } from './framing';
+import { createInertia, holdInertia, stepInertia } from './coreInertia';
 import { DUST_SPARK_GROUPS, DustField } from './dustField';
 import { InkCloud } from './inkCloud';
 import { KickRing } from './kickRing';
@@ -176,6 +177,10 @@ export function useBassInkScene(
         const field = new SpectrumField();
         // The focused look: the shell's ripple for the field and the texture levels, preallocated.
         const focusedTargets = new Float32Array(field.columns);
+        // The core's weight in the focused look (coreInertia.ts): its own swell and punch, followed as a heavy body.
+        const coreSwellBody = createInertia();
+        const corePunchBody = createInertia();
+        let coreSwell = 0;
         // Seconds left in which the field still eases after a switch between the looks (see the switch below).
         let switchEaseSeconds = 0;
         // The focused look's star levels (stepFocusedStars), preallocated.
@@ -394,6 +399,7 @@ export function useBassInkScene(
                     'field',
                     'detail',
                     'stars',
+                    'coreSwell',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -448,6 +454,8 @@ export function useBassInkScene(
                     let stars = 0;
                     for (let g = 0; g < DUST_SPARK_GROUPS; g++) stars += sparks[g];
                     out[36] = stars / DUST_SPARK_GROUPS;
+                    // The swell the core shows (its heavy follower in the focused look), beside `swell`, the shell's.
+                    out[37] = coreSwell;
                 },
             );
         }
@@ -658,7 +666,7 @@ export function useBassInkScene(
                     enhancedLook?.setMaterials(currentMaterials());
                     cloud.setViewport(pixelHeight(viewHeight), cameraConfig.fov);
                     cloud.setSwell(swellOut.swell);
-                    core.setSwell(swellOut.swell);
+                    core.setSwell(coreSwell);
                     cloud.object.rotation.set(
                         bassInkSceneConfig.cloud.tilt + viewAngles.tilt,
                         drift + viewAngles.yaw,
@@ -718,10 +726,22 @@ export function useBassInkScene(
                 cloud.setSpectrum(field.texture, field.headCoordinate, spectrumSpan);
                 core.setSpectrum(field.texture, field.headCoordinate, spectrumSpan);
                 const punch = beatPunch(clock) * Math.min(1, energy.ratio);
+                // The core takes the same swell and punch with more weight in the focused look, so the two shapes move
+                // in step but look like two materials. The standard look keeps the core on the raw signals, and holds the
+                // bodies there so the focused look picks up without a jump.
+                let corePunch = punch;
+                if (focused) {
+                    coreSwell = stepInertia(coreSwellBody, swellOut.swell, dt);
+                    corePunch = stepInertia(corePunchBody, punch, dt);
+                } else {
+                    coreSwell = swellOut.swell;
+                    holdInertia(coreSwellBody, swellOut.swell);
+                    holdInertia(corePunchBody, punch);
+                }
                 cloud.setPunch(punch);
-                core.setPunch(punch);
+                core.setPunch(corePunch);
                 cloud.setSwell(swellOut.swell);
-                core.setSwell(swellOut.swell);
+                core.setSwell(coreSwell);
                 // The galaxy disc streams inward along its arms, faster while the bass swells. Only the fractional part
                 // matters, so the phase stays in 0..1 and keeps its float precision however long the page runs.
                 const { discFlow } = bassInkSceneConfig;
@@ -732,10 +752,10 @@ export function useBassInkScene(
                 // by how much more the core swells than the shell right now, so both fronts reach their rims at the same
                 // moment at any swell (the core's timing, which the user liked); only the shell ripples. The standard look keeps both
                 // at their own. Here, after a density rebuild, so a new cloud never renders a frame without it.
-                const swellNow = swellOut.swell;
+                // The rims as drawn this frame: the core's at its own, heavier swell.
                 const shellWave =
-                    (1 + bassInkSceneConfig.cloud.swellAmplitude * swellNow) /
-                    ((1 + coreConfig.swellAmplitude * swellNow) * coreConfig.radiusScale);
+                    (1 + bassInkSceneConfig.cloud.swellAmplitude * swellOut.swell) /
+                    ((1 + coreConfig.swellAmplitude * coreSwell) * coreConfig.radiusScale);
                 cloud.setResponse(focused ? shellWave : 1, 1);
                 core.setResponse(1, focused ? 0 : 1);
                 cloud.update(cue, breathing, kickRing, paletteShown, lastBrightness, now);

@@ -265,6 +265,17 @@ tracks, by construction. So the shell now scores exactly as the core's swell doe
 follows the bass notes, not the beat (see above), so on drums-128 and no-kick-124 the shell is off the beat where the
 core is; the beat still shows on both through the shared beat punch once the tempo locks.
 
+### The core's weight (2026-12-01)
+
+With the two moving as one, the user asked for the core to feel heavier so the two read as different materials. In the
+focused look the core follows the same swell and beat punch as a damped spring (`coreInertia.ts`, 2.2 Hz, damping 0.6):
+it reaches a pulse later, carries about a tenth past it and settles more slowly; the shell keeps the raw signals. The
+shell's kick front is timed to the core's rim at the core's own swell, so the fronts still meet. One `debug:viz` run
+per track, 30 s: the core's `coreSwell` trails the shell's `swell` by 83 to 100 ms on all four tracks, and shifted by
+that lag the two match with a correlation of 0.94 to 0.98. Unshifted the correlation is 0.17 to 0.78: on the quick
+bass pulses of syncopationbass2 and imyourgirl the core is still near its peak while the shell is already settling.
+`CORE_INERTIA_HZ` sets how heavy it is (higher is lighter and closer in step).
+
 ## Trio color wave on the hub layers (2026-11-30)
 
 Trio gained the same `Focused` switch (default on, `trioFocused.ts`): each sheet keeps its spectrum shape, but what its
