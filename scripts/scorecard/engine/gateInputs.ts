@@ -10,9 +10,19 @@ import { replayPcm, type ReplayResult } from './replay';
 //    measurement C1 was chosen on, and the read S4 first shipped from the worklet, which live measured late);
 //  - prehub: BassPulse read at the render time (the input before the hub, the reference);
 //  - twoGates: the hubLowEnd and gateBass gates side by side, the dancer's gate open when either is (measured, not
-//    chosen).
+//    chosen);
+//  - layerBassline, layerKick: the hub layers' bassline and kick (hub/layers), each straight into the gate (the
+//    audio-hub-layers plan's candidates).
 
-export const GATE_INPUTS = ['gateBass', 'hubLowEnd', 'frameTimed', 'prehub', 'twoGates'] as const;
+export const GATE_INPUTS = [
+    'gateBass',
+    'hubLowEnd',
+    'frameTimed',
+    'prehub',
+    'twoGates',
+    'layerBassline',
+    'layerKick',
+] as const;
 export type GateInput = (typeof GATE_INPUTS)[number];
 
 // The random bass of the gate specs (bassGate.test.ts, "two random notes per beat"), rendered as audio so it passes
@@ -99,6 +109,8 @@ export function firstOpenings(replay: ReplayResult): Record<GateInput, number | 
         frameTimed: replay.gateInputs.frameTimed.firstOpenSeconds,
         prehub: replay.prehubGate.firstOpenSeconds,
         twoGates: earlierOpening(hubLowEnd, gateBass),
+        layerBassline: replay.gateInputs.layerBassline.firstOpenSeconds,
+        layerKick: replay.gateInputs.layerKick.firstOpenSeconds,
     };
 }
 

@@ -5,12 +5,14 @@ import { Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
+import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { asTracker, FakeRhythmTracker } from '~/test/fakeEngines';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAudio';
 import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import { getActivePlayback, type FilePlayback } from '~/features/audio/devFileSource';
+import * as bassInkBass from './bassInkBass';
 import { bassInkConfig } from './bassInkConfig';
 import { bassInkControls, type BassInkControlValues } from './bassInkControls';
 import { MAX_HUE_CYCLES_PER_SECOND } from './bassInkColor';
@@ -18,7 +20,11 @@ import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { writeOrbitPose } from './bassInkOrbit';
 import { FORMATION_COUNT, type DirectorCue, type PalettePair } from './bassInkTypes';
 import { formationOuterRadius, grownFitScale } from './framing';
+import * as inkFocused from './inkFocused';
+import { FOCUSED_RIPPLE_GAIN } from './inkFocused';
 import { SprayPool } from './sprayPool';
+import { SpectrumField } from './spectrumField';
+import { readBandLevels } from '~/features/visualizers/shared/bandLevels';
 import { pointCountFor } from './renderBudget';
 import { useBassInkScene } from './useBassInkScene';
 
@@ -26,6 +32,12 @@ import { useBassInkScene } from './useBassInkScene';
 vi.mock('three', async (importOriginal) => {
     const { threeFakes } = await import('~/test/fakeThree');
     return { ...(await importOriginal<typeof import('three')>()), ...threeFakes };
+});
+
+// The band reader is real, but wrapped so a spec can tell that the focused look never calls it.
+vi.mock('~/features/visualizers/shared/bandLevels', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('~/features/visualizers/shared/bandLevels')>();
+    return { ...actual, readBandLevels: vi.fn(actual.readBandLevels) };
 });
 
 // The file playback the recording's clock reads from; a spec sets what it returns.
@@ -109,6 +121,7 @@ interface FakeCloud {
     setSwell: ReturnType<typeof vi.fn>;
     setFlow: ReturnType<typeof vi.fn>;
     setSpectrum: ReturnType<typeof vi.fn>;
+    setResponse: ReturnType<typeof vi.fn>;
     setViewport: ReturnType<typeof vi.fn>;
     setRadius: ReturnType<typeof vi.fn>;
     setFormationAlpha: ReturnType<typeof vi.fn>;
@@ -142,6 +155,7 @@ vi.mock('./inkCloud', async () => {
             setSwell = vi.fn();
             setFlow = vi.fn();
             setSpectrum = vi.fn();
+            setResponse = vi.fn();
             setViewport = vi.fn();
             setRadius = vi.fn();
             setFormationAlpha = vi.fn();
@@ -278,7 +292,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(33);
+    const out = new Float32Array(38);
     probeRead()(out);
     return out;
 }
@@ -309,8 +323,13 @@ function mountScene(initial: Partial<Props> = {}) {
     const resizes = installFakeResizeObserver();
     const tracker = new FakeRhythmTracker();
     const hub = new FakeAudioHub();
+    const layers = new FakeAudioHubLayers(hub);
     const containerRef = { current: createContainer(800, 600) };
-    const valuesRef: { current: BassInkControlValues } = { current: defaultValues(bassInkControls) };
+    // The specs outside "the focused look" cover the full-spectrum path (the Focused control off); that describe turns it
+    // on.
+    const valuesRef: { current: BassInkControlValues } = {
+        current: { ...defaultValues(bassInkControls), focused: false },
+    };
     const onViewChanged = vi.fn();
     const onEnhancedStatus = vi.fn();
 
@@ -319,6 +338,7 @@ function mountScene(initial: Partial<Props> = {}) {
             useBassInkScene(containerRef, {
                 analyser,
                 hub,
+                layers,
                 rhythm: asTracker(tracker),
                 valuesRef,
                 cameraLocked,
@@ -346,6 +366,7 @@ function mountScene(initial: Partial<Props> = {}) {
         frame,
         tracker,
         hub,
+        layers,
         valuesRef,
         onViewChanged,
         onEnhancedStatus,
@@ -1300,6 +1321,7 @@ describe('useBassInkScene', () => {
                     {
                         analyser: undefined,
                         hub: new FakeAudioHub(),
+                        layers: new FakeAudioHubLayers(),
                         rhythm: asTracker(new FakeRhythmTracker()),
                         valuesRef: { current: defaultValues(bassInkControls) },
                         cameraLocked: true,
@@ -1415,6 +1437,20 @@ describe('useBassInkScene', () => {
                 run(frame, 30);
                 expect(speedOf()).toBe(0);
                 expect(angleOf()).toBe(stopped);
+            });
+
+            it('keeps the stars to their plain twinkle, and lets them follow the layers once it is off', () => {
+                const { frame, layers, scene, valuesRef } = mountScene();
+                valuesRef.current = { ...valuesRef.current, focused: true };
+                // The scene adds the shell, the core, the dust and the spray in this order.
+                const spark = ((scene.children[2] as Points).material as ShaderMaterial).uniforms.uSpark
+                    .value as Float32Array;
+                layers.set({ hats: 1 });
+                run(frame, 30);
+                expect(Math.max(...spark)).toBe(0);
+                listeners.forEach((listener) => listener({ matches: false }));
+                run(frame, 30);
+                expect(spark[0]).toBeGreaterThan(0.9);
             });
 
             it('removes its listener on unmount', () => {
@@ -1564,6 +1600,11 @@ describe('useBassInkScene', () => {
                     'orbitSpeed',
                     'enhancedActive',
                     'renderScale',
+                    'focused',
+                    'field',
+                    'detail',
+                    'stars',
+                    'coreSwell',
                 ],
                 expect.any(Function),
             );
@@ -2005,14 +2046,19 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('renderScale');
-            expect(columns.at(-2)).toBe('enhancedActive');
-            expect(columns.at(-3)).toBe('orbitSpeed');
-            expect(columns.at(-4)).toBe('orbitAngle');
-            expect(columns.at(-5)).toBe('viewYaw');
-            expect(columns.at(-6)).toBe('viewTilt');
-            expect(columns.at(-7)).toBe('postActive');
-            expect(columns.at(-8)).toBe('sprayLive');
+            expect(columns.at(-1)).toBe('coreSwell');
+            expect(columns.at(-2)).toBe('stars');
+            expect(columns.at(-3)).toBe('detail');
+            expect(columns.at(-4)).toBe('field');
+            expect(columns.at(-5)).toBe('focused');
+            expect(columns.at(-6)).toBe('renderScale');
+            expect(columns.at(-7)).toBe('enhancedActive');
+            expect(columns.at(-8)).toBe('orbitSpeed');
+            expect(columns.at(-9)).toBe('orbitAngle');
+            expect(columns.at(-10)).toBe('viewYaw');
+            expect(columns.at(-11)).toBe('viewTilt');
+            expect(columns.at(-12)).toBe('postActive');
+            expect(columns.at(-13)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2176,6 +2222,479 @@ describe('useBassInkScene', () => {
             unmount();
             expect(handle.dispose).toHaveBeenCalledTimes(1);
             expect(handle.dispose.mock.invocationCallOrder[0]).toBeLessThan(post.dispose.mock.invocationCallOrder[0]);
+        });
+    });
+
+    describe('the focused look', () => {
+        // The newest row of the field texture the cloud was last given, as 0..1 levels.
+        function newestRow(): number[] {
+            const [texture, head] = currentCloud().setSpectrum.mock.calls.at(-1)! as [
+                { image: { data: Uint8Array } },
+                number,
+            ];
+            const { columns, rows } = bassInkSceneConfig.spectrum;
+            const row = Math.round(head * rows - 0.5);
+            return Array.from(texture.image.data.slice(row * columns, (row + 1) * columns), (value) => value / 255);
+        }
+        const mean = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length;
+
+        function mountFocused(withSource = true) {
+            const { analyser, node } = createAnalyser();
+            const mounted = mountScene({ analyser: withSource ? node : undefined });
+            mounted.valuesRef.current = { ...mounted.valuesRef.current, focused: true };
+            analyser.setByteFrequencyData(51);
+            return { ...mounted, analyser, node };
+        }
+
+        beforeEach(() => {
+            vi.mocked(readBandLevels).mockClear();
+        });
+
+        it('is on by default, and the page hands the scene the default values', () => {
+            expect(defaultValues(bassInkControls).focused).toBe(true);
+        });
+
+        it('never calls SpectrumField.update or readBandLevels, and reads the spectrum only for the bass level', () => {
+            const update = vi.spyOn(SpectrumField.prototype, 'update');
+            const write = vi.spyOn(SpectrumField.prototype, 'write');
+            const { frame, layers, analyser } = mountFocused();
+            // Mounting ran one full-mode frame (the specs' default); only what follows the switch counts.
+            update.mockClear();
+            write.mockClear();
+            vi.mocked(readBandLevels).mockClear();
+            layers.set({ bassline: 0.8, kick: 1, mid: 0.5, hats: 0.6 });
+
+            for (let i = 0; i < 5; i++) frame();
+
+            expect(update).not.toHaveBeenCalled();
+            expect(readBandLevels).not.toHaveBeenCalled();
+            expect(write).toHaveBeenCalled();
+            expect(layers.update).toHaveBeenCalled();
+            expect(analyser.getByteFrequencyData).toHaveBeenCalled();
+            expect(readProbe()[0]).toBeCloseTo(0.2, 6);
+            update.mockRestore();
+            write.mockRestore();
+        });
+
+        it('keeps today path when the control is off', () => {
+            const update = vi.spyOn(SpectrumField.prototype, 'update');
+            const write = vi.spyOn(SpectrumField.prototype, 'write');
+            const { analyser, node } = createAnalyser();
+            const { frame, layers } = mountScene({ analyser: node });
+            analyser.setByteFrequencyData(51);
+            layers.set({ bassline: 1, kick: 1 });
+
+            frame();
+
+            expect(update).toHaveBeenCalled();
+            expect(write).not.toHaveBeenCalled();
+            expect(readBandLevels).toHaveBeenCalled();
+            expect(layers.update).not.toHaveBeenCalled();
+            update.mockRestore();
+            write.mockRestore();
+        });
+
+        it('rests flat with every layer at 0, whatever the spectrum does', () => {
+            const { frame, analyser } = mountFocused();
+            analyser.setByteFrequencyData(200);
+            for (let i = 0; i < 10; i++) frame();
+
+            expect(Math.max(...newestRow())).toBe(0);
+            expect(readProbe()[34]).toBe(0);
+            expect(currentCloud().setTexture).toHaveBeenLastCalledWith(0, 0, 1);
+        });
+
+        it('draws no outline from the layers alone: the shell takes its shape from the swell, like the core', () => {
+            const { frame, layers } = mountFocused();
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = 0;
+                out.glow = 0;
+            });
+            layers.set({ bassline: 1, kick: 1, snare: 1, hats: 1, mid: 1, high: 1, lead: 1, low: 1 });
+            for (let i = 0; i < 20; i++) frame();
+            expect(Math.max(...newestRow())).toBe(0);
+            expect(readProbe()[33]).toBe(1);
+            expect(readProbe()[34]).toBe(0);
+            swell.mockRestore();
+        });
+
+        it('eases the outline after a switch between the looks, then writes the ripple as is', () => {
+            const { frame, valuesRef } = mountFocused();
+            const write = vi.spyOn(SpectrumField.prototype, 'write');
+            frame();
+            expect(write.mock.calls.at(-1)![2]).toBe(true);
+            for (let i = 0; i < 40; i++) frame();
+            expect(write.mock.calls.at(-1)![2]).toBe(false);
+            // Off and on again eases again.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame();
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame();
+            expect(write.mock.calls.at(-1)![2]).toBe(true);
+            write.mockRestore();
+        });
+
+        it('holds the ripple still under reduced motion, still as tall as the swell', () => {
+            vi.stubGlobal(
+                'matchMedia',
+                vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+            );
+            const ripple = vi.spyOn(inkFocused, 'stepFocusedRipple');
+            const { frame } = mountFocused();
+            for (let i = 0; i < 5; i++) frame();
+            for (const call of ripple.mock.calls) expect(call[1]).toBe(0);
+            ripple.mockRestore();
+            vi.unstubAllGlobals();
+        });
+
+        it('gives a cloud rebuilt for a density change its response before its first update', () => {
+            const { frame, valuesRef } = mountFocused();
+            frame();
+            valuesRef.current = { ...valuesRef.current, density: 0.5 };
+            for (let i = 0; i < 6; i++) frame(100);
+            expect(allClouds()).toHaveLength(2);
+            for (const rebuilt of [currentCloud(), currentCore()]) {
+                expect(rebuilt.setResponse.mock.invocationCallOrder[0]).toBeLessThan(
+                    rebuilt.update.mock.invocationCallOrder[0],
+                );
+            }
+            expect(currentCore().setResponse.mock.calls[0]).toEqual([1, 0]);
+        });
+
+        it("runs the shell's kickwave faster by how much more the core swells, so the fronts meet the rims together", () => {
+            const { frame } = mountFocused();
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = 1;
+                out.glow = 0;
+            });
+            frame();
+            const { core: coreConfig, cloud: shellConfig, wave } = bassInkSceneConfig;
+            const scale = currentCloud().setResponse.mock.calls.at(-1)![0] as number;
+            // The rims as drawn, for a shell of radius 1 and the core inside it (at its own, heavier swell), and each
+            // front's arrival.
+            const coreSwell = currentCore().setSwell.mock.calls.at(-1)![0] as number;
+            const shellRim = 1 + shellConfig.swellAmplitude;
+            const coreRim = coreConfig.radiusScale * (1 + coreConfig.swellAmplitude * coreSwell);
+            expect(shellRim / (wave.speed * scale)).toBeCloseTo(coreRim / wave.speed, 9);
+            swell.mockRestore();
+        });
+
+        it('gives the core more weight in the focused look: the same swell, reached later, and raw in the standard look', () => {
+            const { frame, valuesRef } = mountFocused();
+            let swellNow = 0;
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = swellNow;
+                out.glow = 0;
+            });
+            for (let i = 0; i < 10; i++) frame();
+            swellNow = 1;
+            frame();
+            const shellFirst = currentCloud().setSwell.mock.calls.at(-1)![0] as number;
+            const coreFirst = currentCore().setSwell.mock.calls.at(-1)![0] as number;
+            expect(shellFirst).toBe(1);
+            expect(coreFirst).toBeGreaterThan(0);
+            expect(coreFirst).toBeLessThan(0.2);
+            expect(readProbe()[37]).toBeCloseTo(coreFirst, 6);
+            // It catches up within a beat.
+            for (let i = 0; i < 20; i++) frame();
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeGreaterThan(0.9);
+            // The standard look: the core settles onto the swell over the switch's ease, then takes it as it is.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            swellNow = 0.3;
+            frame();
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeGreaterThan(0.5);
+            for (let i = 0; i < 40; i++) frame();
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBe(0.3);
+            // Back to focused: it starts from what it showed, with no jump.
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame();
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeCloseTo(0.3, 2);
+            swell.mockRestore();
+        });
+
+        it('learns nothing about the beat in the focused look: no beat punch, and a free breath', () => {
+            const { frame, tracker, valuesRef } = mountFocused();
+            // A tracker locked on 140 bpm: the standard look would breathe one bar per 1.7 s and punch on the beat.
+            tracker.state.bpm = 140;
+            tracker.state.beatsPerBar = 4;
+            tracker.state.beatPhase = 0.3;
+            tracker.state.barPhase = 0.3;
+            tracker.state.tempoConfidence = 0.9;
+            const breathOf = () => currentCloud().update.mock.calls.at(-1)![1] as number;
+            const punches: number[] = [];
+            for (let i = 0; i < 150; i++) {
+                frame(16);
+                punches.push(currentCloud().setPunch.mock.calls.at(-1)![0] as number);
+            }
+            // Past the switch's ease there is no punch at all.
+            expect(Math.max(...punches.slice(40))).toBe(0);
+            expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBe(0);
+            // The breath runs at the free rate, one every freeBreathingSeconds, whatever the tracker says.
+            const before = breathOf();
+            frame(16);
+            expect((breathOf() - before + 1) % 1).toBeCloseTo(0.016 / bassInkConfig.motion.freeBreathingSeconds, 5);
+
+            // Back to the standard look: the breath goes on from where it was, then the clock leads it onto the beat;
+            // the punch comes back over the switch's ease rather than at once.
+            const last = breathOf();
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame(16);
+            const jump = Math.abs(((breathOf() - last + 1.5) % 1) - 0.5);
+            expect(jump).toBeLessThan(0.02);
+            const backPunches: number[] = [];
+            for (let i = 0; i < 240; i++) {
+                frame(16);
+                backPunches.push(currentCloud().setPunch.mock.calls.at(-1)![0] as number);
+            }
+            expect(Math.max(...backPunches.slice(0, 5))).toBeLessThan(0.2);
+            expect(Math.max(...backPunches)).toBeGreaterThan(0.5);
+            expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBe(currentCloud().setPunch.mock.calls.at(-1)![0]);
+        });
+
+        it('takes kicks only from its own source: the kick layer when focused, the bass gate in the standard look', () => {
+            const { frame, layers, valuesRef } = mountFocused();
+            const kicks = () => readProbe()[10];
+            for (let i = 0; i < 5; i++) frame();
+            const start = kicks();
+            // A gate pulse is no kick in the focused look.
+            gateScript.pulse = true;
+            frame();
+            expect(kicks()).toBe(start);
+            // The kick layer is no kick in the standard look.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame();
+            layers.set({ kick: 1 });
+            frame();
+            expect(kicks()).toBe(start);
+            gateScript.pulse = true;
+            frame();
+            expect(kicks()).toBe(start + 1);
+        });
+
+        it("follows a kick-layer hit up to its peak for a moment, so the shockwave is the hit's strength", () => {
+            const { frame, layers } = mountFocused();
+            layers.rest();
+            for (let i = 0; i < 5; i++) frame();
+            layers.set({ kick: 0.3 });
+            frame(16);
+            const slot = () => (readProbe()[10] - 1) % 8;
+            const strengthOf = () => lastUpdate().kicks.strengths[slot()];
+            expect(strengthOf()).toBeCloseTo(0.3, 6);
+            layers.set({ kick: 0.9 });
+            frame(16);
+            expect(strengthOf()).toBeCloseTo(0.9, 6);
+            // After the follow window it no longer rises.
+            for (let i = 0; i < 6; i++) frame(16);
+            layers.set({ kick: 1 });
+            frame(16);
+            expect(strengthOf()).toBeCloseTo(0.9, 6);
+        });
+
+        it("starts a kick on each hit of the hub's kick layer in the focused look, and never on a switch", () => {
+            const { frame, layers, valuesRef } = mountFocused();
+            const kicks = () => readProbe()[10];
+            layers.rest();
+            for (let i = 0; i < 5; i++) frame();
+            const start = kicks();
+            layers.set({ kick: 1 });
+            frame();
+            expect(kicks()).toBe(start + 1);
+            for (let i = 0; i < 10; i++) frame();
+            expect(kicks()).toBe(start + 1);
+            layers.set({ kick: 0 });
+            for (let i = 0; i < 5; i++) frame();
+            layers.set({ kick: 0.9 });
+            frame();
+            expect(kicks()).toBe(start + 2);
+            // Moving the ring to the bass gate and back counts nothing by itself.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame();
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            layers.set({ kick: 0.9 });
+            frame();
+            expect(kicks()).toBe(start + 2);
+        });
+
+        it('moves the shell and the core as one body in focused mode, and each on its own in the standard look', () => {
+            const { frame, valuesRef } = mountFocused();
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = 0;
+                out.glow = 0;
+            });
+            frame();
+            // The shell's kickwave runs faster by the core's size, so both fronts reach their rims together; only the
+            // shell ripples.
+            expect(currentCloud().setResponse).toHaveBeenLastCalledWith(1 / bassInkSceneConfig.core.radiusScale, 1);
+            expect(currentCore().setResponse).toHaveBeenLastCalledWith(1, 0);
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame();
+            expect(currentCloud().setResponse).toHaveBeenLastCalledWith(1, 1);
+            expect(currentCore().setResponse).toHaveBeenLastCalledWith(1, 1);
+            swell.mockRestore();
+        });
+
+        it('lets the stars follow the texture layers in focused mode only', () => {
+            const { frame, layers, valuesRef, scene } = mountFocused();
+            // The scene adds the shell, the core, the dust and the spray in this order.
+            const sparkOf = () =>
+                ((scene.children[2] as Points).material as ShaderMaterial).uniforms.uSpark.value as Float32Array;
+            layers.set({ hats: 1, lead: 1 });
+            for (let i = 0; i < 20; i++) frame();
+            const spark = sparkOf();
+            expect(spark[0]).toBeGreaterThan(0.9);
+            expect(spark[3]).toBeGreaterThan(0.9);
+            expect(spark[1]).toBe(0);
+            expect(readProbe()[36]).toBeCloseTo((spark[0] + spark[3]) / 4, 5);
+            // The standard look hands the stars nothing, so they settle back to the plain twinkle.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            for (let i = 0; i < 300; i++) frame();
+            expect(Math.max(...sparkOf())).toBe(0);
+        });
+
+        it('reports no outline detail without a source, rather than the last shape', () => {
+            const { frame, layers } = mountFocused(false);
+            layers.set({ hats: 1 });
+            for (let i = 0; i < 5; i++) frame();
+            expect(readProbe()[33]).toBe(1);
+            expect(readProbe()[35]).toBe(0);
+        });
+
+        it("ripples the outline with this frame's swell, written once and unsmoothed", () => {
+            const { frame, layers, valuesRef } = mountFocused();
+            layers.rest();
+            let swellNow = 0;
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = swellNow;
+                out.glow = 0;
+            });
+            // Past the ease that follows the switch to the focused look.
+            for (let i = 0; i < 40; i++) frame();
+            expect(Math.max(...newestRow())).toBe(0);
+            const write = vi.spyOn(SpectrumField.prototype, 'write');
+            swellNow = 1;
+            // The first frame with a swell already ripples the targets it writes, and the row is the targets as they
+            // are: the write comes after the swell, not a frame late, and adds no lag of its own.
+            frame();
+            expect(write).toHaveBeenCalledTimes(1);
+            expect(write.mock.calls[0][2]).toBe(false);
+            const targets = write.mock.calls[0][0];
+            expect(Math.max(...targets)).toBeCloseTo(FOCUSED_RIPPLE_GAIN, 2);
+            newestRow().forEach((level, column) => expect(level).toBeCloseTo(targets[column], 2));
+            for (let i = 0; i < 19; i++) frame();
+            expect(write).toHaveBeenCalledTimes(20);
+            write.mockRestore();
+            // A ripple is uneven by design, and the probe says so.
+            expect(readProbe()[35]).toBeGreaterThan(0);
+            swell.mockRestore();
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame();
+            expect(readProbe()[35]).toBe(0);
+        });
+
+        it('lets the mid and high texture follow the layers, not the tracker band onsets', () => {
+            const { frame, layers, tracker, valuesRef } = mountFocused();
+            valuesRef.current = { ...valuesRef.current, intensity: 1 };
+            tracker.state.bandOnsets[1] = 1;
+            tracker.state.bandOnsets[2] = 1;
+            for (let i = 0; i < 30; i++) frame();
+            expect(currentCloud().setTexture).toHaveBeenLastCalledWith(0, 0, 1);
+
+            layers.set({ snare: 1, hats: 1 });
+            for (let i = 0; i < 300; i++) frame();
+            const [mid, high] = currentCloud().setTexture.mock.calls.at(-1)!;
+            expect(mid).toBeGreaterThan(0.9);
+            expect(high).toBeGreaterThan(0.9);
+        });
+
+        it('drives the camera orbit from the layers', () => {
+            const { frame, layers } = mountFocused();
+            for (let i = 0; i < 100; i++) frame();
+            const rest = readProbe()[30];
+            layers.set({ bassline: 1, mid: 1, high: 1 });
+            for (let i = 0; i < 400; i++) frame();
+            expect(readProbe()[30]).toBeGreaterThan(rest);
+        });
+
+        it('leaves the swell, the punch, the bass gate and the kick ring alone when the dominant layer changes', () => {
+            function run(dominant: number) {
+                const { frame, layers, hub } = mountFocused();
+                layers.set({ bassline: 0.7, kick: 0.9, mid: 0.4, high: 0.4, dominant });
+                gateScript.calls = [];
+                const out: unknown[] = [];
+                for (let i = 0; i < 30; i++) {
+                    hub.setGateBass(i % 10 === 0 ? 0.8 : 0.1);
+                    frame();
+                    const probe = readProbe();
+                    out.push([
+                        probe[10],
+                        probe[16],
+                        probe[17],
+                        probe[20],
+                        probe[21],
+                        currentCloud().setSwell.mock.calls.at(-1),
+                        currentCloud().setPunch.mock.calls.at(-1),
+                        currentCore().setSwell.mock.calls.at(-1),
+                    ]);
+                }
+                return { out, gate: gateScript.calls.map((call) => call.bass) };
+            }
+
+            const none = run(-1);
+            for (const dominant of [0, 1, 2]) {
+                expect(run(dominant)).toEqual(none);
+            }
+        });
+
+        it('changes only the accent (the texture levels) with the dominant layer', () => {
+            const textureFor = (dominant: number) => {
+                const { frame, layers } = mountFocused();
+                layers.set({ mid: 1, high: 1, dominant });
+                for (let i = 0; i < 400; i++) frame();
+                return currentCloud().setTexture.mock.calls.at(-1)!.slice(0, 2) as number[];
+            };
+            const none = textureFor(-1);
+            expect(textureFor(1)[1]).toBeLessThan(none[1]);
+            expect(textureFor(2)[0]).toBeLessThan(none[0]);
+        });
+
+        it('fades the field with no source, in both modes', () => {
+            const { frame, rerender, valuesRef } = mountFocused();
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+                out.swell = 1;
+                out.glow = 0;
+            });
+            for (let i = 0; i < 20; i++) frame();
+            const loud = Math.max(...newestRow());
+            expect(loud).toBeGreaterThan(0.25);
+            swell.mockRestore();
+
+            rerender({ analyser: undefined, cameraLocked: true });
+            for (let i = 0; i < 40; i++) frame();
+            expect(Math.max(...newestRow())).toBeLessThan(loud / 4);
+
+            // Full mode fades the same way.
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            for (let i = 0; i < 60; i++) frame();
+            expect(Math.max(...newestRow())).toBeLessThan(0.02);
+        });
+
+        it('switches between the modes without a jump in the field', () => {
+            const { frame, layers, valuesRef, analyser } = mountFocused();
+            layers.set({ bassline: 1 });
+            for (let i = 0; i < 30; i++) frame();
+            const before = mean(newestRow());
+
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            analyser.setByteFrequencyData(51);
+            frame();
+            const during = mean(newestRow());
+            expect(Math.abs(during - before)).toBeLessThan(0.2);
+            expect(readProbe()[33]).toBe(0);
+
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame();
+            expect(Math.abs(mean(newestRow()) - during)).toBeLessThan(0.2);
+            expect(readProbe()[33]).toBe(1);
         });
     });
 

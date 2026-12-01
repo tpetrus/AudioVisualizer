@@ -1,6 +1,9 @@
 import type { TrioColorWaveControlValues } from './trioColorWaveControls';
 
-type ControlKey = keyof TrioColorWaveControlValues;
+// Only the slider keys: a band reads its edges and height from numbers, never from a switch.
+type ControlKey = {
+    [Key in keyof TrioColorWaveControlValues]: TrioColorWaveControlValues[Key] extends number ? Key : never;
+}[keyof TrioColorWaveControlValues];
 
 // One sheet of flags showing a slice of the spectrum.
 export interface BandDefinition {

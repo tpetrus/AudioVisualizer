@@ -103,7 +103,10 @@ track's report prints its tap noise floor beside the beat error.
     rises above its level just before the click by 20 percent of the column's range, within 250 ms (for a counter
     column such as `kicks` or `beats`, the first increment). A click with no reaction is a miss. It prints
     `reactionOffsetMs` as the median and p95 of reaction time minus click time, in ms, with hits, misses and the
-    frame allowance (the median row interval; a reaction can be read up to that much late). Example:
+    frame allowance (the median row interval; a reaction can be read up to that much late). It also counts every
+    separate reaction of the column over the recording (a rise by the same fraction of its range from its lowest point
+    since the previous reaction fell back, or one counter increment) and how many of them start outside every
+    click's 0.25 s window (`off the clicks`), so a sparser, better-aimed reaction can be told from a busy one. Example:
     `--reaction cubes.out`. Logic: `scripts/debug-visualizer/reactionOffset.ts`.
   - **Normalization off:** `npm run debug:viz -- ... --no-normalize` turns the engine's volume normalization off for the
     run through `window.__vizTelemetry.setNormalize(false)` (the hook also has `normalize()`). The harness opens a new
@@ -111,6 +114,12 @@ track's report prints its tap noise floor beside the beat error.
     own profile is never changed. The run writes `options.json` (`viz`, `track`, `from`, `noNormalize`) beside the CSV;
     `debug:summary` prints it first as `Run options:`, and `debug:viz` prints an `Options:` line, so recordings can be
     told apart.
+  - **Settings toggles:** `npm run debug:viz -- ... --toggle <label>` (repeatable) clicks the settings panel's checkbox
+    of that accessible name once the track plays on each freshly mounted visualizer (the first play and a `--then`
+    play, not a `--reselect` play, whose page keeps its controls), before the recording starts. A label the panel does
+    not have is an error. `--toggle Focused` records cubes or bass-ink in their full-spectrum mode, so a pair of runs
+    with and without it compares the focused layers against the old mapping. The labels go into `options.json` as
+    `toggles`.
 - **Regression spec:** `scripts/ground-truth/alignment.test.ts` asserts what the pipeline meets today; the plan's targets
   are `it.fails` tests that start failing (and must lose `.fails`) once the pipeline reaches them.
 
@@ -131,14 +140,14 @@ prints nothing there. `placedKicks` and `phaseOnsets` are running counters, so t
 the scene feeds its envelopes: mean of the analyser's byte spectrum below 120 Hz, after the gain stage), `out` (the
 governed global brightness), `fast`, `slow` and `ratio` (the energy envelope), `novelty`, `phase` (0 groove, 1 build,
 2 drop, 3 afterglow), `tension`, `grants` (brightness increases granted so far), `lockWeight` (motion-clock beat lock),
-`kicks` (shockwaves started so far), `transitions` (formation changes started so far), `formation` (0 sphere, 1 torus,
+`kicks` (shockwaves started so far: from the bass gate in the standard look, from the hub's kick layer in the focused one), `transitions` (formation changes started so far), `formation` (0 sphere, 1 torus,
 2 armillary rings, 3 galaxy disc), `tempoConf` and `beats` (the tracker's tempo confidence and beat counter), `mid` (the
 followed mid-band level that drives the swirl), `gateOpen` (1 while the shared bass gate has found the bassline) and
 `gateIn` (the `BassPulse` level fed to the gate), `gateRaw` (the hub's gate bass before the envelope) and
 `sceneBuiltAt` (when this scene was built, on the recording's `t` clock exactly like the dancer's mark of that name, see
 "Dancer marks"; negative when it was built before the track started), `fit` (the applied radius over the base radius),
 `huePhase` (the color cycle's position), `sprayBursts` (spray bursts fired so far) and `sprayLive` (spray points still
-alive) and `postActive` (1 while the last frame went through the trails and glow composer, 0 for a plain render), then `viewTilt` and `viewYaw` (the section swing's offsets in radians, added to the cloud's tilt and drift), then `orbitAngle` (the locked camera's orbit angle in radians; it holds while unlocked and goes back to 0 on relock or Reset view), `orbitSpeed` (its angular speed in radians per second, from the combined band level and the camera-drift control, 0 under reduced motion), `enhancedActive` (1 while the enhanced look is on, else 0) and `renderScale` (the enhanced look's render-scale step, 1 when it is off or has not stepped down).
+alive) and `postActive` (1 while the last frame went through the trails and glow composer, 0 for a plain render), then `viewTilt` and `viewYaw` (the section swing's offsets in radians, added to the cloud's tilt and drift). The last columns are `focused` (1 in the focused look), `field` (the mean of the outline's newest row) and `detail` (how uneven the focused outline is: the newest targets' mean distance from their mean, which is the shell's ripple, 0 while the swell is at rest, without a source and in the standard look) and `stars` (the mean followed level of the four star groups, hats, high, mid and lead, that the focused look hands the dust; it settles to 0 in the standard look) and `coreSwell` (the swell the core shows: in the focused look its heavier follower of `swell`, otherwise `swell` itself).
 
 Shockwaves come from the shared bass gate (`app/features/rhythm/bassGate.ts`, as in the dancing character), not from
 the raw kick onset. The onset also fires on syncopated bass notes, toms and claps: on the reference clips it fired 2.5
@@ -309,7 +318,7 @@ export function attachTelemetry(engine: AudioEngine, onsets?: { bandOnsets: Arra
     RMS, since hub-regressions S4; from S7 of the hub plan until then the hub's normalized low end, and before it
     BassPulse's own RMS), `fast`, `slow`, `ratio` (1 at rest), `out` (the bass flash, `cubes/cubesBass.ts`).
   - `trio-color-wave`: `in` (bass sheet frame level before balancing), `peak` (its decaying peak), `out` (bass level
-    after balancing).
+    after balancing), `focused` (1 or 0) and `shown` (`out` after the focused gate, the reaction column).
   - `dancing-character`: `in` (bass input to the gate), `out` (gate output), `gateOpen`, `gateScore`, `gateWeight`,
     `tempoLocked` (booleans as 0/1), then the tempo columns of C5.
 
@@ -350,7 +359,7 @@ export function summarizeTelemetry(table: TelemetryTable, options?: SummaryOptio
   the window is widened. Total output never exceeds `maxLines` lines.
 
 `scripts/debug-visualizer/run.ts`, run as
-`npm run debug:viz -- --dir <folder> --track <file> --viz <name> [--seconds N] [--from T] [--shots t1,t2] [--no-normalize] [--headless]`:
+`npm run debug:viz -- --dir <folder> --track <file> --viz <name> [--seconds N] [--from T] [--shots t1,t2] [--toggle <label>]... [--no-normalize] [--headless]`:
 - `--viz` is one of the paths in `app/features/landing/visualizations.ts` without the slash. Starts `react-router dev`
   on a free port, waits for it, launches Chromium (headed unless `--headless`) with
   `--autoplay-policy=no-user-gesture-required`, opens `/<viz>`, uploads the track through the `Audio file` input with
