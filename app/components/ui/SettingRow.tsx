@@ -58,7 +58,10 @@ export function SettingRow({
                 )}
                 <div className="flex min-w-32 flex-1 items-center justify-end gap-2">
                     {children}
-                    {value !== undefined && <span className="shrink-0 text-right text-sm tabular-nums">{value}</span>}
+                    {/* A minimum width, so a slider keeps the same length whether its value reads 1 or 0.85. */}
+                    {value !== undefined && (
+                        <span className="min-w-10 shrink-0 text-right text-sm tabular-nums">{value}</span>
+                    )}
                     {action}
                 </div>
             </div>
