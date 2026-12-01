@@ -34,8 +34,10 @@ export async function openSettings(page: Page): Promise<void> {
 }
 
 // Only the panel's first section starts open, so a test that needs a control from a later one opens every section.
+// Info disclosures (data-settings-disclosure="info") stay shut: they only hold longer help text, and opening them would
+// put that text into every settings-panel screenshot.
 export async function openAllSections(page: Page): Promise<void> {
-    const closed = page.locator('details:not([open]) > summary');
+    const closed = page.locator('details:not([open]):not([data-settings-disclosure="info"]) > summary');
     while ((await closed.count()) > 0) {
         await closed.first().click();
     }

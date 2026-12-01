@@ -15,7 +15,9 @@ describe('SyncOffsetSetting', () => {
         expect(slider).toHaveAttribute('step', '5');
         expect(slider).toHaveValue('0');
         expect(screen.getByText('0 ms')).toBeInTheDocument();
-        expect(screen.getByText(/earlier or later to match what you hear/)).toBeInTheDocument();
+        expect(
+            screen.getByText(/Raise it if the visuals feel ahead of the sound; lower it if they feel behind/),
+        ).toBeInTheDocument();
     });
 
     it('sends the value as a number to the engine and spells out the direction', () => {
@@ -36,7 +38,6 @@ describe('SyncOffsetSetting', () => {
         const { engine, user } = renderWithProviders(<SyncOffsetSetting />);
         fireEvent.change(screen.getByLabelText('Visual timing'), { target: { value: '40' } });
 
-        await user.click(screen.getByText('Sync'));
         await user.click(screen.getByRole('button', { name: 'Reset' }));
 
         expect(engine.setSyncOffsetMs).toHaveBeenLastCalledWith(0);
@@ -46,8 +47,7 @@ describe('SyncOffsetSetting', () => {
     it('moves by keyboard focus and a step change, updating the engine value and aria-valuetext', async () => {
         const { engine, user } = renderWithProviders(<SyncOffsetSetting />);
 
-        // Summary first, then the slider: the slider is reachable by Tab, found by its label.
-        await user.tab();
+        // The slider is the first tab stop, found by its label.
         await user.tab();
         const slider = screen.getByLabelText('Visual timing');
         expect(slider).toHaveFocus();
@@ -62,10 +62,21 @@ describe('SyncOffsetSetting', () => {
         expect(slider).toHaveAttribute('aria-valuetext', '200 ms earlier');
     });
 
-    it('can be reached with the keyboard', async () => {
-        const { user } = renderWithProviders(<SyncOffsetSetting />);
+    it('has no disclosure of its own, because Advanced in the dialog hides it', () => {
+        const { container } = renderWithProviders(<SyncOffsetSetting />);
 
-        await user.tab();
-        expect(screen.getByText('Sync')).toHaveFocus();
+        expect(container.querySelector('details[data-settings-disclosure="advanced"]')).toBeNull();
+        expect(screen.queryByText('Sync')).not.toBeInTheDocument();
+        // The only disclosure left is the info one under the hint.
+        expect(container.querySelectorAll('details')).toHaveLength(1);
+        expect(container.querySelector('details')).toHaveAttribute('data-settings-disclosure', 'info');
+    });
+
+    it('points the slider at its hint', () => {
+        renderWithProviders(<SyncOffsetSetting />);
+
+        const slider = screen.getByLabelText('Visual timing');
+        const hintId = slider.getAttribute('aria-describedby') ?? '';
+        expect(document.getElementById(hintId)).toHaveTextContent(/feel ahead of the sound/);
     });
 });

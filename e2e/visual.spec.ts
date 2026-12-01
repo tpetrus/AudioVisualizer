@@ -37,6 +37,16 @@ test('landing page', async ({ page }) => {
     await expect(page).toHaveScreenshot('landing.png', { mask: [page.getByTestId('app-version')] });
 });
 
+// A phone-width viewport, where the settings card's rows wrap and the touch targets matter most.
+test('landing page at 375px', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/');
+    await chooseInputDevice(page);
+    await expect(page.getByRole('link', { name: VISUALIZERS_UNDER_TEST[0].name })).toBeVisible();
+    await imagesLoaded(page);
+    await expect(page).toHaveScreenshot('landing-375.png', { mask: [page.getByTestId('app-version')] });
+});
+
 test('audio source dialog', async ({ page }) => {
     await page.goto('/');
     await connectAudio(page);

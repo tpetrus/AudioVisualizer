@@ -16,7 +16,7 @@ describe('NormalizeSettings', () => {
         // Units are appended to the printed value.
         expect(screen.getByText('16x')).toBeInTheDocument();
         expect(screen.getByText('3 s')).toBeInTheDocument();
-        expect(screen.getByText(/Upper limit on amplification/)).toBeInTheDocument();
+        expect(screen.getByText(/Lower it if quiet sources get too noisy/)).toBeInTheDocument();
     });
 
     it('gives the sliders the limits of each setting', () => {
@@ -39,11 +39,18 @@ describe('NormalizeSettings', () => {
         expect(screen.getByText('8x')).toBeInTheDocument();
     });
 
+    it('has no disclosure of its own beyond the info under each slider', () => {
+        const { container } = renderWithProviders(<NormalizeSettings />);
+
+        expect(container.querySelector('[data-settings-disclosure="advanced"]')).toBeNull();
+        expect(container.querySelector('[data-settings-disclosure="section"]')).toBeNull();
+        expect(container.querySelectorAll('[data-settings-disclosure="info"]')).toHaveLength(5);
+    });
+
     it('restores the defaults through the engine', async () => {
         const { engine, user } = renderWithProviders(<NormalizeSettings />);
         fireEvent.change(screen.getByLabelText('Maximum boost'), { target: { value: '8' } });
 
-        await user.click(screen.getByText('Normalization settings'));
         await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
 
         expect(engine.resetNormalizeOptions).toHaveBeenCalledTimes(1);

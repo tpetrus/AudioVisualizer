@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 describe('LandingPage', () => {
-    it('offers the enhanced graphics switch above the cards', () => {
+    it('offers the settings card with the enhanced graphics switch above the cards', () => {
         renderWithProviders(<LandingPage />, { engine: capturingEngine() });
 
         const toggle = screen.getByRole('switch', { name: /Enhanced graphics/ });
@@ -75,7 +75,7 @@ describe('LandingPage', () => {
 
             expect(engine.resumeSavedSource).toHaveBeenCalledTimes(1);
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-            expect(screen.getByText(/Audio source active/)).toBeInTheDocument();
+            expect(screen.getByText('Audio on')).toBeInTheDocument();
         });
     });
 
@@ -89,7 +89,7 @@ describe('LandingPage', () => {
             expect(screen.getByRole('link', { name: 'Cubes' })).toHaveAttribute('href', '/cubes');
             expect(screen.getByRole('link', { name: 'Trio color wave' })).toHaveAttribute('href', '/trio-color-wave');
             expect(screen.getByRole('button', { name: 'Connect audio' })).toBeInTheDocument();
-            expect(screen.queryByText(/Audio source active/)).not.toBeInTheDocument();
+            expect(screen.queryByText('Audio on')).not.toBeInTheDocument();
         });
 
         it('stays quiet when resuming fails', async () => {
@@ -133,7 +133,7 @@ describe('LandingPage', () => {
             await user.click(screen.getByRole('button', { name: 'Done' }));
 
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-            expect(screen.getByText(/Audio source active/)).toBeInTheDocument();
+            expect(screen.getByText('Audio on')).toBeInTheDocument();
             expect(screen.queryByRole('button', { name: 'Connect audio' })).not.toBeInTheDocument();
         });
     });

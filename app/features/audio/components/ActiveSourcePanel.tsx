@@ -1,5 +1,4 @@
-import { useId } from 'react';
-import { Button, Switch } from '~/components/ui';
+import { Button, SettingRow, SettingsDisclosure, Switch, settingHintId } from '~/components/ui';
 import { useAudio } from '../audioEngineContext';
 import { useAnalyser, useNormalize } from '../useAudioState';
 import { METER_INTERVAL_MS, useLevelMeter } from '../useLevelMeter';
@@ -12,13 +11,15 @@ interface ActiveSourcePanelProps {
     onDone: () => void;
 }
 
+// The dialog shows one source panel at a time, so a fixed id is unique on the page.
+const NORMALIZE_ID = 'normalize-volume';
+
 // What's shown while a source is capturing: the live level, volume normalization and its settings.
 export function ActiveSourcePanel({ onChooseSource, onDone }: ActiveSourcePanelProps) {
     const engine = useAudio();
     const analyser = useAnalyser();
     const normalize = useNormalize();
     const { level, silent, trackInfo } = useLevelMeter(analyser);
-    const normalizeDescriptionId = useId();
     const clampedLevel = Math.min(Math.max(level, 0), 1);
 
     return (
@@ -49,21 +50,33 @@ export function ActiveSourcePanel({ onChooseSource, onDone }: ActiveSourcePanelP
                 />
             </div>
 
-            <div className="mb-3">
+            {/* The row's label is the switch's accessible name; the switch's own text is hidden so it is not shown
+                twice. */}
+            <SettingRow
+                className="mb-3"
+                label="Normalize volume"
+                controlId={NORMALIZE_ID}
+                hint="Evens out quiet and loud audio."
+            >
                 <Switch
+                    id={NORMALIZE_ID}
                     checked={normalize}
                     onCheckedChange={(checked) => engine.setNormalize(checked)}
-                    label="Normalize volume"
-                    aria-describedby={normalizeDescriptionId}
+                    label={<span className="sr-only">Normalize volume</span>}
+                    aria-describedby={settingHintId(NORMALIZE_ID)}
                 />
-                <div id={normalizeDescriptionId} className="mt-1 text-sm text-text-muted">
-                    Automatically adjusts the gain so the visualization looks the same whether the audio is quiet or
-                    loud.
-                </div>
-            </div>
+            </SettingRow>
 
-            <NormalizeSettings />
-            <SyncOffsetSetting />
+            {/* The summary hint names timing, because the sync offset is only found by opening this section. */}
+            <SettingsDisclosure
+                kind="advanced"
+                className="mb-3"
+                summary="Advanced"
+                summaryExtra="Volume tuning and sync timing"
+            >
+                <NormalizeSettings />
+                <SyncOffsetSetting />
+            </SettingsDisclosure>
 
             {silent && <SilenceWarning />}
 
