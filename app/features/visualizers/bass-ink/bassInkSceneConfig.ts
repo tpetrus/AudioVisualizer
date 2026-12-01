@@ -63,6 +63,14 @@ export const bassInkSceneConfig = {
         // Peak of a bass glow at full swell. Smaller than a kick flash (0.35): every bass pulse glows, so it is only a
         // lift, and it goes through the BrightnessMix's soft cap and the governor like every other flash.
         glowAmount: 0.25,
+        // The focused look's kicks (LayerKicks): a shockwave starts when the hub's kick layer rises through kickArm, once
+        // it has fallen below kickRearm since the last, and at most every kickMinIntervalSeconds (5 a second). The levels
+        // are the cubes' ring trigger's. A shockwave is displacement; the flash a kick asks for still goes through the
+        // governor's limit like every other.
+        kickArm: 0.25,
+        kickRearm: 0.15,
+        kickMinIntervalSeconds: 0.2,
+        kickFollowSeconds: 0.06,
     },
     wave: {
         // Kick shockwave: world units per second the front travels, so it crosses the cloud in about a second.
@@ -195,6 +203,14 @@ export const bassInkSceneConfig = {
         // Dust takes the palette's edge color mixed toward white by this share, so it follows the pickers but stays
         // a neutral backdrop.
         whiteMix: 0.4,
+        // The focused look's stars: each point follows one texture layer (stepFocusedStars), so the detail the shell no
+        // longer draws still shows, in the background. A full layer deepens its points' twinkle by sparkDepth (0.5 on
+        // top of twinkleDepth swings them between 0 and twice their mean) and runs their phase up to sparkSpeed extra
+        // cycles a second. The levels are followed fast up and slower down, so a hat reads as a tick and not a strobe.
+        sparkDepth: 0.5,
+        sparkSpeed: 3,
+        sparkAttackSeconds: 0.03,
+        sparkReleaseSeconds: 0.3,
     },
     spray: {
         // Points thrown off the shell on bass hits, from a fixed pool that is reused, newest overwriting oldest.
@@ -226,7 +242,8 @@ export const bassInkSceneConfig = {
         bassTint: 0.6,
         // ... and every point would shift by this share of the bass swell. It is 0: the swell follows every bass bump with
         // no rate limit and tints the whole cloud at once, and the picked core can be a saturated red, so a whole-frame
-        // hue pulse could become a red flash (WCAG 2.3.1). The kick-wave tint above is a thin moving ring instead.
+        // hue pulse could become a red flash (WCAG 2.3.1). The kick-wave tint above is a thin moving ring instead (the
+        // focused look's wider shell front tints less to match, see InkCloud.setResponse).
         swellTint: 0,
         // The glinting points shift toward the palette edge, mixed toward white by highWhite, by this share of the
         // followed high band.

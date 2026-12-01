@@ -17,6 +17,34 @@ describe('KickRing', () => {
         expect(ring.strengths[0]).toBe(0);
     });
 
+    it('moves to another source without counting the difference in counters as a kick', () => {
+        const ring = new KickRing();
+        ring.update(gate(3), 0);
+        ring.resync(gate(40));
+        expect(ring.update(gate(40), 0.1)).toBe(false);
+        expect(ring.update(gate(41), 0.2)).toBe(true);
+        // A non-finite counter forgets the one seen, so the next call only records.
+        ring.resync(gate(Number.NaN));
+        expect(ring.update(gate(7), 0.3)).toBe(false);
+        expect(ring.count).toBe(1);
+    });
+
+    it("raises the newest kick's strength, never lowers it, and does nothing before the first kick", () => {
+        const ring = new KickRing();
+        ring.raiseNewest(1);
+        expect(Array.from(ring.strengths).every((s) => s === 0)).toBe(true);
+        ring.update(gate(0, 0.3), 0);
+        ring.update(gate(1, 0.3), 0.1);
+        expect(ring.strengths[0]).toBeCloseTo(0.3, 6);
+        ring.raiseNewest(0.8);
+        expect(ring.strengths[0]).toBeCloseTo(0.8, 6);
+        ring.raiseNewest(0.5);
+        ring.raiseNewest(Number.NaN);
+        expect(ring.strengths[0]).toBeCloseTo(0.8, 6);
+        ring.raiseNewest(4);
+        expect(ring.strengths[0]).toBe(1);
+    });
+
     it('starts with empty slots', () => {
         const ring = new KickRing();
         expect(ring.count).toBe(0);

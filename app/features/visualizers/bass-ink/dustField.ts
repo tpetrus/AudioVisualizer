@@ -8,7 +8,11 @@ import { dustFragmentShader, dustVertexShader } from '../meshes/dustShaders';
 // parallax. Everything is precomputed at construction; update() only writes uniforms, so a frame allocates nothing.
 //
 // Flash safety: each point twinkles around its own constant mean with a random phase, so the field's total light is
-// constant. The high band changes only how fast the twinkle runs, never its depth or the mean.
+// constant. The high band changes only how fast the twinkle runs; in the focused look the texture layers ("sparks")
+// change how fast and how deep each group's points swing, never the mean.
+
+// The number of spark groups: hats, high, mid and lead (stepFocusedStars).
+export const DUST_SPARK_GROUPS = 4;
 export class DustField {
     readonly object: THREE.Points;
     readonly pointCount: number;
@@ -29,6 +33,15 @@ export class DustField {
     }
     private lastSeconds = Number.NaN;
 
+    // Each spark group's followed level (0..1) and its own phase in cycles, wrapped to [0, 1).
+    private readonly spark = new Float32Array(DUST_SPARK_GROUPS);
+    private readonly sparkPhase = new Float32Array(DUST_SPARK_GROUPS);
+
+    // The spark groups' followed levels, for tests and telemetry.
+    get sparkLevels(): ArrayLike<number> {
+        return this.spark;
+    }
+
     constructor(pointCount: number, seed: number, maxPointSize: number) {
         this.pointCount = pointCount;
         const config = bassInkSceneConfig.dust;
@@ -36,6 +49,7 @@ export class DustField {
         // A direction uniform on the sphere and a radius uniform in volume between the two radii.
         const positions = new Float32Array(pointCount * 3);
         const rand = new Float32Array(pointCount);
+        const group = new Float32Array(pointCount);
         const inner3 = config.innerRadius ** 3;
         const outer3 = config.outerRadius ** 3;
         for (let i = 0; i < pointCount; i++) {
@@ -47,13 +61,19 @@ export class DustField {
             positions[i * 3 + 1] = z * radius;
             positions[i * 3 + 2] = ring * Math.sin(around) * radius;
             rand[i] = hash01(i, seed, 24);
+            // Its own hash, so a group's points are spread over the sky and over the twinkle's phases.
+            group[i] = Math.min(DUST_SPARK_GROUPS - 1, Math.floor(hash01(i, seed, 25) * DUST_SPARK_GROUPS));
         }
         this.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         this.geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
+        this.geometry.setAttribute('aGroup', new THREE.BufferAttribute(group, 1));
 
         this.uniforms = {
             uPhase: { value: 0 },
             uDepth: { value: config.twinkleDepth },
+            uSpark: { value: this.spark },
+            uSparkPhase: { value: this.sparkPhase },
+            uSparkDepth: { value: config.sparkDepth },
             uSize: { value: config.size },
             uPointScale: { value: 500 },
             uMaxPointSize: { value: maxPointSize },
@@ -78,8 +98,9 @@ export class DustField {
         this.uniforms.uPointScale.value = heightPixels / (2 * Math.tan((fovDegrees * Math.PI) / 360));
     }
 
-    // `high` is the scene's followed high-band level; `palette` the shown palette (linear RGB).
-    update(nowSeconds: number, high: number, palette: PalettePair): void {
+    // `high` is the scene's followed high-band level; `palette` the shown palette (linear RGB); `sparks` the focused
+    // look's star levels (stepFocusedStars, DUST_SPARK_GROUPS values 0..1), or none, which lets every group settle.
+    update(nowSeconds: number, high: number, palette: PalettePair, sparks?: ArrayLike<number>): void {
         const config = bassInkSceneConfig.dust;
         // The first call and a clock that steps back advance nothing, so the phase never runs backward.
         const dt = Number.isFinite(this.lastSeconds) ? Math.max(0, nowSeconds - this.lastSeconds) : 0;
@@ -90,6 +111,18 @@ export class DustField {
         // The phase only enters sin(2 pi (phase + rand)), so dropping whole cycles is seamless, and it keeps the
         // single-precision GPU sine accurate however long the page runs.
         this.uniforms.uPhase.value = this.phase % 1;
+
+        const step = Number.isFinite(dt) ? Math.min(dt, 0.1) : 0;
+        const rise = 1 - Math.exp(-step / config.sparkAttackSeconds);
+        const fall = 1 - Math.exp(-step / config.sparkReleaseSeconds);
+        for (let g = 0; g < DUST_SPARK_GROUPS; g++) {
+            const raw = sparks ? sparks[g] : 0;
+            const target = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0;
+            const current = this.spark[g];
+            const next = current + (target - current) * (target > current ? rise : fall);
+            this.spark[g] = next < 1e-4 ? 0 : next;
+            this.sparkPhase[g] = (this.sparkPhase[g] + step * config.sparkSpeed * this.spark[g]) % 1;
+        }
 
         this.object.rotation.y = nowSeconds * config.driftSpeed;
 
@@ -104,6 +137,8 @@ export class DustField {
         this.phase = previous.phase;
         this.lastSeconds = previous.lastSeconds;
         this.uniforms.uPhase.value = this.phase % 1;
+        this.spark.set(previous.spark);
+        this.sparkPhase.set(previous.sparkPhase);
     }
 
     dispose(): void {

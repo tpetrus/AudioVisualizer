@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultValues, groupBySection } from '~/components/ControlPanel/controls';
 import { trioColorWaveControls } from './trioColorWaveControls';
+import { TRIO_FOCUSED_DEFAULT } from './trioFocused';
 
 describe('trioColorWaveControls', () => {
     it('has unique keys', () => {
@@ -10,6 +11,7 @@ describe('trioColorWaveControls', () => {
 
     it('keeps every default inside its bounds, on a positive step', () => {
         for (const control of trioColorWaveControls) {
+            if (control.type !== 'range') continue;
             expect(control.min).toBeLessThan(control.max);
             expect(control.step).toBeGreaterThan(0);
             expect(control.default).toBeGreaterThanOrEqual(control.min);
@@ -27,12 +29,23 @@ describe('trioColorWaveControls', () => {
     it('keeps the frequency ranges from overlapping at any slider position', () => {
         const range = (key: string) => {
             const control = trioColorWaveControls.find((candidate) => candidate.key === key);
-            if (!control) throw new Error(`missing control ${key}`);
+            if (control?.type !== 'range') throw new Error(`missing range control ${key}`);
             return control;
         };
         expect(range('bassLow').max).toBeLessThan(range('bassHigh').min + 1);
         expect(range('bassHigh').max).toBeLessThan(range('midsHigh').min);
         expect(range('midsHigh').max).toBeLessThanOrEqual(range('highsHigh').min);
+    });
+
+    it('has a Focused switch in Motion, on by default', () => {
+        expect(trioColorWaveControls.find((control) => control.key === 'focused')).toEqual({
+            section: 'Motion',
+            key: 'focused',
+            label: 'Focused',
+            type: 'checkbox',
+            default: TRIO_FOCUSED_DEFAULT,
+        });
+        expect(TRIO_FOCUSED_DEFAULT).toBe(true);
     });
 
     it('groups into the documented sections in order', () => {

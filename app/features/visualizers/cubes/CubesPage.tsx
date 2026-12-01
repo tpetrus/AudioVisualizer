@@ -8,6 +8,7 @@ import { ControlPanel } from '~/components/ControlPanel/ControlPanel';
 import { CUBES_ANALYSER } from './cubesAnalyser';
 import { useAnalyser } from '~/features/audio/useAudioState';
 import { useAudioHub } from '~/features/audio/hub/useAudioHub';
+import { useAudioHubLayers } from '~/features/audio/hub/layers/useAudioHubLayers';
 import { useControlValues } from '~/components/ControlPanel/useControlValues';
 import {
     EnhancedGraphicsToggle,
@@ -23,6 +24,7 @@ export function CubesPage() {
     const fullscreen = useFullscreen(fullscreenRef);
     const analyser = useAnalyser(CUBES_ANALYSER);
     const hub = useAudioHub();
+    const layersReader = useAudioHubLayers();
     const enhanced = useEnhancedGraphics();
     // Holds the superset of values (the Enhanced controls too), so toggling never loses a setting; the panel shows the
     // Enhanced section only while the flag is on.
@@ -38,6 +40,7 @@ export function CubesPage() {
     const { resetView } = useCubesScene(containerRef, {
         analyser,
         hub,
+        layersReader,
         valuesRef,
         cameraLocked,
         onViewChanged: setViewChanged,

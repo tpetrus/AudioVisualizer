@@ -7,17 +7,32 @@
 // is the shared phase the CPU integrates, and `depth` is how far the factor swings (0.5 gives 0.5 to 1.5). Because the
 // field's total light is constant, the twinkle can never read as a flash. Exported so a spec can check the mean; the
 // GLSL below must match it.
-export function dustTwinkle(rand: number, phaseCycles: number, depth: number): number {
-    return 1 + depth * Math.sin(6.2831853 * (phaseCycles + rand));
+// In bass ink's focused look every point also belongs to one of four groups, each following one texture layer of the
+// music (the hats, the high band, the mid band, the lead): `spark` (0..1, the group's followed level) deepens the swing
+// by up to `sparkDepth`, and `sparkPhase` is the group's own phase, which runs faster while its layer is busy. Both only
+// change how far and how fast the factor swings around 1, so the mean stays 1 and a busy layer still cannot flash.
+export function dustTwinkle(
+    rand: number,
+    phaseCycles: number,
+    depth: number,
+    spark = 0,
+    sparkPhase = 0,
+    sparkDepth = 0,
+): number {
+    return 1 + (depth + sparkDepth * spark) * Math.sin(6.2831853 * (phaseCycles + sparkPhase + rand));
 }
 
 // The phase is a uniform the CPU integrates, so a change of speed (the high band) bends the rate and never jumps the
 // phase. Size attenuates with distance like the cloud's points and is clamped to the renderer's point size limit.
 export const dustVertexShader = /*glsl*/ `
 attribute float aRand;
+attribute float aGroup;
 
 uniform float uPhase;
 uniform float uDepth;
+uniform vec4 uSpark;
+uniform vec4 uSparkPhase;
+uniform float uSparkDepth;
 uniform float uSize;
 uniform float uPointScale;
 uniform float uMaxPointSize;
@@ -25,7 +40,9 @@ uniform float uMaxPointSize;
 varying float vTwinkle;
 
 void main() {
-    vTwinkle = 1.0 + uDepth * sin(6.2831853 * (uPhase + aRand));
+    vec4 pick = vec4(equal(vec4(aGroup), vec4(0.0, 1.0, 2.0, 3.0)));
+    float spark = dot(uSpark, pick);
+    vTwinkle = 1.0 + (uDepth + uSparkDepth * spark) * sin(6.2831853 * (uPhase + dot(uSparkPhase, pick) + aRand));
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp(uSize * uPointScale / max(-mv.z, 0.1), 1.0, uMaxPointSize);

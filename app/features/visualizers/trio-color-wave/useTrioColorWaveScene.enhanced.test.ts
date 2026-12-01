@@ -5,6 +5,7 @@ import type { Scene } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { ENHANCED_GRAPHICS_KEY, setEnhancedGraphics } from '~/features/settings/enhancedGraphicsStore';
+import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { BANDS } from './trioColorWaveConfig';
@@ -70,6 +71,7 @@ function mountEnhanced(options: { rhythm?: object; strict?: boolean } = {}) {
                     analyser: undefined,
                     valuesRef,
                     rhythm: options.rhythm as never,
+                    layersReader: new FakeAudioHubLayers(),
                     onEnhancedStatus,
                     loadEnhancedLook,
                     cameraLocked: true,

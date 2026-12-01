@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { bassInkConfig } from './bassInkConfig';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import type { PalettePair } from './bassInkTypes';
-import { DustField } from './dustField';
+import { DUST_SPARK_GROUPS, DustField } from './dustField';
 import { dustTwinkle } from '../meshes/dustShaders';
 
 const config = bassInkSceneConfig.dust;
@@ -146,6 +147,81 @@ describe('DustField', () => {
                 }
             }
         }
+    });
+
+    describe('the focused sparks', () => {
+        const sparks = (hats: number, high = 0, mid = 0, lead = 0) => new Float32Array([hats, high, mid, lead]);
+
+        it('spreads the points over the four groups', () => {
+            const group = new DustField(4000, 1, 64).object.geometry.getAttribute('aGroup').array;
+            const counts = new Array<number>(DUST_SPARK_GROUPS).fill(0);
+            for (const g of group) counts[g]++;
+            for (const count of counts) expect(count).toBeGreaterThan(900);
+        });
+
+        it('has as many groups as the shaders have vec4 lanes', () => {
+            // uSpark and uSparkPhase are vec4 and the shader picks one of four lanes: a fifth group would get no spark.
+            expect(DUST_SPARK_GROUPS).toBe(4);
+        });
+
+        it('keeps the whole field at its mean light with one group fully sparked, on the real points', () => {
+            // A busy hat line must never read as a flash: the sparked group swings around the same mean. The scene's
+            // seed, at the smallest field it builds (8000 points at most on a software renderer, 8% of them dust).
+            for (const seed of [bassInkConfig.director.formationSeed, 1, 2]) {
+                const geometry = new DustField(640, seed, 64).object.geometry;
+                const rand = geometry.getAttribute('aRand').array;
+                const group = geometry.getAttribute('aGroup').array;
+                for (const phase of [0, 0.3, 0.7]) {
+                    let sum = 0;
+                    for (let i = 0; i < rand.length; i++) {
+                        const spark = group[i] === 0 ? 1 : 0;
+                        sum += dustTwinkle(rand[i], phase, config.twinkleDepth, spark, spark * 0.4, config.sparkDepth);
+                    }
+                    expect(Math.abs(sum / rand.length - 1)).toBeLessThanOrEqual(0.025);
+                }
+            }
+        });
+
+        it('follows each layer up fast and down slowly, and runs its phase only while it is busy', () => {
+            const field = new DustField(10, 1, 64);
+            const phases = uniformsOf(field).uSparkPhase.value as Float32Array;
+            field.update(0, 0, palette, sparks(1));
+            for (let t = 1; t <= 6; t++) field.update(t * 0.016, 0, palette, sparks(1));
+            expect(field.sparkLevels[0]).toBeGreaterThan(0.9);
+            expect(field.sparkLevels[1]).toBe(0);
+            expect(phases[0]).toBeGreaterThan(0);
+            expect(phases[1]).toBe(0);
+            // After a hit, the level falls with the release, much slower than it rose.
+            const peak = field.sparkLevels[0];
+            field.update(0.016 * 12, 0, palette, sparks(0));
+            expect(field.sparkLevels[0]).toBeGreaterThan(0.5 * peak);
+            for (let t = 13; t < 200; t++) field.update(t * 0.016, 0, palette);
+            expect(field.sparkLevels[0]).toBe(0);
+            expect(uniformsOf(field).uSpark.value).toBe(field.sparkLevels);
+        });
+
+        it('reads bad levels as 0 and caps a long frame', () => {
+            const field = new DustField(10, 1, 64);
+            field.update(0, 0, palette, sparks(Number.NaN, 5, -1, Number.POSITIVE_INFINITY));
+            field.update(10, 0, palette, sparks(Number.NaN, 5, -1, Number.POSITIVE_INFINITY));
+            // The 10 s frame counts as 0.1 s: the level rises as far as 0.1 s takes it, not all the way.
+            const rise = 1 - Math.exp(-0.1 / config.sparkAttackSeconds);
+            expect(Array.from(field.sparkLevels)).toEqual([0, expect.closeTo(rise, 5), 0, 0]);
+            const phases = uniformsOf(field).uSparkPhase.value as Float32Array;
+            expect(phases[1]).toBeCloseTo((0.1 * config.sparkSpeed * field.sparkLevels[1]) % 1, 5);
+        });
+
+        it('carries the sparks to the field it replaces', () => {
+            const old = new DustField(10, 1, 64);
+            old.update(0, 0, palette, sparks(1, 0.5));
+            old.update(0.05, 0, palette, sparks(1, 0.5));
+            const next = new DustField(20, 1, 64);
+            next.carryFrom(old);
+            expect(Array.from(next.sparkLevels)).toEqual(Array.from(old.sparkLevels));
+            expect(Array.from(uniformsOf(next).uSparkPhase.value as Float32Array)).toEqual(
+                Array.from(uniformsOf(old).uSparkPhase.value as Float32Array),
+            );
+        });
     });
 
     it('disposes the geometry and the material', () => {

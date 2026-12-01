@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { audioHub } from '~/features/audio/hub/audioHub';
+import { audioHubLayers } from '~/features/audio/hub/layers/layerReader';
 import { CUBES_ANALYSER } from './cubesAnalyser';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -95,8 +96,18 @@ describe('CubesPage', () => {
 
         expect(screen.getByText('Response')).toBeInTheDocument();
         expect(screen.getByText('Look')).toBeInTheDocument();
-        expect(screen.getByLabelText('Noise gate')).toBeInTheDocument();
+        expect(screen.getByLabelText('Focused')).toBeChecked();
         expect(screen.getByLabelText('Smoothing')).toBeInTheDocument();
+        // The noise gate only means something on the full spectrum, so it appears when Focused is off.
+        expect(screen.queryByLabelText('Noise gate')).not.toBeInTheDocument();
+        await user.click(screen.getByLabelText('Focused'));
+        expect(screen.getByLabelText('Noise gate')).toBeInTheDocument();
+    });
+
+    it('hands the scene the layer reader', () => {
+        renderWithProviders(<CubesPage />);
+
+        expect(latestOptions().layersReader).toBe(audioHubLayers);
     });
 });
 
