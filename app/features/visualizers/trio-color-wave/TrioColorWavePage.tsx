@@ -13,6 +13,7 @@ import {
 } from '~/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle';
 import { useAnalyser } from '~/features/audio/useAudioState';
 import { useRhythm } from '~/features/rhythm/rhythmTrackerContext';
+import { useAudioHubLayers } from '~/features/audio/hub/layers/useAudioHubLayers';
 
 export function TrioColorWavePage() {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -20,6 +21,8 @@ export function TrioColorWavePage() {
     const fullscreen = useFullscreen(fullscreenRef);
     const analyser = useAnalyser();
     const rhythm = useRhythm();
+    // The hub's focused layers, held for the page's lifetime; the Focused control picks them over the full spectrum.
+    const layersReader = useAudioHubLayers();
     // The page holds the values of every trio control, so Look values survive the look being switched off and on.
     const { values, valuesRef, setValue, resetAll } = useControlValues(trioAllControls);
     // Locked by default: the picture can't be dragged, rotated or zoomed until the lock button is clicked.
@@ -34,6 +37,7 @@ export function TrioColorWavePage() {
         analyser,
         valuesRef,
         rhythm,
+        layersReader,
         onEnhancedStatus: setEnhancedStatus,
         cameraLocked,
         onViewChanged: setViewChanged,

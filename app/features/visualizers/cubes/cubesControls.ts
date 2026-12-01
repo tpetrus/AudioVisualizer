@@ -1,6 +1,11 @@
 import type { ControlDefinition, ControlValues } from '~/components/ControlPanel/controls';
 
+// Focused is on by default: the grid follows the hub's musical layers (bassline, kick, snare, hats) instead of every
+// partial of the spectrum. Off restores the full-spectrum grid.
+export const CUBES_FOCUSED_DEFAULT = true;
+
 export const cubesControls = [
+    { section: 'Response', key: 'focused', label: 'Focused', type: 'checkbox', default: CUBES_FOCUSED_DEFAULT },
     {
         section: 'Response',
         key: 'sensitivity',
@@ -20,6 +25,8 @@ export const cubesControls = [
         max: 0.7,
         step: 0.01,
         default: 0.3,
+        // The gate works on the FFT bands, which the focused grid does not read.
+        shownWhen: '!focused',
     },
     {
         section: 'Response',

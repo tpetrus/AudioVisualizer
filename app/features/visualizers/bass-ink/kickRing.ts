@@ -7,7 +7,9 @@ const EMPTY_TIME = -1e6;
 // The parts of the shared bass gate a kick is read from.
 export type KickSource = Pick<BassGateState, 'bumpCount' | 'bumpTarget' | 'weight'>;
 
-// Turns the bass gate's beat pulses into discrete kicks and remembers the latest KICK_SLOTS of them.
+// Turns a source's pulses into discrete kicks and remembers the latest KICK_SLOTS of them. The standard look's source is
+// the bass gate, below; the focused look's is the hub's kick layer (LayerKicks in bassInkBass.ts), which learns nothing
+// about the beat.
 //
 // The raw kick onset also fires on syncopated bass notes, toms and claps, which made the cloud twitch off the beat
 // people dance to (measured: 2.5 to 3 shockwaves a second at 135 BPM, and as many on a clip with no kick drum). The
@@ -18,6 +20,22 @@ export class KickRing implements KickRingView {
     readonly strengths = new Float32Array(KICK_SLOTS);
     count = 0;
     private seenBumps: number | undefined;
+
+    // Takes `gate`'s pulse counter as seen, so moving the ring to another source (the focused look's LayerKicks and back)
+    // does not count the difference between the two counters as a kick.
+    resync(gate: KickSource): void {
+        this.seenBumps = Number.isFinite(gate.bumpCount) ? gate.bumpCount : undefined;
+    }
+
+    // Raises the newest kick's strength to `strength` (0..1) if that is more, for a source whose strength follows its hit
+    // up for a moment after it starts. Never lowers it, and does nothing before the first kick.
+    raiseNewest(strength: number): void {
+        if (this.count === 0 || !Number.isFinite(strength)) {
+            return;
+        }
+        const slot = (this.count - 1) % KICK_SLOTS;
+        this.strengths[slot] = Math.max(this.strengths[slot], Math.min(1, Math.max(0, strength)));
+    }
 
     // Returns true when this frame recorded a kick: the gate started a new pulse since the previous call.
     update(gate: KickSource, nowSeconds: number): boolean {

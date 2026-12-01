@@ -24,6 +24,12 @@ export interface ReactionOffset {
     frameAllowanceMs: number;
     // A counter column reacts on its first increment instead of on a rise by a fraction of its range.
     counter: boolean;
+    // Every separate reaction of the column over the recording (a rise by the same fraction of its range from its
+    // lowest point since the last one fell back, or one increment of a counter), and those that do not start inside
+    // any click's search window. A visualizer that follows the music rather than every data point keeps `offClicks`
+    // low while still hitting the clicks.
+    reactions: number;
+    offClicks: number;
 }
 
 function median(sorted: readonly number[]): number {
@@ -93,6 +99,8 @@ export function measureReactionOffset(
     }
     offsets.sort((a, b) => a - b);
 
+    const { reactions, offClicks } = countReactions(times, values, clicks, counter, threshold, windowSeconds);
+
     const gaps: number[] = [];
     for (let i = 1; i < times.length; i++) if (times[i] > times[i - 1]) gaps.push((times[i] - times[i - 1]) * 1000);
     gaps.sort((a, b) => a - b);
@@ -103,16 +111,65 @@ export function measureReactionOffset(
         misses,
         frameAllowanceMs: gaps.length > 0 ? median(gaps) : 0,
         counter,
+        reactions,
+        offClicks,
     };
+}
+
+// Finds each separate reaction: a rise of more than `threshold` above the lowest value since the previous reaction fell
+// back by `threshold` from its peak (so one swell is one reaction however many rows it spans), or one counter increment.
+function countReactions(
+    times: readonly number[],
+    values: readonly number[],
+    clicks: readonly number[],
+    counter: boolean,
+    threshold: number,
+    windowSeconds: number,
+): { reactions: number; offClicks: number } {
+    const nearClick = (time: number) => clicks.some((click) => time >= click && time <= click + windowSeconds);
+    let reactions = 0;
+    let offClicks = 0;
+    const record = (time: number) => {
+        reactions++;
+        if (!nearClick(time)) offClicks++;
+    };
+    if (counter) {
+        for (let i = 1; i < values.length; i++) if (values[i] > values[i - 1]) record(times[i]);
+        return { reactions, offClicks };
+    }
+    let rising = false;
+    let trough = values[0];
+    let peak = values[0];
+    for (let i = 1; i < values.length; i++) {
+        const value = values[i];
+        if (rising) {
+            peak = Math.max(peak, value);
+            if (value < peak - threshold) {
+                rising = false;
+                trough = value;
+            }
+        } else if (value > trough + threshold) {
+            rising = true;
+            peak = value;
+            record(times[i]);
+        } else {
+            trough = Math.min(trough, value);
+        }
+    }
+    return { reactions, offClicks };
 }
 
 export function formatReactionOffset(column: string, result: ReactionOffset): string {
     if (result.medianMs === undefined || result.p95Ms === undefined) {
-        return `  reaction offset (${column}): no reaction found (${result.misses} clicks missed)`;
+        return (
+            `  reaction offset (${column}): no reaction found (${result.misses} clicks missed; ` +
+            `${result.reactions} reactions, ${result.offClicks} off the clicks)`
+        );
     }
     const sign = (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(1)}`;
     return (
         `  reactionOffsetMs (${column}): median ${sign(result.medianMs)} ms, p95 ${sign(result.p95Ms)} ms, ` +
-        `${result.hits} hit, ${result.misses} missed; frame allowance +/-${result.frameAllowanceMs.toFixed(1)} ms`
+        `${result.hits} hit, ${result.misses} missed; ${result.reactions} reactions, ${result.offClicks} off the clicks; ` +
+        `frame allowance +/-${result.frameAllowanceMs.toFixed(1)} ms`
     );
 }

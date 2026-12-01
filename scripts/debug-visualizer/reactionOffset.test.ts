@@ -90,7 +90,45 @@ describe('measureReactionOffset', () => {
         const result = measureReactionOffset(table(3, CLICKS), 'x', CLICKS);
         if ('unavailable' in result) throw new Error(result.unavailable);
         expect(formatReactionOffset('x', result)).toBe(
-            '  reactionOffsetMs (x): median +30.0 ms, p95 +30.0 ms, 4 hit, 0 missed; frame allowance +/-10.0 ms',
+            '  reactionOffsetMs (x): median +30.0 ms, p95 +30.0 ms, 4 hit, 0 missed; 4 reactions, 0 off the clicks; ' +
+                'frame allowance +/-10.0 ms',
+        );
+    });
+
+    it('counts each separate reaction and those away from every click', () => {
+        // Reactions at the four clicks plus two at 2.7 s and 3.3 s that follow no click.
+        const result = measureReactionOffset(table(3, [...CLICKS, 2.7, 3.3]), 'x', CLICKS);
+        if ('unavailable' in result) throw new Error(result.unavailable);
+        expect(result.reactions).toBe(6);
+        expect(result.offClicks).toBe(2);
+    });
+
+    it('counts one reaction per swell, however many rows it rises over', () => {
+        const rows: number[][] = [];
+        // A slow rise over 0.2 s from 1 s, a fall, then a second swell at 3 s; noise below the threshold between.
+        for (let i = 0; i <= 400; i++) {
+            const t = i / 100;
+            const swell = (start: number) => Math.max(0, 1 - Math.abs(t - start - 0.2) / 0.2);
+            rows.push([t, Math.max(swell(1), swell(3)) + (i % 2) * 0.05]);
+        }
+        const result = measureReactionOffset({ columns: ['t', 'x'], rows }, 'x', [1, 3]);
+        if ('unavailable' in result) throw new Error(result.unavailable);
+        expect(result.reactions).toBe(2);
+        expect(result.offClicks).toBe(0);
+    });
+
+    it('counts every increment of a counter as a reaction', () => {
+        const result = measureReactionOffset(table(3, [...CLICKS, 3.5], true), 'x', CLICKS);
+        if ('unavailable' in result) throw new Error(result.unavailable);
+        expect(result.reactions).toBe(5);
+        expect(result.offClicks).toBe(1);
+    });
+
+    it('formats the counts when nothing hit', () => {
+        const result = measureReactionOffset(table(3, [3.5]), 'x', CLICKS);
+        if ('unavailable' in result) throw new Error(result.unavailable);
+        expect(formatReactionOffset('x', result)).toBe(
+            '  reaction offset (x): no reaction found (4 clicks missed; 1 reactions, 1 off the clicks)',
         );
     });
 });
