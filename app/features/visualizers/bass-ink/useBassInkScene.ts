@@ -164,8 +164,12 @@ export function useBassInkScene(
         const layerKicks = new LayerKicks();
         let kicksFromLayer = false;
         // The focused look's breathing phase: free-running, so it never follows a tempo the tracker learned. In the
-        // standard look it follows the clock's, so a switch carries on from where the breath was.
+        // standard look it follows the clock's, and in the focused look the clock is put where it is, so a switch either
+        // way carries on from where the breath was.
         let freeBreath = 0;
+        // How much of the beat punch shows: 1 in the standard look, 0 in the focused one, ramped over a switch's ease so
+        // the cloud never steps in size.
+        let punchShare = 1;
         const director = new SetDirector();
         const clock = createMotionClock();
         const brightnessMix = new BrightnessMix();
@@ -183,7 +187,7 @@ export function useBassInkScene(
         const field = new SpectrumField();
         // The focused look: the shell's ripple for the field and the texture levels, preallocated.
         const focusedTargets = new Float32Array(field.columns);
-        // The core's weight in the focused look (coreInertia.ts): its own swell and punch, followed as a heavy body.
+        // The core's weight in the focused look (coreInertia.ts): its own swell, followed as a heavy body.
         const coreSwellBody = createInertia();
         let coreSwell = 0;
         // Seconds left in which the field still eases after a switch between the looks (see the switch below).
@@ -624,10 +628,16 @@ export function useBassInkScene(
                 const state = rhythm.state;
                 const lockedBreath = advance(clock, state, dt);
                 // Focused learns nothing about the beat: it breathes at the free rate, with no beat punch below and
-                // kicks from the swell.
-                freeBreath = focused ? (freeBreath + dt / bassInkConfig.motion.freeBreathingSeconds) % 1 : lockedBreath;
-                const breathing = focused ? freeBreath : lockedBreath;
-                // The gate trusts the beat exactly when the breathing does, so the two never disagree about the tempo.
+                // kicks from the hub's kick layer. The clock is set to the shown breath (its only write outside
+                // advance), so back in the standard look it starts from there and its bounded correction brings it onto
+                // the beat over the next breaths instead of jumping.
+                if (focused) {
+                    freeBreath = (freeBreath + dt / bassInkConfig.motion.freeBreathingSeconds) % 1;
+                    clock.phase = freeBreath;
+                } else {
+                    freeBreath = lockedBreath;
+                }
+                const breathing = freeBreath;
                 lastGateRaw = source ? hub.snapshot.gateBass.pulse : 0;
                 lastGateBass = source ? bump.step(lastGateRaw, dt) : 0;
                 swellFromBump(lastGateBass, swellOut);
@@ -639,6 +649,8 @@ export function useBassInkScene(
                     field.write(focusedTargets, dt, switchEaseSeconds > 0);
                 }
                 switchEaseSeconds = Math.max(0, switchEaseSeconds - dt);
+                // The gate trusts the beat exactly when the breathing clock does, so the two never disagree about the
+                // tempo. It steps in both looks (its telemetry), but only the standard look's kicks come from it.
                 stepBassGate(lastGateBass, state, clock.locked, bassGate, gateDt);
                 // The layers are read only in the focused look; the standard look feeds 0, which re-arms the trigger.
                 layerKicks.step(focused ? layersReader.layers.kick : 0, now);
@@ -647,6 +659,9 @@ export function useBassInkScene(
                     kickRing.resync(focused ? layerKicks : bassGate);
                 }
                 const kickFired = kickRing.update(focused ? layerKicks : bassGate, now);
+                if (focused && !kickFired && layerKicks.following) {
+                    kickRing.raiseNewest(layerKicks.bumpTarget);
+                }
                 if (kickFired) {
                     lastKickStrength = kickRing.strengths[(kickRing.count - 1) % kickRing.strengths.length];
                 }
@@ -739,7 +754,9 @@ export function useBassInkScene(
                 // The punch fades with the bass, so a breakdown with the bass pulled out calms down with it.
                 cloud.setSpectrum(field.texture, field.headCoordinate, spectrumSpan);
                 core.setSpectrum(field.texture, field.headCoordinate, spectrumSpan);
-                const punch = focused ? 0 : beatPunch(clock) * Math.min(1, energy.ratio);
+                const punchStep = dt / SWITCH_EASE_SECONDS;
+                punchShare = focused ? Math.max(0, punchShare - punchStep) : Math.min(1, punchShare + punchStep);
+                const punch = punchShare > 0 ? beatPunch(clock) * Math.min(1, energy.ratio) * punchShare : 0;
                 // The core takes the same swell with more weight in the focused look, so the two shapes move in step but
                 // look like two materials. The standard look keeps the core on the raw swell, and holds the body there so
                 // the focused look picks up without a jump; for the ease after a switch the body keeps following, so the

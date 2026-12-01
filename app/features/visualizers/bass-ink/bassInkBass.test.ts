@@ -43,6 +43,24 @@ describe('LayerKicks', () => {
         expect(kicks.bumpCount).toBe(2);
     });
 
+    it('follows the hit up to its peak for kickFollowSeconds, then holds it', () => {
+        const { kickFollowSeconds } = bassInkSceneConfig.bass;
+        const kicks = new LayerKicks();
+        kicks.step(0, 0);
+        kicks.step(0.3, 0.01);
+        expect(kicks.following).toBe(true);
+        expect(kicks.bumpTarget).toBe(0.3);
+        kicks.step(0.9, 0.01 + kickFollowSeconds / 2);
+        expect(kicks.bumpTarget).toBe(0.9);
+        // Falling does not lower it, and past the window nothing raises it.
+        kicks.step(0.5, 0.01 + kickFollowSeconds * 0.9);
+        expect(kicks.bumpTarget).toBe(0.9);
+        kicks.step(1, 0.01 + kickFollowSeconds * 1.5);
+        expect(kicks.following).toBe(false);
+        expect(kicks.bumpTarget).toBe(0.9);
+        expect(kicks.bumpCount).toBe(1);
+    });
+
     it('ignores a bad level or time, and caps the strength at 1', () => {
         const kicks = new LayerKicks();
         kicks.step(Number.NaN, 0);

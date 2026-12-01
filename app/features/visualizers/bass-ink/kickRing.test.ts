@@ -29,6 +29,22 @@ describe('KickRing', () => {
         expect(ring.count).toBe(1);
     });
 
+    it("raises the newest kick's strength, never lowers it, and does nothing before the first kick", () => {
+        const ring = new KickRing();
+        ring.raiseNewest(1);
+        expect(Array.from(ring.strengths).every((s) => s === 0)).toBe(true);
+        ring.update(gate(0, 0.3), 0);
+        ring.update(gate(1, 0.3), 0.1);
+        expect(ring.strengths[0]).toBeCloseTo(0.3, 6);
+        ring.raiseNewest(0.8);
+        expect(ring.strengths[0]).toBeCloseTo(0.8, 6);
+        ring.raiseNewest(0.5);
+        ring.raiseNewest(Number.NaN);
+        expect(ring.strengths[0]).toBeCloseTo(0.8, 6);
+        ring.raiseNewest(4);
+        expect(ring.strengths[0]).toBe(1);
+    });
+
     it('starts with empty slots', () => {
         const ring = new KickRing();
         expect(ring.count).toBe(0);

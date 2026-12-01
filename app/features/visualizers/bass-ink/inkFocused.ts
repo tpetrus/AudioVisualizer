@@ -5,7 +5,7 @@ import type { BandLevels } from '~/features/visualizers/shared/bandLevels';
 // spectrum, the cloud reacts to the hub's salience-gated musical layers. All steps are pure and allocation-free; the
 // scene owns the buffers and passes them in.
 
-// The shell and the core move as one body: both grow and shrink with the same bass swell, beat punch and breathing, and
+// The shell and the core move as one body: both grow and shrink with the same bass swell and breathing, and
 // a kick's shockwave reaches both rims at the same moment (InkCloud.setResponse). The shell's outline used to follow
 // the layers on its own (a hill per layer, lifts from the kick, the bassline and the swell); the core rose while the
 // shell fell and the other way round, so the user asked for the two to act on the same data in the same way. All the

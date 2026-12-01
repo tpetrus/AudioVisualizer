@@ -70,6 +70,7 @@ export const bassInkSceneConfig = {
         kickArm: 0.25,
         kickRearm: 0.15,
         kickMinIntervalSeconds: 0.2,
+        kickFollowSeconds: 0.06,
     },
     wave: {
         // Kick shockwave: world units per second the front travels, so it crosses the cloud in about a second.

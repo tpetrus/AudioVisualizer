@@ -325,6 +325,17 @@ case the user describes (the gate holding a wrong lock until the next song chang
 The kick layer's cost is imyourgirl, where some beats carry no kick-like hit (49 of 72 in the mix's first song, 44 of
 64 alone).
 
+Limits:
+
+- The set director still reads the tracker (song changes, novelty, band onsets, chroma), so the shape changes and the
+  build and drop timing still follow its song-change detection. It paces the set over seconds rather than reacting to
+  each beat.
+- After a switch to the focused look, or a new source, the kick layer judges hits against its own last few seconds
+  (its mean takes about 4 s), so the first seconds can miss or add a kick.
+- Switching back to the standard look neither jumps the breath (the clock is set to the focused look's free breath
+  and its bounded correction leads it onto the beat) nor steps the punch (it ramps in over 0.5 s).
+- Whether this cures what the user saw is not yet shown: the clean cut above did not reproduce it.
+
 ## Trio color wave on the hub layers (2026-11-30)
 
 Trio gained the same `Focused` switch (default on, `trioFocused.ts`): each sheet keeps its spectrum shape, but what its

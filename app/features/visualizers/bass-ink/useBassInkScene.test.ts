@@ -13,7 +13,6 @@ import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAu
 import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import { getActivePlayback, type FilePlayback } from '~/features/audio/devFileSource';
 import * as bassInkBass from './bassInkBass';
-import * as motionClock from './motionClock';
 import { bassInkConfig } from './bassInkConfig';
 import { bassInkControls, type BassInkControlValues } from './bassInkControls';
 import { MAX_HUE_CYCLES_PER_SECOND } from './bassInkColor';
@@ -2414,23 +2413,81 @@ describe('useBassInkScene', () => {
         });
 
         it('learns nothing about the beat in the focused look: no beat punch, and a free breath', () => {
-            const punch = vi.spyOn(motionClock, 'beatPunch').mockReturnValue(1);
-            const { frame, valuesRef } = mountFocused();
-            for (let i = 0; i < 40; i++) frame();
-            expect(currentCloud().setPunch.mock.calls.at(-1)![0]).toBe(0);
+            const { frame, tracker, valuesRef } = mountFocused();
+            // A tracker locked on 140 bpm: the standard look would breathe one bar per 1.7 s and punch on the beat.
+            tracker.state.bpm = 140;
+            tracker.state.beatsPerBar = 4;
+            tracker.state.beatPhase = 0.3;
+            tracker.state.barPhase = 0.3;
+            tracker.state.tempoConfidence = 0.9;
+            const breathOf = () => currentCloud().update.mock.calls.at(-1)![1] as number;
+            const punches: number[] = [];
+            for (let i = 0; i < 150; i++) {
+                frame(16);
+                punches.push(currentCloud().setPunch.mock.calls.at(-1)![0] as number);
+            }
+            // Past the switch's ease there is no punch at all.
+            expect(Math.max(...punches.slice(40))).toBe(0);
             expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBe(0);
             // The breath runs at the free rate, one every freeBreathingSeconds, whatever the tracker says.
-            const breathOf = () => currentCloud().update.mock.calls.at(-1)![1] as number;
             const before = breathOf();
+            frame(16);
+            expect((breathOf() - before + 1) % 1).toBeCloseTo(0.016 / bassInkConfig.motion.freeBreathingSeconds, 5);
+
+            // Back to the standard look: the breath goes on from where it was, then the clock leads it onto the beat;
+            // the punch comes back over the switch's ease rather than at once.
+            const last = breathOf();
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame(16);
+            const jump = Math.abs(((breathOf() - last + 1.5) % 1) - 0.5);
+            expect(jump).toBeLessThan(0.02);
+            const backPunches: number[] = [];
+            for (let i = 0; i < 240; i++) {
+                frame(16);
+                backPunches.push(currentCloud().setPunch.mock.calls.at(-1)![0] as number);
+            }
+            expect(Math.max(...backPunches.slice(0, 5))).toBeLessThan(0.2);
+            expect(Math.max(...backPunches)).toBeGreaterThan(0.5);
+            expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBe(currentCloud().setPunch.mock.calls.at(-1)![0]);
+        });
+
+        it('takes kicks only from its own source: the kick layer when focused, the bass gate in the standard look', () => {
+            const { frame, layers, valuesRef } = mountFocused();
+            const kicks = () => readProbe()[10];
+            for (let i = 0; i < 5; i++) frame();
+            const start = kicks();
+            // A gate pulse is no kick in the focused look.
+            gateScript.pulse = true;
             frame();
-            const step = (breathOf() - before + 1) % 1;
-            expect(step).toBeCloseTo(0.016 / bassInkConfig.motion.freeBreathingSeconds, 4);
-            // The standard look punches on the beat as before.
+            expect(kicks()).toBe(start);
+            // The kick layer is no kick in the standard look.
             valuesRef.current = { ...valuesRef.current, focused: false };
             frame();
-            expect(currentCloud().setPunch.mock.calls.at(-1)![0]).toBeGreaterThan(0);
-            expect(currentCore().setPunch.mock.calls.at(-1)![0]).toBe(currentCloud().setPunch.mock.calls.at(-1)![0]);
-            punch.mockRestore();
+            layers.set({ kick: 1 });
+            frame();
+            expect(kicks()).toBe(start);
+            gateScript.pulse = true;
+            frame();
+            expect(kicks()).toBe(start + 1);
+        });
+
+        it("follows a kick-layer hit up to its peak for a moment, so the shockwave is the hit's strength", () => {
+            const { frame, layers } = mountFocused();
+            layers.rest();
+            for (let i = 0; i < 5; i++) frame();
+            layers.set({ kick: 0.3 });
+            frame(16);
+            const slot = () => (readProbe()[10] - 1) % 8;
+            const strengthOf = () => lastUpdate().kicks.strengths[slot()];
+            expect(strengthOf()).toBeCloseTo(0.3, 6);
+            layers.set({ kick: 0.9 });
+            frame(16);
+            expect(strengthOf()).toBeCloseTo(0.9, 6);
+            // After the follow window it no longer rises.
+            for (let i = 0; i < 6; i++) frame(16);
+            layers.set({ kick: 1 });
+            frame(16);
+            expect(strengthOf()).toBeCloseTo(0.9, 6);
         });
 
         it("starts a kick on each hit of the hub's kick layer in the focused look, and never on a switch", () => {

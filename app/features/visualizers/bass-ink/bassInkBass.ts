@@ -18,13 +18,16 @@ export interface BassSwell {
 // a bass note that starts before the beat raised it early and a kick landing on a sounding note raised nothing (on
 // drums-128 the swell's kicks hit 17 of 63 beats with 14 off; the kick layer fires on each of its kicks, which fall on
 // every other beat, with none off). A kick starts when the layer rises through `kickArm` after falling below
-// `kickRearm`, at most every kickMinIntervalSeconds. It has the gate's shape (KickRing reads bumpCount, bumpTarget and
+// `kickRearm`, at most every kickMinIntervalSeconds, and for kickFollowSeconds after it its strength follows the layer up,
+// so it is the hit's peak rather than its first frame (as the cubes' rings do). It has the gate's shape (KickRing reads bumpCount, bumpTarget and
 // weight), so the ring takes either.
 export class LayerKicks {
     bumpCount = 0;
     // The layer's value when the newest kick started, 0..1.
     bumpTarget = 0;
     readonly weight = 1;
+    // True while the newest kick's strength still follows the layer up (the scene raises the ring's slot with it).
+    following = false;
     private armed = true;
     private previous = 0;
     private lastFire = -Infinity;
@@ -34,7 +37,7 @@ export class LayerKicks {
         if (!Number.isFinite(level) || !Number.isFinite(nowSeconds)) {
             return;
         }
-        const { kickArm, kickRearm, kickMinIntervalSeconds } = bassInkSceneConfig.bass;
+        const { kickArm, kickRearm, kickMinIntervalSeconds, kickFollowSeconds } = bassInkSceneConfig.bass;
         const rose = this.previous < kickArm && level >= kickArm;
         this.previous = level;
         if (level < kickRearm) {
@@ -45,6 +48,12 @@ export class LayerKicks {
             this.lastFire = nowSeconds;
             this.bumpTarget = Math.min(1, level);
             this.bumpCount++;
+            this.following = true;
+            return;
+        }
+        this.following = nowSeconds - this.lastFire <= kickFollowSeconds;
+        if (this.following) {
+            this.bumpTarget = Math.max(this.bumpTarget, Math.min(1, level));
         }
     }
 }
