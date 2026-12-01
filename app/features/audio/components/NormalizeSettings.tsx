@@ -1,13 +1,14 @@
 import { useId } from 'react';
 import { useAudio } from '../audioEngineContext';
 import type { NormalizeSettings as NormalizeOptions } from '../types';
-import { Button, Range } from '~/components/ui';
+import { Button, Range, SettingRow, settingHintId } from '~/components/ui';
 import { useNormalizeOptions } from '../useAudioState';
 
 interface NormalizeSlider {
     key: keyof NormalizeOptions;
     label: string;
-    help: string;
+    hint: string;
+    info: string;
     min: number;
     max: number;
     step: number;
@@ -22,7 +23,8 @@ const SLIDERS: readonly NormalizeSlider[] = [
         max: 1,
         step: 0.05,
         unit: '',
-        help: 'How loud the audio is scaled to. Higher makes the visualization bigger overall.',
+        hint: 'How loud the audio is scaled to.',
+        info: 'Higher makes the visualization bigger overall.',
     },
     {
         key: 'maxGain',
@@ -31,7 +33,8 @@ const SLIDERS: readonly NormalizeSlider[] = [
         max: 32,
         step: 1,
         unit: 'x',
-        help: 'Upper limit on amplification. Lower it if quiet sources get too noisy.',
+        hint: 'Upper limit on amplification.',
+        info: 'Lower it if quiet sources get too noisy.',
     },
     {
         key: 'peakHold',
@@ -40,7 +43,8 @@ const SLIDERS: readonly NormalizeSlider[] = [
         max: 10,
         step: 0.5,
         unit: ' s',
-        help: 'How long a loud moment keeps the volume turned down. Longer is steadier; shorter reacts faster.',
+        hint: 'How long a loud moment holds the volume down.',
+        info: 'Longer is steadier; shorter reacts faster.',
     },
     {
         key: 'releaseTime',
@@ -49,7 +53,8 @@ const SLIDERS: readonly NormalizeSlider[] = [
         max: 2,
         step: 0.05,
         unit: ' s',
-        help: 'How quickly the volume comes back up after quiet passages. Shorter can sound pumpy.',
+        hint: 'How quickly the volume comes back up.',
+        info: 'Applies after quiet passages. Shorter can sound pumpy.',
     },
     {
         key: 'noiseFloor',
@@ -58,50 +63,53 @@ const SLIDERS: readonly NormalizeSlider[] = [
         max: 0.05,
         step: 0.001,
         unit: '',
-        help: 'Input quieter than this counts as silence and is not boosted.',
+        hint: 'Quieter input counts as silence.',
+        info: 'Input quieter than this counts as silence and is not boosted.',
     },
 ];
 
-// Tuning for the automatic gain control, saved by the engine.
+// Tuning for the automatic gain control, saved by the engine. It has no disclosure of its own: the Advanced section in
+// the source dialog hides it, and a disclosure inside a disclosure is hard to use.
 export function NormalizeSettings() {
     const engine = useAudio();
     const options = useNormalizeOptions();
     const idPrefix = useId();
 
     return (
-        <details className="mb-3">
-            <summary className="text-sm">Normalization settings</summary>
-            <div className="pt-2">
-                {SLIDERS.map((slider) => {
-                    const id = `${idPrefix}-${slider.key}`;
-                    return (
-                        <div key={slider.key} className="mb-2">
-                            <div className="flex justify-between text-sm">
-                                <label htmlFor={id}>{slider.label}</label>
-                                <span>
-                                    {options[slider.key]}
-                                    {slider.unit}
-                                </span>
-                            </div>
-                            <Range
-                                id={id}
-                                className="w-full"
-                                min={slider.min}
-                                max={slider.max}
-                                step={slider.step}
-                                value={options[slider.key]}
-                                onChange={(event) =>
-                                    engine.updateNormalizeOptions({ [slider.key]: Number(event.currentTarget.value) })
-                                }
-                            />
-                            <div className="text-sm text-text-muted">{slider.help}</div>
-                        </div>
-                    );
-                })}
+        <div className="flex flex-col gap-3">
+            <h3 className="text-xs font-medium text-text-muted">Volume tuning</h3>
+            {SLIDERS.map((slider) => {
+                const id = `${idPrefix}-${slider.key}`;
+                return (
+                    <SettingRow
+                        key={slider.key}
+                        label={slider.label}
+                        controlId={id}
+                        hint={slider.hint}
+                        info={slider.info}
+                        value={`${options[slider.key]}${slider.unit}`}
+                        stacked
+                    >
+                        <Range
+                            id={id}
+                            className="w-full"
+                            aria-describedby={settingHintId(id)}
+                            min={slider.min}
+                            max={slider.max}
+                            step={slider.step}
+                            value={options[slider.key]}
+                            onChange={(event) =>
+                                engine.updateNormalizeOptions({ [slider.key]: Number(event.currentTarget.value) })
+                            }
+                        />
+                    </SettingRow>
+                );
+            })}
+            <div>
                 <Button variant="secondary" size="sm" onClick={() => engine.resetNormalizeOptions()}>
                     Reset to defaults
                 </Button>
             </div>
-        </details>
+        </div>
     );
 }

@@ -117,6 +117,10 @@ describe('AudioSourceDialog', () => {
 
             expect(screen.getByRole('switch', { name: 'Normalize volume' })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+            // The tuning sits in one Advanced section that starts closed.
+            const advanced = document.querySelector('details[data-settings-disclosure="advanced"]');
+            expect(advanced).not.toBeNull();
+            expect(advanced).not.toHaveAttribute('open');
             expect(screen.queryByText(/Choose where the audio should come from/)).not.toBeInTheDocument();
         });
 

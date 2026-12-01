@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAudioEngine } from '~/test/fakeEngines';
-import { asWebAudio } from '~/test/fakeWebAudio';
+import { asWebAudio, installFakeWebAudio } from '~/test/fakeWebAudio';
 import { renderWithProviders } from '~/test/renderWithProviders';
+import { AudioProvider } from '../AudioProvider';
+import { AudioEngine } from '../audioEngine';
 import { METER_INTERVAL_MS } from '../useLevelMeter';
 import { ActiveSourcePanel } from './ActiveSourcePanel';
 
@@ -112,22 +114,50 @@ describe('ActiveSourcePanel', () => {
         expect(toggle).not.toBeChecked();
     });
 
-    it('includes the normalization settings', () => {
+    it('keeps the switch name, with one short hint wired to it', () => {
         renderPanel();
 
-        expect(screen.getByText('Normalization settings')).toBeInTheDocument();
-        fireEvent.change(screen.getByLabelText('Target level'), { target: { value: '0.9' } });
-        expect(screen.getByLabelText('Target level')).toHaveValue('0.9');
+        const toggle = screen.getByRole('switch', { name: 'Normalize volume' });
+        const hint = document.getElementById(toggle.getAttribute('aria-describedby') ?? '');
+        expect(hint).toHaveTextContent('Evens out quiet and loud audio.');
     });
 
-    it('includes the sync offset setting after the normalization settings', () => {
-        const { engine } = renderPanel();
+    it('puts the tuning in one Advanced section that starts closed and names timing', () => {
+        const { container } = renderPanel();
 
-        const normalization = screen.getByText('Normalization settings');
-        const sync = screen.getByText('Sync');
-        expect(normalization.compareDocumentPosition(sync) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        fireEvent.change(screen.getByLabelText('Visual timing'), { target: { value: '30' } });
+        const advanced = container.querySelectorAll('details[data-settings-disclosure="advanced"]');
+        expect(advanced).toHaveLength(1);
+        expect(advanced[0]).not.toHaveAttribute('open');
+        expect(screen.getByText('Advanced')).toBeInTheDocument();
+        // Sync timing is only reachable through this section, so its hint must say so.
+        expect(screen.getByText('Volume tuning and sync timing')).toBeInTheDocument();
+        // Nothing is nested in it except the small info disclosures under hints.
+        expect(advanced[0].querySelectorAll('details:not([data-settings-disclosure="info"])')).toHaveLength(0);
+    });
+
+    it('includes the normalization settings, before the sync offset, inside Advanced', () => {
+        const { engine, container } = renderPanel();
+        const advanced = container.querySelector('details[data-settings-disclosure="advanced"]') as HTMLElement;
+
+        const target = screen.getByLabelText('Target level');
+        const sync = screen.getByLabelText('Visual timing');
+        expect(advanced).toContainElement(target);
+        expect(advanced).toContainElement(sync);
+        expect(target.compareDocumentPosition(sync) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.change(target, { target: { value: '0.9' } });
+        expect(target).toHaveValue('0.9');
+        fireEvent.change(sync, { target: { value: '30' } });
         expect(engine.setSyncOffsetMs).toHaveBeenCalledWith(30);
+    });
+
+    it('resets the tuning and the timing from inside Advanced', async () => {
+        const { user, engine } = renderPanel();
+
+        await user.click(screen.getByText('Advanced'));
+        await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+        expect(engine.resetNormalizeOptions).toHaveBeenCalledTimes(1);
+        await user.click(screen.getByRole('button', { name: 'Reset' }));
+        expect(engine.setSyncOffsetMs).toHaveBeenLastCalledWith(0);
     });
 
     it('lets the user pick another source or finish', async () => {
@@ -138,5 +168,55 @@ describe('ActiveSourcePanel', () => {
 
         await user.click(screen.getByRole('button', { name: 'Done' }));
         expect(onDone).toHaveBeenCalledTimes(1);
+    });
+});
+
+// Uses the real engine, so the keys checked here are the ones storage.ts writes; a settings redesign must not move them.
+describe('ActiveSourcePanel persistence', () => {
+    beforeEach(() => {
+        installFakeWebAudio();
+        localStorage.clear();
+    });
+
+    afterEach(() => {
+        localStorage.clear();
+    });
+
+    function renderReal() {
+        render(
+            <AudioProvider engine={new AudioEngine()}>
+                <ActiveSourcePanel onChooseSource={() => undefined} onDone={() => undefined} />
+            </AudioProvider>,
+        );
+        return userEvent.setup();
+    }
+
+    it('saves the normalize switch under its existing key', async () => {
+        const user = renderReal();
+
+        await user.click(screen.getByRole('switch', { name: 'Normalize volume' }));
+
+        expect(localStorage.getItem('audioVisualizer.normalize')).toBe('false');
+    });
+
+    it('saves a normalize option under its existing key and clears it on reset', async () => {
+        const user = renderReal();
+
+        fireEvent.change(screen.getByLabelText('Maximum boost'), { target: { value: '8' } });
+        expect(JSON.parse(localStorage.getItem('audioVisualizer.normalizeSettings') ?? 'null')).toMatchObject({
+            maxGain: 8,
+        });
+
+        await user.click(screen.getByText('Advanced'));
+        await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+        expect(localStorage.getItem('audioVisualizer.normalizeSettings')).toBeNull();
+    });
+
+    it('saves the sync offset under its existing key', () => {
+        renderReal();
+
+        fireEvent.change(screen.getByLabelText('Visual timing'), { target: { value: '40' } });
+
+        expect(localStorage.getItem('audioVisualizer.syncOffsetMs')).toBe('40');
     });
 });
