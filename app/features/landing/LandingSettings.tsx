@@ -27,11 +27,11 @@ export function LandingSettings({ onDialogOpenChange }: LandingSettingsProps) {
             {dialogOpen && <AudioSourceDialog dismissible onClose={() => setOpen(false)} />}
             <SettingsGroup title="Settings">
                 <SettingRow label="Audio" className="min-h-11">
-                    <span className="flex items-center gap-2 text-sm text-text">
+                    <span className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap text-text">
                         {/* The word beside it carries the state; the dot is decoration. */}
                         <span
                             aria-hidden="true"
-                            className={`size-2 rounded-full ${capturing ? 'bg-accent' : 'border border-text-muted'}`}
+                            className={`size-2 rounded-full ${capturing ? 'bg-success' : 'border border-text-muted'}`}
                         />
                         {capturing ? 'Audio on' : 'No audio'}
                     </span>
