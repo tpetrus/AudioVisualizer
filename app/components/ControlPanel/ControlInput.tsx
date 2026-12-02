@@ -1,4 +1,4 @@
-import { Range, Select } from '~/components/ui';
+import { CheckboxInput, Range, Select } from '~/components/ui';
 import styles from './ControlPanel.module.css';
 import type { ControlDefinition, ControlValue } from './controls';
 
@@ -24,9 +24,7 @@ export function ControlInput({ definition, value, onChange }: ControlInputProps)
             );
         case 'checkbox':
             return (
-                <input
-                    type="checkbox"
-                    className="accent-accent"
+                <CheckboxInput
                     id={definition.key}
                     checked={Boolean(value)}
                     onChange={(event) => onChange(event.currentTarget.checked)}

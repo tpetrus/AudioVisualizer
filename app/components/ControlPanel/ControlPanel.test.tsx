@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '~/test/renderWithProviders';
 import { ControlPanel } from './ControlPanel';
 import type { ControlDefinition } from './controls';
@@ -124,6 +124,60 @@ describe('ControlPanel', () => {
         await waitFor(() => expect(response).not.toHaveAttribute('open'));
     });
 
+    it('renders each section as a settings disclosure and keeps its open state across re-renders', async () => {
+        const { user, container } = await openPanel();
+        const sections = Array.from(container.querySelectorAll('details'));
+        expect(sections).toHaveLength(2);
+        sections.forEach((section) => expect(section).toHaveAttribute('data-settings-disclosure', 'section'));
+
+        await user.click(within(sections[1]).getByText('Look'));
+        await waitFor(() => expect(sections[1]).toHaveAttribute('open'));
+
+        // A change elsewhere re-renders the panel; the sections must stay as the user left them.
+        fireEvent.change(screen.getByLabelText('Sensitivity'), { target: { value: '1.5' } });
+        expect(sections[0]).toHaveAttribute('open');
+        expect(sections[1]).toHaveAttribute('open');
+    });
+
+    it('shows the changed count as a badge inside the section summary', async () => {
+        const { container } = await openPanel();
+        fireEvent.change(screen.getByLabelText('Sensitivity'), { target: { value: '1.5' } });
+        const summary = container.querySelector('details > summary') as HTMLElement;
+        const badge = within(summary).getByText('1 changed');
+        expect(badge.closest('[title]')).toHaveAttribute('title', 'Settings changed from their defaults');
+    });
+
+    it('renders each control as a row with a range value and a reset action', async () => {
+        const { user, container } = await openPanel();
+        const rows = Array.from(container.querySelectorAll('[data-setting-row]'));
+        expect(rows).toHaveLength(5);
+        expect(within(rows[0] as HTMLElement).getByText('1')).toBeInTheDocument();
+        expect(within(rows[0] as HTMLElement).getByLabelText('Reset Sensitivity to default')).toBeInTheDocument();
+
+        await user.click(screen.getByText('Look'));
+        await waitFor(() => expect(container.querySelectorAll('[data-setting-row]')).toHaveLength(5));
+        // The checkbox and color rows show no value, only a (hidden) reset.
+        const bump = screen.getByLabelText('Bass bump').closest('[data-setting-row]') as HTMLElement;
+        expect(within(bump).getByLabelText('Reset Bass bump to default')).toHaveStyle({ visibility: 'hidden' });
+        const tint = screen.getByLabelText('Tint').closest('[data-setting-row]') as HTMLElement;
+        expect(within(tint).queryByText('#ff0000')).not.toBeInTheDocument();
+    });
+
+    it('focuses a control when its label is clicked', async () => {
+        const { user } = await openPanel();
+        await user.click(screen.getByText('Sensitivity'));
+        expect(screen.getByLabelText('Sensitivity')).toHaveFocus();
+    });
+
+    it('keeps the footer inside the settings group', async () => {
+        await openPanel();
+        const group = screen.getByRole('group', { name: 'Settings' });
+        expect(within(group).getByRole('button', { name: 'Reset all' })).toBeInTheDocument();
+        expect(within(group).getByRole('button', { name: 'Audio settings' })).toBeInTheDocument();
+        expect(within(group).getByRole('checkbox', { name: /performance stats/i })).toBeInTheDocument();
+        expect(within(group).getByRole('checkbox', { name: /rhythm stats/i })).toBeInTheDocument();
+    });
+
     it('shows every control of a section with its label and current value', async () => {
         const { user } = await openPanel();
         expect(screen.getByLabelText('Sensitivity')).toHaveValue('1');
@@ -244,7 +298,7 @@ describe('ControlPanel', () => {
         await user.click(screen.getByRole('button', { name: /settings/i }));
 
         await user.click(screen.getByRole('button', { name: 'Audio settings' }));
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'Close' }));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -294,7 +348,7 @@ describe('ControlPanel', () => {
         await user.click(screen.getByRole('button', { name: 'Audio settings' }));
         expect(screen.getByText('Rendering')).toBeInTheDocument();
         expect(screen.getByText('Rhythm')).toBeInTheDocument();
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
 
         rerender(<Harness fullscreenActive onToggleFullscreen={() => {}} />);
         expect(screen.getByRole('checkbox', { name: /performance stats/i, hidden: true })).not.toBeVisible();
@@ -307,7 +361,7 @@ describe('ControlPanel', () => {
         expect(screen.getByRole('checkbox', { name: /rhythm stats/i })).toBeChecked();
         expect(screen.getByText('Rendering')).toBeInTheDocument();
         expect(screen.getByText('Rhythm')).toBeInTheDocument();
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
     });
 });
 
@@ -359,5 +413,81 @@ describe('ControlPanel select control', () => {
         await user.click(screen.getByLabelText('Reset Dance mode to default'));
         expect(box).toHaveValue('calm');
         expect(screen.queryByText(/changed/)).not.toBeInTheDocument();
+    });
+});
+
+// With motion allowed, the panel opens and closes in steps (see the comment in ControlPanel): it pins the bar's width,
+// widens, then mounts the contents; closing fades them, then narrows back to the pinned width. jsdom has no
+// matchMedia, which the panel reads as "no motion", so these tests provide one, and fake the frame and timer clocks.
+describe('ControlPanel open and close animation', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+        window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        delete (window as { matchMedia?: unknown }).matchMedia;
+    });
+
+    const toggle = () => screen.getByRole('button', { name: /Settings|Close/ });
+    const panel = () => toggle().closest('[class*="panel"]') as HTMLElement;
+    const frame = () => act(() => vi.advanceTimersByTime(20));
+    const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+    it('pins the bar width, widens, then shows the contents; closing fades them, then narrows', () => {
+        renderWithProviders(<Harness />);
+
+        fireEvent.click(toggle());
+        // Pinned: the bar's own width, with transitions off, and nothing mounted yet.
+        expect(panel().style.transition).toBe('none');
+        expect(screen.queryByRole('button', { name: 'Reset all' })).not.toBeInTheDocument();
+        frame();
+        expect(panel().style.width).toBe('');
+        expect(screen.queryByRole('button', { name: 'Reset all' })).not.toBeInTheDocument();
+        frame();
+        expect(screen.getByRole('button', { name: '✕ Close' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Reset all' })).toBeInTheDocument();
+
+        fireEvent.click(toggle());
+        // Fading: the contents stay while they fade, and the button already offers to open again.
+        expect(screen.getByRole('button', { name: '☰ Settings' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Reset all' })).toBeInTheDocument();
+        wait(200);
+        // Narrowing: the contents are gone and the width animates back to the pinned one.
+        expect(screen.queryByRole('button', { name: 'Reset all' })).not.toBeInTheDocument();
+        expect(panel().style.transition).toBe('');
+        wait(200);
+        expect(panel().style.width).toBe('');
+    });
+
+    it('reverses a close while it fades or narrows, and cancels an open while it pins', () => {
+        renderWithProviders(<Harness />);
+        fireEvent.click(toggle());
+        frame();
+        frame();
+
+        // A click while fading keeps it open.
+        fireEvent.click(toggle());
+        fireEvent.click(toggle());
+        wait(400);
+        expect(screen.getByRole('button', { name: 'Reset all' })).toBeInTheDocument();
+
+        // A click while narrowing widens it again and brings the contents back.
+        fireEvent.click(toggle());
+        wait(200);
+        fireEvent.click(toggle());
+        frame();
+        expect(screen.getByRole('button', { name: 'Reset all' })).toBeInTheDocument();
+
+        // A click while pinning closes it before anything mounts.
+        fireEvent.click(toggle());
+        wait(400);
+        fireEvent.click(toggle());
+        fireEvent.click(toggle());
+        frame();
+        frame();
+        expect(screen.queryByRole('button', { name: 'Reset all' })).not.toBeInTheDocument();
+        expect(panel().style.width).toBe('');
     });
 });
