@@ -8,7 +8,7 @@ export function Select({ className, ref, ...rest }: SelectProps) {
         <select
             ref={ref}
             className={[
-                'rounded-ui border border-border bg-surface-2 px-2 py-1 text-sm text-text disabled:opacity-50 [&_option]:bg-surface-2 [&_option]:text-text',
+                'rounded-ui bg-surface-2 px-2 py-1 text-sm text-text disabled:opacity-50 [&_option]:bg-surface-2 [&_option]:text-text',
                 className,
             ]
                 .filter(Boolean)

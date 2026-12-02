@@ -6,7 +6,7 @@ import { Badge } from './Badge';
 describe('Badge', () => {
     it('defaults to the neutral tone', () => {
         render(<Badge>2 changed</Badge>);
-        expect(screen.getByText('2 changed')).toHaveClass('border-border', 'text-text-muted');
+        expect(screen.getByText('2 changed')).toHaveClass('bg-surface-2', 'text-text-muted');
     });
 
     it('styles the accent and warning tones and appends className', () => {

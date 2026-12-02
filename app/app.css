@@ -29,16 +29,77 @@
     --color-border: #3d3d3d;
     --color-text: #f2f2f2;
     --color-text-muted: #a8a8a8;
-    /* White text on the accent stays above 4.5:1, so primary buttons are readable; accent-text is the lighter blue
-       for accent-colored text and the focus ring on the dark surfaces, where the base accent would be too dim. */
-    --color-accent: #2563eb;
-    --color-accent-hover: #1d4ed8;
-    --color-accent-text: #6ea8fe;
+    /* The accent is a lifted tint of the title banner's blue (see brand below): the banner's own blue is too deep for
+       controls, so buttons, switches and sliders use this one and stay in the logo's hue. White text on it is 8.7:1.
+       Hover lightens it further (white stays 6.5:1), so a hover is clearly visible. accent-text is a light tint of the
+       same hue for accent-colored text and the focus ring on the dark surfaces (6.2:1 on surface-1, 5.3:1 on
+       surface-2), where the base accent would be too dim. */
+    --color-accent: #2020e6;
+    --color-accent-hover: #3b3bff;
+    --color-accent-text: #8a8aff;
     --color-success: #22c55e;
     --color-warning: #eab308;
     --color-danger: #f87171;
+    /* The title banner's blue (its lit letter faces, sampled from public/title-banner.png; the accent above is a
+       lifted tint of it), and a brighter tint of it, for the loading orb, so loading looks like the app's own logo. */
+    --color-brand: #0606cc;
+    --color-brand-bright: #3b3bff;
 
     --radius-ui: 4px;
+
+    /* A dialog fades in while rising a few pixels, and leaves the same way. Kept short so it never feels slow. */
+    --animate-dialog-in: dialog-in 180ms ease-out;
+    --animate-dialog-out: dialog-out 140ms ease-in forwards;
+    --animate-fade-in: fade-in 180ms ease-out;
+    --animate-fade-out: fade-out 140ms ease-in forwards;
+
+    @keyframes dialog-in {
+        from {
+            opacity: 0;
+            transform: translateY(8px) scale(0.98);
+        }
+    }
+    @keyframes dialog-out {
+        to {
+            opacity: 0;
+            transform: translateY(8px) scale(0.98);
+        }
+    }
+    @keyframes fade-in {
+        from {
+            opacity: 0;
+        }
+    }
+    @keyframes fade-out {
+        to {
+            opacity: 0;
+        }
+    }
+}
+
+/* Settings accordions open and close by animating their content's height. interpolate-size lets a height transition
+   run to and from auto; a browser without it or ::details-content just opens the accordion at once. The content stays
+   clipped while it grows, which never clips a tooltip: those are fixed to the window. */
+:root {
+    interpolate-size: allow-keywords;
+}
+
+details[data-settings-disclosure]::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+        block-size 200ms ease-out,
+        content-visibility 200ms allow-discrete;
+}
+
+details[data-settings-disclosure][open]::details-content {
+    block-size: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    details[data-settings-disclosure]::details-content {
+        transition: none;
+    }
 }
 
 /* The app has no light theme, so the page and the browser's own widgets (scrollbars, the native option list) are

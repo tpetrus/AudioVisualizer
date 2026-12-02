@@ -7,7 +7,7 @@ export interface SettingsGroupProps {
     children: ReactNode;
     // A row of actions under the settings, set off by a rule.
     footer?: ReactNode;
-    // 'flush' drops the surface, border and padding, for use inside something already surfaced (the control panel).
+    // 'flush' drops the surface and padding, for use inside something already surfaced (the control panel).
     variant?: SettingsGroupVariant;
     headingLevel?: 2 | 3;
     // Keeps the heading for screen readers only, where the surrounding UI already names the group visibly.
@@ -33,14 +33,11 @@ export function SettingsGroup({
         <div
             role="group"
             aria-labelledby={headingId}
-            className={[variant === 'card' ? 'rounded-ui border border-border bg-surface-1 p-3 sm:p-4' : '', className]
+            className={[variant === 'card' ? 'rounded-ui bg-surface-1 p-3 sm:p-4' : '', className]
                 .filter(Boolean)
                 .join(' ')}
         >
-            <Heading
-                id={headingId}
-                className={hideTitle ? 'sr-only' : 'mb-3 text-xs font-medium tracking-wide text-text-muted uppercase'}
-            >
+            <Heading id={headingId} className={hideTitle ? 'sr-only' : 'mb-2 text-sm font-semibold text-text'}>
                 {title}
             </Heading>
             <div className="flex flex-col gap-3">{children}</div>
