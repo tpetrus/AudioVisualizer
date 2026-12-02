@@ -1,7 +1,7 @@
 // Setup guide for capturing the computer's own output on Windows.
 export function StereoMixHelp() {
     return (
-        <details className="mt-3 rounded-ui border border-border bg-surface-2 text-text">
+        <details className="mt-3 rounded-ui bg-surface-2/40 text-text">
             <summary className="px-4 py-2">How do I set up Stereo Mix?</summary>
             <div className="px-4 pb-4 text-sm [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-8 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-8">
                 <p className="mb-1">

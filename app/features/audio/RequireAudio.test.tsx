@@ -72,7 +72,7 @@ describe('RequireAudio', () => {
         renderGuarded(engine);
 
         await act(async () => {});
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
         expect(screen.queryByText('visualizer')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
         expect(screen.getByLabelText('current path')).toHaveTextContent('/cubes');
@@ -84,7 +84,7 @@ describe('RequireAudio', () => {
         renderGuarded(engine);
 
         await act(async () => {});
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
         expect(screen.queryByText('visualizer')).not.toBeInTheDocument();
     });
 
@@ -97,7 +97,7 @@ describe('RequireAudio', () => {
         await user.keyboard('{Escape}');
         await user.click(screen.getByRole('dialog').parentElement as HTMLElement);
 
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
     });
 
     it('goes back to the landing page from the dialog', async () => {
@@ -123,7 +123,7 @@ describe('RequireAudio', () => {
         await user.click(screen.getByRole('button', { name: 'Share audio' }));
 
         expect(screen.getByText('visualizer')).toBeInTheDocument();
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Back to home' })).not.toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'Done' }));
@@ -160,7 +160,7 @@ describe('RequireAudio', () => {
 
         act(() => engine.stopCapture());
 
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
         expect(screen.getByText('visualizer')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Back to home' })).not.toBeInTheDocument();
     });

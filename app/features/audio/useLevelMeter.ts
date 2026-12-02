@@ -9,7 +9,7 @@ const SIGNAL_THRESHOLD = 0.01;
 interface LevelMeter {
     level: number; // 0..1, after normalization: what the visualizations receive
     silent: boolean; // the raw input has been quiet for SILENCE_TIMEOUT_MS
-    trackInfo: string; // label and state of the captured track
+    trackInfo: string; // label of the captured track
 }
 
 const IDLE: LevelMeter = { level: 0, silent: false, trackInfo: '' };

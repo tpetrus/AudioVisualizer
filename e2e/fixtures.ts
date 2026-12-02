@@ -139,7 +139,7 @@ export async function chooseInputDevice(page: Page): Promise<void> {
     await expect(dialog.getByLabel('Audio input device')).toBeVisible();
     await dialog.getByRole('button', { name: 'Start' }).click();
     // The dialog stays open on the live-source summary until it is dismissed.
-    await expect(dialog.getByText('Using:')).toBeVisible();
+    await expect(dialog.getByText('Using', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(dialog).toBeHidden();
 }
@@ -155,7 +155,7 @@ export async function chooseInputDevice(page: Page): Promise<void> {
 export async function chooseScreenCapture(page: Page): Promise<void> {
     const dialog = audioDialog(page);
     await dialog.getByRole('button', { name: 'Share audio' }).click();
-    await expect(dialog.getByText('Using:')).toBeVisible();
+    await expect(dialog.getByText('Using', { exact: true })).toBeVisible();
 }
 
 export function canvasCount(page: Page): Promise<number> {

@@ -34,7 +34,7 @@ describe("RequireAudioLayout route", () => {
     const { user } = renderLayout(engine);
     await act(async () => {});
 
-    expect(screen.getByRole("dialog", { name: "Audio source" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Audio Source" })).toBeInTheDocument();
     expect(screen.queryByText("cubes page")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Back to home" }));

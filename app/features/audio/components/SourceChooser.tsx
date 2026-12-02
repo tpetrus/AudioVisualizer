@@ -69,7 +69,7 @@ export function SourceChooser({ showIntro, onStarted, onBack }: SourceChooserPro
     return (
         <>
             {showIntro && (
-                <p className="text-sm text-text-muted">Choose where the audio should come from to get started.</p>
+                <p className="mb-4 text-sm text-text-muted">Choose where the audio should come from to get started.</p>
             )}
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -80,7 +80,7 @@ export function SourceChooser({ showIntro, onStarted, onBack }: SourceChooserPro
                         "You'll need to do this again after a page refresh."
                     }
                 >
-                    <Button variant="primary" disabled={busy} onClick={startScreenCapture}>
+                    <Button variant="primary" size="lg" disabled={busy} onClick={startScreenCapture}>
                         Share audio
                     </Button>
                 </SourceCard>
@@ -90,7 +90,7 @@ export function SourceChooser({ showIntro, onStarted, onBack }: SourceChooserPro
                     description="Pick a microphone, Stereo Mix or a virtual cable that carries your computer's output. Remembered across refreshes."
                 >
                     {devices.length === 0 ? (
-                        <Button variant="secondary" disabled={busy} onClick={loadDevices}>
+                        <Button variant="secondary" size="lg" disabled={busy} onClick={loadDevices}>
                             Choose device
                         </Button>
                     ) : (
@@ -107,7 +107,7 @@ export function SourceChooser({ showIntro, onStarted, onBack }: SourceChooserPro
                                     </option>
                                 ))}
                             </Select>
-                            <Button variant="primary" disabled={busy} onClick={startDeviceCapture}>
+                            <Button variant="primary" size="lg" disabled={busy} onClick={startDeviceCapture}>
                                 Start
                             </Button>
                         </>
@@ -136,7 +136,7 @@ export function SourceChooser({ showIntro, onStarted, onBack }: SourceChooserPro
             </div>
 
             {error && (
-                <div className="mt-2 text-center text-danger" role="alert">
+                <div className="mt-3 rounded-ui bg-danger/20 p-3 text-sm text-text" role="alert">
                     {error}
                 </div>
             )}
@@ -145,7 +145,7 @@ export function SourceChooser({ showIntro, onStarted, onBack }: SourceChooserPro
 
             {onBack && (
                 <div className="mt-3 text-right">
-                    <Button variant="secondary" onClick={onBack}>
+                    <Button variant="secondary" size="lg" onClick={onBack}>
                         Back
                     </Button>
                 </div>
@@ -161,8 +161,9 @@ interface SourceCardProps {
 }
 
 function SourceCard({ title, description, children }: SourceCardProps) {
+    // The same fill as the dialog's other cards, lighter than a secondary button, so its button stands out.
     return (
-        <div className="flex h-full flex-col rounded-ui border border-border bg-surface-2 p-4 text-text">
+        <div className="flex h-full flex-col rounded-ui bg-surface-2/40 p-4 text-text">
             <h3 className="mb-2 text-base font-medium">{title}</h3>
             <p className="mb-4 flex-grow text-sm text-text-muted">{description}</p>
             {children}
