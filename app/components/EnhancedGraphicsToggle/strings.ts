@@ -2,10 +2,10 @@ export const ENHANCED_GRAPHICS_STRINGS = {
     label: 'Enhanced graphics',
     sectionTitle: 'Graphics',
     recommended: 'Recommended',
-    // The one visible line under the row; the longer description below sits behind the row's info disclosure.
-    hint: 'Needs a strong GPU.',
+    // The landing page's info icon; its tip holds the description below.
+    infoLabel: 'About enhanced graphics',
     description:
-        'Richer lighting, glow and depth for the dancing character, the cubes and the trio color wave. Needs a strong GPU; the dancer downloads up to about 30 MB.',
+        'Richer lighting, glow and depth on visualizations. Needs a strong GPU; May download up to 30 MB depending on visualization.',
     status: {
         loading: 'Loading enhanced assets',
         ready: 'Enhanced graphics on',

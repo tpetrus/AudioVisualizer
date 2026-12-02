@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import styles from './VisualizationCard.module.css';
 import { CARD_IMAGE_HEIGHT, CARD_IMAGE_WIDTH, cardImageSrcSet } from './cardImage';
 
 interface VisualizationCardProps {
@@ -10,9 +11,9 @@ interface VisualizationCardProps {
     priority?: boolean;
 }
 
-// The cards sit in two columns from the sm breakpoint (640px) up, so each image is shown at half the viewport width, and
-// in one column below it. The first row is in view at common sizes, so no card is lazy-loaded.
-const SIZES = '(min-width: 640px) 50vw, 100vw';
+// The cards sit in three columns from the sm breakpoint (640px) up, so each image is shown at a third of the viewport
+// width, and in one column below it. The first row is in view at common sizes, so no card is lazy-loaded.
+const SIZES = '(min-width: 640px) 33vw, 100vw';
 
 export function VisualizationCard({ to, title, image, priority = false }: VisualizationCardProps) {
     const thumbnail = (
@@ -33,18 +34,27 @@ export function VisualizationCard({ to, title, image, priority = false }: Visual
     );
 
     // The caption repeats the title the image's alt already gives, so it is hidden from assistive technology: the
-    // link's and the image's accessible names stay exactly the title.
+    // link's and the image's accessible names stay exactly the title. It is a slanted tag in the title banner's blue,
+    // with heavy, spaced italic capitals and a bright edge stripe, so the cards share the banner's retro look instead of
+    // a plain caption bar. It appears while the card is hovered or keyboard-focused, with the retro animation in
+    // VisualizationCard.module.css, so the images stand alone at rest; on a touch screen, which has no hover, it always
+    // shows.
     const caption = (
         <span
             aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 border-t border-border bg-surface-1/85 px-3 py-1.5 text-base font-semibold text-text"
+            className={`absolute bottom-3 left-3 -skew-x-12 bg-brand px-4 py-1.5 text-sm font-black tracking-[0.2em] text-white uppercase italic shadow-[inset_3px_0_0_var(--color-brand-bright)] ${styles.tag}`}
         >
             {title}
         </span>
     );
 
     return (
-        <Link to={to} className="relative block ring-1 ring-transparent hover:ring-accent">
+        // Hover and keyboard focus fade the card slightly instead of drawing an outline; the focus ring still shows for
+        // keyboard users.
+        <Link
+            to={to}
+            className={`${styles.card} relative block transition-opacity duration-200 hover:opacity-80 focus-visible:opacity-80 motion-reduce:transition-none`}
+        >
             {thumbnail}
             {caption}
         </Link>

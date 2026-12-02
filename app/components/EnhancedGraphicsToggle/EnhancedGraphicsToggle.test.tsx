@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ENHANCED_GRAPHICS_KEY } from '~/features/settings/enhancedGraphicsStore';
-import { EnhancedGraphicsRow, EnhancedGraphicsToggle } from './EnhancedGraphicsToggle';
+import { EnhancedGraphicsInline, EnhancedGraphicsToggle } from './EnhancedGraphicsToggle';
 import { ENHANCED_GRAPHICS_STRINGS } from './strings';
 
 // The hint's capability result is decided here; the probe itself is specced in capability.test.ts.
@@ -16,33 +16,31 @@ afterEach(() => {
 });
 
 describe('EnhancedGraphicsToggle', () => {
-    it('is a switch named Enhanced graphics, off by default, described by the short hint', () => {
+    it('is a switch named Enhanced graphics, off by default, with no On/Off words', () => {
         render(<EnhancedGraphicsToggle />);
         const toggle = screen.getByRole('switch', { name: 'Enhanced graphics' });
 
         expect(toggle).toHaveAttribute('aria-checked', 'false');
-        expect(toggle).toHaveTextContent('Off');
-        expect(toggle).toHaveAccessibleDescription(ENHANCED_GRAPHICS_STRINGS.hint);
+        expect(toggle).not.toHaveTextContent(/\b(On|Off)\b/);
         expect(screen.getAllByRole('switch')).toHaveLength(1);
     });
 
-    it('keeps the long description behind a closed info disclosure', () => {
+    it('keeps the long description in the info icon beside the name, not on the page', () => {
         render(<EnhancedGraphicsToggle />);
-        const info = document.querySelector('details[data-settings-disclosure="info"]');
+        const info = screen.getByRole('button', { name: 'About Enhanced graphics' });
+        const tip = screen.getByRole('tooltip', { hidden: true });
 
-        expect(info).not.toBeNull();
-        expect(info).not.toHaveAttribute('open');
-        expect(info).toHaveTextContent(ENHANCED_GRAPHICS_STRINGS.description);
+        expect(tip).not.toBeVisible();
+        expect(tip).toHaveTextContent(ENHANCED_GRAPHICS_STRINGS.description);
+        expect(info).toHaveAccessibleDescription(ENHANCED_GRAPHICS_STRINGS.description);
+        expect(document.querySelector('details')).toBeNull();
     });
 
-    it('shows and describes the switch by a custom description when one is passed', () => {
+    it('puts a custom description in the info icon instead of the default one', () => {
         render(<EnhancedGraphicsToggle description="Only for this page." />);
 
-        expect(screen.getByText('Only for this page.')).toBeInTheDocument();
-        expect(screen.queryByText(ENHANCED_GRAPHICS_STRINGS.hint)).not.toBeInTheDocument();
+        expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('Only for this page.');
         expect(screen.queryByText(ENHANCED_GRAPHICS_STRINGS.description)).not.toBeInTheDocument();
-        expect(document.querySelector('details')).toBeNull();
-        expect(screen.getByRole('switch')).toHaveAccessibleDescription('Only for this page.');
     });
 
     it('flips and persists with the mouse and with the keyboard', async () => {
@@ -52,7 +50,6 @@ describe('EnhancedGraphicsToggle', () => {
 
         await user.click(toggle);
         expect(toggle).toHaveAttribute('aria-checked', 'true');
-        expect(toggle).toHaveTextContent('On');
         expect(screen.getByRole('switch', { name: 'Enhanced graphics' })).toBe(toggle);
         expect(localStorage.getItem(ENHANCED_GRAPHICS_KEY)).toBe('true');
 
@@ -99,12 +96,26 @@ describe('EnhancedGraphicsToggle', () => {
         expect(group).not.toHaveClass('border');
     });
 
-    it('renders only the row, without a group or heading, as EnhancedGraphicsRow', () => {
-        const { container } = render(<EnhancedGraphicsRow large className="extra" />);
-        // A native <details> also has the group role, so only an explicit role=group counts here.
+    it('renders the compact landing form with the switch, the badge under the name and an info tip, without a group', async () => {
+        const user = userEvent.setup();
+        hint.current = true;
+        const { container } = render(<EnhancedGraphicsInline />);
+
         expect(container.querySelector('[role="group"]')).toBeNull();
         expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-        expect(screen.getByRole('switch', { name: 'Enhanced graphics' })).toHaveClass('min-h-11');
+        const toggle = screen.getByRole('switch', { name: 'Enhanced graphics' });
+        expect(toggle).toHaveClass('h-8');
+        expect(screen.getByText('Recommended')).toBeInTheDocument();
+        expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(ENHANCED_GRAPHICS_STRINGS.description);
+
+        await user.click(toggle);
+        expect(toggle).toHaveAttribute('aria-checked', 'true');
+        expect(localStorage.getItem(ENHANCED_GRAPHICS_KEY)).toBe('true');
+    });
+
+    it('renders the compact form without a badge on a device that is not capable', () => {
+        render(<EnhancedGraphicsInline />);
+        expect(screen.queryByText('Recommended')).not.toBeInTheDocument();
     });
 
     it('shows the Recommended badge only while the hint is true, and never flips the setting', () => {

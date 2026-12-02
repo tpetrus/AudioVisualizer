@@ -50,11 +50,11 @@ describe('LandingPage', () => {
         expect(screen.getByText('More coming soon')).toBeInTheDocument();
     });
 
-    it('lays the cards out in one column, then two from the sm breakpoint, with the strip after the grid', () => {
+    it('lays the cards out in one column, then three from the sm breakpoint, with the strip after the grid', () => {
         renderWithProviders(<LandingPage />, { engine: capturingEngine() });
 
         const grid = screen.getByRole('link', { name: 'Cubes' }).parentElement;
-        expect(grid).toHaveClass('grid', 'grid-cols-1', 'sm:grid-cols-2', 'gap-2', 'p-2');
+        expect(grid).toHaveClass('grid', 'grid-cols-1', 'sm:grid-cols-3', 'gap-2', 'p-2');
         expect(grid).not.toContainElement(screen.getByText('More coming soon'));
     });
 
@@ -75,7 +75,7 @@ describe('LandingPage', () => {
 
             expect(engine.resumeSavedSource).toHaveBeenCalledTimes(1);
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-            expect(screen.getByText('Audio on')).toBeInTheDocument();
+            expect(screen.getByText('Audio connected')).toBeInTheDocument();
         });
     });
 
@@ -89,7 +89,7 @@ describe('LandingPage', () => {
             expect(screen.getByRole('link', { name: 'Cubes' })).toHaveAttribute('href', '/cubes');
             expect(screen.getByRole('link', { name: 'Trio color wave' })).toHaveAttribute('href', '/trio-color-wave');
             expect(screen.getByRole('button', { name: 'Connect audio' })).toBeInTheDocument();
-            expect(screen.queryByText('Audio on')).not.toBeInTheDocument();
+            expect(screen.queryByText('Audio connected')).not.toBeInTheDocument();
         });
 
         it('stays quiet when resuming fails', async () => {
@@ -108,7 +108,7 @@ describe('LandingPage', () => {
             await act(async () => {});
 
             await user.click(screen.getByRole('button', { name: 'Connect audio' }));
-            expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+            expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
             expect(screen.queryByRole('button', { name: 'Back to home' })).not.toBeInTheDocument();
 
             await user.click(screen.getByRole('button', { name: 'Close' }));
@@ -133,7 +133,7 @@ describe('LandingPage', () => {
             await user.click(screen.getByRole('button', { name: 'Done' }));
 
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-            expect(screen.getByText('Audio on')).toBeInTheDocument();
+            expect(screen.getByText('Audio connected')).toBeInTheDocument();
             expect(screen.queryByRole('button', { name: 'Connect audio' })).not.toBeInTheDocument();
         });
     });
@@ -145,7 +145,7 @@ describe('LandingPage', () => {
         await act(async () => {});
 
         await user.click(screen.getByRole('button', { name: 'Audio settings' }));
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'Close' }));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
