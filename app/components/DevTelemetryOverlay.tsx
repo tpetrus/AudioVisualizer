@@ -20,10 +20,11 @@ const SPARK_WIDTH = 200;
 const SPARK_HEIGHT = 40;
 
 // Inline styles only: a new Tailwind class name would grow the production stylesheet even though this is DEV-only.
-// Top left, because the control panel is top right and the performance and rhythm stats sit along the bottom.
+// Top left, because the control panel is top right and the performance and rhythm stats sit along the bottom. It starts
+// below the back arrow's box (12px from the top, 56px tall) with the same 12px gap, so it never covers the arrow.
 const PANEL_STYLE: CSSProperties = {
     position: 'fixed',
-    top: 12,
+    top: 80,
     left: 12,
     zIndex: 10,
     pointerEvents: 'none',

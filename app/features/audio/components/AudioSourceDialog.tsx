@@ -29,7 +29,7 @@ export function AudioSourceDialog({ onClose, dismissible = false, onBackHome }: 
     const showBackHome = onBackHome !== undefined && !dismissible && !capturing;
 
     return (
-        <Dialog title="Audio source" closable={canClose} onClose={close}>
+        <Dialog title="Audio Source" closable={canClose} onClose={close}>
             {choosing ? (
                 <SourceChooser
                     showIntro={!capturing}
@@ -42,7 +42,7 @@ export function AudioSourceDialog({ onClose, dismissible = false, onBackHome }: 
 
             {showBackHome && (
                 <div className="mt-3 text-right">
-                    <Button variant="secondary" onClick={onBackHome}>
+                    <Button variant="secondary" size="lg" onClick={onBackHome}>
                         Back to home
                     </Button>
                 </div>

@@ -299,8 +299,9 @@ export class AudioEngine {
         if (!input?.stream) {
             return input?.label ?? '';
         }
-        const track = input.stream.getAudioTracks()[0];
-        return track ? `${track.label} (${track.readyState}${track.muted ? ', muted' : ''})` : '';
+        // The name only: the source dialog shows whether audio is arriving with its signal dot, and a muted or ended
+        // track arrives silent, so it shows the no-signal state there.
+        return input.stream.getAudioTracks()[0]?.label ?? '';
     }
 
     public stopCapture(): void {

@@ -17,7 +17,7 @@ describe('AudioSourceDialog', () => {
         it('is a modal dialog that starts on the source chooser with the introduction', () => {
             renderWithProviders(<AudioSourceDialog onClose={vi.fn()} />);
 
-            const dialog = screen.getByRole('dialog', { name: 'Audio source' });
+            const dialog = screen.getByRole('dialog', { name: 'Audio Source' });
             expect(dialog).toHaveAttribute('aria-modal', 'true');
             expect(screen.getByText(/Choose where the audio should come from/)).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Share audio' })).toBeInTheDocument();

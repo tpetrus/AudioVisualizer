@@ -161,11 +161,14 @@ export function useDancingCharacterScene(
                         (missing.length > 0 ? `; missing bones: ${missing.join(', ')}` : ''),
                 );
                 if (id === DEFAULT_CHARACTER_ID) {
-                    // Nothing to fall back to: with no figure on screen the page shows its failure note.
-                    if (shownId === '') onStatusRef.current('modelFailed');
+                    // Nothing to fall back to: with no figure on screen the page shows its failure note; with one, that
+                    // figure stays and loading is over.
+                    onStatusRef.current(shownId === '' ? 'modelFailed' : 'ready');
                     return;
                 }
                 restoring = true;
+                // The figure on screen stays, so nothing is loading any more; the default's own load reports again.
+                if (shownId !== '') onStatusRef.current('ready');
                 onCharacterProblemRef.current(
                     `${entry?.title ?? id} couldn't be loaded, so the default character is back.`,
                 );
@@ -176,6 +179,9 @@ export function useDancingCharacterScene(
                 if (!(restoring && id === DEFAULT_CHARACTER_ID)) onCharacterProblemRef.current(null);
                 restoring = false;
                 requestedId = id;
+                // Every load reports, a switch of character as well as the first one, so the page shows its loading
+                // indicator for each.
+                onStatusRef.current('loading');
                 const token = ++loadToken;
                 loadController?.abort();
                 const entry = findCharacter(id, registry);
@@ -217,7 +223,6 @@ export function useDancingCharacterScene(
                     });
             };
 
-            onStatusRef.current('loading');
             loadCharacter(valuesRef.current.character);
 
             if (!enhanced) {

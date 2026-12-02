@@ -13,12 +13,13 @@ afterEach(() => {
     localStorage.clear();
 });
 
-// The visible words of an element: sr-only text and the bodies of closed <details> do not count, and neither does the
+// The visible words of an element: sr-only text, hidden elements (the closed info tip) and the bodies of closed
+// <details> do not count, and neither does the
 // chevron glyph (no letters). The aria-hidden dot and On/Off text are visible, so they stay in. Text nodes are joined
 // with spaces so adjacent elements do not fuse into one word.
 function visibleWords(root: Element): number {
     const clone = root.cloneNode(true) as Element;
-    clone.querySelectorAll('.sr-only').forEach((node) => node.remove());
+    clone.querySelectorAll('.sr-only, [hidden]').forEach((node) => node.remove());
     clone.querySelectorAll('details:not([open])').forEach((details) => {
         [...details.children].filter((child) => child.tagName !== 'SUMMARY').forEach((child) => child.remove());
     });
@@ -31,21 +32,22 @@ function visibleWords(root: Element): number {
 }
 
 describe('LandingSettings', () => {
-    it('shows no audio with a primary Connect audio button when nothing is captured', () => {
+    it('shows audio disconnected with a primary Connect audio button when nothing is captured', () => {
         renderWithProviders(<LandingSettings />);
 
-        expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
-        expect(screen.getByText('No audio')).toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'Settings' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+        expect(screen.getByText('Audio disconnected')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Connect audio' })).toHaveClass('bg-accent', 'min-h-11');
         expect(screen.queryByRole('button', { name: 'Audio settings' })).not.toBeInTheDocument();
     });
 
-    it('shows audio on with an Audio settings button of the same size while capturing', () => {
+    it('shows audio connected with an Audio settings button of the same size while capturing', () => {
         const engine = new FakeAudioEngine();
         engine.setAnalyser(asWebAudio<AnalyserNode>({}));
         renderWithProviders(<LandingSettings />, { engine });
 
-        expect(screen.getByText('Audio on')).toBeInTheDocument();
+        expect(screen.getByText('Audio connected')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Audio settings' })).toHaveClass('min-h-11', 'min-w-36');
         expect(screen.queryByRole('button', { name: 'Connect audio' })).not.toBeInTheDocument();
     });
@@ -53,15 +55,17 @@ describe('LandingSettings', () => {
     it('updates in place when capture starts and stops', () => {
         const engine = new FakeAudioEngine();
         renderWithProviders(<LandingSettings />, { engine });
-        const row = screen.getByText('Audio').closest('[data-setting-row]');
+        const strip = screen.getByRole('group', { name: 'Settings' });
+        const button = screen.getByRole('button', { name: 'Connect audio' });
 
         act(() => engine.setAnalyser(asWebAudio<AnalyserNode>({})));
-        expect(screen.getByText('Audio on')).toBeInTheDocument();
-        expect(screen.getByText('Audio').closest('[data-setting-row]')).toBe(row);
+        expect(screen.getByText('Audio connected')).toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'Settings' })).toBe(strip);
+        expect(screen.getByRole('button', { name: 'Audio settings' })).toBe(button);
 
         act(() => engine.setAnalyser(undefined));
-        expect(screen.getByText('No audio')).toBeInTheDocument();
-        expect(screen.getByText('Audio').closest('[data-setting-row]')).toBe(row);
+        expect(screen.getByText('Audio disconnected')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Connect audio' })).toBe(button);
     });
 
     it('opens the audio dialog from Connect audio, reports it and closes it again', async () => {
@@ -69,7 +73,7 @@ describe('LandingSettings', () => {
         const { user } = renderWithProviders(<LandingSettings onDialogOpenChange={onDialogOpenChange} />);
 
         await user.click(screen.getByRole('button', { name: 'Connect audio' }));
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
         expect(onDialogOpenChange).toHaveBeenLastCalledWith(true);
 
         await user.click(screen.getByRole('button', { name: 'Close' }));
@@ -81,7 +85,7 @@ describe('LandingSettings', () => {
         const { user } = renderWithProviders(<LandingSettings />);
 
         await user.click(screen.getByRole('button', { name: 'Connect audio' }));
-        expect(screen.getByRole('dialog', { name: 'Audio source' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
     });
 
     it('toggles enhanced graphics and persists it under the stored key', async () => {
@@ -89,7 +93,7 @@ describe('LandingSettings', () => {
         const toggle = screen.getByRole('switch', { name: /Enhanced graphics/ });
 
         expect(screen.getAllByRole('switch')).toHaveLength(1);
-        expect(toggle).toHaveClass('min-h-11');
+        expect(toggle).toHaveClass('h-8');
         await user.click(toggle);
 
         expect(toggle).toHaveAttribute('aria-checked', 'true');
@@ -108,7 +112,19 @@ describe('LandingSettings', () => {
         expect(visibleWords(group)).toBeLessThanOrEqual(baseline / 2);
     });
 
-    it('does not nest a second group in the card', () => {
+    it('keeps the enhanced graphics explanation in the info tip, not on the page', async () => {
+        const { user } = renderWithProviders(<LandingSettings />);
+        const info = screen.getByRole('button', { name: 'About enhanced graphics' });
+        const tip = screen.getByRole('tooltip', { hidden: true });
+
+        expect(tip).not.toBeVisible();
+        expect(tip).toHaveTextContent('Needs a strong GPU');
+        expect(info).toHaveAccessibleDescription(/Richer lighting, glow and depth/);
+        await user.hover(info);
+        expect(tip).toBeVisible();
+    });
+
+    it('does not nest a second group in the strip', () => {
         renderWithProviders(<LandingSettings />);
 
         const group = screen.getByRole('group', { name: 'Settings' });

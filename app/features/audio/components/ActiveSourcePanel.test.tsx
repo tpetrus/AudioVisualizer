@@ -150,14 +150,10 @@ describe('ActiveSourcePanel', () => {
         expect(engine.setSyncOffsetMs).toHaveBeenCalledWith(30);
     });
 
-    it('resets the tuning and the timing from inside Advanced', async () => {
-        const { user, engine } = renderPanel();
-
-        await user.click(screen.getByText('Advanced'));
-        await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
-        expect(engine.resetNormalizeOptions).toHaveBeenCalledTimes(1);
-        await user.click(screen.getByRole('button', { name: 'Reset' }));
-        expect(engine.setSyncOffsetMs).toHaveBeenLastCalledWith(0);
+    it('keeps the Advanced header reset disabled while every setting is at its default', () => {
+        renderPanel();
+        expect(screen.getByRole('button', { name: 'Reset to Defaults' })).toBeDisabled();
+        expect(screen.queryByText(/changed$/)).not.toBeInTheDocument();
     });
 
     it('lets the user pick another source or finish', async () => {
@@ -208,8 +204,23 @@ describe('ActiveSourcePanel persistence', () => {
         });
 
         await user.click(screen.getByText('Advanced'));
-        await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+        await user.click(screen.getByRole('button', { name: 'Reset to Defaults' }));
         expect(localStorage.getItem('audioVisualizer.normalizeSettings')).toBeNull();
+    });
+
+    it('counts changed settings in the header and resets the tuning and the timing together', async () => {
+        const user = renderReal();
+
+        fireEvent.change(screen.getByLabelText('Target level'), { target: { value: '0.9' } });
+        fireEvent.change(screen.getByLabelText('Visual timing'), { target: { value: '30' } });
+        const reset = screen.getByRole('button', { name: 'Reset to Defaults' });
+        expect(reset).toBeEnabled();
+        expect(screen.getByText('2 changed')).toBeInTheDocument();
+
+        await user.click(reset);
+        expect(screen.getByLabelText('Target level')).toHaveValue('0.7');
+        expect(screen.getByLabelText('Visual timing')).toHaveValue('0');
+        expect(reset).toBeDisabled();
     });
 
     it('saves the sync offset under its existing key', () => {

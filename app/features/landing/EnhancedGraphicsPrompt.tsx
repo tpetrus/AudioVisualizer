@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Dialog } from '~/components/ui';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import { Button, Dialog, useDialogClose } from '~/components/ui';
 import { setEnhancedGraphics } from '~/features/settings/enhancedGraphicsStore';
 import {
     markEnhancedGraphicsPromptSeen,
@@ -72,21 +72,36 @@ export function EnhancedGraphicsPrompt({ blocked }: EnhancedGraphicsPromptProps)
                 Richer lighting, glow and depth in the visualizers. Needs a strong GPU, and the dancing character
                 downloads up to about 30 MB. You can change this any time in Graphics settings.
             </p>
-            <div className="mt-4 flex justify-end gap-2">
-                <Button variant="secondary" onClick={close}>
-                    Not now
-                </Button>
-                <Button
-                    ref={turnOnRef}
-                    variant="primary"
-                    onClick={() => {
-                        setEnhancedGraphics(true);
-                        close();
-                    }}
-                >
-                    Turn on
-                </Button>
-            </div>
+            <PromptActions turnOnRef={turnOnRef} onClose={close} />
         </Dialog>
+    );
+}
+
+interface PromptActionsProps {
+    turnOnRef: RefObject<HTMLButtonElement | null>;
+    onClose: () => void;
+}
+
+// The prompt's buttons, inside the dialog so they close it with its leaving animation.
+function PromptActions({ turnOnRef, onClose }: PromptActionsProps) {
+    const close = useDialogClose(onClose);
+
+    return (
+        <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" size="lg" onClick={close}>
+                Not now
+            </Button>
+            <Button
+                ref={turnOnRef}
+                variant="primary"
+                size="lg"
+                onClick={() => {
+                    setEnhancedGraphics(true);
+                    close();
+                }}
+            >
+                Turn on
+            </Button>
+        </div>
     );
 }

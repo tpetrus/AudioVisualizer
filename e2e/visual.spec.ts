@@ -12,8 +12,11 @@ test.skip(
     'Visual baselines are Linux-only; run them in the Playwright container or via the update-snapshots workflow.',
 );
 
-// A fixed viewport, so the layout (and therefore every screenshot) is the same on every machine.
-test.use({ viewport: { width: 1280, height: 800 } });
+// A fixed viewport, so the layout (and therefore every screenshot) is the same on every machine. Reduced motion turns
+// the app's animations off (dialogs, the settings panel's open and close, accordions), so every control reaches its
+// final state at once: an accordion still growing when openAllSections clicks the next one would leave the panel
+// scrolled to a different place on each run.
+test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 
 // Hides the WebGL canvases for screenshots where UI sits on top of them. A `mask` is painted over everything in its
 // box, which would also cover the translucent UI that overlaps the canvas, whereas hiding the canvas lets that UI

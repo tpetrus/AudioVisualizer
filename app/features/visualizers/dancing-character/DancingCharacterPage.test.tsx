@@ -269,6 +269,8 @@ describe('DancingCharacterPage enhanced graphics', () => {
 
     it('shows no slow-frame notice until the scene reports slow frames, inside the fullscreen wrapper', () => {
         const { container } = renderWithProviders(<DancingCharacterPage />);
+        // Loaded, so the loading orb (a status region of its own) is gone and only the notice's region is left.
+        act(() => latestOptions().onStatus('ready'));
         expect(screen.queryByText(/looks slow/)).not.toBeInTheDocument();
         // The live region exists, empty, before the text appears, so screen readers announce the change.
         const region = container.querySelector('.fixed.inset-0 > [role="status"]') as HTMLElement;

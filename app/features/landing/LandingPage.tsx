@@ -28,9 +28,8 @@ export function LandingPage() {
 
             <LandingSettings onDialogOpenChange={setDialogOpen} />
 
-            {/* One column below sm and two from sm up, so an even number of cards makes full rows; the coming-soon
-                strip sits under the grid instead of in it. */}
-            <div className="grid grid-cols-1 gap-2 p-2 sm:grid-cols-2">
+            {/* One column below sm and three from sm up; the coming-soon strip sits under the grid instead of in it. */}
+            <div className="grid grid-cols-1 gap-2 p-2 sm:grid-cols-3">
                 {VISUALIZATIONS.map((visualization) => (
                     <VisualizationCard key={visualization.to} {...visualization} />
                 ))}

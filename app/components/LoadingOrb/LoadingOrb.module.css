@@ -1,0 +1,293 @@
+/* The loading orb, grooving to its own two-bar drum loop at 120 BPM (4 s, 8 beats of 12.5%, 16ths of 3.125%). Only
+   transform and opacity animate, so the browser runs all of it off the main thread and it keeps playing while a shader
+   compile freezes the page. */
+
+.root {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    background: rgb(0 0 0 / 0.6);
+}
+
+.stage {
+    position: relative;
+    width: 160px;
+    height: 160px;
+}
+
+/* Every layer is centered on the stage; each sets its own size. */
+.layer {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border-radius: 9999px;
+}
+
+.halo {
+    width: 96px;
+    height: 96px;
+    margin: -48px;
+    background: color-mix(in srgb, var(--color-brand) 40%, transparent);
+    filter: blur(16px);
+}
+
+.core {
+    width: 48px;
+    height: 48px;
+    margin: -24px;
+    background: var(--color-brand);
+    box-shadow: 0 0 40px color-mix(in srgb, var(--color-brand) 70%, transparent);
+}
+
+/* The snare: a bright flash over the core on 2 and 4. */
+.snare {
+    width: 48px;
+    height: 48px;
+    margin: -24px;
+    background: var(--color-brand-bright);
+    opacity: 0;
+}
+
+/* The hi-hat: a thin ring that shimmers on each off-beat. */
+.hat {
+    width: 72px;
+    height: 72px;
+    margin: -36px;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-brand-bright) 60%, transparent);
+    opacity: 0;
+}
+
+/* A spray: a ring of sparks thrown out from the core on every side that streak outward and fade, like Bass Ink's. */
+.spray {
+    position: absolute;
+    inset: 0;
+}
+
+.spark {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2px;
+    height: 2px;
+    margin: -1px;
+    border-radius: 9999px;
+    background: var(--color-brand-bright);
+    opacity: 0;
+}
+
+.core,
+.halo {
+    animation: groove-core 4s linear infinite;
+}
+
+.snare {
+    animation: groove-snare 4s ease-out infinite;
+}
+
+.hat {
+    animation: groove-hat 500ms ease-out 250ms infinite;
+}
+
+/* The four sprays go off one per beat of a 2 s cycle; the delay is on each spray (--delay). */
+.spark {
+    animation: spray 2s ease-out infinite;
+    animation-delay: var(--delay);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .root,
+    .root * {
+        animation: none !important;
+    }
+
+    .spray {
+        display: none;
+    }
+}
+
+.root {
+    animation: fade-in 180ms ease-out;
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes groove-core {
+    0% {
+        transform: scale(1);
+    }
+    1.5% {
+        transform: scale(1.18);
+    }
+    6% {
+        transform: scale(0.96);
+    }
+    12.5% {
+        transform: scale(1);
+    }
+    14% {
+        transform: scale(1.3);
+    }
+    18.5% {
+        transform: scale(0.96);
+    }
+    25% {
+        transform: scale(1);
+    }
+    26.5% {
+        transform: scale(1.18);
+    }
+    31% {
+        transform: scale(0.96);
+    }
+    37.5% {
+        transform: scale(1);
+    }
+    39% {
+        transform: scale(1.3);
+    }
+    43.5% {
+        transform: scale(0.96);
+    }
+    50% {
+        transform: scale(1);
+    }
+    51.5% {
+        transform: scale(1.18);
+    }
+    56% {
+        transform: scale(0.96);
+    }
+    62.5% {
+        transform: scale(1);
+    }
+    64% {
+        transform: scale(1.3);
+    }
+    68.5% {
+        transform: scale(0.96);
+    }
+    75% {
+        transform: scale(1);
+    }
+    76.5% {
+        transform: scale(1.18);
+    }
+    81% {
+        transform: scale(0.96);
+    }
+    87.5% {
+        transform: scale(1);
+    }
+    89% {
+        transform: scale(1.3);
+    }
+    90.5% {
+        transform: scale(1);
+    }
+    90.625% {
+        transform: scale(1);
+    }
+    91.525% {
+        transform: scale(1.08);
+    }
+    93.75% {
+        transform: scale(1);
+    }
+    94.65% {
+        transform: scale(1.12);
+    }
+    96.875% {
+        transform: scale(1);
+    }
+    97.775% {
+        transform: scale(1.17);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+@keyframes groove-snare {
+    0% {
+        opacity: 0;
+    }
+    12.5% {
+        opacity: 0;
+    }
+    13.5% {
+        opacity: 0.85;
+    }
+    20.5% {
+        opacity: 0;
+    }
+    37.5% {
+        opacity: 0;
+    }
+    38.5% {
+        opacity: 0.85;
+    }
+    45.5% {
+        opacity: 0;
+    }
+    62.5% {
+        opacity: 0;
+    }
+    63.5% {
+        opacity: 0.85;
+    }
+    70.5% {
+        opacity: 0;
+    }
+    87.5% {
+        opacity: 0;
+    }
+    88.5% {
+        opacity: 0.85;
+    }
+    95.5% {
+        opacity: 0;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+
+@keyframes groove-hat {
+    0%,
+    100% {
+        transform: scale(0.85);
+        opacity: 0;
+    }
+    6% {
+        transform: scale(1.1);
+        opacity: 0.7;
+    }
+    40% {
+        transform: scale(1);
+        opacity: 0;
+    }
+}
+
+/* A spark is thrown from just outside the core (--from-x, --from-y) out to --to-x, --to-y, and fades. It flies in the
+   first quarter of its 2 s cycle and rests unseen for the rest. */
+@keyframes spray {
+    0% {
+        transform: translate(var(--from-x), var(--from-y));
+        opacity: 0.95;
+    }
+    25% {
+        transform: translate(var(--to-x), var(--to-y));
+        opacity: 0;
+    }
+    100% {
+        transform: translate(var(--to-x), var(--to-y));
+        opacity: 0;
+    }
+}

@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Badge, SettingRow, SettingsGroup, settingHintId, Switch } from '~/components/ui';
+import { Badge, InfoTip, SettingRow, SettingsGroup, Switch } from '~/components/ui';
 import { setEnhancedGraphics } from '~/features/settings/enhancedGraphicsStore';
 import { useCapabilityHint } from '~/features/settings/useCapabilityHint';
 import { useEnhancedGraphics } from '~/features/settings/useEnhancedGraphics';
@@ -11,45 +11,45 @@ export interface EnhancedGraphicsToggleProps {
     // Only the dancer panel passes it; the landing page has no scene to report on.
     status?: EnhancedGraphicsStatus;
     className?: string;
-    // Replaces the short hint and drops the info disclosure, for a page that explains the look in its own words.
-    // Absent: ENHANCED_GRAPHICS_STRINGS.hint with the long description behind "More".
+    // Replaces the text of the info icon's tip, for a page that explains its look in its own words. The short hint
+    // under the name stays, so the panel never shows a paragraph. Absent: ENHANCED_GRAPHICS_STRINGS.description.
     description?: string;
 }
 
-export interface EnhancedGraphicsRowProps extends EnhancedGraphicsToggleProps {
-    // Raises the switch to a 44px touch target, for the landing card.
-    large?: boolean;
-}
+const STATUS_CLASSES: Record<EnhancedGraphicsStatus, string> = {
+    loading: 'text-xs text-text',
+    ready: 'sr-only',
+    error: 'mt-2 rounded-ui bg-danger/20 p-2 text-xs text-text',
+};
 
-// Only the row, for a parent that already has a settings group (the landing card), so groups never nest.
-export function EnhancedGraphicsRow({ status, className, description, large = false }: EnhancedGraphicsRowProps) {
+// Only the row, inside the standalone toggle's flush group.
+function EnhancedGraphicsRow({ status, description }: Omit<EnhancedGraphicsToggleProps, 'className'>) {
     const enhanced = useEnhancedGraphics();
     const capable = useCapabilityHint(!enhanced);
     const controlId = useId();
 
     return (
-        <div className={className}>
+        <div>
             <SettingRow
                 label={ENHANCED_GRAPHICS_STRINGS.label}
                 controlId={controlId}
-                hint={description ?? ENHANCED_GRAPHICS_STRINGS.hint}
-                info={description ? undefined : ENHANCED_GRAPHICS_STRINGS.description}
+                plainLabel
+                info={description ?? ENHANCED_GRAPHICS_STRINGS.description}
+                // Under the name, so the badge never squeezes the switch in the 340px panel.
+                labelExtra={capable && <Badge tone="accent">{ENHANCED_GRAPHICS_STRINGS.recommended}</Badge>}
             >
-                {/* Wraps, so in the 340px panel the badge drops under the switch instead of squeezing it. */}
-                <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                    {capable && <Badge tone="accent">{ENHANCED_GRAPHICS_STRINGS.recommended}</Badge>}
-                    {/* The row's label is the visible name, so the switch keeps its own only for screen readers. */}
-                    <Switch
-                        id={controlId}
-                        label={<span className="sr-only">{ENHANCED_GRAPHICS_STRINGS.label}</span>}
-                        checked={enhanced}
-                        onCheckedChange={setEnhancedGraphics}
-                        aria-describedby={settingHintId(controlId)}
-                        className={large ? 'min-h-11 min-w-20 justify-center' : undefined}
-                    />
-                </div>
+                {/* The row's text is plain, so the switch keeps its own name, hidden, for screen readers. */}
+                <Switch
+                    id={controlId}
+                    label={ENHANCED_GRAPHICS_STRINGS.label}
+                    hideLabel
+                    checked={enhanced}
+                    onCheckedChange={setEnhancedGraphics}
+                />
             </SettingRow>
-            <p aria-live="polite" className="text-xs text-text">
+            {/* Loading and failure are shown, because they explain a wait or a fallback; a failure gets the red error
+                card errors use elsewhere. "On" is only announced: the switch already shows it. */}
+            <p aria-live="polite" className={STATUS_CLASSES[status ?? 'loading']}>
                 {status ? ENHANCED_GRAPHICS_STRINGS.status[status] : ''}
             </p>
         </div>
@@ -67,5 +67,33 @@ export function EnhancedGraphicsToggle({ status, className, description }: Enhan
         >
             <EnhancedGraphicsRow status={status} description={description} />
         </SettingsGroup>
+    );
+}
+
+// The landing page's compact form: the name with the Recommended badge under it when this device can take it, the switch,
+// and an info icon whose tip holds the full description (including that it needs a strong GPU), so no help text sits
+// on the page itself.
+export function EnhancedGraphicsInline() {
+    const enhanced = useEnhancedGraphics();
+    const capable = useCapabilityHint(!enhanced);
+    const controlId = useId();
+
+    return (
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+            {/* Plain text rather than a <label>, so hovering or clicking the words does nothing; only the switch does.
+                The switch carries the same name for screen readers. The badge sits under the words. */}
+            <span className="flex flex-col items-start gap-1">
+                <span className="text-sm text-text">{ENHANCED_GRAPHICS_STRINGS.label}</span>
+                {capable && <Badge tone="accent">{ENHANCED_GRAPHICS_STRINGS.recommended}</Badge>}
+            </span>
+            <Switch
+                id={controlId}
+                label={ENHANCED_GRAPHICS_STRINGS.label}
+                hideLabel
+                checked={enhanced}
+                onCheckedChange={setEnhancedGraphics}
+            />
+            <InfoTip label={ENHANCED_GRAPHICS_STRINGS.infoLabel}>{ENHANCED_GRAPHICS_STRINGS.description}</InfoTip>
+        </div>
     );
 }

@@ -34,20 +34,27 @@ describe('SyncOffsetSetting', () => {
         expect(screen.getByText('25 ms earlier')).toBeInTheDocument();
     });
 
-    it('resets to 0 through the engine', async () => {
+    it('marks a changed offset and resets it to 0 through the engine', async () => {
         const { engine, user } = renderWithProviders(<SyncOffsetSetting />);
+        const reset = screen.getByLabelText('Reset Visual timing to default');
+        expect(reset).toHaveStyle({ visibility: 'hidden' });
+
         fireEvent.change(screen.getByLabelText('Visual timing'), { target: { value: '40' } });
+        expect(reset).toHaveStyle({ visibility: 'visible' });
+        expect(screen.getByText('1 changed')).toBeInTheDocument();
 
-        await user.click(screen.getByRole('button', { name: 'Reset' }));
-
+        await user.click(reset);
         expect(engine.setSyncOffsetMs).toHaveBeenLastCalledWith(0);
         expect(screen.getByLabelText('Visual timing')).toHaveValue('0');
+        expect(screen.queryByText('1 changed')).not.toBeInTheDocument();
     });
 
     it('moves by keyboard focus and a step change, updating the engine value and aria-valuetext', async () => {
         const { engine, user } = renderWithProviders(<SyncOffsetSetting />);
 
-        // The slider is the first tab stop, found by its label.
+        // The info icon beside the label is the first tab stop and the slider the second.
+        await user.tab();
+        expect(screen.getByRole('button', { name: 'About Visual timing' })).toHaveFocus();
         await user.tab();
         const slider = screen.getByLabelText('Visual timing');
         expect(slider).toHaveFocus();
@@ -67,9 +74,9 @@ describe('SyncOffsetSetting', () => {
 
         expect(container.querySelector('details[data-settings-disclosure="advanced"]')).toBeNull();
         expect(screen.queryByText('Sync')).not.toBeInTheDocument();
-        // The only disclosure left is the info one under the hint.
-        expect(container.querySelectorAll('details')).toHaveLength(1);
-        expect(container.querySelector('details')).toHaveAttribute('data-settings-disclosure', 'info');
+        // Longer help is in the info icon, not a disclosure.
+        expect(container.querySelectorAll('details')).toHaveLength(0);
+        expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(/earlier or later/);
     });
 
     it('points the slider at its hint', () => {

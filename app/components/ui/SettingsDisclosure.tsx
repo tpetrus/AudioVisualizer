@@ -1,43 +1,36 @@
 import { type ReactNode, type SyntheticEvent, useState } from 'react';
 
-export type SettingsDisclosureKind = 'section' | 'advanced' | 'info';
+export type SettingsDisclosureKind = 'section' | 'advanced';
 
 export interface SettingsDisclosureProps {
     summary: ReactNode;
-    // Sits after the summary text, outside the chevron, for a badge such as the panel's "N changed".
+    // A line under the title saying what is inside, such as Advanced's "Volume tuning and sync timing".
     summaryExtra?: ReactNode;
+    // Beside the title, for a badge such as "N changed".
+    badge?: ReactNode;
     // Controlled when set: the parent owns the open state (the control panel remembers which sections are open).
     open?: boolean;
     onToggle?: (open: boolean) => void;
     defaultOpen?: boolean;
-    // Written to data-settings-disclosure, so the e2e helpers can open sections and Advanced but leave info text shut.
+    // Written to data-settings-disclosure, so the e2e helpers and the stylesheet can tell sections from Advanced.
     kind: SettingsDisclosureKind;
+    // Advanced only: an action shown in the header, such as "Reset to Defaults". It sits outside <summary>, because a
+    // button inside it would also toggle the disclosure, and interactive content may not nest in a summary.
+    headerAction?: ReactNode;
     children: ReactNode;
     className?: string;
 }
-
-// Sections and Advanced share the settings heading style, so a disclosure reads as the heading of what it hides; info
-// is a small muted link-like toggle under a row's hint.
-const SUMMARY_CLASSES: Record<SettingsDisclosureKind, string> = {
-    section: 'py-1 text-xs font-medium tracking-wide text-text-muted uppercase',
-    advanced: 'py-1 text-xs font-medium tracking-wide text-text-muted uppercase',
-    info: 'text-xs text-text-muted underline-offset-2 hover:underline',
-};
-
-const BODY_CLASSES: Record<SettingsDisclosureKind, string> = {
-    section: 'flex flex-col gap-3 pt-2',
-    advanced: 'flex flex-col gap-3 pt-2',
-    info: 'pt-1 text-xs text-text-muted',
-};
 
 // Native details/summary, so the browser announces the expanded state and handles Enter and Space without any script.
 export function SettingsDisclosure({
     summary,
     summaryExtra,
+    badge,
     open,
     onToggle,
     defaultOpen = false,
     kind,
+    headerAction,
     children,
     className,
 }: SettingsDisclosureProps) {
@@ -55,31 +48,37 @@ export function SettingsDisclosure({
         onToggle?.(next);
     };
 
+    // Sections and Advanced are accordions: a filled box whose full-width header puts the name over a line saying what is
+    // inside, with the chevron at the right edge, so it reads as one control and the two lines never run together. The
+    // header action is laid over the header's right side, left of the chevron, and the text leaves room for it.
     return (
-        <details
-            data-settings-disclosure={kind}
-            open={isOpen}
-            onToggle={handleToggle}
-            className={['group', className].filter(Boolean).join(' ')}
-        >
-            {/* list-none and the webkit marker rule hide the native triangle; the chevron below replaces it. */}
-            <summary
-                className={[
-                    'flex w-fit list-none items-center gap-1.5 select-none [&::-webkit-details-marker]:hidden',
-                    SUMMARY_CLASSES[kind],
-                ].join(' ')}
+        <div className={['relative', className].filter(Boolean).join(' ')}>
+            <details
+                data-settings-disclosure={kind}
+                open={isOpen}
+                onToggle={handleToggle}
+                className="group rounded-ui bg-surface-2/40"
             >
-                <span
-                    aria-hidden="true"
-                    className="inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none"
-                >
-                    ›
-                </span>
-                <span>{summary}</span>
-                {/* Back to normal case and weight, so a badge does not shout with the heading around it. */}
-                {summaryExtra && <span className="font-normal tracking-normal normal-case">{summaryExtra}</span>}
-            </summary>
-            <div className={BODY_CLASSES[kind]}>{children}</div>
-        </details>
+                <summary className="flex min-h-14 list-none items-center gap-3 px-3 py-2 select-none [&::-webkit-details-marker]:hidden">
+                    {/* Points up while closed and down while open. */}
+                    <span
+                        aria-hidden="true"
+                        className="order-last ml-auto -rotate-90 text-lg leading-none text-text-muted transition-transform group-open:rotate-90 motion-reduce:transition-none"
+                    >
+                        ›
+                    </span>
+                    <span className={`flex flex-1 flex-col gap-0.5 ${headerAction ? 'pr-36' : ''}`}>
+                        <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-text">
+                            {summary}
+                            {/* Normal weight, so the badge does not take the title's semibold. */}
+                            {badge && <span className="font-normal">{badge}</span>}
+                        </span>
+                        {summaryExtra && <span className="text-xs text-text-muted">{summaryExtra}</span>}
+                    </span>
+                </summary>
+                <div className="border-t border-border px-3 pt-1 pb-2">{children}</div>
+            </details>
+            {headerAction && <div className="absolute top-0 right-10 flex h-14 items-center">{headerAction}</div>}
+        </div>
     );
 }

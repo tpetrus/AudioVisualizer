@@ -10,14 +10,20 @@ describe('Switch', () => {
         const toggle = screen.getByRole('switch', { name: 'Enhanced graphics' });
         expect(toggle).toHaveAttribute('type', 'button');
         expect(toggle).toHaveAttribute('aria-checked', 'false');
-        expect(toggle).toHaveTextContent('Off');
+        expect(toggle).toHaveTextContent('Enhanced graphics');
     });
 
-    it('shows On when checked', () => {
+    it('reports checked through aria-checked alone, with no On/Off words', () => {
         render(<Switch checked onCheckedChange={() => {}} label="Enhanced graphics" />);
         const toggle = screen.getByRole('switch', { name: 'Enhanced graphics' });
         expect(toggle).toBeChecked();
-        expect(toggle).toHaveTextContent('On');
+        expect(toggle).not.toHaveTextContent(/\b(On|Off)\b/);
+    });
+
+    it('keeps a hidden label for screen readers only', () => {
+        render(<Switch checked={false} onCheckedChange={() => {}} label="Normalize volume" hideLabel />);
+        expect(screen.getByRole('switch', { name: 'Normalize volume' })).toBeInTheDocument();
+        expect(screen.getByText('Normalize volume')).toHaveClass('sr-only');
     });
 
     it('toggles on click, Space and Enter', async () => {

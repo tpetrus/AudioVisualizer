@@ -1,3 +1,4 @@
+import { LoadingOrb } from '~/components/LoadingOrb/LoadingOrb';
 import { useRef, useState } from 'react';
 import { cubesControls, cubesEnhancedControls } from './cubesControls';
 import { CUBES_ENHANCED_STRINGS } from './cubesEnhancedStrings';
@@ -54,13 +55,18 @@ export function CubesPage() {
         onSlowFrames: () => setSlowNoticeShown(!isSlowNoticeDismissed()),
     });
 
+    // While the scene or its enhanced look loads, the scene is hidden behind the loading orb: switching the look on can
+    // freeze the page for a moment while its shaders compile, and a frozen frame looks broken; the orb keeps pulsing.
+    const loading = enhancedStatus === 'loading';
+
     return (
         <>
             {/* The wrapper is the fullscreen target, so the browser hides every overlay outside it. It is React-owned and its
                 className must stay a static string (useFullscreen adds the idle-cursor classes to it). The canvas host
                 stays a separate child because useThreeScene appends and removes the canvas imperatively. */}
             <div ref={fullscreenRef} className="fixed inset-0 bg-black">
-                <div ref={containerRef} className="absolute inset-0" />
+                <div ref={containerRef} className={loading ? 'absolute inset-0 invisible' : 'absolute inset-0'} />
+                {loading && <LoadingOrb label={'Loading enhanced graphics'} />}
                 <FullscreenLayer active={fullscreen.active} hint={fullscreen.hint} onExit={() => fullscreen.exit()} />
                 {/* Inside the wrapper so it is also visible in fullscreen. The live region is always rendered, because
                     screen readers announce changes to a region that already exists, not one inserted with its text.

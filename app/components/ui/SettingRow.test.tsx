@@ -39,20 +39,50 @@ describe('SettingRow', () => {
         expect(document.querySelector('details')).toBeNull();
     });
 
-    it('keeps long text behind a closed info disclosure named after the label', async () => {
+    it('keeps long text in an info icon beside the label, named after it', async () => {
         render(
-            <SettingRow label="Enhanced graphics" hint="Needs a strong GPU." info="Richer lighting, glow and depth.">
+            <SettingRow label="Enhanced graphics" info="Richer lighting, glow and depth.">
                 <button type="button">toggle</button>
             </SettingRow>,
         );
-        const details = document.querySelector('details');
-        expect(details).toHaveAttribute('data-settings-disclosure', 'info');
-        expect(details?.open).toBe(false);
-        expect(screen.getByText('about Enhanced graphics', { exact: false })).toHaveClass('sr-only');
+        const info = screen.getByRole('button', { name: 'About Enhanced graphics' });
+        const tip = screen.getByRole('tooltip', { hidden: true });
+        expect(tip).not.toBeVisible();
+        expect(info).toHaveAccessibleDescription('Richer lighting, glow and depth.');
 
-        await userEvent.click(screen.getByText('More'));
-        expect(details?.open).toBe(true);
-        expect(screen.getByText('Richer lighting, glow and depth.')).toBeVisible();
+        await userEvent.hover(info);
+        expect(tip).toBeVisible();
+    });
+
+    it('names the info icon generically when the label is not plain text', () => {
+        render(
+            <SettingRow label={<em>Glow</em>} info="Bloom around bright parts.">
+                <button type="button">toggle</button>
+            </SettingRow>,
+        );
+        expect(screen.getByRole('button', { name: 'More information' })).toBeInTheDocument();
+    });
+
+    it('puts a side-by-side hint and a badge under the label, and can style the label as a title', () => {
+        render(
+            <SettingRow
+                label="Normalize volume"
+                controlId="normalize"
+                hint="Evens out loudness."
+                labelExtra={<span>Recommended</span>}
+                plainLabel
+                prominent
+            >
+                <button type="button">switch</button>
+            </SettingRow>,
+        );
+        const label = screen.getByText('Normalize volume');
+        expect(label.tagName).toBe('SPAN');
+        expect(label).toHaveClass('font-semibold', 'text-text');
+        const column = label.parentElement?.parentElement;
+        expect(column).toContainElement(screen.getByText('Recommended'));
+        expect(column).toContainElement(screen.getByText('Evens out loudness.'));
+        expect(screen.getByText('Evens out loudness.')).toHaveAttribute('id', 'normalize-hint');
     });
 
     it('stacks the control under the label when asked', () => {
@@ -61,7 +91,7 @@ describe('SettingRow', () => {
                 <span>wide control</span>
             </SettingRow>,
         );
-        expect(screen.getByText('Palette').parentElement).toHaveClass('flex-col');
+        expect(screen.getByText('Palette').closest('[data-setting-row]')?.firstElementChild).toHaveClass('flex-col');
     });
 
     // The control panel's rows, built from the same pieces it will use: the range shows its value and a reset whose

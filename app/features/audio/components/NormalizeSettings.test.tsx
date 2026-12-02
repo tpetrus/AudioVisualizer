@@ -39,21 +39,28 @@ describe('NormalizeSettings', () => {
         expect(screen.getByText('8x')).toBeInTheDocument();
     });
 
-    it('has no disclosure of its own beyond the info under each slider', () => {
+    it('has no disclosure of its own, and an info icon beside each slider', () => {
         const { container } = renderWithProviders(<NormalizeSettings />);
 
-        expect(container.querySelector('[data-settings-disclosure="advanced"]')).toBeNull();
-        expect(container.querySelector('[data-settings-disclosure="section"]')).toBeNull();
-        expect(container.querySelectorAll('[data-settings-disclosure="info"]')).toHaveLength(5);
+        expect(container.querySelector('details')).toBeNull();
+        expect(screen.getAllByRole('tooltip', { hidden: true })).toHaveLength(5);
+        expect(screen.getByRole('button', { name: 'About Maximum boost' })).toBeInTheDocument();
     });
 
-    it('restores the defaults through the engine', async () => {
+    it('marks a changed slider, counts it by the heading and resets it on its own', async () => {
         const { engine, user } = renderWithProviders(<NormalizeSettings />);
+        const reset = screen.getByLabelText('Reset Maximum boost to default');
+        expect(reset).toHaveStyle({ visibility: 'hidden' });
+        expect(screen.queryByText('1 changed')).not.toBeInTheDocument();
+
         fireEvent.change(screen.getByLabelText('Maximum boost'), { target: { value: '8' } });
+        expect(reset).toHaveStyle({ visibility: 'visible' });
+        expect(screen.getByText('1 changed')).toBeInTheDocument();
+        expect(screen.getByText('8x')).toHaveClass('text-accent-text');
 
-        await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
-
-        expect(engine.resetNormalizeOptions).toHaveBeenCalledTimes(1);
+        await user.click(reset);
+        expect(engine.updateNormalizeOptions).toHaveBeenLastCalledWith({ maxGain: 16 });
         expect(screen.getByLabelText('Maximum boost')).toHaveValue('16');
+        expect(screen.queryByText('1 changed')).not.toBeInTheDocument();
     });
 });

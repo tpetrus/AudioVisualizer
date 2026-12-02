@@ -21,7 +21,7 @@ for (const visualizer of VISUALIZERS_UNDER_TEST) {
         await openSettings(page);
 
         const dialog = page.getByRole('dialog', { name: 'Audio source' });
-        const using = dialog.getByText('Using:');
+        const using = dialog.getByText('Using', { exact: true });
         await page.getByRole('button', { name: 'Audio settings' }).click();
         await expect(using).toBeVisible();
         const deviceSource = await dialog.textContent();
@@ -59,7 +59,7 @@ test('landing page: the audio source can be changed from "Audio settings"', asyn
     const dialog = page.getByRole('dialog', { name: 'Audio source' });
     await dialog.getByRole('button', { name: 'Choose a different source' }).click();
     await chooseScreenCapture(page);
-    await expect(dialog.getByText('Using:')).toBeVisible();
+    await expect(dialog.getByText('Using', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(dialog).toBeHidden();
 

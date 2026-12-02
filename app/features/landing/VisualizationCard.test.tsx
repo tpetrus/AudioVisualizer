@@ -23,8 +23,8 @@ describe('VisualizationCard', () => {
             '/cubes-640.webp 640w, /cubes-1200.webp 1200w',
         ]);
         expect(sources.map((source) => source.getAttribute('sizes'))).toEqual([
-            '(min-width: 640px) 50vw, 100vw',
-            '(min-width: 640px) 50vw, 100vw',
+            '(min-width: 640px) 33vw, 100vw',
+            '(min-width: 640px) 33vw, 100vw',
         ]);
         expect(container.querySelector('picture > img')).toBe(screen.getByRole('img', { name: 'Cubes' }));
     });
@@ -52,7 +52,8 @@ describe('VisualizationCard', () => {
         const caption = screen.getByText('Cubes', { selector: 'span' });
         expect(caption).toBeVisible();
         expect(caption).toHaveAttribute('aria-hidden', 'true');
-        expect(caption).toHaveClass('bg-surface-1/85', 'border-t', 'border-border');
+        // A slanted retro tag in the banner's blue; its hover animation lives in VisualizationCard.module.css.
+        expect(caption).toHaveClass('bg-brand', '-skew-x-12', 'uppercase', 'italic');
         expect(caption.className).not.toContain('gradient');
         expect(screen.getAllByRole('link', { name: 'Cubes' })).toHaveLength(1);
     });

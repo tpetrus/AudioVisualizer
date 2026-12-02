@@ -789,14 +789,15 @@ describe('latencyInfo and trackInfo', () => {
         expect(engine.trackInfo).toBe('');
     });
 
-    it('describes the track and its state', async () => {
+    // The name only: the source dialog's signal dot shows whether audio arrives, and a muted track arrives silent.
+    it('describes the track by its label alone, muted or not', async () => {
         const stream = createFakeStream({ audio: true, label: 'Stereo Mix' });
         const { engine } = setup({ displayStream: stream });
         await engine.startScreenCapture();
 
-        expect(engine.trackInfo).toBe('Stereo Mix (live)');
+        expect(engine.trackInfo).toBe('Stereo Mix');
         stream.getAudioTracks()[0].muted = true;
-        expect(engine.trackInfo).toBe('Stereo Mix (live, muted)');
+        expect(engine.trackInfo).toBe('Stereo Mix');
     });
 });
 

@@ -1,3 +1,4 @@
+import { LoadingOrb } from '~/components/LoadingOrb/LoadingOrb';
 import { useRef, useState } from 'react';
 import { trioColorWaveControls } from './trioColorWaveControls';
 import { TRIO_ENHANCED_STRINGS } from './trioEnhancedStrings';
@@ -43,6 +44,10 @@ export function TrioColorWavePage() {
         onViewChanged: setViewChanged,
     });
 
+    // While the scene or its enhanced look loads, the scene is hidden behind the loading orb: switching the look on can
+    // freeze the page for a moment while its shaders compile, and a frozen frame looks broken; the orb keeps pulsing.
+    const loading = enhancedStatus === 'loading';
+
     return (
         <>
             {/* The wrapper is the fullscreen target, so the browser hides every overlay outside it. It is React-owned and its
@@ -50,7 +55,13 @@ export function TrioColorWavePage() {
                 stays a separate child because useThreeScene appends and removes the canvas imperatively. */}
             <div ref={fullscreenRef} className="fixed inset-0 bg-black">
                 {/* Fill the whole window with black, so nothing of the page shows around or under the picture. */}
-                <div ref={containerRef} className="absolute inset-0 overflow-hidden" />
+                <div
+                    ref={containerRef}
+                    className={
+                        loading ? 'absolute inset-0 overflow-hidden invisible' : 'absolute inset-0 overflow-hidden'
+                    }
+                />
+                {loading && <LoadingOrb label={'Loading enhanced graphics'} />}
                 <FullscreenLayer active={fullscreen.active} hint={fullscreen.hint} onExit={() => fullscreen.exit()} />
             </div>
             <ControlPanel

@@ -6,9 +6,8 @@
     color: var(--color-text);
     font: 13px var(--font-sans);
     background: color-mix(in srgb, var(--color-surface-1) 90%, transparent);
-    border: 1px solid var(--color-border);
     border-radius: var(--radius-ui);
-    padding: 8px;
+    padding: 12px;
     box-sizing: border-box;
     /* The panel is always dark, but a light system theme would draw native controls and option lists light. A dark
        color scheme makes the browser draw them dark too. */
@@ -17,38 +16,44 @@
     max-height: calc(100vh - 24px);
     overflow-x: hidden;
     overflow-y: auto;
+    /* Opening and closing glide between the bar's own width and the open width (auto to 360px is animatable because
+       app.css sets interpolate-size on the root). */
+    transition: width 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .panel {
+        transition: none;
+    }
 }
 
 /* A fixed width while open, so it doesn't shrink when every section is closed. */
 .panel.open {
-    width: 340px;
+    width: 360px;
 }
 
-.section {
-    margin-top: 8px;
-    border-top: 1px solid var(--color-border);
-    padding-top: 6px;
+/* The open menu's contents unroll from no height when they mount (@starting-style) and roll back up while they fade
+   out. Only the vertical edge clips, so the cards' focus rings at the sides stay whole. Height to and from auto is
+   animatable because app.css sets interpolate-size on the root. */
+.contents {
+    overflow-y: clip;
+    transition: height 200ms ease-out;
 }
 
-.section > summary {
-    font-weight: bold;
-    user-select: none;
+@starting-style {
+    .contents {
+        height: 0;
+    }
 }
 
-.modified {
-    margin-left: 6px;
-    font-weight: normal;
+.contents.folding {
+    height: 0;
 }
 
-.controlRow {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 8px;
-}
-
-.controlRow label {
-    flex: 0 0 110px;
+@media (prefers-reduced-motion: reduce) {
+    .contents {
+        transition: none;
+    }
 }
 
 /* The slider and a dropdown take the row's spare width instead of their own intrinsic size. */
@@ -58,14 +63,9 @@
 }
 
 .colorInput {
-    border: 1px solid var(--color-border);
+    border: 0;
     border-radius: var(--radius-ui);
     background: var(--color-surface-2);
-}
-
-.value {
-    flex: 0 0 38px;
-    text-align: right;
 }
 
 .fieldReset {
@@ -79,26 +79,22 @@
 
 .toggle {
     flex: 1;
+    /* The label never wraps, so the icon and the word stay on one line while the panel's width animates. */
+    white-space: nowrap;
 }
 
 .iconButton {
     flex: 0 0 auto;
 }
 
-.footer {
-    margin-top: 8px;
-    border-top: 1px solid var(--color-border);
-    padding-top: 2px;
-}
-
+/* Each footer control takes its own line, as the footer's controls always did. */
 .reset {
-    margin-top: 8px;
     width: 100%;
 }
 
 .statsToggle {
     display: flex;
-    margin-top: 10px;
+    width: 100%;
     /* The Checkbox primitive sets text-sm; the panel's controls use the panel's 13px. */
     font-size: inherit;
 }

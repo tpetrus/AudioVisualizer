@@ -31,16 +31,46 @@ describe('SettingsDisclosure', () => {
         expect(onToggle).toHaveBeenCalledWith(true);
     });
 
-    it('honors defaultOpen and passes className to the details', () => {
+    it('honors defaultOpen and passes className to its outer box', () => {
         render(
-            <SettingsDisclosure kind="info" summary="More" defaultOpen className="mt-1">
-                long text
+            <SettingsDisclosure kind="section" summary="Look" defaultOpen className="mt-1">
+                rows
             </SettingsDisclosure>,
         );
-        const details = detailsOf('More');
+        const details = detailsOf('Look');
         expect(details.open).toBe(true);
-        expect(details).toHaveClass('mt-1');
-        expect(details).toHaveAttribute('data-settings-disclosure', 'info');
+        expect(details.parentElement).toHaveClass('mt-1');
+        expect(details).toHaveAttribute('data-settings-disclosure', 'section');
+    });
+
+    it('puts the badge beside the title, the summary line under it and the header action outside the summary', async () => {
+        const onReset = vi.fn();
+        render(
+            <SettingsDisclosure
+                kind="advanced"
+                summary="Advanced"
+                summaryExtra="Volume tuning and sync timing"
+                badge={<span>2 changed</span>}
+                headerAction={
+                    <button type="button" onClick={onReset}>
+                        Reset to Defaults
+                    </button>
+                }
+            >
+                rows
+            </SettingsDisclosure>,
+        );
+        const details = detailsOf('Advanced');
+        const summary = details.querySelector('summary');
+        expect(summary).toContainElement(screen.getByText('2 changed'));
+        expect(summary).toContainElement(screen.getByText('Volume tuning and sync timing'));
+        // A button inside a summary would also toggle the disclosure, so the action sits beside the details instead.
+        const reset = screen.getByRole('button', { name: 'Reset to Defaults' });
+        expect(details).not.toContainElement(reset);
+
+        await userEvent.click(reset);
+        expect(onReset).toHaveBeenCalledTimes(1);
+        expect(details.open).toBe(false);
     });
 
     it('follows the open prop when controlled and reports each user toggle once', async () => {

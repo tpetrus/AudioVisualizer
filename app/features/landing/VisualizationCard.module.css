@@ -1,0 +1,56 @@
+/* The card's retro hover, like an 80s TV title: the title tag slides in from the left, flickers as a tube catches, and
+   lands while its red and blue fringes converge on the white text. It plays once each time the card is hovered or
+   keyboard-focused. Touch screens, which have no hover, show the tag at rest; reduced motion shows it without the
+   animation. */
+
+.tag {
+    opacity: 0;
+}
+
+.card:hover .tag,
+.card:focus-visible .tag {
+    animation: tag-in 380ms ease-out forwards;
+}
+
+@media (hover: none) {
+    .tag {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .card:hover .tag,
+    .card:focus-visible .tag {
+        animation: none;
+        opacity: 1;
+    }
+}
+
+/* The tag keeps its slant (skewX) through the slide; the fringes are the danger red and the accent-text blue. */
+@keyframes tag-in {
+    0% {
+        opacity: 0;
+        transform: translateX(-24px) skewX(-12deg);
+        text-shadow:
+            6px 0 var(--color-danger),
+            -6px 0 var(--color-accent-text);
+    }
+    30% {
+        opacity: 0.9;
+    }
+    42% {
+        opacity: 0.3;
+    }
+    58% {
+        opacity: 1;
+        transform: translateX(3px) skewX(-12deg);
+        text-shadow:
+            2px 0 var(--color-danger),
+            -2px 0 var(--color-accent-text);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(0) skewX(-12deg);
+        text-shadow: none;
+    }
+}
