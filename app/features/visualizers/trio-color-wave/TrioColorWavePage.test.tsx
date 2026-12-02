@@ -87,7 +87,7 @@ describe('TrioColorWavePage enhanced graphics', () => {
 
         expect(latestOptions().rhythm).toBe(tracker);
         await user.click(screen.getByRole('button', { name: /settings/i }));
-        expect(screen.getByRole('switch', { name: /Enhanced graphics/ })).toHaveAccessibleDescription(
+        expect(screen.getByRole('button', { name: 'About Enhanced graphics' })).toHaveAccessibleDescription(
             TRIO_ENHANCED_STRINGS.description,
         );
     });

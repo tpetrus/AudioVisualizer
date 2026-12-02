@@ -180,7 +180,7 @@ describe('BassInkPage enhanced graphics', () => {
     it('describes what the switch does for bass ink', async () => {
         const { user } = renderWithProviders(<BassInkPage />);
         await user.click(screen.getByRole('button', { name: /settings/i }));
-        expect(screen.getByRole('switch', { name: /enhanced graphics/i })).toHaveAccessibleDescription(
+        expect(screen.getByRole('button', { name: 'About Enhanced graphics' })).toHaveAccessibleDescription(
             BASS_INK_ENHANCED_STRINGS.description,
         );
     });

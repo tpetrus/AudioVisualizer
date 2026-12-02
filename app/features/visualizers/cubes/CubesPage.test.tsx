@@ -163,7 +163,7 @@ describe('CubesPage enhanced graphics', () => {
         const { user } = renderWithProviders(<CubesPage />);
         await user.click(screen.getByRole('button', { name: /settings/i }));
 
-        expect(screen.getByRole('switch', { name: /enhanced graphics/i })).toHaveAccessibleDescription(
+        expect(screen.getByRole('button', { name: 'About Enhanced graphics' })).toHaveAccessibleDescription(
             CUBES_ENHANCED_STRINGS.description,
         );
         act(() => latestOptions().onEnhancedStatus?.('loading'));

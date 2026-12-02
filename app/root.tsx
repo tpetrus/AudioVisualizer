@@ -1,8 +1,9 @@
 import { lazy, Suspense } from "react";
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useNavigation } from "react-router";
 
 import type { Route } from "./+types/root";
 import "./app.css";
+import { LoadingOrb } from "./components/LoadingOrb/LoadingOrb";
 import { AudioProvider } from "./features/audio/AudioProvider";
 import { RhythmProvider } from "./features/rhythm/RhythmProvider";
 
@@ -37,7 +38,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  return <Outlet />;
+  const navigation = useNavigation();
+  return (
+    <>
+      <Outlet />
+      {/* While a visualization's code downloads after its card is clicked. */}
+      {navigation.state === "loading" && <LoadingOrb label="Loading visualization" />}
+    </>
+  );
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
