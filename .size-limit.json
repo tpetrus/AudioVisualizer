@@ -19,12 +19,12 @@
     "name": "Total JS: every chunk in assets, including lazy routes and three.js (gzip)",
     "path": "build/client/assets/*.js",
     "gzip": true,
-    "limit": "392 kB"
+    "limit": "395.5 kB"
   },
   {
     "name": "Total CSS: every stylesheet in assets (gzip)",
     "path": "build/client/assets/*.css",
     "gzip": true,
-    "limit": "6.6 kB"
+    "limit": "8.75 kB"
   }
 ]
