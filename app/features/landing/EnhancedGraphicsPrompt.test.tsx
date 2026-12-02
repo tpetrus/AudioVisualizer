@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENHANCED_GRAPHICS_KEY } from '~/features/settings/enhancedGraphicsStore';
 import { ENHANCED_GRAPHICS_PROMPT_SEEN_KEY } from '~/features/settings/enhancedGraphicsPromptStore';
 import { EnhancedGraphicsPrompt } from './EnhancedGraphicsPrompt';
@@ -13,19 +13,32 @@ vi.mock('~/features/settings/useCapabilityHint', () => ({
     useCapabilityHint: (enabled: boolean) => enabled && probe.passes,
 }));
 
-afterEach(() => {
+// Cleared before each test, not after: the shared cleanup unmounts after this file's afterEach, and an unmount flushes
+// any effect still pending, so a late write from one test could otherwise land in the next one's storage.
+beforeEach(() => {
     localStorage.clear();
+});
+
+afterEach(() => {
     probe.passes = true;
     vi.restoreAllMocks();
 });
 
 const dialog = () => screen.queryByRole('dialog', { name: 'Turn on enhanced graphics?' });
 
+// Waits until the prompt is fully open, not just in the DOM. findByRole polls outside act, so under load it can return
+// between the commit and the passive effects: the dialog's Escape listener, the seen flag and the focus move. Turn on
+// taking focus is the last of those effects, so once it has focus every effect of the opening has run.
+async function waitForPrompt() {
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on' })).toHaveFocus());
+    return screen.getByRole('dialog', { name: 'Turn on enhanced graphics?' });
+}
+
 describe('EnhancedGraphicsPrompt', () => {
     it('opens on a capable, unseen first visit with Turn on focused', async () => {
         render(<EnhancedGraphicsPrompt blocked={false} />);
 
-        expect(await screen.findByRole('dialog', { name: 'Turn on enhanced graphics?' })).toBeInTheDocument();
+        expect(await waitForPrompt()).toBeInTheDocument();
         expect(screen.getByText(/Richer lighting, glow and depth in the visualizers/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Turn on' })).toHaveFocus();
     });
@@ -33,7 +46,7 @@ describe('EnhancedGraphicsPrompt', () => {
     it('counts as seen as soon as it shows, before any answer', async () => {
         const { unmount } = render(<EnhancedGraphicsPrompt blocked={false} />);
 
-        expect(await screen.findByRole('dialog', { name: 'Turn on enhanced graphics?' })).toBeInTheDocument();
+        expect(await waitForPrompt()).toBeInTheDocument();
         expect(localStorage.getItem(ENHANCED_GRAPHICS_PROMPT_SEEN_KEY)).toBe('1');
         // Leaving without answering, as a reload or a closed tab does, must not bring it back.
         unmount();
@@ -60,7 +73,8 @@ describe('EnhancedGraphicsPrompt', () => {
         const user = userEvent.setup();
         const { rerender } = render(<EnhancedGraphicsPrompt blocked={false} />);
 
-        await user.click(await screen.findByRole('button', { name: 'Turn on' }));
+        await waitForPrompt();
+        await user.click(screen.getByRole('button', { name: 'Turn on' }));
 
         expect(localStorage.getItem(ENHANCED_GRAPHICS_KEY)).toBe('true');
         expect(localStorage.getItem(ENHANCED_GRAPHICS_PROMPT_SEEN_KEY)).toBe('1');
@@ -75,7 +89,8 @@ describe('EnhancedGraphicsPrompt', () => {
         const user = userEvent.setup();
         render(<EnhancedGraphicsPrompt blocked={false} />);
 
-        await user.click(await screen.findByRole('button', { name: 'Not now' }));
+        await waitForPrompt();
+        await user.click(screen.getByRole('button', { name: 'Not now' }));
 
         expect(localStorage.getItem(ENHANCED_GRAPHICS_KEY)).toBeNull();
         expect(localStorage.getItem(ENHANCED_GRAPHICS_PROMPT_SEEN_KEY)).toBe('1');
@@ -85,7 +100,7 @@ describe('EnhancedGraphicsPrompt', () => {
     it('Escape leaves the setting alone and writes the flag', async () => {
         const user = userEvent.setup();
         render(<EnhancedGraphicsPrompt blocked={false} />);
-        await screen.findByRole('dialog');
+        await waitForPrompt();
 
         await user.keyboard('{Escape}');
 
@@ -125,12 +140,12 @@ describe('EnhancedGraphicsPrompt', () => {
         expect(dialog()).not.toBeInTheDocument();
 
         rerender(<EnhancedGraphicsPrompt blocked={false} />);
-        expect(await screen.findByRole('dialog', { name: 'Turn on enhanced graphics?' })).toBeInTheDocument();
+        expect(await waitForPrompt()).toBeInTheDocument();
     });
 
     it('stays as it is when another dialog opens while it is up', async () => {
         const { rerender } = render(<EnhancedGraphicsPrompt blocked={false} />);
-        await screen.findByRole('dialog');
+        await waitForPrompt();
 
         rerender(<EnhancedGraphicsPrompt blocked />);
         expect(dialog()).toBeInTheDocument();

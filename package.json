@@ -2,7 +2,7 @@
   "name": "audio-visualizer",
   "private": true,
   "type": "module",
-  "version": "0.36.0",
+  "version": "0.36.1",
   "engines": {
     "node": ">=24"
   },
@@ -32,6 +32,7 @@
     "lighthouse": "lhci autorun",
     "title-banner": "esbuild scripts/title-banner/browser.ts --bundle --platform=browser --format=iife --log-level=warning --outfile=node_modules/.cache/title-banner-browser.js && esbuild scripts/title-banner/render.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/title-banner.mjs && node node_modules/.cache/title-banner.mjs",
     "images": "esbuild scripts/optimize-images.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/optimize-images.mjs && node node_modules/.cache/optimize-images.mjs",
+    "cards:capture": "esbuild scripts/card-images/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/cards-capture.mjs && node node_modules/.cache/cards-capture.mjs",
     "scorecard": "esbuild scripts/scorecard/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/scorecard.mjs && node node_modules/.cache/scorecard.mjs",
     "scorecard:check": "esbuild scripts/scorecard/check.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/scorecard-check.mjs && node node_modules/.cache/scorecard-check.mjs",
     "scorecard:live": "esbuild scripts/scorecard/live.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/scorecard-live.mjs && node node_modules/.cache/scorecard-live.mjs",
