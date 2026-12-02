@@ -212,8 +212,12 @@ public/visualization-images/<kebab-name>.png   landing thumbnail source, plus it
    ]),
    ```
 
-8. **Landing card**: add the thumbnail as `public/visualization-images/<kebab-name>.png` (any aspect; it is
-   centre-cropped to 4:3, and the crop must be at least 1200 px wide or the script fails), run `npm run images`, and
+8. **Landing card**: add a recipe for the visualizer to `CARD_RECIPES` in `scripts/card-images/recipes.ts` (a local
+   track in `.debug-in`, the frame's track time, and any sliders, dropdowns or camera moves; `recipes.test.ts` fails
+   until every card has one). Explore frames with `npm run cards:capture -- --viz <kebab-name>`, set the recipe's
+   `seconds` to the one you pick, then `npm run cards:capture -- --viz <kebab-name> --install` writes the thumbnail to
+   `public/visualization-images/<kebab-name>.png` in the enhanced look (any hand-made PNG works too: any aspect; it is
+   center-cropped to 4:3, and the crop must be at least 1200 px wide or the script fails). Run `npm run images`, and
    commit the generated `<kebab-name>-640.{avif,webp}` and `<kebab-name>-1200.{avif,webp}`. Add
    `{ to, title, image: '/visualization-images/<kebab-name>.png' }` to `VISUALIZATIONS` in
    `app/features/landing/visualizations.ts` (never `/public/...`); `VisualizationCard` derives the `<picture>` sources from that path, so never reference the PNG's size
