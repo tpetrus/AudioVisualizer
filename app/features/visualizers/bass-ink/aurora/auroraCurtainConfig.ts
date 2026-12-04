@@ -28,10 +28,8 @@ export interface AuroraCurtainConfig {
     cellsPerUnit: readonly number[];
     // Brightness of the farthest layer relative to the nearest (1). Far light is dimmer, which is part of the depth.
     farGain: number;
-    // How sharp the curtain bands are: the exponent applied to the smoothed noise. Higher gives narrower bright folds
-    // with dark gaps between, which is what makes it read as curtains and not as fog.
-    foldSharpness: number;
-    // The noise range that maps to 0 and 1 for the band shape; values below `bandLow` are dark sky.
+    // Along a curtain, where it is lit at all: the slow noise range that maps to dark (below `bandLow`) and to full
+    // (above `bandHigh`). Gaps between lit stretches are what make several separate curtains rather than one band.
     bandLow: number;
     bandHigh: number;
     // Vertical frequency (radians per screen height) and sideways amplitude (cells) of the fold ripple at full and at
@@ -40,21 +38,34 @@ export interface AuroraCurtainConfig {
     foldAmplitude: number;
     foldAmplitudeRest: number;
     // How far, in cells, the pattern sways sideways over a sway cycle, and how far the noise's second lattice axis
-    // travels (that axis is what changes the band shapes slowly without any time uniform).
+    // travels (that axis is what changes the shapes slowly without any time uniform).
     swayAmplitude: number;
     swayDrift: number;
-    // The curtain's bottom edge as a screen fraction (0 bottom, 1 top), the width of its fade in, the width of the fade
-    // out below uHeight, and the least height the curtain reaches so a quiet passage still shows a low glow.
-    baseY: number;
-    bottomFade: number;
-    topFade: number;
-    minReach: number;
-    // How much dimmer the upper part of a curtain is than its foot (0..1), as in real aurora, which glows from below.
-    footBias: number;
-    // The ray octave: each ray cell is 1/rayDensity of a pattern cell, so thin streaks. Must be a whole number so the
-    // ray lattice still repeats with the pattern period. rayStrength is how deeply the streaks cut into the band.
+    // A curtain is a thin bright ribbon low in the sky with light rising from it. The ribbon sits at `ribbonY` (screen
+    // fraction, 0 bottom), wanders up and down by `ribbonBend` along the curtain, and the farthest layer sits
+    // `farDrop` lower, nearer the horizon, as distant aurora does.
+    ribbonY: number;
+    ribbonBend: number;
+    farDrop: number;
+    // Below the ribbon the light ends within `footSoftness` (a crisp lower edge, the aurora's most recognizable part);
+    // above it the light fades over the rise: `riseMin` plus `riseSpan` times the mapped height, scaled per ray.
+    footSoftness: number;
+    riseMin: number;
+    riseSpan: number;
+    // The rays: vertical striations of `rayDensity` per pattern cell (a whole number, so their lattice still repeats
+    // with the pattern period). Each ray also sets how high its column rises, so the top edge is ragged. The contrast
+    // exponent makes a few rays bright and most faint.
     rayDensity: number;
-    rayStrength: number;
+    rayContrast: number;
+    // The share of the fold ripple the rays lean with (0 straight, 1 the whole fold).
+    rayLean: number;
+    // The rich look's finer octave of rays: `fineRayDensity` times as many (a whole number), mixed in by
+    // `fineRayStrength`.
+    fineRayDensity: number;
+    fineRayStrength: number;
+    // The summed layers' brightness before the soft cap. Tuned on a real GPU so a busy passage sits around the cap's
+    // knee and a quiet one well under it, which keeps the curtains' shading instead of flattening it at the cap.
+    gain: number;
     // The centre mask: a disc of this radius (screen height units, 1 is the half height) stays dark and the mask
     // opens over `centerSoftness`, so the area behind the cloud is left to the ink.
     centerRadius: number;
@@ -64,7 +75,7 @@ export interface AuroraCurtainConfig {
 export const auroraCurtainConfig: AuroraCurtainConfig = {
     table: {
         software: [{ layers: 1, rays: false }],
-        standard: [{ layers: 2, rays: false }],
+        standard: [{ layers: 2, rays: true }],
         rich: [
             { layers: 4, rays: true },
             { layers: 3, rays: true },
@@ -76,22 +87,26 @@ export const auroraCurtainConfig: AuroraCurtainConfig = {
     periods: [8, 11, 14, 18],
     cellsPerUnit: [1.2, 1.4, 1.6, 1.8],
     farGain: 0.45,
-    foldSharpness: 2.2,
     bandLow: 0.3,
-    bandHigh: 0.85,
+    bandHigh: 0.75,
     foldFrequency: 5.5,
     foldAmplitude: 0.5,
     foldAmplitudeRest: 0.12,
     swayAmplitude: 0.35,
     swayDrift: 0.6,
-    baseY: 0.1,
-    bottomFade: 0.18,
-    topFade: 0.35,
-    minReach: 0.3,
-    footBias: 0.55,
+    ribbonY: 0.24,
+    ribbonBend: 0.2,
+    farDrop: 0.08,
+    footSoftness: 0.015,
+    riseMin: 0.1,
+    riseSpan: 0.22,
     rayDensity: 6,
-    rayStrength: 0.6,
-    centerRadius: 0.38,
+    rayContrast: 2,
+    rayLean: 0.08,
+    fineRayDensity: 3,
+    fineRayStrength: 0.6,
+    gain: 0.55,
+    centerRadius: 0.48,
     centerSoftness: 0.45,
 };
 

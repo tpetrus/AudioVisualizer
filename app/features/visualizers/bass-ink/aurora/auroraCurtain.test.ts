@@ -51,7 +51,7 @@ describe('AuroraCurtain mesh', () => {
         expect(curtain.enabled).toBe(true);
         expect(curtain.object3d.visible).toBe(true);
         expect(u.uLayers.value).toBe(2);
-        expect(u.uRays.value).toBe(0);
+        expect(u.uRays.value).toBe(1);
         expect(u.uMaxLuma.value).toBe(caps.standard);
         expect(u.uAspect.value).toBe(1);
         expect(u.uTintMix.value).toBe(1);
@@ -76,8 +76,8 @@ describe('AuroraCurtain.setVariant', () => {
     const cases: [Parameters<AuroraCurtain['setVariant']>[0], number, number, number, number][] = [
         ['software', 0, 1, 0, caps.standard],
         ['software', 5, 1, 0, caps.standard],
-        ['standard', 0, 2, 0, caps.standard],
-        ['standard', 3, 2, 0, caps.standard],
+        ['standard', 0, 2, 1, caps.standard],
+        ['standard', 3, 2, 1, caps.standard],
         ['rich', 0, 4, 1, caps.enhanced],
         ['rich', 1, 3, 1, caps.enhanced],
         ['rich', 2, 2, 1, caps.enhanced],
@@ -261,7 +261,7 @@ describe('config and shader source', () => {
 
     it('caps the summed luminance and breaks out of the layer loop', () => {
         expect(auroraFragmentShader).toContain('if (i >= uLayers) break;');
-        expect(auroraFragmentShader).toContain('c *= min(1.0, uMaxLuma / max(luma, 1e-5));');
+        expect(auroraFragmentShader).toContain('c *= uMaxLuma * (1.0 - exp(-luma / uMaxLuma)) / max(luma, 1e-5);');
         expect(auroraFragmentShader).toContain('dot(c, vec3(0.299, 0.587, 0.114))');
         expect(auroraFragmentShader).toContain('#include <colorspace_fragment>');
     });
@@ -273,7 +273,7 @@ describe('config and shader source', () => {
 
     it('reads a level outside the table as the nearest row', () => {
         expect(layerRow('rich', 99)).toEqual({ layers: 2, rays: true });
-        expect(layerRow('standard', -3)).toEqual({ layers: 2, rays: false });
+        expect(layerRow('standard', -3)).toEqual({ layers: 2, rays: true });
     });
 });
 
