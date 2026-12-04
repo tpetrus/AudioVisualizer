@@ -32,7 +32,7 @@ function makeInput(patch: Partial<AuroraInput> = {}): AuroraInput {
         cameraAzimuth: 0,
         dt: DT,
         reducedMotion: false,
-        drumOnsetCount: 0,
+        percussive: 0,
         ...patch,
     };
 }
@@ -113,29 +113,25 @@ describe('readAuroraBands', () => {
     });
 });
 
-// A 120 BPM groove at 60 fps: a kick on every beat and a snare on beats 2 and 4, 3 hits a second. Returns the running
-// hit count after `frame` frames.
-function grooveCount(frame: number, bpm = 120): number {
-    const wholeBeats = Math.floor((frame * DT * bpm) / 60);
-    return wholeBeats + Math.floor(wholeBeats / 2);
-}
+// Percussive balances measured with debug:viz (contracts.md, D12b): a drum track sits at 0.58 to 0.78, a passage of
+// pads and melody about 0.34.
+const GROOVE_PERCUSSIVE = 0.75;
+const CALM_PERCUSSIVE = 0.3;
 
-// Runs `frames` frames of the groove from frame `start`, returning the frame index reached.
+// Runs `frames` frames of a groove (a high percussive balance) with the other inputs from `patch`.
 function runGroove(
     state: ReturnType<typeof createAuroraState>,
     out: AuroraUniforms,
     patch: Partial<AuroraInput>,
     frames: number,
-    start = 0,
-): number {
+): void {
     for (let i = 0; i < frames; i++) {
-        mapAurora(makeInput({ ...patch, drumOnsetCount: grooveCount(start + i) }), state, out);
+        mapAurora(makeInput({ ...patch, percussive: GROOVE_PERCUSSIVE }), state, out);
     }
-    return start + frames;
 }
 
 describe('mapAurora intensity', () => {
-    it('is calm and bright with silent bands and no drums, while the sway still advances', () => {
+    it('is calm and bright with silent bands and no percussive balance, while the sway still advances', () => {
         const state = createAuroraState();
         const out = createAuroraUniforms();
         const input = makeInput();
@@ -207,7 +203,7 @@ describe('mapAurora intensity', () => {
         expect(fall).toBeLessThan(rise);
     });
 
-    it('gives a calm passage clearly higher intensity, vividness and height than a groove (AC2)', () => {
+    it('gives a calm passage clearly higher intensity, vividness and height than a groove (AC2 prime)', () => {
         const mids = { midBand: 0.5, highBand: 0.4 };
         const calmState = createAuroraState();
         const calm = createAuroraUniforms();
@@ -224,44 +220,45 @@ describe('mapAurora intensity', () => {
         expect(groove.intensity).toBeGreaterThanOrEqual(AURORA_BUSY_FLOOR - 0.2);
     });
 
-    it('lowers the intensity within two bars when the drums come in', () => {
+    it('drops calm below 0.5 within 4 s of a step from 0.3 to 0.75', () => {
         const mids = { midBand: 0.5, highBand: 0.4 };
         const state = createAuroraState();
         const out = createAuroraUniforms();
-        run(makeInput(mids), state, out, 20);
+        run(makeInput({ ...mids, percussive: CALM_PERCUSSIVE }), state, out, 20);
         const calmIntensity = out.intensity;
-        // Two bars of 4/4 at 120 BPM is 4 s.
+        expect(out.calm).toBeGreaterThan(0.95);
         runGroove(state, out, mids, 4 * 60);
         expect(out.calm).toBeLessThan(0.5);
         expect(out.intensity).toBeLessThan(calmIntensity - 0.15);
     });
 
-    it('is not moved by a single hit in a calm passage', () => {
+    it('is not moved by a one-frame spike to 1 in a calm passage', () => {
         const state = createAuroraState();
         const out = createAuroraUniforms();
-        run(makeInput({ midBand: 0.5 }), state, out, 20);
+        run(makeInput({ midBand: 0.5, percussive: CALM_PERCUSSIVE }), state, out, 20);
         const before = out.intensity;
-        let widest = 0;
-        for (let i = 0; i < 61; i++) {
-            mapAurora(makeInput({ midBand: 0.5, drumOnsetCount: 1 }), state, out);
+        mapAurora(makeInput({ midBand: 0.5, percussive: 1 }), state, out);
+        let widest = Math.abs(out.intensity - before);
+        for (let i = 0; i < 60; i++) {
+            mapAurora(makeInput({ midBand: 0.5, percussive: CALM_PERCUSSIVE }), state, out);
             widest = Math.max(widest, Math.abs(out.intensity - before));
         }
         expect(widest).toBeLessThan(0.05);
     });
 
-    it('recovers after the drums stop more slowly than it faded', () => {
+    it('recovers after the percussive balance falls more slowly than it faded', () => {
         const state = createAuroraState();
         const out = createAuroraUniforms();
-        let frame = 0;
         let fadeFrames = 0;
-        do {
-            mapAurora(makeInput({ drumOnsetCount: grooveCount(frame++) }), state, out);
+        const groove = makeInput({ percussive: GROOVE_PERCUSSIVE });
+        while (out.calm > 0.5 && fadeFrames < 6000) {
+            mapAurora(groove, state, out);
             fadeFrames++;
-        } while (out.calm > 0.5 && fadeFrames < 6000);
+        }
         expect(fadeFrames).toBeLessThan(6000);
-        frame = runGroove(state, out, {}, 20 * 60, frame);
+        run(groove, state, out, 20);
         expect(out.calm).toBeLessThan(0.05);
-        const stopped = makeInput({ drumOnsetCount: grooveCount(frame) });
+        const stopped = makeInput({ percussive: CALM_PERCUSSIVE });
         let riseFrames = 0;
         while (out.calm < 0.5 && riseFrames < 6000) {
             mapAurora(stopped, state, out);
@@ -271,19 +268,21 @@ describe('mapAurora intensity', () => {
         expect(riseFrames).toBeGreaterThan(fadeFrames * 1.5);
     });
 
-    it('ignores a NaN count, and adopts a lower one as the new base', () => {
+    it('reads a non-finite percussive balance as 0 and clamps one out of range', () => {
+        for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+            const state = createAuroraState();
+            const out = createAuroraUniforms();
+            run(makeInput({ percussive: bad }), state, out, 5);
+            expect(state.percussive).toBe(0);
+            expect(out.calm).toBe(1);
+        }
         const state = createAuroraState();
         const out = createAuroraUniforms();
-        mapAurora(makeInput({ drumOnsetCount: 100 }), state, out);
-        // The first count is only adopted: no burst of 100 hits.
-        expect(out.calm).toBe(1);
-        mapAurora(makeInput({ drumOnsetCount: 10 }), state, out);
-        mapAurora(makeInput({ drumOnsetCount: Number.NaN }), state, out);
-        mapAurora(makeInput({ drumOnsetCount: Number.POSITIVE_INFINITY }), state, out);
-        expect(out.calm).toBe(1);
-        // From the lower base an increase counts again.
-        mapAurora(makeInput({ drumOnsetCount: 40 }), state, out);
-        expect(out.calm).toBeLessThan(1);
+        run(makeInput({ percussive: 7 }), state, out, 30);
+        expect(state.percussive).toBeLessThanOrEqual(1);
+        expect(out.calm).toBeLessThan(0.01);
+        run(makeInput({ percussive: -3 }), state, out, 30);
+        expect(state.percussive).toBeGreaterThanOrEqual(0);
     });
 
     it('lifts above rest for both a quiet and a loud steady mid once settled', () => {
@@ -314,7 +313,7 @@ describe('mapAurora intensity', () => {
         const state = createAuroraState();
         const out = createAuroraUniforms();
         run(makeInput({ midBand: 0.8, highBand: 0.3 }), state, out, 10);
-        // Height is a share of the smoothed mid plus the rest from calm, which is 1 with no drums.
+        // Height is a share of the smoothed mid plus the rest from calm, which is 1 with no percussive balance.
         expect(out.height).toBeCloseTo(0.35 * 0.8 + 0.65, 2);
         expect(out.ripple).toBeCloseTo(0.3, 2);
     });
@@ -516,11 +515,11 @@ describe('mapAurora robustness', () => {
         for (const dt of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
             const state = createAuroraState();
             const out = createAuroraUniforms();
-            mapAurora(makeInput({ midBand: 0.9, dt, drumOnsetCount: 5 }), state, out);
+            mapAurora(makeInput({ midBand: 0.9, dt, percussive: 1 }), state, out);
             // Nothing advanced: calm and the follower of the energy are as created.
             expect(out.calm).toBe(1);
             expect(state.slewed).toBe(0);
-            expect(state.drumAccumulator).toBe(0);
+            expect(state.percussive).toBe(0);
             expect(out.sway).toBe(0);
             for (const value of Object.values(out)) {
                 expect(Number.isFinite(value)).toBe(true);

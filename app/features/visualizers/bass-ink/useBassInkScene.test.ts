@@ -1021,13 +1021,17 @@ describe('useBassInkScene', () => {
         });
 
         it('brings the hub up to date at build and once per frame', () => {
-            const { hub, frame } = mountScene();
-            // One call at build, one for the first frame already drawn by mountScene.
-            expect(hub.update).toHaveBeenCalledTimes(2);
+            const { hub, frame, valuesRef } = mountScene();
+            // At build, and for the first frame already drawn by mountScene.
+            expect(hub.update).toHaveBeenCalled();
 
+            // The aurora and Focused update it through the layer reader instead, and the fake reader forwards to the
+            // hub without the real one's same-time no-op, so only the plain path counts here.
+            valuesRef.current = { ...valuesRef.current, aurora: false };
+            hub.update.mockClear();
             frame();
             frame();
-            expect(hub.update).toHaveBeenCalledTimes(4);
+            expect(hub.update).toHaveBeenCalledTimes(2);
         });
 
         it('ripples the spectrum of the bound source through the cloud, one new row per frame', () => {
@@ -2067,23 +2071,36 @@ describe('useBassInkScene', () => {
             expect(withMids).toBeGreaterThan(rest + 0.05);
         });
 
-        it('recedes when drum hits come in at a groove rate, and reports the calm in the probe', () => {
+        it('recedes when the percussive balance is high, and reports the calm in the probe', () => {
             const calm = mountScene({ analyser: running() });
+            calm.layers.set({ percussive: 0.3 });
             for (let i = 0; i < 600; i++) calm.frame();
             const calmIntensity = uniformsOf(calm.camera).uIntensity.value as number;
             expect(readProbe()[40]).toBeCloseTo(1, 6);
             calm.unmount();
 
             const busy = mountScene({ analyser: running() });
-            // 3 hits a second (a kick and a snare, alternating) for 10 s at the 16 ms test frame.
-            for (let i = 0; i < 625; i++) {
-                if (i % 21 === 0) busy.hub.fireOnset(i % 42 === 0 ? 'kick' : 'snare');
-                busy.frame();
-            }
+            busy.layers.set({ percussive: 0.75 });
+            for (let i = 0; i < 600; i++) busy.frame();
             const busyIntensity = uniformsOf(busy.camera).uIntensity.value as number;
 
             expect(busyIntensity).toBeLessThan(calmIntensity - 0.3);
             expect(readProbe()[40]).toBeLessThan(0.2);
+        });
+
+        it('updates the layer reader while the aurora is on even with Focused off, and not with both off', () => {
+            const on = mountScene({ analyser: running() });
+            on.valuesRef.current = { ...on.valuesRef.current, focused: false, aurora: true };
+            on.layers.update.mockClear();
+            on.frame();
+            expect(on.layers.update).toHaveBeenCalled();
+            on.unmount();
+
+            const off = mountScene({ analyser: running() });
+            off.valuesRef.current = { ...off.valuesRef.current, focused: false, aurora: false };
+            off.layers.update.mockClear();
+            off.frame();
+            expect(off.layers.update).not.toHaveBeenCalled();
         });
 
         it('reads the hub bands with the Focused control on as well', () => {
@@ -2514,7 +2531,10 @@ describe('useBassInkScene', () => {
             const update = vi.spyOn(SpectrumField.prototype, 'update');
             const write = vi.spyOn(SpectrumField.prototype, 'write');
             const { analyser, node } = createAnalyser();
-            const { frame, layers } = mountScene({ analyser: node });
+            const { frame, layers, valuesRef } = mountScene({ analyser: node });
+            // The aurora also reads the layers, so it is off for this check of the layers' other users.
+            layers.update.mockClear();
+            valuesRef.current = { ...valuesRef.current, aurora: false };
             analyser.setByteFrequencyData(51);
             layers.set({ bassline: 1, kick: 1 });
 

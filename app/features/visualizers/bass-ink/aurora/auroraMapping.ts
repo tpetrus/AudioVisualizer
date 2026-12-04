@@ -3,13 +3,13 @@ import type { AuroraInput, AuroraUniforms } from './auroraTypes';
 import {
     AURORA_BREATHE,
     AURORA_BUSY_FLOOR,
-    AURORA_BUSY_RATE,
+    AURORA_BUSY_PERCUSSIVE,
     AURORA_CALM_FALL_SECONDS,
     AURORA_CALM_LEVEL,
+    AURORA_CALM_PERCUSSIVE,
     AURORA_CALM_RISE_SECONDS,
     AURORA_CAP_ENHANCED,
     AURORA_CAP_STANDARD,
-    AURORA_DRUM_RATE_SECONDS,
     AURORA_FALL_SECONDS,
     AURORA_FREE_SWAY_SECONDS,
     AURORA_HEIGHT_SECONDS,
@@ -20,6 +20,7 @@ import {
     AURORA_MID_WEIGHT,
     AURORA_PEAK_DECAY_SECONDS,
     AURORA_PEAK_FLOOR,
+    AURORA_PERCUSSIVE_SECONDS,
     AURORA_REST_INTENSITY,
     AURORA_RIPPLE_SECONDS,
     AURORA_RISE_SECONDS,
@@ -62,11 +63,8 @@ export interface AuroraState {
     azimuth: number;
     lastAzimuth: number;
     hasAzimuth: boolean;
-    // The last drum count adopted, and whether there is one. Leaky sum of the hits seen (decays with
-    // AURORA_DRUM_RATE_SECONDS), whose value over that time constant is the drum rate in hits per second.
-    drumCount: number;
-    hasDrumCount: boolean;
-    drumAccumulator: number;
+    // The percussive balance averaged over AURORA_PERCUSSIVE_SECONDS, 0..1. It starts at 0: nothing has played yet.
+    percussive: number;
     // The slewed calm, 0..1. It starts at 1: nothing has played yet.
     calm: number;
 }
@@ -88,9 +86,7 @@ export function createAuroraState(): AuroraState {
         azimuth: 0,
         lastAzimuth: 0,
         hasAzimuth: false,
-        drumCount: 0,
-        hasDrumCount: false,
-        drumAccumulator: 0,
+        percussive: 0,
         calm: 1,
     };
 }
@@ -119,6 +115,12 @@ function finiteOr0(value: number | undefined): number {
 
 function clamp01(value: number): number {
     return value < 0 ? 0 : value > 1 ? 1 : value;
+}
+
+// 0 at or below `edge0`, 1 at or above `edge1`, and an eased ramp between.
+function smoothstep(edge0: number, edge1: number, value: number): number {
+    const t = clamp01((value - edge0) / (edge1 - edge0));
+    return t * t * (3 - 2 * t);
 }
 
 // Wraps a difference of two phases of period `period` into (-period/2, period/2].
@@ -163,19 +165,15 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
     state.smoothedMid = follow(state.smoothedMid, mid, AURORA_HEIGHT_SECONDS, dt);
     state.smoothedHigh = follow(state.smoothedHigh, high, AURORA_RIPPLE_SECONDS, dt);
 
-    // Drum rate. A finite count above the stored one adds its increase; the first one is only adopted. A smaller count
-    // (a reset hub) or a non-finite one adds nothing, and a smaller finite one is adopted so the next increase counts
-    // from there. Nothing advances under dt <= 0.
-    const drums = input.drumOnsetCount;
-    if (Number.isFinite(drums)) {
-        if (state.hasDrumCount && drums > state.drumCount) state.drumAccumulator += drums - state.drumCount;
-        state.drumCount = drums;
-        state.hasDrumCount = true;
-    }
+    // Calm from the averaged percussive balance. A non-finite input reads as 0 and nothing advances under dt <= 0.
     if (dt > 0) {
-        state.drumAccumulator *= Math.exp(-dt / AURORA_DRUM_RATE_SECONDS);
-        const rate = state.drumAccumulator / AURORA_DRUM_RATE_SECONDS;
-        const busy = clamp01(rate / AURORA_BUSY_RATE);
+        state.percussive = follow(
+            state.percussive,
+            clamp01(finiteOr0(input.percussive)),
+            AURORA_PERCUSSIVE_SECONDS,
+            dt,
+        );
+        const busy = smoothstep(AURORA_CALM_PERCUSSIVE, AURORA_BUSY_PERCUSSIVE, state.percussive);
         const calmTarget = 1 - busy;
         const calmTau = calmTarget < state.calm ? AURORA_CALM_FALL_SECONDS : AURORA_CALM_RISE_SECONDS;
         state.calm = clamp01(follow(state.calm, calmTarget, calmTau, dt));

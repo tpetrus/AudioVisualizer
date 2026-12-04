@@ -4,12 +4,15 @@
 // The intensity with no music. The curtain is never fully dark, so switching the aurora on shows something at once
 // and a quiet passage does not make it vanish.
 export const AURORA_REST_INTENSITY = 0.25;
-// Calm (revision D12). The drum hits (kick plus snare counts) feed a leaky integrator with this time constant, so the
-// drum rate is an average over a few seconds and a single hit or a short fill barely moves it.
-export const AURORA_DRUM_RATE_SECONDS = 3;
-// The drum rate, in hits per second, that counts as fully busy (calm 0). A four-on-the-floor kick with a backbeat snare
-// at 120 BPM is 3 hits a second.
-export const AURORA_BUSY_RATE = 3;
+// Calm (revisions D12 and D12b). The hub layers' percussive balance (0..1) is averaged with a symmetric one-pole of this
+// many seconds, so a single hit or a short fill barely moves it. It replaced the kick plus snare onset rate, which read
+// beatless.wav as busier than a drum track because the onset kinds fire on any sharp level change.
+export const AURORA_PERCUSSIVE_SECONDS = 2.5;
+// The edges of the smoothstep from the averaged percussive balance to busy. Measured with debug:viz (contracts.md,
+// D12b): beatless.wav averages about 0.34 and every drum track 0.58 to 0.78, so below 0.4 is fully calm and above 0.6
+// fully busy.
+export const AURORA_CALM_PERCUSSIVE = 0.4;
+export const AURORA_BUSY_PERCUSSIVE = 0.6;
 // Time constants of the calm follower. It falls quickly when drums arrive (about a bar or two) so the ink takes over,
 // and rises slowly when they stop so a break of a bar or two does not bring the aurora back and forth.
 export const AURORA_CALM_FALL_SECONDS = 1.2;

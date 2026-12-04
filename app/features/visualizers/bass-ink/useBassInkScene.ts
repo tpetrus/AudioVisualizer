@@ -127,7 +127,7 @@ export function useBassInkScene(
             cameraAzimuth: 0,
             dt: 0,
             reducedMotion: false,
-            drumOnsetCount: 0,
+            percussive: 0,
         };
         const auroraState = createAuroraState();
         const auroraUniforms = createAuroraUniforms();
@@ -624,10 +624,11 @@ export function useBassInkScene(
                     field.reset();
                     switchEaseSeconds = SWITCH_EASE_SECONDS;
                 }
-                if (focused) {
-                    // Updates the hub first, so the gate bass below and the layers share one snapshot.
-                    layersReader.update();
-                }
+                // The layers are opt-in, so they are read only while something uses them: the focused look, or the
+                // aurora, which measures its calm with the percussive balance. Updating the reader also brings the hub
+                // up to this render time, so the gate bass below and the layers share one snapshot and the later
+                // hub.update() is a no-op.
+                if (focused || values.aurora) layersReader.update();
 
                 const source = analyserRef.current;
                 if (source) {
@@ -773,9 +774,9 @@ export function useBassInkScene(
                     auroraInput.cameraAzimuth = Math.atan2(camera.position.x, camera.position.z);
                     auroraInput.dt = dt;
                     auroraInput.reducedMotion = reducedMotion;
-                    // Drum hits so far. With no source the counters keep their last values (they only grow), so the
-                    // drum rate decays to zero and the aurora turns calm, as the other inputs go to zero.
-                    auroraInput.drumOnsetCount = snapshot.onsets.kick.count + snapshot.onsets.snare.count;
+                    // The percussive balance, which tells a drum groove from a calm passage. With no source it is 0, so
+                    // the aurora turns calm, as the other inputs go to zero.
+                    auroraInput.percussive = source ? layersReader.layers.percussive : 0;
                     mapAurora(auroraInput, auroraState, auroraUniforms);
                     aurora.setTints(paletteShown);
                     aurora.update(auroraUniforms);
