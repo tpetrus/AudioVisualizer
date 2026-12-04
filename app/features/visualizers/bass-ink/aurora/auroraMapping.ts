@@ -160,7 +160,9 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
     out.intensity = clamp01(AURORA_REST_INTENSITY + lift * (1 - AURORA_SECTION_DIP * (1 - tintMix)));
     out.tintMix = tintMix;
     out.height = state.smoothedMid;
-    out.ripple = state.smoothedHigh;
+    // The shader's fold frequency follows the ripple, so under reduced motion it holds its last value (out keeps it
+    // between frames) and the folds stop moving with the music. The smoothing above keeps running, so it resumes.
+    if (!input.reducedMotion) out.ripple = state.smoothedHigh;
 
     // Bar phase: its own wrap is unwrapped into continuous progress, scaled to sway cycles.
     const bar = input.barPhase;

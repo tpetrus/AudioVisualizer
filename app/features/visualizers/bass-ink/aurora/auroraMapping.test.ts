@@ -268,6 +268,20 @@ describe('mapAurora sway', () => {
     });
 });
 
+describe('mapAurora ripple', () => {
+    it('holds its last value under reduced motion and resumes following when it ends', () => {
+        const state = createAuroraState();
+        const out = createAuroraUniforms();
+        run(makeInput({ highBand: 0.5 }), state, out, 3);
+        const ripple = out.ripple;
+        expect(ripple).toBeGreaterThan(0.3);
+        run(makeInput({ highBand: 0, reducedMotion: true }), state, out, 3);
+        expect(out.ripple).toBe(ripple);
+        run(makeInput({ highBand: 0 }), state, out, 3);
+        expect(out.ripple).toBeLessThan(ripple / 2);
+    });
+});
+
 describe('mapAurora hue', () => {
     it('drifts slowly toward the tilt and stays within the range', () => {
         const state = createAuroraState();
