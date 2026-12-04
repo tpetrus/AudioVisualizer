@@ -93,7 +93,9 @@ export class AuroraCurtain implements AuroraCurtainApi {
     setTints(palette: { readonly core: ArrayLike<number>; readonly edge: ArrayLike<number> }): void {
         const { core, edge } = palette;
         const keep = 1 - auroraCurtainConfig.desaturation;
-        const [near, between, far] = this.tints;
+        const near = this.tints[0];
+        const between = this.tints[1];
+        const far = this.tints[2];
         this.desaturate(near, core[0], core[1], core[2], keep);
         this.desaturate(far, edge[0], edge[1], edge[2], keep);
         // The third tint sits halfway between the two, so the depth gradient has a middle stop.
