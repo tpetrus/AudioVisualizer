@@ -294,3 +294,54 @@ export const ROOM_REDUCED_MOTION_MIN_RATIO = 1.3;
 // The tubes (and their halo) render on this layer only: the main camera enables it, the floor's Reflector camera does
 // not, so the mirror skips them.
 export const ROOM_TUBE_LAYER = 1;
+
+// ---- The boiler room's tube layout and patterns (dancingCharacterRoomPatterns.ts) ----
+
+// How far inside the walls and below the ceiling the tubes sit, so they never z-fight with the shell.
+export const ROOM_TUBE_WALL_INSET = 0.05;
+export const ROOM_TUBE_CEILING_INSET = 0.08;
+// Wall tubes span from half a meter above the feet to a little under the ceiling.
+export const ROOM_WALL_TUBE_BOTTOM = 0.5;
+export const ROOM_WALL_TUBE_TOP_GAP = 0.3;
+// Tubes per wall. Enhanced has more of them, packed closer, at the same length.
+export const ROOM_WALL_TUBES_STANDARD = 30;
+export const ROOM_WALL_TUBES_ENHANCED = 75;
+// The ceiling is a square grid of cells, one tube per cell, alternating along x and along z so the tubes read as a
+// crossing lattice. 6 x 6 and 10 x 10 keep each mode under its ROOM_TUBES_* ceiling together with the walls.
+export const ROOM_CEILING_GRID_STANDARD = 6;
+export const ROOM_CEILING_GRID_ENHANCED = 10;
+// A ceiling tube fills this much of its cell's length, leaving a gap between neighbors.
+export const ROOM_CEILING_FILL = 0.8;
+// Wall interest: every ROOM_SLANT_EVERY-th tube (offset 2) leans by ROOM_SLANT_ANGLE radians (alternating sides) and is
+// shorter, and every ROOM_HORIZONTAL_EVERY-th (offset 3) lies flat. Lengths in meters.
+export const ROOM_SLANT_EVERY = 5;
+export const ROOM_SLANT_ANGLE = 0.35;
+export const ROOM_SLANT_LENGTH = 6.5;
+export const ROOM_HORIZONTAL_EVERY = 7;
+export const ROOM_HORIZONTAL_LENGTH = 4;
+// One idle breathe takes this long. Slow enough to read as ambience, not as a pulse.
+export const ROOM_BREATHE_SECONDS = 8;
+// What a known beat adds to every tube's base, so a dancing room sits near 0.3 on average, modest enough that the
+// flash term has the headroom ROOM_FLASH_GAIN needs.
+export const ROOM_BEAT_LIFT = 0.15;
+// The wall sweep and ceiling chase: a triangular band (peak gain, half-width as a fraction of one lap) that travels one
+// lap per beat, locked to the beat phase. The band's own average is subtracted, so the room's mean does not pulse.
+export const ROOM_SWEEP_GAIN = 0.4;
+export const ROOM_SWEEP_WIDTH = 0.25;
+export const ROOM_CHASE_GAIN = 0.3;
+export const ROOM_CHASE_WIDTH = 0.3;
+// A gentle bass swell added to every tube (bass 0..1).
+export const ROOM_SWELL_GAIN = 0.12;
+// With no beat known the patterns run on time at this many laps per second, and only as strong as the bass.
+export const ROOM_UNBEATEN_SPEED = 0.25;
+// Reduced motion: no sweep or chase, only a fade of this depth (fraction of the lift) at this many cycles per second,
+// so a tube changes by far less than 0.02 per 1/60 s step.
+export const ROOM_REDUCED_FADE_SPEED = 0.15;
+export const ROOM_REDUCED_FADE_DEPTH = 0.2;
+// The tube palette places: the span of the wheel around the walls (and across the ceiling) and its slow drift per
+// second. A wide span gives each wall its own colors.
+export const ROOM_HUE_SPREAD = 0.75;
+export const ROOM_HUE_DRIFT = 0.02;
+// How much of the flash lifts a tube. With a dancing mean base near 0.3, a full flash lifts the total well over 2x and a
+// reduced-motion flash (CLUB_REDUCED_MOTION_FLASH_STRENGTH, 0.3) over ROOM_REDUCED_MOTION_MIN_RATIO.
+export const ROOM_FLASH_GAIN = 0.7;
