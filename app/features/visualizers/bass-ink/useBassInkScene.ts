@@ -13,6 +13,10 @@ import { bassBinCount, bassLevel, EnergyTracker, followLevel } from './energyEnv
 import { formationOuterRadius, grownFitScale } from './framing';
 import { createInertia, holdInertia, stepInertia } from './coreInertia';
 import { DUST_SPARK_GROUPS, DustField } from './dustField';
+import { AuroraCurtain } from './aurora/auroraCurtain';
+import { auroraCap, createAuroraState, createAuroraUniforms, mapAurora, readAuroraBands } from './aurora/auroraMapping';
+import type { AuroraInput } from './aurora/auroraTypes';
+import { ENHANCED_RENDER_SCALES } from './enhanced/bassInkEnhancedConfig';
 import { InkCloud } from './inkCloud';
 import { KickRing } from './kickRing';
 import { advance, beatPunch, createMotionClock } from './motionClock';
@@ -107,6 +111,26 @@ export function useBassInkScene(
         );
         camera.position.set(0, 0, cameraConfig.distance);
         scene.background = new THREE.Color(0x000000);
+
+        // The aurora curtain: one fullscreen quad that rides the camera, so it sits behind the orbiting cloud from every
+        // angle. It is built once here and never touched by the density rebuild, which only swaps the cloud's objects.
+        const aurora = new AuroraCurtain({ standard: auroraCap('standard'), enhanced: auroraCap('enhanced') });
+        camera.add(aurora.object3d);
+        aurora.setAspect(size.height > 0 ? size.width / size.height : 1);
+        // What the scene hands the mapper each frame, preallocated, and the hub's bands as zeros for a frame with no source.
+        const auroraInput: AuroraInput = {
+            midBand: 0,
+            highBand: 0,
+            brightness: 0.5,
+            barPhase: undefined,
+            sectionChangeCount: 0,
+            cameraAzimuth: 0,
+            dt: 0,
+            reducedMotion: false,
+        };
+        const auroraState = createAuroraState();
+        const auroraUniforms = createAuroraUniforms();
+        const silentBands = new Float32Array(hub.snapshot.bands.length);
 
         const orbit = createOrbitView(camera, renderer.domElement, {
             locked: cameraLockedRef.current,
@@ -260,6 +284,9 @@ export function useBassInkScene(
         };
         syncRotation();
         scene.add(cloud.object, core.object, dust.object, spray.object);
+        // The aurora is a child of the camera, and a camera's children render only while the camera is in the scene.
+        // Added after the ink's objects so they keep the first child slots.
+        scene.add(camera);
 
         // Fit the cloud to the view: the camera stays put and the cloud's world radius is scaled instead. Each formation
         // has its own outermost point, so each has its own fit, solved so the cloud stays on screen at the peak of every
@@ -409,6 +436,8 @@ export function useBassInkScene(
                     'detail',
                     'stars',
                     'coreSwell',
+                    'aurora',
+                    'auroraSway',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -465,6 +494,9 @@ export function useBassInkScene(
                     out[36] = stars / DUST_SPARK_GROUPS;
                     // The swell the core shows (its heavy follower in the focused look), beside `swell`, the shell's.
                     out[37] = coreSwell;
+                    // The aurora's overall brightness (0 while it is off) and the phase of its sideways sway.
+                    out[38] = valuesRef.current.aurora ? auroraUniforms.intensity : 0;
+                    out[39] = auroraUniforms.sway;
                 },
             );
         }
@@ -725,6 +757,23 @@ export function useBassInkScene(
                 huePhase = advanceHuePhase(huePhase, values.colorSpeed, dt);
                 writePicked(paletteShown);
 
+                // The aurora hears only this frame's mids and highs (and the bar and section), after the tints above so
+                // it shows this frame's colors. Off, none of it runs and the curtain is hidden.
+                const auroraOn = values.aurora;
+                aurora.setEnabled(auroraOn);
+                if (auroraOn) {
+                    const snapshot = hub.snapshot;
+                    readAuroraBands(source ? snapshot.bands : silentBands, auroraInput);
+                    auroraInput.barPhase = snapshot.beat.barPhase;
+                    auroraInput.sectionChangeCount = snapshot.section.changeCount;
+                    auroraInput.cameraAzimuth = Math.atan2(camera.position.x, camera.position.z);
+                    auroraInput.dt = dt;
+                    auroraInput.reducedMotion = reducedMotion;
+                    mapAurora(auroraInput, auroraState, auroraUniforms);
+                    aurora.setTints(paletteShown);
+                    aurora.update(auroraUniforms);
+                }
+
                 brightnessMix.update(cue, kickFired, lastKickStrength, now, dt, values.intensity);
                 // After the kick flash, so a kick and a bass pulse on one frame share the soft cap in that order.
                 brightnessMix.requestBassGlow(swellOut.glow, now, values.intensity);
@@ -826,6 +875,15 @@ export function useBassInkScene(
                 postSettings.glow = values.glow;
                 post.apply(postSettings);
                 updateEnhanced(delta / 1000);
+                // The curtain follows the look that is actually on: a disabled or failed enhanced look returns it to the
+                // standard one, and a software renderer gets the cheapest.
+                if (software) {
+                    aurora.setVariant('software');
+                } else if (enhancedLook?.enabled) {
+                    aurora.setVariant('rich', Math.max(0, ENHANCED_RENDER_SCALES.indexOf(enhancedLook.renderScale)));
+                } else {
+                    aurora.setVariant('standard');
+                }
 
                 if (import.meta.env.DEV) {
                     tickTelemetry(delta / 1000);
@@ -846,6 +904,7 @@ export function useBassInkScene(
                 computeFits(next.width, next.height);
                 applyFit(0);
                 post.setSize(next);
+                aurora.setAspect(next.width / next.height);
                 enhancedLook?.setSize(next);
             },
 
@@ -857,6 +916,8 @@ export function useBassInkScene(
                 core.dispose();
                 dust.dispose();
                 spray.dispose();
+                camera.remove(aurora.object3d);
+                aurora.dispose();
                 // Before the post: the look takes its passes out of the composer and frees them itself.
                 enhancedLook?.dispose();
                 enhancedLook = undefined;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultValues, groupBySection } from '~/components/ControlPanel/controls';
-import { BASS_INK_FOCUSED_DEFAULT, bassInkControls } from './bassInkControls';
+import { BASS_INK_AURORA_DEFAULT, BASS_INK_FOCUSED_DEFAULT, bassInkControls } from './bassInkControls';
 
 describe('bassInkControls', () => {
     it('has unique keys', () => {
@@ -48,10 +48,10 @@ describe('bassInkControls', () => {
         ]);
     });
 
-    it('appends Trails and Glow at the end of the Look section, 0 to 1 and on by default', () => {
+    it('appends Trails, Glow and Aurora at the end of the Look section', () => {
         const look = groupBySection(bassInkControls).find((section) => section.name === 'Look')!;
-        expect(look.controls.slice(-2).map((control) => control.key)).toEqual(['trails', 'glow']);
-        expect(look.controls.slice(-2)).toEqual([
+        expect(look.controls.slice(-3).map((control) => control.key)).toEqual(['trails', 'glow', 'aurora']);
+        expect(look.controls.slice(-3)).toEqual([
             {
                 section: 'Look',
                 key: 'trails',
@@ -63,7 +63,13 @@ describe('bassInkControls', () => {
                 default: 0.4,
             },
             { section: 'Look', key: 'glow', label: 'Glow', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4 },
+            { section: 'Look', key: 'aurora', label: 'Aurora', type: 'checkbox', default: BASS_INK_AURORA_DEFAULT },
         ]);
+    });
+
+    it('turns the aurora on by default', () => {
+        expect(BASS_INK_AURORA_DEFAULT).toBe(true);
+        expect(defaultValues(bassInkControls).aurora).toBe(true);
     });
 
     it('adds three color pickers and a bounded color speed with a small nonzero default', () => {
