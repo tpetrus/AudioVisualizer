@@ -4,7 +4,7 @@ import { BassBump, hubLowEnd } from '~/features/audio/hub/bassBump';
 import type { AudioHubReader } from '~/features/audio/hub/types';
 import { disposeDancingCharacterAssets, isAbortError, loadDancingCharacterAssets } from './dancingCharacterAssets';
 import { CHARACTER_REGISTRY, DEFAULT_CHARACTER_ID, findCharacter, type CharacterEntry } from './characterRegistry';
-import { DANCER_BUMP, MAX_FRAME_DT } from './dancingCharacterConfig';
+import { CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR, DANCER_BUMP, MAX_FRAME_DT } from './dancingCharacterConfig';
 import type { DancingCharacterSettings } from './dancingCharacterControls';
 import { DancingCharacterScene, type DancingCharacterFrame } from './dancingCharacterScene';
 import { useLatestRef } from '~/hooks/useLatestRef';
@@ -17,10 +17,6 @@ import type { EnhancedGraphicsStatus } from '~/components/EnhancedGraphicsToggle
 import { useEnhancedGraphics } from '~/features/settings/useEnhancedGraphics';
 import { FrameRateMonitor, isSlowNoticeDismissed, SLOW_FRAME_OPTIONS } from '~/features/settings/frameRateMonitor';
 import type { EnhancedLook } from './enhanced/dancingCharacterEnhanced';
-
-const CAMERA_FOV = 40;
-const CAMERA_NEAR = 0.1;
-const CAMERA_FAR = 200;
 
 // 'loading' until the model arrives; then 'ready' or 'modelFailed' (nothing to show).
 export type DancingCharacterLoadStatus = 'loading' | 'ready' | 'modelFailed';
