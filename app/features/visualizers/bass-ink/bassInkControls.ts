@@ -4,6 +4,10 @@ import type { ControlDefinition, ControlValues } from '~/components/ControlPanel
 // off runs the full-spectrum look.
 export const BASS_INK_FOCUSED_DEFAULT = true;
 
+// Aurora: a dim northern-lights curtain behind the ink, shaped by the mids and highs. On by default; off returns to the
+// plain black sky.
+export const BASS_INK_AURORA_DEFAULT = true;
+
 export const bassInkControls = [
     {
         section: 'Response',
@@ -45,6 +49,9 @@ export const bassInkControls = [
     },
     { section: 'Look', key: 'trails', label: 'Trails', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4 },
     { section: 'Look', key: 'glow', label: 'Glow', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4 },
+    // A dim curtain of light behind the cloud that the mids and highs shape, so the bass stays the ink's alone. Unchecked
+    // it is gone and the sky is plain black again.
+    { section: 'Look', key: 'aurora', label: 'Aurora', type: 'checkbox', default: BASS_INK_AURORA_DEFAULT },
     // Three clearly different, vivid hues that read well blended additively on black: hot pink (the core at rest), amber
     // and sky blue (the edge at rest). A unit test checks that they stay far apart in hue. The brightness of a picked
     // color is the user's choice: the picker replaces the pitch-driven palette, so a very dark color makes a dark cloud.

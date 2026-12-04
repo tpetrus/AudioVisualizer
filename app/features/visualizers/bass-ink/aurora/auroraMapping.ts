@@ -1,0 +1,263 @@
+import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
+import type { AuroraInput, AuroraUniforms } from './auroraTypes';
+import {
+    AURORA_BREATHE,
+    AURORA_BUSY_FLOOR,
+    AURORA_BUSY_PERCUSSIVE,
+    AURORA_CALM_FALL_SECONDS,
+    AURORA_CALM_LEVEL,
+    AURORA_CALM_PERCUSSIVE,
+    AURORA_CALM_RISE_SECONDS,
+    AURORA_CAP_ENHANCED,
+    AURORA_CAP_STANDARD,
+    AURORA_FALL_SECONDS,
+    AURORA_FREE_SWAY_SECONDS,
+    AURORA_HEIGHT_SECONDS,
+    AURORA_HEIGHT_MID_SHARE,
+    AURORA_HIGH_WEIGHT,
+    AURORA_HUE_RANGE,
+    AURORA_HUE_SECONDS,
+    AURORA_MID_WEIGHT,
+    AURORA_PEAK_DECAY_SECONDS,
+    AURORA_PEAK_FLOOR,
+    AURORA_PERCUSSIVE_SECONDS,
+    AURORA_REST_INTENSITY,
+    AURORA_RIPPLE_SECONDS,
+    AURORA_RISE_SECONDS,
+    AURORA_SECTION_DIP,
+    AURORA_SECTION_FADE_SECONDS,
+    AURORA_SWAY_BARS_PER_CYCLE,
+    AURORA_SWAY_MAX_RATE,
+} from './auroraConfig';
+
+// Band indices in the hub's snapshot.bands, looked up once so a reordering of HUB_BANDS cannot silently shift them.
+const LOW_MID_INDEX = HUB_BANDS.indexOf('lowMid');
+const MID_INDEX = HUB_BANDS.indexOf('mid');
+const HIGHS_INDEX = HUB_BANDS.indexOf('highs');
+
+// Below this sum of mid and high the spectral tilt is noise, so it reads as balanced.
+const TILT_EPSILON = 1e-6;
+const TWO_PI = Math.PI * 2;
+
+// The mapper's own memory between frames. Preallocated once; mapAurora only overwrites its fields.
+export interface AuroraState {
+    // Slow adaptive peak of the raw energy.
+    peak: number;
+    // Normalized energy after the asymmetric slew, 0..1.
+    slewed: number;
+    smoothedMid: number;
+    smoothedHigh: number;
+    // Smoothed (brightness - 0.5) * 2, -1..1.
+    smoothedTilt: number;
+    // Sway phase in cycles, kept in [0, 1).
+    sway: number;
+    // The bar-phase-derived sway target in cycles, [0, 1), and the last bar phase it was built from.
+    swayTarget: number;
+    lastBarPhase: number;
+    hasBarPhase: boolean;
+    // The last section count seen, and the seconds since the last change (at the fade length when steady).
+    sectionCount: number;
+    hasSectionCount: boolean;
+    sectionAge: number;
+    // Accumulated unwrapped camera azimuth in radians, kept in [0, 2*pi), and the last raw azimuth.
+    azimuth: number;
+    lastAzimuth: number;
+    hasAzimuth: boolean;
+    // The percussive balance averaged over AURORA_PERCUSSIVE_SECONDS, 0..1. It starts at 0: nothing has played yet.
+    percussive: number;
+    // The slewed calm, 0..1. It starts at 1: nothing has played yet.
+    calm: number;
+}
+
+export function createAuroraState(): AuroraState {
+    return {
+        peak: AURORA_PEAK_FLOOR,
+        slewed: 0,
+        smoothedMid: 0,
+        smoothedHigh: 0,
+        smoothedTilt: 0,
+        sway: 0,
+        swayTarget: 0,
+        lastBarPhase: 0,
+        hasBarPhase: false,
+        sectionCount: 0,
+        hasSectionCount: false,
+        sectionAge: AURORA_SECTION_FADE_SECONDS,
+        azimuth: 0,
+        lastAzimuth: 0,
+        hasAzimuth: false,
+        percussive: 0,
+        calm: 1,
+    };
+}
+
+// The rest pose: no music, steady tints, the camera at azimuth 0. Calm starts at 1 and vividness with it, since nothing
+// has played and the state starts calm too; the intensity stays at the dim rest until the first mapAurora call, so the
+// mount does not flash.
+export function createAuroraUniforms(): AuroraUniforms {
+    return {
+        intensity: AURORA_REST_INTENSITY,
+        calm: 1,
+        vividness: 1,
+        height: 0,
+        ripple: 0,
+        sway: 0,
+        hueShift: 0,
+        tintMix: 1,
+        parallax: 0,
+    };
+}
+
+// A finite number, or 0. Hub values can be missing or NaN before a source exists.
+function finiteOr0(value: number | undefined): number {
+    return value !== undefined && Number.isFinite(value) ? value : 0;
+}
+
+function clamp01(value: number): number {
+    return value < 0 ? 0 : value > 1 ? 1 : value;
+}
+
+// 0 at or below `edge0`, 1 at or above `edge1`, and an eased ramp between.
+function smoothstep(edge0: number, edge1: number, value: number): number {
+    const t = clamp01((value - edge0) / (edge1 - edge0));
+    return t * t * (3 - 2 * t);
+}
+
+// Wraps a difference of two phases of period `period` into (-period/2, period/2].
+function wrapDelta(delta: number, period: number): number {
+    const wrapped = delta - period * Math.round(delta / period);
+    return wrapped <= -period / 2 ? wrapped + period : wrapped;
+}
+
+// Wraps `value` into [0, period) even for tiny negative values that would round up to `period`.
+function wrapPositive(value: number, period: number): number {
+    const wrapped = value - period * Math.floor(value / period);
+    return wrapped >= period ? 0 : wrapped;
+}
+
+// One dt-correct step of a one-pole follower toward `target` with time constant `tau` seconds.
+function follow(current: number, target: number, tau: number, dt: number): number {
+    return current + (target - current) * (1 - Math.exp(-dt / tau));
+}
+
+// The aurora hears only the mids and highs, so the bass stays the ink's alone.
+export function readAuroraBands(bands: ArrayLike<number>, out: AuroraInput): void {
+    const mid = clamp01((finiteOr0(bands[LOW_MID_INDEX]) + finiteOr0(bands[MID_INDEX])) / 2);
+    const high = clamp01(finiteOr0(bands[HIGHS_INDEX]));
+    out.midBand = mid;
+    out.highBand = high;
+    out.brightness = mid + high < TILT_EPSILON ? 0.5 : high / (mid + high);
+}
+
+export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out: AuroraUniforms): void {
+    const dt = Number.isFinite(input.dt) && input.dt > 0 ? input.dt : 0;
+    const mid = clamp01(finiteOr0(input.midBand));
+    const high = clamp01(finiteOr0(input.highBand));
+    const brightness = Number.isFinite(input.brightness) ? clamp01(input.brightness) : 0.5;
+
+    // Energy against a slow peak that decays after loud passages but never below the floor.
+    const energy = AURORA_MID_WEIGHT * mid + AURORA_HIGH_WEIGHT * high;
+    state.peak = Math.max(AURORA_PEAK_FLOOR, energy, state.peak * Math.exp(-dt / AURORA_PEAK_DECAY_SECONDS));
+    const normalized = clamp01(energy / state.peak);
+    const tau = normalized > state.slewed ? AURORA_RISE_SECONDS : AURORA_FALL_SECONDS;
+    state.slewed = follow(state.slewed, normalized, tau, dt);
+
+    state.smoothedMid = follow(state.smoothedMid, mid, AURORA_HEIGHT_SECONDS, dt);
+    state.smoothedHigh = follow(state.smoothedHigh, high, AURORA_RIPPLE_SECONDS, dt);
+
+    // Calm from the averaged percussive balance. A non-finite input reads as 0 and nothing advances under dt <= 0.
+    if (dt > 0) {
+        state.percussive = follow(
+            state.percussive,
+            clamp01(finiteOr0(input.percussive)),
+            AURORA_PERCUSSIVE_SECONDS,
+            dt,
+        );
+        const busy = smoothstep(AURORA_CALM_PERCUSSIVE, AURORA_BUSY_PERCUSSIVE, state.percussive);
+        const calmTarget = 1 - busy;
+        const calmTau = calmTarget < state.calm ? AURORA_CALM_FALL_SECONDS : AURORA_CALM_RISE_SECONDS;
+        state.calm = clamp01(follow(state.calm, calmTarget, calmTau, dt));
+    }
+    // Vividness is calm itself: a gentle curve would only make the desaturation lag the brightness.
+    out.calm = state.calm;
+    out.vividness = state.calm;
+
+    // Section change: the first count is adopted without a fade, later increases restart it.
+    const count = input.sectionChangeCount;
+    if (Number.isFinite(count)) {
+        if (state.hasSectionCount && count > state.sectionCount) {
+            state.sectionAge = 0;
+        }
+        state.sectionCount = count;
+        state.hasSectionCount = true;
+    }
+    state.sectionAge = Math.min(AURORA_SECTION_FADE_SECONDS, state.sectionAge + dt);
+    const fade = state.sectionAge / AURORA_SECTION_FADE_SECONDS;
+    // Smoothstep, so the cross-fade starts and ends gently.
+    const tintMix = fade * fade * (3 - 2 * fade);
+
+    // Calm sets the brightness (a dim floor in a busy groove, bright in a calm passage) and the normalized mid and high
+    // energy breathes around it. Both inputs are already slewed, so the sum needs no further slew. The dip gives up part
+    // of the lift above rest while the palette changes.
+    const target = clamp01(
+        AURORA_BUSY_FLOOR +
+            (AURORA_CALM_LEVEL - AURORA_BUSY_FLOOR) * state.calm +
+            AURORA_BREATHE * (state.slewed - 0.5),
+    );
+    out.intensity = clamp01(
+        AURORA_REST_INTENSITY + (target - AURORA_REST_INTENSITY) * (1 - AURORA_SECTION_DIP * (1 - tintMix)),
+    );
+    out.tintMix = tintMix;
+    out.height = clamp01(AURORA_HEIGHT_MID_SHARE * state.smoothedMid + (1 - AURORA_HEIGHT_MID_SHARE) * state.calm);
+    // The shader's fold frequency follows the ripple, so under reduced motion it holds its last value (out keeps it
+    // between frames) and the folds stop moving with the music. The smoothing above keeps running, so it resumes.
+    if (!input.reducedMotion) out.ripple = state.smoothedHigh;
+
+    // Bar phase: its own wrap is unwrapped into continuous progress, scaled to sway cycles.
+    const bar = input.barPhase;
+    const barKnown = bar !== undefined && Number.isFinite(bar);
+    if (barKnown) {
+        const barPhase = wrapPositive(bar, 1);
+        if (state.hasBarPhase) {
+            const progress = wrapDelta(barPhase - state.lastBarPhase, 1);
+            state.swayTarget = wrapPositive(state.swayTarget + progress / AURORA_SWAY_BARS_PER_CYCLE, 1);
+        } else {
+            state.swayTarget = barPhase / AURORA_SWAY_BARS_PER_CYCLE;
+        }
+        state.lastBarPhase = barPhase;
+    }
+    state.hasBarPhase = barKnown;
+
+    // Sway and hue drift hold still under reduced motion.
+    if (!input.reducedMotion) {
+        const tilt = (brightness - 0.5) * 2;
+        state.smoothedTilt = follow(state.smoothedTilt, tilt, AURORA_HUE_SECONDS, dt);
+
+        if (barKnown) {
+            // Walk toward the target, never faster than the maximum rate, so a relock does not snap.
+            const error = wrapDelta(state.swayTarget - state.sway, 1);
+            const limit = AURORA_SWAY_MAX_RATE * dt;
+            state.sway = wrapPositive(state.sway + Math.max(-limit, Math.min(limit, error)), 1);
+        } else {
+            state.sway = wrapPositive(state.sway + dt / AURORA_FREE_SWAY_SECONDS, 1);
+        }
+    }
+    out.sway = state.sway;
+    out.hueShift = state.smoothedTilt * AURORA_HUE_RANGE;
+
+    // Parallax: unwrap the azimuth's jumps at +-pi and keep the running total bounded, since only its value modulo
+    // 2*pi matters. A non-finite azimuth holds the last one, so it adds no turn.
+    const azimuth = Number.isFinite(input.cameraAzimuth) ? input.cameraAzimuth : state.lastAzimuth;
+    if (state.hasAzimuth) {
+        state.azimuth = wrapPositive(state.azimuth + wrapDelta(azimuth - state.lastAzimuth, TWO_PI), TWO_PI);
+    } else {
+        state.azimuth = wrapPositive(azimuth, TWO_PI);
+        state.hasAzimuth = true;
+    }
+    state.lastAzimuth = azimuth;
+    out.parallax = state.azimuth / TWO_PI;
+}
+
+export function auroraCap(look: 'standard' | 'enhanced'): number {
+    return look === 'enhanced' ? AURORA_CAP_ENHANCED : AURORA_CAP_STANDARD;
+}
