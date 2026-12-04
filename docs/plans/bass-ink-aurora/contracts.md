@@ -80,3 +80,30 @@ cannot leave the key missing.
   standard look fetches, which `e2e/bass-ink-enhanced.spec.ts` forbids) while `enhancedLook?.enabled`, else
   `standard`. So a disabled or failed enhanced look returns the curtain to `standard`.
 - `resize` calls `setAspect`.
+
+## Revision D12: calm brings the aurora forward (user request after review of PR #189)
+
+Watching the first version, the user asked for the aurora to be most vivid and intense in calm passages (a bridge, an
+intro) and to fade back somewhat when the beat comes in and the song has more movement, so the ink stands out. This
+replaces the plan's "mid/high energy raises intensity" (AC2) as the primary drive; mids and highs keep a smaller,
+breathing share.
+
+- **Movement measure.** `AuroraInput.drumOnsetCount` = the hub's kick count plus snare count. The mapper turns its
+  increases into a drum rate (hits per second) with a leaky integrator of a few seconds, and maps that rate to
+  `calm` = 1 at no drums down to 0 at a busy groove (about 3 hits a second, configurable). `calm` is slewed
+  asymmetrically: it falls over about a bar or two when the drums come in (so the ink takes over promptly) and rises
+  over several seconds when they stop (so a short fill or a single hit never flickers it). The counters are absolute,
+  not normalized like `bands`, which rescale to the last few seconds and so cannot tell a calm passage from a loud one.
+- **Intensity.** `intensity` = mix(busy floor, calm level, calm) plus a smaller mid/high breathing term, still within
+  0..1 and through the existing slew and section dip. A steady bass with no drum onsets reads as calm; that is accepted
+  (the ink owns the bass, and the aurora still never follows it beat by beat).
+- **Vividness and reach.** `vividness` follows `calm`; the curtain desaturates the palette by
+  `desaturation * (1 - vividBoost * vividness)` (recomputed in `update`, no allocation, no shader change). `height` also
+  rises with `calm`, so a calm passage shows more sky.
+- **The brightness cap is unchanged**: however vivid, the shader's soft cap keeps the aurora alone below both bloom
+  thresholds.
+- **Telemetry.** The scene appends an `auroraCalm` column (after `auroraSway`).
+- **New acceptance.** AC2' (unit-tested): with mids and highs held steady, a drum rate of zero gives clearly higher
+  intensity, vividness and height than a busy groove; the beat coming in lowers intensity within about two bars at
+  120 BPM; a single drum hit in a calm passage moves intensity by less than a small bound; the return after the drums
+  stop is slower than the fade.

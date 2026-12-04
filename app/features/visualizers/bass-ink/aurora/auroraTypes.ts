@@ -1,11 +1,12 @@
 import type { Object3D } from 'three';
 
 // Contracts C1 and C2 of docs/plans/bass-ink-aurora/contracts.md. Frozen by the orchestrator: a change is an
-// escalation. The aurora is a slow, dim curtain of light behind the bass-ink cloud. It is shaped only by the hub's mid
-// and high bands and by the bar phase, never by the bass, the gate or the onsets, so the ink keeps the bass to itself.
+// escalation. The aurora is a slow curtain of light behind the bass-ink cloud. It shows most in calm passages and
+// recedes when the drums come in, so the ink owns the busy parts (revision D12). It never follows the bass or the gate,
+// and the drums reach it only as a rate smoothed over seconds, so no single beat can flash it.
 
-// What the scene reads each frame and hands to mapAurora (auroraMapping.ts). There is deliberately no bass, gate or
-// onset field: steady bass must leave the aurora at rest, and a beat must never flash it.
+// What the scene reads each frame and hands to mapAurora (auroraMapping.ts). There is deliberately no bass or gate
+// field, and the onsets come in only as a counter: steady bass must not move the aurora, and a beat must never flash it.
 export interface AuroraInput {
     // 0..1: the mean of the hub's lowMid and mid bands (snapshot.bands, 300 Hz to 4 kHz), 0 with no source.
     midBand: number;
@@ -25,13 +26,21 @@ export interface AuroraInput {
     // prefers-reduced-motion: while true, sway, ripple motion and the free-running drift hold still; intensity and
     // tints still follow the music.
     reducedMotion: boolean;
+    // The hub's snapshot.onsets.kick.count + snapshot.onsets.snare.count: drum hits so far (only ever increases; a
+    // decrease or a non-finite value is ignored, and the first call only adopts it). The mapper turns the increases into
+    // a drum rate smoothed over seconds, its measure of how much movement the music has.
+    drumOnsetCount: number;
 }
 
 // What mapAurora writes in place each frame and AuroraCurtain.update reads. Every field is finite and in its range.
 export interface AuroraUniforms {
-    // 0..1 overall brightness before the shader's luminance cap: a rest level with no music, rising with mid and high
-    // energy through an asymmetric slew (fast-ish rise, slow fall).
+    // 0..1 overall brightness before the shader's luminance cap. Mostly set by calm (high in a calm passage, down to a
+    // dim floor while the drums are busy), with the mid and high energy breathing on top; slewed so it never steps.
     intensity: number;
+    // 0..1 how calm the music is: 1 with no drum movement, 0 at a busy groove. Also what raises vividness and reach.
+    calm: number;
+    // 0..1 how saturated the tints are: the curtain desaturates the palette less as this rises. Follows calm.
+    vividness: number;
     // 0..1 how far up the screen the curtain reaches, from the smoothed mid band.
     height: number;
     // 0..1 how finely and how fast the curtain's folds ripple, from the smoothed high band.
