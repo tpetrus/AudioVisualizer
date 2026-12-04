@@ -34,6 +34,7 @@ export const CARD_RECIPES: Readonly<Record<string, CardRecipe>> = {
     },
     // Facing the camera, arm up, on the lit floor under the enhanced stage lights.
     'dancing-character': { track: 'summer2000.wav', seconds: 6, selects: { Character: 'Mr Incredible' } },
-    // The golden, wobbling particle shell.
-    'bass-ink': { track: 'summer2000.wav', seconds: 22 },
+    // The pink particle shell early in the track, while the music is still calm enough for the aurora to stand tall
+    // behind it (the aurora recedes once the drums take over, so a later frame would barely show it).
+    'bass-ink': { track: 'summer2000.wav', seconds: 5.5 },
 };
