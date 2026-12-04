@@ -187,6 +187,37 @@ describe('AuroraCurtain.setTints', () => {
         curtain.update({ ...rest, tintMix: 0.5 });
         expect(previous.r).toBeGreaterThan(0.1);
     });
+
+    it('starts a fade from the old color when setTints comes before update, as the scene calls them', () => {
+        const { curtain, u } = make();
+        const previous = u.uPrevTint0.value as THREE.Color;
+        curtain.setTints(palette);
+        curtain.update(rest);
+        const old = (u.uTint0.value as THREE.Color).clone();
+        curtain.setTints({ core: [0, 1, 0], edge: [0, 0, 1] });
+        curtain.update({ ...rest, tintMix: 0 });
+        expect(previous.r).toBeCloseTo(old.r, 6);
+        expect(previous.g).toBeCloseTo(old.g, 6);
+        expect(previous.b).toBeCloseTo(old.b, 6);
+        expect(previous.g).not.toBeCloseTo((u.uTint0.value as THREE.Color).g, 3);
+    });
+
+    it('starts a change in the middle of a fade from the blended color', () => {
+        const { curtain, u } = make();
+        const previous = u.uPrevTint0.value as THREE.Color;
+        curtain.setTints(palette);
+        curtain.update(rest);
+        const first = (u.uTint0.value as THREE.Color).clone();
+        curtain.setTints({ core: [0, 1, 0], edge: [0, 0, 1] });
+        curtain.update({ ...rest, tintMix: 0 });
+        const second = (u.uTint0.value as THREE.Color).clone();
+        curtain.update({ ...rest, tintMix: 0.4 });
+        curtain.setTints({ core: [1, 1, 1], edge: [1, 1, 1] });
+        curtain.update({ ...rest, tintMix: 0.1 });
+        // What was shown at mix 0.4 was 60% of the first color and 40% of the second.
+        expect(previous.r).toBeCloseTo(first.r * 0.6 + second.r * 0.4, 6);
+        expect(previous.g).toBeCloseTo(first.g * 0.6 + second.g * 0.4, 6);
+    });
 });
 
 describe('AuroraCurtain.setAspect and dispose', () => {

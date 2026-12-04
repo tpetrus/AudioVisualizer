@@ -21,6 +21,9 @@ export class AuroraCurtain implements AuroraCurtainApi {
     // The tints now shown, and the ones to cross-fade from after a section change. Preallocated and written in place.
     private readonly tints = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
     private readonly previousTints = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+    // The tints as they stood at the end of the last update(), which is what the screen showed. The scene calls
+    // setTints before update, so by the time update sees a fade start, `tints` already holds the new palette.
+    private readonly lastShownTints = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
     private lastTintMix = 1;
     private disposed = false;
 
@@ -28,6 +31,7 @@ export class AuroraCurtain implements AuroraCurtainApi {
         const rest = auroraCurtainConfig.restTint;
         for (const tint of this.tints) tint.setRGB(rest, rest, rest, THREE.LinearSRGBColorSpace);
         for (const tint of this.previousTints) tint.copy(this.tints[0]);
+        for (const tint of this.lastShownTints) tint.copy(this.tints[0]);
         this.uniforms = {
             uIntensity: { value: 0 },
             uHeight: { value: 0 },
@@ -73,10 +77,15 @@ export class AuroraCurtain implements AuroraCurtainApi {
         uniforms.uHueShift.value = finiteOr(u.hueShift, 0);
         uniforms.uParallax.value = finiteOr(u.parallax, 0);
         const tintMix = finiteOr(u.tintMix, 1);
-        // A falling tintMix means a section change just started: freeze what is on screen as the colors to fade from.
+        // A falling tintMix means a section change just started: freeze what was on screen as the colors to fade from.
+        // That is the blend of the previous and the last shown tints at the old mix, so a change in the middle of a
+        // fade starts from the blended color and does not pop.
         if (tintMix < this.lastTintMix) {
-            for (let i = 0; i < this.tints.length; i++) this.previousTints[i].copy(this.tints[i]);
+            for (let i = 0; i < this.tints.length; i++) {
+                this.previousTints[i].lerp(this.lastShownTints[i], this.lastTintMix);
+            }
         }
+        for (let i = 0; i < this.tints.length; i++) this.lastShownTints[i].copy(this.tints[i]);
         this.lastTintMix = tintMix;
         uniforms.uTintMix.value = tintMix;
     }
