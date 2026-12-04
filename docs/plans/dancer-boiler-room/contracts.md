@@ -11,13 +11,13 @@ orchestrator. The constants named here live in `app/features/visualizers/dancing
 |---|---|---|
 | e2e draws per frame (`trackRenderedFrames`, software WebGL, fake mic) | 19 | 45 |
 | e2e longest frame gap over 8 s | 43 ms | 207 ms |
-| `npm run size`, total JS gzip | 395.11 of 395.5 kB | (same build) |
+| `npm run size`, total JS gzip | 400.12 of 400.5 kB (after merging #189) | (same build) |
 
 AC6's draw bound is checked in e2e as draws per frame at most 1.25 × the baseline (standard 23, enhanced 56). The
 longest gap is printed for the record but not asserted: it is timing on a shared CI runner and would flake. Draws per
 frame are deterministic.
 
-The total JS budget has 0.39 kB left, so the room will need a budget increase. AGENTS.md allows it when the PR says why;
+The total JS budget has 0.38 kB left, so the room will need a budget increase. AGENTS.md allows it when the PR says why;
 the increase goes in the PR that adds the room and names the measured growth.
 
 ## C1 Pure tube layout and patterns (`dancingCharacterRoomPatterns.ts`, no three.js import)
