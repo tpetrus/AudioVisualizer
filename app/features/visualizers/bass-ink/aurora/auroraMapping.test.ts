@@ -444,6 +444,12 @@ describe('auroraCap', () => {
         expect(auroraCap('standard')).toBeLessThan(bassInkSceneConfig.post.bloomThreshold - 0.15);
     });
 
+    it('keeps both caps at least 0.15 under the lower of the two bloom thresholds, which bloom measures before the grade', () => {
+        const limit = Math.min(bassInkSceneConfig.post.bloomThreshold, ENHANCED_BLOOM_THRESHOLD) - 0.15;
+        expect(auroraCap('standard')).toBeLessThanOrEqual(limit);
+        expect(auroraCap('enhanced')).toBeLessThanOrEqual(limit);
+    });
+
     it('keeps the enhanced cap, after the enhanced grade, under the enhanced bloom threshold', () => {
         const cap = auroraCap('enhanced');
         expect(cap).toBe(AURORA_CAP_ENHANCED);

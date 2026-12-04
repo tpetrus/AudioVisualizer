@@ -131,8 +131,9 @@ void main() {
 
     // A hue rotation can push a channel below 0, and an additive blend would then take light away from the ink.
     vec3 c = max(hueRotate(sum, uHueShift), 0.0) * (vertical * foot * mask * uIntensity);
-    // The cap applies to the sum of the layers, so stacked layers cannot add up past what the look allows.
-    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    // The cap applies to the sum of the layers, so stacked layers cannot add up past what the look allows. It uses the
+    // Rec.601 weights because that is the luma UnrealBloom's high pass measures, so the cap bounds what bloom sees.
+    float luma = dot(c, vec3(0.299, 0.587, 0.114));
     c *= min(1.0, uMaxLuma / max(luma, 1e-5));
     gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>

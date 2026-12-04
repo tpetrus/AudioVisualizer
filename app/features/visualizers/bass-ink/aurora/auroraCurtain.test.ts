@@ -231,7 +231,7 @@ describe('config and shader source', () => {
     it('caps the summed luminance and breaks out of the layer loop', () => {
         expect(auroraFragmentShader).toContain('if (i >= uLayers) break;');
         expect(auroraFragmentShader).toContain('c *= min(1.0, uMaxLuma / max(luma, 1e-5));');
-        expect(auroraFragmentShader).toContain('dot(c, vec3(0.2126, 0.7152, 0.0722))');
+        expect(auroraFragmentShader).toContain('dot(c, vec3(0.299, 0.587, 0.114))');
         expect(auroraFragmentShader).toContain('#include <colorspace_fragment>');
     });
 
