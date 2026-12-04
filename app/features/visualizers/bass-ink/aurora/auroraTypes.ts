@@ -2,11 +2,11 @@ import type { Object3D } from 'three';
 
 // Contracts C1 and C2 of docs/plans/bass-ink-aurora/contracts.md. Frozen by the orchestrator: a change is an
 // escalation. The aurora is a slow curtain of light behind the bass-ink cloud. It shows most in calm passages and
-// recedes when the drums come in, so the ink owns the busy parts (revision D12). It never follows the bass or the gate,
-// and the drums reach it only as a rate smoothed over seconds, so no single beat can flash it.
+// recedes when the drums come in, so the ink owns the busy parts (revisions D12, D12b). It never follows the bass, the
+// gate or the onsets, and the drums reach it only as the percussive balance averaged over seconds, so no beat flashes it.
 
-// What the scene reads each frame and hands to mapAurora (auroraMapping.ts). There is deliberately no bass or gate
-// field, and the onsets come in only as a counter: steady bass must not move the aurora, and a beat must never flash it.
+// What the scene reads each frame and hands to mapAurora (auroraMapping.ts). There is deliberately no bass, gate or
+// onset field: steady bass must not move the aurora, and a beat must never flash it.
 export interface AuroraInput {
     // 0..1: the mean of the hub's lowMid and mid bands (snapshot.bands, 300 Hz to 4 kHz), 0 with no source.
     midBand: number;
@@ -26,10 +26,11 @@ export interface AuroraInput {
     // prefers-reduced-motion: while true, sway, ripple motion and the free-running drift hold still; intensity and
     // tints still follow the music.
     reducedMotion: boolean;
-    // The hub's snapshot.onsets.kick.count + snapshot.onsets.snare.count: drum hits so far (only ever increases; a
-    // decrease or a non-finite value is ignored, and the first call only adopts it). The mapper turns the increases into
-    // a drum rate smoothed over seconds, its measure of how much movement the music has.
-    drumOnsetCount: number;
+    // 0..1: the hub layers' percussive balance (HubLayers.percussive: 1 all percussive, 0 all harmonic, 0 at rest),
+    // 0 with no source. The mapper averages it over seconds into its measure of how much drum movement the music has.
+    // Revision D12b: the kick and snare onset counters fire on pad and melody attacks too, so a beatless track read as
+    // busier than a drum loop; the percussive balance separates them.
+    percussive: number;
 }
 
 // What mapAurora writes in place each frame and AuroraCurtain.update reads. Every field is finite and in its range.

@@ -107,3 +107,20 @@ breathing share.
   intensity, vividness and height than a busy groove; the beat coming in lowers intensity within about two bars at
   120 BPM; a single drum hit in a calm passage moves intensity by less than a small bound; the return after the drums
   stop is slower than the fade.
+
+## Revision D12b: the percussive balance, not the onset counters, measures movement
+
+Measured with `debug:viz` on five local tracks (seconds 10 to 28): the kick plus snare onset rate made `beatless.wav`
+read fully busy (calm 0.00) and busier than `drums-128.wav` (calm 0.27), because the onset kinds fire on any sharp level
+change, pads and melody included. Of the signals the scene already has, the hub layers' `percussive` balance separates
+them: mean 0.34 on `beatless.wav` against 0.58 to 0.78 on every drum track.
+
+- `AuroraInput.drumOnsetCount` is replaced by `AuroraInput.percussive` (0..1, `HubLayers.percussive`, 0 with no source).
+- The mapper averages it with a symmetric one-pole of about 2.5 s, maps the average through
+  `busy = smoothstep(calmBelow ≈ 0.4, busyAbove ≈ 0.6, average)`, and slews `calm = 1 - busy` as before (falls in about a
+  bar or two, rises over several seconds).
+- The layer reader is updated only while Focused is on today; the scene now updates it while Focused or the aurora is on
+  (it brings the hub up to the same render time, so the later `hub.update()` stays a no-op).
+- AC2' is restated with the percussive input: low percussive gives clearly higher intensity, vividness and height than a
+  high one; a step up lowers calm below 0.5 within about 4 s; a single one-frame spike in a calm passage moves intensity
+  by less than 0.05 over the next second; the return is slower than the fade.
