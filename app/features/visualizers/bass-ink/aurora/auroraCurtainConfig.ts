@@ -104,6 +104,27 @@ export function maxLayerCount(config: Readonly<AuroraCurtainConfig> = auroraCurt
     return most;
 }
 
+// The enhanced look's render scales, one per step-down level (ENHANCED_RENDER_SCALES in
+// enhanced/bassInkEnhancedConfig.ts; a spec keeps the two equal). Copied rather than imported: that config is part of the
+// lazily loaded enhanced look, and importing it here would split it into a chunk the standard look fetches too.
+export const AURORA_RICH_RENDER_SCALES: readonly number[] = [1, 0.75, 0.5];
+
+// The enhanced look's step-down level for its current render scale: the index of the nearest scale in the table, so a
+// scale that is off by rounding still finds its level. A non-finite scale reads as full quality (level 0).
+export function richLevelFor(renderScale: number): number {
+    if (!Number.isFinite(renderScale)) return 0;
+    let best = 0;
+    for (let i = 1; i < AURORA_RICH_RENDER_SCALES.length; i++) {
+        if (
+            Math.abs(AURORA_RICH_RENDER_SCALES[i] - renderScale) <
+            Math.abs(AURORA_RICH_RENDER_SCALES[best] - renderScale)
+        ) {
+            best = i;
+        }
+    }
+    return best;
+}
+
 // The row for a variant at a level. A negative or non-finite level reads as 0 and a level past the table clamps to its
 // last row, so a bad value from the scene can never index outside the table.
 export function layerRow(

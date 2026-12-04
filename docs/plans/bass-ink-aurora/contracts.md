@@ -75,6 +75,8 @@ cannot leave the key missing.
   camera position, `dt`, `reducedMotion`), call `mapAurora`, `curtain.setTints(paletteShown)` and `curtain.update`. When
   off, `setEnabled(false)` and none of that runs.
 - Variant, after `updateEnhanced`: `software` on a software renderer; otherwise `rich` with
-  `level = max(0, ENHANCED_RENDER_SCALES.indexOf(enhancedLook.renderScale))` while `enhancedLook?.enabled`, else
+  `level = richLevelFor(enhancedLook.renderScale)` (a copy of the enhanced render scales in
+  `auroraCurtainConfig.ts`, kept equal by a spec: importing the enhanced config would split it into a chunk the
+  standard look fetches, which `e2e/bass-ink-enhanced.spec.ts` forbids) while `enhancedLook?.enabled`, else
   `standard`. So a disabled or failed enhanced look returns the curtain to `standard`.
 - `resize` calls `setAspect`.

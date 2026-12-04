@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { AuroraCurtain } from './auroraCurtain';
-import { auroraCurtainConfig, layerRow, maxLayerCount } from './auroraCurtainConfig';
+import {
+    AURORA_RICH_RENDER_SCALES,
+    auroraCurtainConfig,
+    layerRow,
+    maxLayerCount,
+    richLevelFor,
+} from './auroraCurtainConfig';
+import { ENHANCED_RENDER_SCALES } from '../enhanced/bassInkEnhancedConfig';
 import { AURORA_MAX_LAYERS, auroraFragmentShader, glslFloat } from './auroraShaders';
 import type { AuroraUniforms } from './auroraTypes';
 
@@ -236,5 +243,22 @@ describe('config and shader source', () => {
     it('reads a level outside the table as the nearest row', () => {
         expect(layerRow('rich', 99)).toEqual({ layers: 2, rays: true });
         expect(layerRow('standard', -3)).toEqual({ layers: 2, rays: false });
+    });
+});
+
+describe('richLevelFor', () => {
+    it('keeps its copy of the render scales equal to the enhanced config', () => {
+        expect(AURORA_RICH_RENDER_SCALES).toEqual(ENHANCED_RENDER_SCALES);
+    });
+
+    it('has a rich row for every step-down level', () => {
+        expect(auroraCurtainConfig.table.rich).toHaveLength(AURORA_RICH_RENDER_SCALES.length);
+    });
+
+    it('maps each render scale to its level, the nearest one for an inexact scale, and a bad one to 0', () => {
+        expect(AURORA_RICH_RENDER_SCALES.map(richLevelFor)).toEqual([0, 1, 2]);
+        expect(richLevelFor(0.74)).toBe(1);
+        expect(richLevelFor(0.1)).toBe(2);
+        expect(richLevelFor(Number.NaN)).toBe(0);
     });
 });

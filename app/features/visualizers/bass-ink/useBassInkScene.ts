@@ -16,7 +16,7 @@ import { DUST_SPARK_GROUPS, DustField } from './dustField';
 import { AuroraCurtain } from './aurora/auroraCurtain';
 import { auroraCap, createAuroraState, createAuroraUniforms, mapAurora, readAuroraBands } from './aurora/auroraMapping';
 import type { AuroraInput } from './aurora/auroraTypes';
-import { ENHANCED_RENDER_SCALES } from './enhanced/bassInkEnhancedConfig';
+import { richLevelFor } from './aurora/auroraCurtainConfig';
 import { InkCloud } from './inkCloud';
 import { KickRing } from './kickRing';
 import { advance, beatPunch, createMotionClock } from './motionClock';
@@ -880,7 +880,7 @@ export function useBassInkScene(
                 if (software) {
                     aurora.setVariant('software');
                 } else if (enhancedLook?.enabled) {
-                    aurora.setVariant('rich', Math.max(0, ENHANCED_RENDER_SCALES.indexOf(enhancedLook.renderScale)));
+                    aurora.setVariant('rich', richLevelFor(enhancedLook.renderScale));
                 } else {
                     aurora.setVariant('standard');
                 }
