@@ -342,7 +342,10 @@ describe('periodic noise wrap', () => {
         const ray = period * rayDensity;
         for (const x of xs) {
             for (const y of ys) {
-                expect(periodicNoise(x * rayDensity + ray, y, ray)).toBeCloseTo(periodicNoise(x * rayDensity, y, ray), 9);
+                expect(periodicNoise(x * rayDensity + ray, y, ray)).toBeCloseTo(
+                    periodicNoise(x * rayDensity, y, ray),
+                    9,
+                );
             }
         }
     });
