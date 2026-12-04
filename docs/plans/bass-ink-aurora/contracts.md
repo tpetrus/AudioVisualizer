@@ -1,0 +1,80 @@
+# Bass-ink aurora: frozen contracts
+
+Frozen by the wf-build orchestrator before any worker started (plan `bass-ink-aurora` r2, hash `139dd9fdb43b5328`,
+base `3ef0b06`). A change to anything here is an escalation, not a worker decision. The types live in
+`app/features/visualizers/bass-ink/aurora/auroraTypes.ts`; this file records what the types cannot say.
+
+## Refinements of the plan's contracts
+
+The plan's C1 to C3 were sketches. Refined here, with the reason:
+
+- **One mesh, one draw.** The curtain is one fullscreen quad (clip-space positions, `frustumCulled = false`) whose
+  fragment shader sums its layers in a loop (`for (int i = 0; i < MAX_LAYERS; i++) { if (i >= uLayers) break; ... }`).
+  The luminance cap must apply to the *sum* of the layers (plan F7), which separate additive meshes cannot do. Depth
+  between layers is parallax in the shader. Variant and level changes only write uniforms, so no second program is ever
+  compiled (this also removes plan F3's worry about the enhanced shader-error handler).
+- **Parented to the camera.** The quad is a child of the camera and the scene adds the camera to the scene
+  (`scene.add(camera)`), since children of a camera render only when the camera is in the scene. `renderOrder = -1`,
+  `depthTest = false`, `depthWrite = false`, `transparent = true`, `AdditiveBlending`.
+- **Tints from the shown palette.** `setTints(palette)` takes the scene's `paletteShown` (`PalettePair`, linear RGB core
+  and edge) instead of three `Color`s; the curtain desaturates them itself (D3) and derives a third tint between them.
+- **`setAspect(aspect)`** added for the noise's horizontal scale, since the quad itself needs no resize.
+- **`reducedMotion`** added to `AuroraInput`: the motion holds still under the preference, like the dust's sparks.
+- **Caps passed in.** `new AuroraCurtain({ standard: auroraCap('standard'), enhanced: auroraCap('enhanced') })`, so
+  the curtain does not import the mapper and the two can be built in parallel.
+- **Two config files.** `auroraConfig.ts` (mapping tunables and caps, S1) and `auroraCurtainConfig.ts` (layer counts per
+  variant and level, shader tunables, desaturation, centre mask, parallax periods, S2).
+
+## C1 mapping (`auroraMapping.ts`)
+
+```ts
+export interface AuroraState { /* the mapper's own, preallocated */ }
+export function createAuroraState(): AuroraState;
+export function createAuroraUniforms(): AuroraUniforms; // the rest pose
+// Writes midBand, highBand and brightness of `out` from the hub's snapshot.bands (HUB_BANDS order). Allocates nothing.
+export function readAuroraBands(bands: ArrayLike<number>, out: AuroraInput): void;
+export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out: AuroraUniforms): void;
+export function auroraCap(look: 'standard' | 'enhanced'): number;
+```
+
+- Band indices come from `HUB_BANDS` (`~/features/rhythm/rhythmConfig`), never hard-coded. Non-finite inputs read as 0.
+- Energy is `0.6 * mid + 0.4 * high`, normalised by a slow adaptive peak (with a floor, so silence stays at rest), then
+  slewed with an asymmetric one-pole (rise about 0.8 s, fall about 2 s).
+- A free-running drift keeps `sway` and the ripple's motion moving at rest, except under `reducedMotion`.
+- `auroraCap('standard')` is below 0.55 (`bassInkSceneConfig.post.bloomThreshold`) with a margin of at least 0.15 (about
+  0.35). `auroraCap('enhanced')`, put through the enhanced grade conservatively
+  (`pivot + (x - pivot) * ENHANCED_GRADE_CONTRAST * ENHANCED_GRADE_SATURATION`), stays below 0.7
+  (`ENHANCED_BLOOM_THRESHOLD`) with the same margin, and also below the standard threshold. Tests read the thresholds
+  from the configs, not literals.
+
+## C2 curtain (`auroraCurtain.ts`)
+
+`export class AuroraCurtain implements AuroraCurtainApi`, `constructor(caps: AuroraCaps)`.
+
+- Layer counts (in `auroraCurtainConfig.ts`): software 1 layer, no ray octave; standard 2 layers, no ray octave; rich
+  level 0: 4 layers and the ray octave, level 1: 3 layers and the ray octave, level 2 and above: 2 layers and the ray
+  octave. A level outside the table clamps to its last row.
+- The fragment shader: value noise only (no textures), vertical curtains fading out at top and bottom, the fold ripple,
+  the sway, the hue shift, the tint cross-fade (it snapshots its current tints as the "previous" ones whenever `tintMix`
+  goes down), a soft centre mask so the cloud area stays dark, and finally the summed colour scaled so its luminance
+  (`dot(c, vec3(0.2126, 0.7152, 0.0722))`) never exceeds `uMaxLuma`. Output stays in linear light, as the other bass-ink
+  shaders do.
+- `update`, `setTints`, `setVariant`, `setAspect` and `setEnabled` allocate nothing.
+
+## C3 control (`bassInkControls.ts`)
+
+`{ section: 'Look', key: 'aurora', label: 'Aurora', type: 'checkbox', default: true }`, appended at the end of the Look
+section (after Glow). Control values are not persisted (`useControlValues` starts from the defaults), so an older visit
+cannot leave the key missing.
+
+## Scene wiring (`useBassInkScene.ts`)
+
+- Built once at mount after the camera; survives density rebuilds untouched; disposed in `dispose`.
+- Each frame, after `hub.update()`: when `values.aurora` is on, fill one preallocated `AuroraInput`
+  (`readAuroraBands(hub.snapshot.bands, ...)` with no source reading as zeros, `barPhase`, `changeCount`, azimuth from the
+  camera position, `dt`, `reducedMotion`), call `mapAurora`, `curtain.setTints(paletteShown)` and `curtain.update`. When
+  off, `setEnabled(false)` and none of that runs.
+- Variant, after `updateEnhanced`: `software` on a software renderer; otherwise `rich` with
+  `level = max(0, ENHANCED_RENDER_SCALES.indexOf(enhancedLook.renderScale))` while `enhancedLook?.enabled`, else
+  `standard`. So a disabled or failed enhanced look returns the curtain to `standard`.
+- `resize` calls `setAspect`.

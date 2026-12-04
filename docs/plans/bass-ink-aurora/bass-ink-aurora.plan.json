@@ -1,0 +1,1022 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "bass-ink-aurora-20261204t180950z-b8a8c99e",
+  "revision": 2,
+  "status": "final",
+  "lane": "full",
+  "risk": "R1",
+  "created": "2026-12-04T18:09:50.545Z",
+  "updated": "2026-12-04T18:18:37.066Z",
+  "feature": {
+    "slug": "bass-ink-aurora",
+    "title": "Aurora effect for bass-ink",
+    "request": "I want to add an aurora, like the northern lights, effect to the bass-ink visualization.  The intent is to add more depth and interest to the visualization. We should brainstorm the best ways to work with the data we have to make it obvious, but subtle enough that it doesnt take away from the bass-ink itself."
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "3ef0b06cde86e71f9fa5deebf26e745b67ce3cfb"
+  },
+  "problem": {
+    "statement": "Bass-ink renders an additive ink cloud on a flat black background, so the scene has no sense of depth or atmosphere beyond the cloud itself. The user wants a northern-lights style aurora behind the ink that adds depth and interest, reacts visibly to the music, yet stays subordinate to the bass-driven ink.",
+    "users": [
+      "Viewers watching bass-ink in the standard look",
+      "Viewers using the enhanced graphics look on capable hardware",
+      "Visitors browsing the landing page, who see the bass-ink card image"
+    ],
+    "evidence": [
+      "useBassInkScene.ts:109 sets a solid black scene.background; the only scene content is cloud, core, dust and spray (:262)",
+      "bassInkPost.ts composer is trails, light ceiling, bloom (threshold 0.55) and output; the enhanced look adds passes via setExtraPasses (:128)",
+      "docs/agents/audio-presentation-audit.md:44-61: bass-ink already pulses on steady bass, so a second bass pulse would compete",
+      "HubLayers (app/features/audio/hub/layers/types.ts:27-50) expose slow mid, high, lead and brightness signals suited to shaping, not primary pulses"
+    ]
+  },
+  "goals": [
+    "Add an aurora curtain layer behind the bass-ink cloud that adds visible depth and atmosphere",
+    "Make the aurora clearly music-reactive through mid/high energy and slow phrase-level motion, distinct from the ink's bass reaction",
+    "Keep the ink the focal point: the aurora is dimmer, slower and lower contrast than the ink and does not trigger bloom on its own",
+    "Offer the aurora as a bass-ink setting, on by default, in both the standard and enhanced looks, with a richer version in the enhanced look",
+    "Update the landing card image for bass-ink to show the aurora"
+  ],
+  "non_goals": [
+    "Changing how the ink cloud, dust, spray or core react to bass",
+    "Adding aurora to any other visualizer or making a shared app-wide sky system",
+    "Changing the audio hub, rhythm tracker or any signal computation",
+    "Adding user-tunable aurora parameters beyond an on/off toggle",
+    "Upgrading three.js or adding a dependency"
+  ],
+  "success_metrics": [
+    "In side-by-side dev viewing on a few tracks, the aurora is noticed within seconds and its motion visibly changes between quiet and busy mid/high passages",
+    "The ink remains the brightest and fastest-moving element in every sampled frame; the aurora alone and under the ink stays below the active look's bloom threshold after the grade",
+    "No measurable frame-time regression in the standard look (PerformanceStats within noise), no enhanced-level step-down caused by the aurora, and no new per-frame allocations",
+    "size-limit and Lighthouse budgets pass without loosening"
+  ],
+  "constraints": [
+    "Named exports only; logic in classes and pure functions outside React; per-frame values via refs (AGENTS.md rules 1-3)",
+    "No allocation per frame; every GPU resource disposed by its owner (rules 4-5)",
+    "three.js r186 pinned; no new dependencies",
+    "Must render without the composer when the software renderer is used (bassInkPost.ts:86-88)",
+    "Must not add a second bass-driven pulse (audit doc)",
+    "Coverage stays at or above 95%; specs beside files",
+    "JS bundle under 395.5 kB gzip; Lighthouse performance at least 0.9",
+    "Settings panel change requires regenerating the bassink settings-panel visual baseline via the Update visual snapshots workflow"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "bass-ink open with the aurora setting on (the default), on a real GPU",
+      "when": "audio plays and the camera orbits or the viewer drags the view",
+      "then": "the aurora stays behind the ink cloud at every camera angle, never occludes it, and is below the active look's bloom threshold after grading, with the centre masked so the ink does not visibly bloom more (manual check with debug:viz shots; the cap value is unit-tested against both thresholds)"
+    },
+    {
+      "id": "AC2",
+      "given": "the aurora is visible",
+      "when": "mid/high energy rises and falls across a track",
+      "then": "the aurora's brightness and/or motion change measurably with that energy (unit-tested mapping from hub signals to aurora uniforms), while a steady bass-only input leaves the aurora near its resting state"
+    },
+    {
+      "id": "AC3",
+      "given": "the aurora is visible",
+      "when": "bars pass",
+      "then": "the aurora drifts slowly with bar or phrase phase rather than flashing on individual beats"
+    },
+    {
+      "id": "AC4",
+      "given": "bass-ink's control panel",
+      "when": "the viewer unchecks the aurora setting",
+      "then": "the aurora disappears immediately, the scene looks as it did before this feature, and re-checking brings it back without a reload"
+    },
+    {
+      "id": "AC5",
+      "given": "the enhanced graphics look is active",
+      "when": "the aurora is on",
+      "then": "the rich aurora variant (more layers and a ray octave) is shown, its layer or octave count steps down with the enhanced level, and when the enhanced look is off or fails it returns to the standard variant (variant selection unit-tested; visuals checked manually on a GPU)"
+    },
+    {
+      "id": "AC6",
+      "given": "the software renderer (composer skipped)",
+      "when": "bass-ink renders with the aurora on",
+      "then": "the scene still renders one canvas with the aurora and the e2e suite passes with no console errors or WebGL-context warnings"
+    },
+    {
+      "id": "AC7",
+      "given": "the user leaves bass-ink or StrictMode double-mounts",
+      "when": "the scene is torn down",
+      "then": "all aurora geometries, materials and textures are disposed and no per-frame allocations were introduced"
+    },
+    {
+      "id": "AC8",
+      "given": "the landing page",
+      "when": "it loads",
+      "then": "the bass-ink card image shows the aurora, recaptured with cards:capture and regenerated with npm run images"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "Always on or a setting?",
+      "answer": "A bass-ink control-panel setting, on by default",
+      "decided_by": "user",
+      "rationale": "Viewers can return to the plain ink."
+    },
+    {
+      "id": "D2",
+      "question": "What drives the aurora?",
+      "answer": "Mid/high energy plus slow bar/phrase phase; the ink keeps ownership of the bass",
+      "decided_by": "user",
+      "rationale": "Complements the ink rather than duplicating its bass pulse."
+    },
+    {
+      "id": "D3",
+      "question": "Colour source?",
+      "answer": "Muted, desaturated tints derived from the bass-ink palette",
+      "decided_by": "user",
+      "rationale": "Reads as one scene with the ink."
+    },
+    {
+      "id": "D4",
+      "question": "Landing card image?",
+      "answer": "Recapture the bass-ink card to show the aurora",
+      "decided_by": "user",
+      "rationale": "Card matches what viewers see."
+    },
+    {
+      "id": "D5",
+      "question": "Standard look, enhanced look or both?",
+      "answer": "Both: a standard aurora, and a richer variant in the enhanced graphics look",
+      "decided_by": "user",
+      "rationale": "Confirmed at the framing checkpoint: both looks, enhanced richer."
+    },
+    {
+      "id": "D6",
+      "question": "How is the aurora drawn relative to the ink?",
+      "answer": "A separate curtain group parented to the camera, screen-aligned planes at increasing distance, renderOrder -1, depthWrite off, so it stays behind the orbiting cloud at every angle",
+      "decided_by": "repo-fact",
+      "rationale": "Camera orbits the cloud and three.js sorts transparent objects by depth (critic F6); scene.background is black (useBassInkScene.ts:109)."
+    },
+    {
+      "id": "D7",
+      "question": "Can the aurora rely on the composer?",
+      "answer": "No; the software renderer skips it, so the aurora must be visible from the mesh alone",
+      "decided_by": "repo-fact",
+      "rationale": "bassInkPost.ts:86-88."
+    },
+    {
+      "id": "D8",
+      "question": "Intensity slider?",
+      "answer": "No; on/off only, subtlety tuned in config",
+      "decided_by": "user",
+      "rationale": "Keeps the panel lean."
+    },
+    {
+      "id": "D9",
+      "question": "Which hub signal feeds the aurora's mid/high energy?",
+      "answer": "hub snapshot.bands mid and high bands (refreshed every frame in both Focused and full-spectrum modes), normalised by a slow adaptive peak in mapAurora, with a free-running drift so the resting aurora is never static",
+      "decided_by": "user",
+      "rationale": "Confirmed by the user at the end of planning. HubLayers mid/high are updated only when Focused is on and are salience-gated to 0 on steady material (critic F2); raw bands avoid both."
+    },
+    {
+      "id": "D10",
+      "question": "How does the aurora follow phrase phase?",
+      "answer": "From snapshot.beat.barPhase when locked, slew-limited, falling back to free-running time when unlocked; section change is derived from section.changeCount",
+      "decided_by": "repo-fact",
+      "rationale": "No phrasePhase or sectionChanged field exists (critic F1); barPhase is undefined when unlocked."
+    },
+    {
+      "id": "D11",
+      "question": "Where is the enhanced variant switched?",
+      "answer": "In useBassInkScene after updateEnhanced: curtain.setVariant(enhancedLook?.enabled ? 'rich' : 'standard'), idempotent; bassInkEnhanced.ts is not touched",
+      "decided_by": "repo-fact",
+      "rationale": "bassInkEnhanced is lazily loaded and knows nothing of the scene's meshes (critic F3)."
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "One self-contained AuroraCurtain class (a single fullscreen-ish ShaderMaterial mesh added before the cloud, depth off) driven by a pure hub-to-uniforms mapper, with a 'layers' count switch for the enhanced look and one new 'Aurora' checkbox.",
+      "approach": [
+        "Add bass-ink/aurora/auroraConfig.ts: constants (peak luminance cap ~0.30 vs bloom threshold 0.55, drift speed ~0.02 cycles/s, layers 2 standard / 4 enhanced, resting intensity 0.25, smoothing time constants ~1.5 s).",
+        "Add aurora/auroraMapping.ts: pure mapAuroraUniforms(layers, snapshot, state, dt) writing into a preallocated struct. intensity = rest + k*smooth(mid+high band energy); shimmer speed = base + k*smooth(high); hue shift = slow lead/brightness; phase = bar/phrase phase from the rhythm tracker (never onsets, never gateBass or bass band). Output is clamped so max luminance < cap.",
+        "Add aurora/auroraCurtain.ts: class owning PlaneGeometry + ShaderMaterial (additive, depthWrite/depthTest off, fbm-noise vertical curtains, tints from the bass-ink palette desaturated ~50%, output multiplied by the luminance cap); methods update(uniforms), setLayers(n), setVisible, resize, dispose.",
+        "In useBassInkScene.ts, create the curtain before scene.add of the cloud (add order sets draw order), call mapper plus update inside the existing frame loop using preallocated state, and dispose in the existing teardown.",
+        "bassInkControls.ts: add 'Aurora' checkbox (default true); read via useControlValues and set mesh.visible so toggling is instant and keeps no scene residue.",
+        "Enhanced look: bassInkEnhanced.ts calls curtain.setLayers(4) on enable and 2 on disable; layer loop count is a uniform, and the existing render-scale step-down already lowers fill cost.",
+        "Specs beside files for mapping (steady bass leaves rest state, mid/high raises, phase drifts slowly, luminance cap), curtain dispose; then run cards:capture, npm run images, and the visual-snapshot workflow."
+      ],
+      "components": [
+        {
+          "name": "auroraConfig",
+          "responsibility": "Tunables and luminance cap",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraConfig.ts"
+        },
+        {
+          "name": "mapAuroraUniforms",
+          "responsibility": "Pure hub signals to uniforms, smoothed and clamped",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraMapping.ts"
+        },
+        {
+          "name": "AuroraCurtain",
+          "responsibility": "Mesh, shader, layer count, dispose",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraCurtain.ts"
+        }
+      ],
+      "contracts": [
+        "mapAuroraUniforms(input: {bands, barPhase, lead, brightness}, state, dt, out: AuroraUniforms): void with no allocation",
+        "AuroraCurtain: update(u), setLayers(1|2|4), mesh.visible toggle, dispose()",
+        "bassInkControls: new boolean control 'aurora' default true"
+      ],
+      "pros": [
+        "Mirrors the trioBackdrop pattern; no composer dependency, so software renderer works",
+        "Cap below bloom threshold guarantees no self-glow",
+        "Mapper is pure and unit-testable for AC2/AC3"
+      ],
+      "cons": [
+        "Shader noise tuning needs visual iteration",
+        "Layer-count uniform means standard path pays loop cost of 2 layers",
+        "Not reusable across visualizers (a non-goal)"
+      ],
+      "risks": [
+        "Additive aurora plus afterimage trails may smear; mitigate by keeping luminance low",
+        "Exact band and phase field names in the hub snapshot are unverified",
+        "Settings panel baseline must be regenerated by CI"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 4,
+        "ux": 3,
+        "reversibility": 5
+      },
+      "total": 4.25
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "A pure auroraSignals mapper turns hub mid/high/phase signals into a preallocated uniform struct that drives an owned AuroraCurtain mesh (added before the cloud, depth off, capped luminance below bloom), with an enhanced variant that scales layers by render scale.",
+      "approach": [
+        "auroraConfig.ts: all tunables (peak luminance cap e.g. 0.38 < bloom threshold 0.55, smoothing taus, layer counts standard=2 enhanced=4, resolution scale, palette desaturation).",
+        "auroraSignals.ts: pure mapAuroraSignals(input, state, cfg, out) writing into a preallocated AuroraUniforms object; one-pole smoothing, no allocation.",
+        "Mapping: intensity = rest + (peak-rest)*smooth(0.6*mid + 0.4*high) with a bass-gate subtraction so steady bass-only input stays at rest; shimmer speed/detail from high-band; curtain sway/offset from bar or phrase phase (continuous phase, never onset); hue shift from slow brightness/lead signal, clamped to a few degrees. Beat onsets are never read.",
+        "auroraCurtain.ts: class owning ShaderMaterial (additive, depthWrite/depthTest off, transparent), a low-vertex plane and optional noise texture; update(uniforms), setVariant(), setEnabled() (mesh.visible), dispose(). Shader clamps output to the luminance cap, so it cannot bloom or reach the light ceiling by itself.",
+        "useBassInkScene.ts: add curtain before the cloud (add order = draw order), call mapper then curtain.update each frame from refs, read the aurora control via useControlValues so toggling is immediate; dispose in the existing teardown (StrictMode safe).",
+        "Enhanced: bassInkEnhanced.ts calls curtain.setVariant('rich') and uses the existing render-scale step-down to scale the layer count and fragment cost; leaving enhanced restores standard. Software renderer path needs nothing extra because the mesh renders without the composer.",
+        "bassInkControls.ts: add 'Aurora' checkbox (default true); regenerate the settings-panel baseline; recapture the card with cards:capture and npm run images."
+      ],
+      "components": [
+        {
+          "name": "auroraConfig",
+          "responsibility": "Tunables and luminance cap",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraConfig.ts"
+        },
+        {
+          "name": "mapAuroraSignals",
+          "responsibility": "Pure hub-signal to uniform mapping with smoothing state",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraSignals.ts"
+        },
+        {
+          "name": "AuroraCurtain",
+          "responsibility": "Owns mesh, shader, textures; update, variant, dispose",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraCurtain.ts"
+        },
+        {
+          "name": "scene and controls wiring",
+          "responsibility": "Add, toggle, dispose, enhanced variant",
+          "location": "useBassInkScene.ts, bassInkControls.ts, enhanced/bassInkEnhanced.ts"
+        }
+      ],
+      "contracts": [
+        "AuroraInput { mid, high, bassGate, barPhase, phrasePhase, brightness, dt }",
+        "AuroraUniforms { intensity, shimmer, sway, hueShift, layers } mutated in place",
+        "AuroraCurtain.update(u), setVariant('standard'|'rich'), setEnabled(boolean), dispose()",
+        "New boolean control 'aurora' default true"
+      ],
+      "pros": [
+        "Mapping is fully unit-testable (AC2, AC3) with no WebGL",
+        "Luminance cap in shader enforces focal status structurally, independent of tuning",
+        "Single owner for GPU resources makes AC7 testable with dispose spies",
+        "Works without composer (AC6)"
+      ],
+      "cons": [
+        "Three new files plus specs; more surface than an inline shader",
+        "Needs a visual baseline update and card recapture"
+      ],
+      "risks": [
+        "Fill rate of a full-screen additive layer on integrated GPUs; mitigated by low layer count, render scale and cheap noise",
+        "Hub signal ranges unverified; normalise in config and test with synthetic ranges",
+        "Cap too low makes aurora invisible on the card; tune via debug:viz"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 3,
+        "ux": 3,
+        "reversibility": 5
+      },
+      "total": 4.05
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "experience",
+      "summary": "A two-layer additive curtain mesh behind the ink, shaped by slow mid/high energy and bar/phrase phase, tinted from the desaturated palette, with parallax against the camera orbit and eased fades on toggle and song change.",
+      "approach": [
+        "Add AuroraCurtain class (ShaderMaterial, additive, depthWrite off, added before cloud). Standard = 2 layers (far wide/dim, near narrower/slightly brighter); enhanced = 4 layers plus a faint rayed-streak noise octave and a low horizon glow, via a quality tier passed to the constructor and re-applied when the enhanced look toggles (no rebuild of the scene).",
+        "Pure function auroraMapping(hub, phase, dt, state) -> uniforms. Brightness = rest + k*smoothed(0.6*midBand + 0.4*highBand), asymmetric slew (slow fall ~2s, rise ~0.8s) so it breathes instead of flickering; capped so peak luminance stays under bloom threshold 0.55. Steady bass-only input yields the resting value (AC2).",
+        "Shape: mid energy raises curtain height and ray contrast; high energy adds fine fold ripple frequency; lead sets a slow horizontal hot spot drift (heuristic, so only a bias, never a pulse). Onsets nudge a tiny, long-decay fold amplitude (not brightness) so beats never flash (AC3).",
+        "Motion: fold phase = bar/phrase phase * 2pi driving a slow sine sweep of the fold offset; base time drift is constant and slower than the ink. Brightness signal (hub) shifts hue a few degrees only, within the bass-ink palette tints.",
+        "Depth: layers sit at different z; layer offsets are multiplied by camera azimuth so far layers move less than near ones (parallax); alpha fades toward the top and bottom edges and is masked near screen centre so the cloud stays the focal point.",
+        "Transitions: uniform uVisible eased ~0.6s on toggle (fully removed from render at 0 so AC4 matches the old scene); on song/section change cross-fade palette tint and brief dip to rest over ~2s instead of a snap.",
+        "Add an Aurora checkbox to bassInkControls (default true); dispose geometry, material and any noise texture in the owner; preallocate Colors and reuse uniform objects."
+      ],
+      "components": [
+        {
+          "name": "AuroraCurtain",
+          "responsibility": "Owns mesh, shader, layers by quality tier, update(uniforms), dispose",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraCurtain.ts"
+        },
+        {
+          "name": "auroraMapping",
+          "responsibility": "Pure hub signals + phase to smoothed uniforms; unit-tested",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraMapping.ts"
+        },
+        {
+          "name": "auroraConfig",
+          "responsibility": "Rest levels, caps, slew times, layer counts, palette desaturation",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraConfig.ts"
+        },
+        {
+          "name": "Scene hook wiring",
+          "responsibility": "Add mesh before cloud, call update per frame, toggle and tier",
+          "location": "app/features/visualizers/bass-ink/useBassInkScene.ts"
+        }
+      ],
+      "contracts": [
+        "mapAurora(input: {mid, high, lead, brightness, onset, barPhase, phrasePhase, dt}, state, out): AuroraUniforms (no allocation)",
+        "AuroraCurtain.setTier('standard'|'enhanced'), setEnabled(boolean), update(uniforms, camera azimuth), dispose()",
+        "bassInkControls: new boolean control aurora, default true"
+      ],
+      "pros": [
+        "Reads as music-driven through breathing brightness and fold detail while never flashing on beats",
+        "Parallax and layering give depth with a single cheap mesh path",
+        "Mesh-only, so works on the software renderer without the composer",
+        "Fades make toggle and song change feel intentional"
+      ],
+      "cons": [
+        "Mapping needs tuning by eye; the constants are guesses until viewed on several tracks",
+        "Eased toggle fade slightly softens AC4's 'immediately'; mitigate by keeping the fade under 0.3s or skipping it on user toggle",
+        "Enhanced tier re-application needs a hook into the enhanced toggle"
+      ],
+      "risks": [
+        "Additive stacking of layers could exceed the bloom threshold in the enhanced tier; cap the summed luminance in the shader",
+        "Hub lead and brightness are heuristic and jumpy; heavy smoothing required",
+        "Fragment cost of 4 layers at high render scale; enhanced step-down must apply"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 3,
+        "ux": 5,
+        "reversibility": 5
+      },
+      "total": 3.8
+    },
+    {
+      "id": "O4",
+      "source": "ideator",
+      "lens": "contrarian",
+      "summary": "Drop the world-space curtain mesh: draw the aurora as one fullscreen-quad fragment shader (a screen-space sky band) added first with depth off, using a tiny 2D noise ribbon function, so the same single draw serves standard and enhanced (more octaves) and needs no composer.",
+      "approach": [
+        "Break the assumption that an aurora needs 3D geometry or a camera-relative curtain: it is a 2D sky field, so a single oversized triangle in clip space (vertex shader ignores camera) removes perspective, sizing and occlusion concerns.",
+        "Add auroraSky.ts: a class owning one BufferGeometry triangle and ShaderMaterial (depthWrite/depthTest off, additive, transparent), added to the scene before the cloud so add order draws it first; ink always paints over it.",
+        "Fragment shader: 2-3 vertical ribbons from domain-warped value noise, vertical falloff, hue from three palette tints uniforms pre-desaturated; output clamped by uMaxLuma set under bloom threshold 0.55 (e.g. 0.3).",
+        "auroraMapping.ts: pure function (mid, high, lead, barPhase, phrasePhase) -> {intensity, speed, warp}. Smoothed mid/high set intensity; bar/phrase phase offsets scroll time. Gate bass is not an input, so steady bass leaves resting state.",
+        "Enhanced variant: same material, uDetail uniform raises octave count and ribbon count; render scale step-down already reduces fragments since the quad is fill-rate bound.",
+        "Toggle: a bass-ink control checkbox (default on) sets mesh.visible; no rebuild, instant on/off. Regenerate settings-panel baseline.",
+        "Update card recipe, run cards:capture and npm run images; dispose geometry and material in the scene hook cleanup."
+      ],
+      "components": [
+        {
+          "name": "AuroraSky",
+          "responsibility": "Owns fullscreen triangle and shader; update(uniforms), setDetail, setVisible, dispose",
+          "location": "app/features/visualizers/bass-ink/auroraSky.ts"
+        },
+        {
+          "name": "auroraMapping",
+          "responsibility": "Pure hub-signal to uniform mapping with smoothing",
+          "location": "app/features/visualizers/bass-ink/auroraMapping.ts"
+        },
+        {
+          "name": "auroraConfig",
+          "responsibility": "Luma cap, speeds, detail levels",
+          "location": "app/features/visualizers/bass-ink/bassInkSceneConfig.ts"
+        }
+      ],
+      "contracts": [
+        "mapAurora(signals, state, dt): AuroraUniforms, no allocation (writes into a preallocated object)",
+        "AuroraSky.setDetail('standard'|'enhanced'); setVisible(boolean)",
+        "bassInkControls gains an aurora boolean, default true"
+      ],
+      "pros": [
+        "Single draw, no geometry sizing or camera coupling; cheap and software-renderer safe",
+        "Cannot occlude the ink; luma cap guarantees below bloom threshold",
+        "Small code: one class, one pure mapper"
+      ],
+      "cons": [
+        "Less genuine depth (no parallax) than a world-space curtain; depth is faked by layered ribbons",
+        "Fullscreen fragment cost on weak GPUs, especially enhanced octaves",
+        "Departs from decision D6 (separate mesh); a clip-space triangle is still a mesh, but not world-placed"
+      ],
+      "risks": [
+        "Software renderer fragment cost of noise per pixel may drop fps; mitigate with a low-octave standard and half-res option",
+        "Additive over the afterimage trails could smear the aurora; check trail pass behavior"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 4,
+        "effort": 4,
+        "ux": 2,
+        "reversibility": 5
+      },
+      "total": 3.8
+    },
+    {
+      "id": "O5",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "O2's structure (pure mapper, shader-enforced luminance cap, bass excluded, single owner) combined with O3's viewer mapping (layered world-space curtains with camera parallax, breathing slew, mid to height, high to fold ripple, phrase-phase sway, centre mask, song-change cross-fade). The toggle stays instant.",
+      "approach": [
+        "auroraConfig.ts: luminance cap (about 0.35, below bloom threshold 0.55), rest level, asymmetric slew (rise about 0.8 s, fall about 2 s), layer counts (standard 2, enhanced 4), palette desaturation, parallax factors, centre-mask radius.",
+        "auroraMapping.ts: pure mapAurora(input, state, out) writing a preallocated AuroraUniforms. intensity = rest + span * slew(0.6*mid + 0.4*high); height from smoothed mid; fold ripple frequency from smoothed high; sway from continuous bar/phrase phase; hue drift of a few degrees from heavily smoothed hub brightness. Bass bands, gateBass and onsets are never inputs, so steady bass leaves the aurora at rest and beats never flash it.",
+        "auroraCurtain.ts: class owning layered PlaneGeometry and one ShaderMaterial (additive, transparent, depthWrite off). Value-noise vertical curtains with top/bottom fade and a screen-centre mask so the cloud area stays clear. Palette tints are desaturated from the bass-ink palette. The final colour is clamped to uMaxLuma in the shader, summed over layers. Methods update(uniforms, cameraAzimuth), setVariant('standard'|'rich'), setEnabled(boolean), resize, dispose.",
+        "Depth: layers at different z; far layers offset less with camera azimuth than near ones (parallax).",
+        "useBassInkScene.ts: construct the curtain and add it before the cloud (add order is draw order); each frame read hub values via refs, call mapAurora then curtain.update; dispose in the existing teardown.",
+        "Song or section change: cross-fade palette tints and dip to rest over about 2 s. User toggle is instant (mesh.visible) to meet AC4.",
+        "Enhanced: bassInkEnhanced.ts calls setVariant('rich') on enable and 'standard' on disable; the rich variant adds 2 layers and a faint ray-streak octave; the existing render-scale step-down reduces fill cost.",
+        "bassInkControls.ts: 'Aurora' checkbox default on; regenerate the settings-panel baseline; update the card recipe, run cards:capture --install and npm run images."
+      ],
+      "components": [
+        {
+          "name": "auroraConfig",
+          "responsibility": "Tunables, luminance cap, slew times, layer counts",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraConfig.ts"
+        },
+        {
+          "name": "mapAurora",
+          "responsibility": "Pure hub signals plus phase to smoothed, clamped uniforms",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraMapping.ts"
+        },
+        {
+          "name": "AuroraCurtain",
+          "responsibility": "Owns layered mesh and shader; update, variant, enable, dispose",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraCurtain.ts"
+        },
+        {
+          "name": "Scene, controls and enhanced wiring",
+          "responsibility": "Add before cloud, per-frame update, toggle, variant switch, teardown",
+          "location": "app/features/visualizers/bass-ink/useBassInkScene.ts, bassInkControls.ts, enhanced/bassInkEnhanced.ts"
+        }
+      ],
+      "contracts": [
+        "mapAurora(input: AuroraInput, state: AuroraState, out: AuroraUniforms): void, no allocation",
+        "AuroraCurtain.update(u, cameraAzimuth), setVariant, setEnabled, dispose",
+        "bassInkControls gains boolean 'aurora', default true"
+      ],
+      "pros": [
+        "Structural guarantee that the ink stays focal (shader cap, centre mask, bass excluded)",
+        "Real depth through layered parallax, which is the user's stated intent",
+        "Breathing slew makes it obviously musical without flashing",
+        "Mapping fully unit-testable; mesh renders without the composer"
+      ],
+      "cons": [
+        "More tuning constants than the minimal option; needs viewing on several tracks",
+        "Four files plus wiring in three existing files"
+      ],
+      "risks": [
+        "Hub signal field names and ranges unverified; normalise in config",
+        "Afterimage trails may smear the aurora; acceptable for slow motion, check visually"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 3,
+        "ux": 5,
+        "reversibility": 5
+      },
+      "total": 4.35
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O5",
+  "decision_rationale": "O5 scores highest. It keeps O2's structural safety, where the ink stays focal because the shader caps luminance and bass inputs are excluded, which a reviewer can verify. It adds O3's layered parallax and breathing mapping, which deliver the depth and visible music reaction the user asked for. O4 is cheaper but gives up parallax depth, the main goal. O1 meets the ACs but is the least expressive.",
+  "design": {
+    "overview": "A layered aurora curtain (AuroraCurtain) is parented to the camera and drawn first (renderOrder -1), so it always sits behind the orbiting bass-ink cloud. A pure mapper (mapAurora) turns the hub's mid/high bands, adaptively normalised, plus slew-limited bar phase into preallocated uniforms; a free-running drift keeps it alive at rest. The shader clamps summed luminance to a per-look cap computed by a pure, tested function, and masks the screen centre so the ink stays focal. Bass bands, gateBass and onsets are never inputs. Tints follow the live palette each frame. A checkbox (default on) toggles it instantly and skips its per-frame work when off; the scene switches a rich variant while the enhanced look is enabled and uses a 1-layer variant on the software renderer.",
+    "components": [
+      {
+        "name": "auroraConfig",
+        "responsibility": "Tunables: per-variant luminance caps, rest level, slew rise/fall, layer and octave counts per variant and enhanced level, software cap, desaturation, parallax factors, centre mask",
+        "location": "app/features/visualizers/bass-ink/aurora/auroraConfig.ts"
+      },
+      {
+        "name": "mapAurora and auroraCap",
+        "responsibility": "Pure mapping with one-pole asymmetric slew, adaptive band normalisation, barPhase slew with time fallback, section-change detection; pure cap function per look",
+        "location": "app/features/visualizers/bass-ink/aurora/auroraMapping.ts"
+      },
+      {
+        "name": "AuroraCurtain",
+        "responsibility": "Owns layered geometry and ShaderMaterial; update, setTints, setVariant, setEnabled, dispose",
+        "location": "app/features/visualizers/bass-ink/aurora/auroraCurtain.ts"
+      },
+      {
+        "name": "Scene wiring",
+        "responsibility": "Parent to camera, per-frame mapper and update via refs, tints from paletteShown, variant after updateEnhanced, software variant, teardown",
+        "location": "app/features/visualizers/bass-ink/useBassInkScene.ts"
+      },
+      {
+        "name": "Controls",
+        "responsibility": "'Aurora' boolean, default true",
+        "location": "app/features/visualizers/bass-ink/bassInkControls.ts"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "mapAurora",
+        "kind": "pure function",
+        "definition": "mapAurora(input: AuroraInput { midBand, highBand, brightness, barPhase: number | undefined, sectionChangeCount, cameraAzimuth, dt }, state: AuroraState, out: AuroraUniforms { intensity, height, ripple, sway, hueShift, tintMix, parallax }): void. Deterministic, no allocation. tintMix is the 0..1 cross-fade from the previous to the current palette after a section change. sway follows barPhase when defined (slew-limited) and free-running time otherwise. cameraAzimuth is atan2 of camera.position x/z. No bass, gate or onset field exists on AuroraInput. auroraCap(look: 'standard'|'enhanced'): number returns the shader luminance cap, below that look's bloom threshold after its grade."
+      },
+      {
+        "id": "C2",
+        "name": "AuroraCurtain",
+        "kind": "class API",
+        "definition": "constructor(config); readonly object3d (added as a child of the camera, renderOrder -1); update(u: AuroraUniforms): void; setTints(a: Color, b: Color, c: Color): void (copies into preallocated Colors); setVariant('software'|'standard'|'rich', level?: number): void (idempotent; level selects rich layer/octave count); setEnabled(on: boolean): void; dispose(): void (frees geometries and material)."
+      },
+      {
+        "id": "C3",
+        "name": "aurora control",
+        "kind": "control schema",
+        "definition": "bassInkControls gains boolean 'aurora' labelled 'Aurora', default true, read through useControlValues into the scene via ref; stored values lacking the key resolve to true."
+      }
+    ],
+    "data": "No persisted data beyond the existing control-value storage, which picks up the new boolean.",
+    "ux": "Aurora visible by default behind the ink, breathing slowly with mid/high energy and swaying with phrase phase, drifting gently even at rest; never flashes on beats; centre kept clear so the ink dominates; tints follow the live and user-chosen palette. 'Aurora' checkbox toggles instantly. Section change cross-fades tints over about 2 s.",
+    "accessibility": "Slow motion only, no flashing; the checkbox is a labelled control covered by the existing axe e2e checks.",
+    "security_privacy": "No new data, network or permissions.",
+    "observability": "npm run debug:viz on bass-ink with and without --toggle Aurora, with Focused on and off, with shots at several times; PerformanceStats in dev and the enhanced level readout to confirm the aurora causes no step-down.",
+    "rollout": "Ships with the next deploy as a feat; default on but one click to disable; rollback is a revert or flipping the default to false in bassInkControls."
+  },
+  "test_strategy": {
+    "unit": "auroraMapping.test.ts: zero mid/high stays at rest yet drift advances; rising bands raise intensity within slew limits; adaptive normalisation handles quiet and loud ranges; barPhase undefined falls back to time and a relock jump is slew-limited; section changeCount increment starts the tint cross-fade; outputs within caps; same out object (no allocation); auroraCap below 0.55 standard and below 0.7 enhanced after grade factors. auroraCurtain.test.ts with the shared three.js fakes: setEnabled toggles visibility, setVariant is idempotent and sets layer counts for software/standard/rich levels, setTints copies without allocating, dispose frees every geometry and material. bassInkControls test: aurora defaults true and missing stored key resolves to true.",
+    "integration": "useBassInkScene spec: curtain is a camera child with renderOrder -1; mapper and update run when enabled and are skipped when disabled; variant follows enhancedLook.enabled and becomes software on the software renderer; tints follow paletteShown; curtain persists across a density rebuild; disposed on unmount and StrictMode remount; works with Focused off.",
+    "e2e": "Existing suite covers canvas, controls, context release and console errors on the software renderer. Regenerate bassink-settings-panel, landing.png and landing-375.png baselines once, after the card image is committed (Update visual snapshots workflow).",
+    "manual": "On a real GPU in npm run dev: three contrasting tracks (sparse bass, busy mids, quiet intro), Focused on and off, camera locked and dragged to extremes, enhanced on/off; confirm aurora noticed, ink dominant, no extra ink bloom, toggle instant; attach debug:viz shots as evidence for AC1, AC3 and AC5. AC8 card is a manual check.",
+    "non_functional": "npm run size and npm run lighthouse pass without loosening; standard-look frame time within noise; enhanced level does not step down because of the aurora; e2e timings for bass-ink not materially slower."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "Aurora too subtle to notice or too bright and competing with the ink",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Shader-side luminance cap plus centre mask; tune rest and span on several tracks with debug:viz shots; constants in config."
+    },
+    {
+      "id": "K2",
+      "description": "Band ranges vary by source and track, so the aurora is too flat or too busy",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Adaptive slow-peak normalisation in mapAurora, free-running drift at rest, tune on several tracks with debug:viz."
+    },
+    {
+      "id": "K3",
+      "description": "Fill-rate cost of full-screen additive layers on weak GPUs, the software renderer, or pushing the enhanced look into step-down",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "1-layer software variant, cheap value noise, 2 layers standard, rich layer/octave count tied to the enhanced level; verify the enhanced level does not drop because of the aurora."
+    },
+    {
+      "id": "K4",
+      "description": "Afterimage trails pass smears or accumulates the additive aurora brightness",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Slow motion keeps smear invisible; verify the cap holds after trails in dev; lower uMaxLuma if accumulation pushes it near bloom."
+    },
+    {
+      "id": "K5",
+      "description": "Additive overlap of aurora and ink increases ink bloom or hits the light ceiling",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Centre mask, per-look cap via auroraCap, manual check after grade and trails."
+    },
+    {
+      "id": "K6",
+      "description": "CI visual baselines fail after the card image changes",
+      "likelihood": "high",
+      "impact": "low",
+      "mitigation": "Regenerate settings-panel and both landing baselines in one run after S4 is committed."
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Aurora mapping and config",
+      "objective": "Pure mapAurora, auroraCap and auroraConfig against the real hub fields (bands, beat.barPhase, section.changeCount) with unit tests for rest drift, mid/high response, phase fallback, section cross-fade and caps",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC2",
+        "AC3"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/aurora/auroraConfig.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraMapping.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraMapping.test.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Aurora curtain in the scene with toggle",
+      "objective": "AuroraCurtain parented to the camera (renderOrder -1) with parallax layers, cap and centre mask, live tints, software variant; driven by mapAurora each frame and skipped when off; Aurora checkbox default on; disposed on teardown and kept across density rebuilds",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC4",
+        "AC6",
+        "AC7"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/aurora/auroraCurtain.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraCurtain.test.ts",
+        "app/features/visualizers/bass-ink/useBassInkScene.ts",
+        "app/features/visualizers/bass-ink/bassInkControls.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Rich aurora in the enhanced look",
+      "objective": "Scene switches the curtain to the rich variant while enhancedLook is enabled (after updateEnhanced), steps its layer/octave count with the enhanced level, and returns to standard when enhanced is off or fails",
+      "depends_on": [
+        "S2"
+      ],
+      "acceptance_refs": [
+        "AC5"
+      ],
+      "contracts": [
+        "C2"
+      ],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/useBassInkScene.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraCurtain.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraConfig.ts"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Recapture the bass-ink card",
+      "objective": "Update the bass-ink card recipe if needed, run cards:capture --viz bass-ink --install and npm run images, then regenerate the settings-panel and landing baselines in one Update visual snapshots run",
+      "depends_on": [
+        "S3"
+      ],
+      "acceptance_refs": [
+        "AC8"
+      ],
+      "contracts": [],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "scripts/card-images/recipes.ts",
+        "public/visualization-images/bass-ink.png",
+        "e2e/visual.spec.ts-snapshots/bassink-settings-panel-chromium-linux.png",
+        "e2e/visual.spec.ts-snapshots/landing-chromium-linux.png",
+        "e2e/visual.spec.ts-snapshots/landing-375-chromium-linux.png"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Confirm the exact property path of the hub's mid and high bands in snapshot.bands and their typical ranges",
+      "owner": "implementer (S1)",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 1,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "high",
+        "area": "design",
+        "finding": "C1 (frozen before S1 verifies anything) names AuroraInput fields that the hub does not expose: there is no 'phrasePhase' and no 'sectionChanged'. The repo has HubLayers.mid, .high, .brightness (hub/layers/types.ts:27-50), HubBeat.barPhase (number | undefined, only meaningful when locked; hub/types.ts:26-34) and HubSection.changeCount/lastChangeTime (hub/types.ts:45-50). The plan lists this as open question Q1 (non-blocking) and K2 (impact low), but the whole mapper and AC2/AC3 hang on it, so the contract is frozen ahead of the slice that would correct it.",
+        "suggestion": "Rewrite C1 now against the real fields: mid/high/brightness from layers, barPhase from layers.beat or snapshot.beat, section change derived by comparing section.changeCount to the previous frame's value in AuroraState. Make Q1 blocking and resolve it in planning, not in S1.",
+        "resolution": "C1 rewritten against real fields: bands mid/high, beat.barPhase (undefined fallback), section.changeCount; D10 recorded."
+      },
+      {
+        "id": "F2",
+        "severity": "high",
+        "area": "design",
+        "finding": "Layers are only updated when Focused is on: useBassInkScene.ts:591-594 calls layersReader.update() only inside `if (focused)`. With Focused off the aurora would read stale or zero mid/high, so it flatlines in the full-spectrum look. Also layers.mid/high are salience-gated (types.ts:14-19): they stay 0 until a layer stands out from its own recent history, and they restart at 0 on mount and source change. On sustained pad or steady-mid material the aurora sits at its rest level, which fails the success metric 'noticed within seconds' and makes AC2 'visibly changes between quiet and busy passages' unreliable. Using raw hub bands (snapshot.bands) instead would avoid the gating but then bass band bleed and the not-normalised ranges need handling.",
+        "suggestion": "Decide the signal source explicitly: either drive layersReader.update() for the aurora in both modes (or read hub.snapshot.bands mid/high bands, which hub.update() already refreshes at :627), and add a slow always-on drift so the resting aurora is never static. Add a test for Focused off and for gate-at-zero input.",
+        "resolution": "D9: aurora reads snapshot.bands (refreshed in both modes) with adaptive normalisation plus free-running drift; tests for Focused off and zero input."
+      },
+      {
+        "id": "F3",
+        "severity": "high",
+        "area": "design",
+        "finding": "Enhanced hook is not where the plan says. bassInkEnhanced.ts is a lazily imported module (useBassInkScene.ts:495-516, 'standard mode never fetches it'), its context is {renderer, post, size} (bassInkEnhanced.ts:49-53) and it has no knowledge of the curtain; the scene itself drives it each frame via updateEnhanced (:517-543) and reads enhancedLook?.enabled (:446). 'bassInkEnhanced.ts calls setVariant(rich) on enable' needs a new context field and ties the curtain to async load and failure: if the enhanced build fails or a shader errors (setEnabled(false), failed=true, :363-373) the curtain would stay rich. Also the enhanced shader-error handler only recognises programs containing 'uEnh' or BASS_INK_ENHANCED (:162-168), so a rich-variant curtain program that fails to compile would not trigger the fallback and could render nothing or log errors.",
+        "suggestion": "Keep the curtain out of bassInkEnhanced.ts. In the scene, after updateEnhanced, call curtain.setVariant(enhancedLook?.enabled ? 'rich' : 'standard') (idempotent, same pattern as :446). If the rich variant uses a separate program, either prefix its uniforms 'uEnh' so the existing handler catches it or add its own fallback to standard.",
+        "resolution": "D11: variant set in the scene after updateEnhanced; bassInkEnhanced.ts untouched; enhanced failure returns to standard (S3)."
+      },
+      {
+        "id": "F4",
+        "severity": "high",
+        "area": "design",
+        "finding": "AC5 and K3 assume 'the existing render-scale step-down reduces fill cost'. It does not touch the scene's fill: ENHANCED_RENDER_SCALES only scales the enhanced bloom's resolution and ENHANCED_POINT_SCALES only shrinks the point sprites (bassInkEnhancedConfig.ts:6-16; applyLevel and sizeBloom in bassInkEnhanced.ts:421-432, 471-476). The curtain's full-width fragments run at full cost at every level. Worse, step() judges whole-frame median time (:323-345), so an expensive 4-layer aurora can push frames over budget and make the look degrade the ink (smaller sprites, lower bloom) to pay for the backdrop, or the 'step did not help' rule settles and stops stepping.",
+        "suggestion": "Give the curtain its own cost lever tied to the level (layer count or noise octaves by enhancedLook.renderScale, or render the curtain at a reduced size) and state in AC5 which parameter shrinks. Alternatively drop 'respects render-scale' from AC5 and cap the rich variant by measured cost.",
+        "resolution": "AC5 now says the curtain's own layer/octave count steps with the enhanced level; metric added that the aurora causes no enhanced step-down."
+      },
+      {
+        "id": "F5",
+        "severity": "high",
+        "area": "delivery",
+        "finding": "Visual baselines are under-scoped. S2/S4 only name bassink-settings-panel-chromium-linux.png, but e2e/visual.spec.ts:34-50 takes full-page 'landing.png' and 'landing-375.png' screenshots after waiting for images to load. Replacing public/visualization-images/bass-ink.png (S4, AC8) changes those pixels, so both landing baselines (and any other panel-bearing baselines, e.g. the enhanced settings-panel ones if bass-ink is included) will fail in CI after S4. S4 also depends on a headed real-GPU capture that cannot run in CI and has no automated check for AC8.",
+        "suggestion": "Add the landing.png and landing-375.png baselines to the S4 paths and to the Update visual snapshots step; order the baseline regeneration after the final card image is committed so it runs once. Record AC8 as a manual check.",
+        "resolution": "S4 now regenerates settings-panel, landing and landing-375 baselines in one run after the card image; AC8 manual."
+      },
+      {
+        "id": "F6",
+        "severity": "medium",
+        "area": "design",
+        "finding": "'Behind the cloud' with a world-space curtain and camera parallax is not stable: the camera orbits the cloud (useBassInkScene.ts:111-137, 803-810, plus user-owned orbit controls when unlocked), there is no 'camera azimuth' value in the scene (orbitAngle only advances when locked), and planes at fixed z seen from the side go edge-on or end up in front of the cloud. Draw order is also asserted as 'add order' (D6, constraints) although three.js sorts transparent objects by depth, with no renderOrder used in this file. C2 takes cameraAzimuth without saying how it is derived.",
+        "suggestion": "Parent the curtain to the camera (or counter-rotate/billboard it) so it always sits behind the cloud, derive any parallax from camera.position (atan2) rather than orbitAngle, and set renderOrder = -1 explicitly. Add a test or manual step at orbitAngle extremes and with locked=false.",
+        "resolution": "D6 changed: curtain parented to the camera, renderOrder -1; azimuth from atan2 of camera.position; integration test and manual drag check."
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "design",
+        "finding": "The bloom/ceiling guarantee is only per-layer. The cap (about 0.35) is below the standard threshold 0.55 (bassInkSceneConfig.ts:288), but light is additive, so aurora plus ink in overlapping pixels crosses the threshold and makes the ink bloom more, and the light-ceiling knee (0.8, :297) then compresses the ink there. The success metric 'aurora peak luminance stays below the bloom threshold' does not measure that. The enhanced look also grades the whole frame (contrast 1.08, saturation 1.12, vignette; ENHANCED_GRADE_*), which lifts the aurora above its cap, and the enhanced bloom threshold is 0.7, not 0.55, so one cap value is tuned to neither look.",
+        "suggestion": "Restate the metric as 'aurora alone and aurora under the ink stay below threshold after grade', make the cap a per-variant constant, and rely on the centre mask plus a lower cap where the cloud is. Verify after the afterimage and grade passes in debug:viz, not only in the shader.",
+        "resolution": "Per-look cap via pure auroraCap tested against 0.55 and 0.7 after grade; centre mask; metric restated; manual check after grade."
+      },
+      {
+        "id": "F8",
+        "severity": "medium",
+        "area": "design",
+        "finding": "Colour is static in the contract but dynamic in the scene. D3 says tints derive from the bass-ink palette, yet C2 is constructor(palette, config) with no palette update path, while the scene's palette is pitch-driven and user-overridable (colorA/B/C and colorSpeed in bassInkControls.ts:51-63; 'paletteShown' passed to cloud/spray each frame). The aurora would stay on its construction-time colours, and a user who picks custom colours gets an off-palette sky. 'tintMix' appears in C1 without a definition. The barPhase coupling is also at odds with the focused look, which deliberately never follows the beat (useBassInkScene.ts:630-636): barPhase is undefined when unlocked and jumps on relock.",
+        "suggestion": "Add setTints(paletteShown) to C2 (preallocated Colors, called per frame or on change) and define tintMix. Give sway a free-running time fallback and slew-limit barPhase so a relock or an undefined value does not step the curtain.",
+        "resolution": "C2 gains setTints fed from paletteShown each frame; tintMix defined; barPhase slew-limited with time fallback."
+      },
+      {
+        "id": "F9",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "The software-renderer path is weakly specified and mostly unverified. In the e2e path the composer is skipped (bassInkPost.ts:86-88) and the enhanced look never runs (updateEnhanced: wanted = enhancedRef && !software, :518), so the rich variant and the AC5 toggle are never exercised by e2e, and the two-layer fbm shader runs full-screen on a CPU rasteriser. The scene already caps dust and spray for software (dustConfig.softwareCap, sprayConfig.softwarePoolSize, :208-211) because of cost; the plan has no equivalent for the curtain, only 'check e2e timings' (K3). AC1 (below bloom), AC3 (drifts slowly) and AC5 have no automated assertion: GLSL cannot be compiled or measured in the three.js fakes, and the cap lives in the shader. Coverage will count mapper and class code, not the shader paths.",
+        "suggestion": "Add a software cap (1 layer, fewer octaves, or half-size plane) chosen from isSoftwareRenderer, and name a unit-testable seam for the cap (compute the clamp ceiling in a pure function with a test that checks it against ENHANCED/standard thresholds). Mark AC1, AC3, AC5 as manual-on-GPU and list the evidence to attach.",
+        "resolution": "Software variant (1 layer) added; cap seam is pure and tested; AC1, AC3, AC5 marked manual on GPU with debug:viz evidence."
+      },
+      {
+        "id": "F10",
+        "severity": "low",
+        "area": "assumption",
+        "finding": "Control and teardown details are thin. The toggle is described as mesh.visible but the curtain's update still runs mapper and uniform writes every frame unless gated, and a hidden mesh should skip them (also the eased song-change fade must not run while disabled). The Look section currently holds range controls only (bassInkControls.ts:35-47), and the plan says nothing about persisted values from earlier visits (new key falls back to default only if useControlValues merges defaults, not verified), or about the density rebuild path (scene.add again at :707) which re-adds cloud, core and dust: the curtain must stay before them in the child order, which the integration test should assert after a density change, not only at mount.",
+        "suggestion": "Skip mapAurora and update when disabled, extend the integration test to a density rebuild and a StrictMode remount, and add a control test that a stored values object without 'aurora' resolves to true.",
+        "resolution": "Update skipped when disabled; integration test covers density rebuild and StrictMode; control test for missing stored key."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "23286fac058b1f0e609bcb525d3b22b261075cb73f961e205b673f3a493246de",
+    "cards": {
+      "O1": "d40bbaf09afaef852fb4bf6701249618b7914fdfa52c9f99b054f5e613689605",
+      "O2": "8b48949f3c9388189a2130bea6f4e4b239a2b5c6c04c829eaa5e545d8cd3022d",
+      "O3": "7d91055a48953262db4afb04e2f77e6f3132141a2dd3d0aeb4967a2ffdd5051a",
+      "O4": "8949b826a8ee1b168ebc7ac6622c1b5db1f1f58a83e39f595c3ed7c52126a03b"
+    },
+    "critic_sha256": "e2a7025bee16cb774af30f9c2b65bdca61dba60e5c2429ea1286376c532f361d",
+    "critic_basis": {
+      "chosen_option": "O5",
+      "risk": "R1",
+      "contracts_sha256": "99bbb475fd2003a8",
+      "acs_sha256": "5d8445bb1ce7d9cc"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 2,
+      "plan_hash": "139dd9fdb43b5328",
+      "base_revision": "3ef0b06cde86e71f9fa5deebf26e745b67ce3cfb",
+      "risk": "R1",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "mapAurora",
+          "kind": "pure function",
+          "definition": "mapAurora(input: AuroraInput { midBand, highBand, brightness, barPhase: number | undefined, sectionChangeCount, cameraAzimuth, dt }, state: AuroraState, out: AuroraUniforms { intensity, height, ripple, sway, hueShift, tintMix, parallax }): void. Deterministic, no allocation. tintMix is the 0..1 cross-fade from the previous to the current palette after a section change. sway follows barPhase when defined (slew-limited) and free-running time otherwise. cameraAzimuth is atan2 of camera.position x/z. No bass, gate or onset field exists on AuroraInput. auroraCap(look: 'standard'|'enhanced'): number returns the shader luminance cap, below that look's bloom threshold after its grade."
+        },
+        {
+          "id": "C2",
+          "name": "AuroraCurtain",
+          "kind": "class API",
+          "definition": "constructor(config); readonly object3d (added as a child of the camera, renderOrder -1); update(u: AuroraUniforms): void; setTints(a: Color, b: Color, c: Color): void (copies into preallocated Colors); setVariant('software'|'standard'|'rich', level?: number): void (idempotent; level selects rich layer/octave count); setEnabled(on: boolean): void; dispose(): void (frees geometries and material)."
+        },
+        {
+          "id": "C3",
+          "name": "aurora control",
+          "kind": "control schema",
+          "definition": "bassInkControls gains boolean 'aurora' labelled 'Aurora', default true, read through useControlValues into the scene via ref; stored values lacking the key resolve to true."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Aurora mapping and config: Pure mapAurora, auroraCap and auroraConfig against the real hub fields (bands, beat.barPhase, section.changeCount) with unit tests for rest drift, mid/high response, phase fallback, section cross-fade and caps",
+          "dependencies": [],
+          "base_revision": "3ef0b06cde86e71f9fa5deebf26e745b67ce3cfb",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/aurora/auroraConfig.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraMapping.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraMapping.test.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 mapAurora (pure function): mapAurora(input: AuroraInput { midBand, highBand, brightness, barPhase: number | undefined, sectionChangeCount, cameraAzimuth, dt }, state: AuroraState, out: AuroraUniforms { intensity, height, ripple, sway, hueShift, tintMix, parallax }): void. Deterministic, no allocation. tintMix is the 0..1 cross-fade from the previous to the current palette after a section change. sway follows barPhase when defined (slew-limited) and free-running time otherwise. cameraAzimuth is atan2 of camera.position x/z. No bass, gate or onset field exists on AuroraInput. auroraCap(look: 'standard'|'enhanced'): number returns the shader luminance cap, below that look's bloom threshold after its grade."
+          ],
+          "acceptance": [
+            "AC2: Given the aurora is visible, when mid/high energy rises and falls across a track, then the aurora's brightness and/or motion change measurably with that energy (unit-tested mapping from hub signals to aurora uniforms), while a steady bass-only input leaves the aurora near its resting state",
+            "AC3: Given the aurora is visible, when bars pass, then the aurora drifts slowly with bar or phrase phase rather than flashing on individual beats"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "Aurora curtain in the scene with toggle: AuroraCurtain parented to the camera (renderOrder -1) with parallax layers, cap and centre mask, live tints, software variant; driven by mapAurora each frame and skipped when off; Aurora checkbox default on; disposed on teardown and kept across density rebuilds",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "3ef0b06cde86e71f9fa5deebf26e745b67ce3cfb",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/aurora/auroraCurtain.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraCurtain.test.ts",
+            "app/features/visualizers/bass-ink/useBassInkScene.ts",
+            "app/features/visualizers/bass-ink/bassInkControls.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 mapAurora (pure function): mapAurora(input: AuroraInput { midBand, highBand, brightness, barPhase: number | undefined, sectionChangeCount, cameraAzimuth, dt }, state: AuroraState, out: AuroraUniforms { intensity, height, ripple, sway, hueShift, tintMix, parallax }): void. Deterministic, no allocation. tintMix is the 0..1 cross-fade from the previous to the current palette after a section change. sway follows barPhase when defined (slew-limited) and free-running time otherwise. cameraAzimuth is atan2 of camera.position x/z. No bass, gate or onset field exists on AuroraInput. auroraCap(look: 'standard'|'enhanced'): number returns the shader luminance cap, below that look's bloom threshold after its grade.",
+            "C2 AuroraCurtain (class API): constructor(config); readonly object3d (added as a child of the camera, renderOrder -1); update(u: AuroraUniforms): void; setTints(a: Color, b: Color, c: Color): void (copies into preallocated Colors); setVariant('software'|'standard'|'rich', level?: number): void (idempotent; level selects rich layer/octave count); setEnabled(on: boolean): void; dispose(): void (frees geometries and material).",
+            "C3 aurora control (control schema): bassInkControls gains boolean 'aurora' labelled 'Aurora', default true, read through useControlValues into the scene via ref; stored values lacking the key resolve to true."
+          ],
+          "acceptance": [
+            "AC1: Given bass-ink open with the aurora setting on (the default), on a real GPU, when audio plays and the camera orbits or the viewer drags the view, then the aurora stays behind the ink cloud at every camera angle, never occludes it, and is below the active look's bloom threshold after grading, with the centre masked so the ink does not visibly bloom more (manual check with debug:viz shots; the cap value is unit-tested against both thresholds)",
+            "AC2: Given the aurora is visible, when mid/high energy rises and falls across a track, then the aurora's brightness and/or motion change measurably with that energy (unit-tested mapping from hub signals to aurora uniforms), while a steady bass-only input leaves the aurora near its resting state",
+            "AC3: Given the aurora is visible, when bars pass, then the aurora drifts slowly with bar or phrase phase rather than flashing on individual beats",
+            "AC4: Given bass-ink's control panel, when the viewer unchecks the aurora setting, then the aurora disappears immediately, the scene looks as it did before this feature, and re-checking brings it back without a reload",
+            "AC6: Given the software renderer (composer skipped), when bass-ink renders with the aurora on, then the scene still renders one canvas with the aurora and the e2e suite passes with no console errors or WebGL-context warnings",
+            "AC7: Given the user leaves bass-ink or StrictMode double-mounts, when the scene is torn down, then all aurora geometries, materials and textures are disposed and no per-frame allocations were introduced"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Rich aurora in the enhanced look: Scene switches the curtain to the rich variant while enhancedLook is enabled (after updateEnhanced), steps its layer/octave count with the enhanced level, and returns to standard when enhanced is off or fails",
+          "dependencies": [
+            "S2"
+          ],
+          "base_revision": "3ef0b06cde86e71f9fa5deebf26e745b67ce3cfb",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/useBassInkScene.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraCurtain.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraConfig.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 AuroraCurtain (class API): constructor(config); readonly object3d (added as a child of the camera, renderOrder -1); update(u: AuroraUniforms): void; setTints(a: Color, b: Color, c: Color): void (copies into preallocated Colors); setVariant('software'|'standard'|'rich', level?: number): void (idempotent; level selects rich layer/octave count); setEnabled(on: boolean): void; dispose(): void (frees geometries and material)."
+          ],
+          "acceptance": [
+            "AC5: Given the enhanced graphics look is active, when the aurora is on, then the rich aurora variant (more layers and a ray octave) is shown, its layer or octave count steps down with the enhanced level, and when the enhanced look is off or fails it returns to the standard variant (variant selection unit-tested; visuals checked manually on a GPU)"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Recapture the bass-ink card: Update the bass-ink card recipe if needed, run cards:capture --viz bass-ink --install and npm run images, then regenerate the settings-panel and landing baselines in one Update visual snapshots run",
+          "dependencies": [
+            "S3"
+          ],
+          "base_revision": "3ef0b06cde86e71f9fa5deebf26e745b67ce3cfb",
+          "worker_class": "builder",
+          "owned_paths": [
+            "scripts/card-images/recipes.ts",
+            "public/visualization-images/bass-ink.png",
+            "e2e/visual.spec.ts-snapshots/bassink-settings-panel-chromium-linux.png",
+            "e2e/visual.spec.ts-snapshots/landing-chromium-linux.png",
+            "e2e/visual.spec.ts-snapshots/landing-375-chromium-linux.png"
+          ],
+          "forbidden_paths": [],
+          "contracts": [],
+          "acceptance": [
+            "AC8: Given the landing page, when it loads, then the bass-ink card image shows the aurora, recaptured with cards:capture and regenerated with npm run images"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 3,
+    "lane_changes": []
+  }
+}
