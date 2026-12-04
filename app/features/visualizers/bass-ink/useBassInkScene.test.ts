@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react';
-import type { PerspectiveCamera, Points, Scene, ShaderMaterial } from 'three';
-import { Vector3 } from 'three';
+import { StrictMode } from 'react';
+import type { Mesh, PerspectiveCamera, Points, Scene, ShaderMaterial } from 'three';
+import { PlaneGeometry, ShaderMaterial as ThreeShaderMaterial, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
@@ -12,12 +13,16 @@ import { FakeRenderer } from '~/test/fakeThree';
 import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAudio';
 import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import { getActivePlayback, type FilePlayback } from '~/features/audio/devFileSource';
+import { auroraCap } from './aurora/auroraMapping';
+import { auroraCurtainConfig } from './aurora/auroraCurtainConfig';
 import * as bassInkBass from './bassInkBass';
 import { bassInkConfig } from './bassInkConfig';
 import { bassInkControls, type BassInkControlValues } from './bassInkControls';
 import { MAX_HUE_CYCLES_PER_SECOND } from './bassInkColor';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { writeOrbitPose } from './bassInkOrbit';
+import { ENHANCED_RENDER_SCALES } from './enhanced/bassInkEnhancedConfig';
+import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
 import { FORMATION_COUNT, type DirectorCue, type PalettePair } from './bassInkTypes';
 import { formationOuterRadius, grownFitScale } from './framing';
 import * as inkFocused from './inkFocused';
@@ -292,7 +297,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(38);
+    const out = new Float32Array(41);
     probeRead()(out);
     return out;
 }
@@ -319,7 +324,7 @@ function createContainer(width: number, height: number): HTMLDivElement {
     return container;
 }
 
-function mountScene(initial: Partial<Props> = {}) {
+function mountScene(initial: Partial<Props> = {}, options: { strict?: boolean } = {}) {
     const resizes = installFakeResizeObserver();
     const tracker = new FakeRhythmTracker();
     const hub = new FakeAudioHub();
@@ -346,7 +351,10 @@ function mountScene(initial: Partial<Props> = {}) {
                 enhanced,
                 onEnhancedStatus,
             }),
-        { initialProps: { analyser: undefined, cameraLocked: true, ...initial } as Props },
+        {
+            initialProps: { analyser: undefined, cameraLocked: true, ...initial } as Props,
+            wrapper: options.strict ? StrictMode : undefined,
+        },
     );
 
     const renderer = FakeRenderer.last;
@@ -1013,13 +1021,17 @@ describe('useBassInkScene', () => {
         });
 
         it('brings the hub up to date at build and once per frame', () => {
-            const { hub, frame } = mountScene();
-            // One call at build, one for the first frame already drawn by mountScene.
-            expect(hub.update).toHaveBeenCalledTimes(2);
+            const { hub, frame, valuesRef } = mountScene();
+            // At build, and for the first frame already drawn by mountScene.
+            expect(hub.update).toHaveBeenCalled();
 
+            // The aurora and Focused update it through the layer reader instead, and the fake reader forwards to the
+            // hub without the real one's same-time no-op, so only the plain path counts here.
+            valuesRef.current = { ...valuesRef.current, aurora: false };
+            hub.update.mockClear();
             frame();
             frame();
-            expect(hub.update).toHaveBeenCalledTimes(4);
+            expect(hub.update).toHaveBeenCalledTimes(2);
         });
 
         it('ripples the spectrum of the bound source through the cloud, one new row per frame', () => {
@@ -1605,6 +1617,9 @@ describe('useBassInkScene', () => {
                     'detail',
                     'stars',
                     'coreSwell',
+                    'aurora',
+                    'auroraSway',
+                    'auroraCalm',
                 ],
                 expect.any(Function),
             );
@@ -1713,7 +1728,8 @@ describe('useBassInkScene', () => {
         it('adds the shell, the core, the dust and the spray to the scene', () => {
             const { scene } = mountScene();
 
-            expect(scene.children).toHaveLength(4);
+            // The four objects of the ink, then the camera that carries the aurora.
+            expect(scene.children).toHaveLength(5);
             expect(scene.children[0]).toBe(currentCloud().object);
             expect(scene.children[1]).toBe(currentCore().object);
         });
@@ -1871,7 +1887,7 @@ describe('useBassInkScene', () => {
             for (const old of [oldShell, oldCore, oldDust]) expect(scene.children).not.toContain(old);
             // The spray pool does not depend on density, so the same object stays and is not freed.
             expect(sprayOf(scene)).toBe(oldSpray);
-            expect(scene.children).toHaveLength(4);
+            expect(scene.children).toHaveLength(5);
             expect(dustDispose).toHaveBeenCalledTimes(1);
             expect(sprayDispose).not.toHaveBeenCalled();
             expect(allCores()[0].dispose).toHaveBeenCalledTimes(1);
@@ -1923,7 +1939,7 @@ describe('useBassInkScene', () => {
 
         it('keeps the spray and its burst count, and the dust phase, across a density rebuild', () => {
             const { node } = createAnalyser();
-            const { frame, hub, scene, valuesRef } = mountScene({ analyser: node });
+            const { frame, hub, scene, camera, valuesRef } = mountScene({ analyser: node });
             hitBass(frame, hub);
             const spray = sprayOf(scene);
             const bursts = readProbe()[24];
@@ -1933,6 +1949,7 @@ describe('useBassInkScene', () => {
                 scene.children.find(
                     (child) =>
                         child !== sprayOf(scene) &&
+                        child !== camera &&
                         ![...allClouds(), ...allCores()].some((cloud) => cloud.object === child),
                 ) as Points;
             const phaseOf = () => (dustOf().material as ShaderMaterial).uniforms.uPhase.value as number;
@@ -1986,6 +2003,237 @@ describe('useBassInkScene', () => {
             // The scene teardown walks the children as well, so a second dispose is harmless.
             expect(dustDispose).toHaveBeenCalled();
             expect(sprayDispose).toHaveBeenCalled();
+        });
+    });
+
+    describe('the aurora', () => {
+        const bandIndex = (name: (typeof HUB_BANDS)[number]) => HUB_BANDS.indexOf(name);
+        const bandsWith = (levels: Partial<Record<(typeof HUB_BANDS)[number], number>>) => {
+            const bands = new Array<number>(HUB_BANDS.length).fill(0);
+            for (const [name, level] of Object.entries(levels)) {
+                bands[bandIndex(name as (typeof HUB_BANDS)[number])] = level;
+            }
+            return bands;
+        };
+        const curtainOf = (camera: PerspectiveCamera) => camera.children[0] as Mesh;
+        const uniformsOf = (camera: PerspectiveCamera) => (curtainOf(camera).material as ShaderMaterial).uniforms;
+        const copyUniforms = (camera: PerspectiveCamera) =>
+            Object.fromEntries(
+                Object.entries(uniformsOf(camera)).map(([key, uniform]) => {
+                    const value = (uniform as { value: unknown }).value;
+                    return [key, typeof value === 'number' ? value : JSON.stringify(value)];
+                }),
+            );
+        const running = () => createAnalyser().node;
+
+        it('puts the curtain under the camera, which is in the scene, drawn first', () => {
+            const { scene, camera } = mountScene();
+
+            expect(scene.children).toContain(camera);
+            expect(camera.children).toHaveLength(1);
+            expect(curtainOf(camera).renderOrder).toBe(-1);
+            expect(curtainOf(camera).visible).toBe(true);
+        });
+
+        it('keeps the same curtain across a density rebuild while the ink objects are rebuilt', () => {
+            const { frame, scene, camera, valuesRef } = mountScene();
+            frame();
+            const curtain = curtainOf(camera);
+            const [oldShell, oldCore, oldDust] = [...scene.children];
+
+            valuesRef.current = { ...valuesRef.current, density: 0.5 };
+            for (let i = 0; i < 6; i++) frame(100);
+
+            expect(curtainOf(camera)).toBe(curtain);
+            expect(camera.children).toHaveLength(1);
+            expect(scene.children).toContain(camera);
+            for (const old of [oldShell, oldCore, oldDust]) expect(scene.children).not.toContain(old);
+            expect(scene.children).toContain(currentCloud().object);
+            expect(scene.children).toContain(currentCore().object);
+        });
+
+        it('breathes with raised mids and highs, and ignores raised bass bands', () => {
+            const quiet = mountScene({ analyser: running() });
+            for (let i = 0; i < 60; i++) quiet.frame();
+            const rest = uniformsOf(quiet.camera).uIntensity.value as number;
+            quiet.hub.setBands(bandsWith({ sub: 1, kick: 1, bass: 1 }));
+            for (let i = 0; i < 120; i++) quiet.frame();
+            const withBass = uniformsOf(quiet.camera).uIntensity.value as number;
+            quiet.unmount();
+
+            const loud = mountScene({ analyser: running() });
+            for (let i = 0; i < 60; i++) loud.frame();
+            loud.hub.setBands(bandsWith({ lowMid: 1, mid: 1, highs: 1 }));
+            for (let i = 0; i < 120; i++) loud.frame();
+            const withMids = uniformsOf(loud.camera).uIntensity.value as number;
+
+            expect(withBass).toBeCloseTo(rest, 6);
+            expect(withMids).toBeGreaterThan(rest + 0.05);
+        });
+
+        it('recedes when the percussive balance is high, and reports the calm in the probe', () => {
+            const calm = mountScene({ analyser: running() });
+            calm.layers.set({ percussive: 0.3 });
+            for (let i = 0; i < 600; i++) calm.frame();
+            const calmIntensity = uniformsOf(calm.camera).uIntensity.value as number;
+            expect(readProbe()[40]).toBeCloseTo(1, 6);
+            calm.unmount();
+
+            const busy = mountScene({ analyser: running() });
+            busy.layers.set({ percussive: 0.75 });
+            for (let i = 0; i < 600; i++) busy.frame();
+            const busyIntensity = uniformsOf(busy.camera).uIntensity.value as number;
+
+            expect(busyIntensity).toBeLessThan(calmIntensity - 0.3);
+            expect(readProbe()[40]).toBeLessThan(0.2);
+        });
+
+        it('updates the layer reader while the aurora is on even with Focused off, and not with both off', () => {
+            const on = mountScene({ analyser: running() });
+            on.valuesRef.current = { ...on.valuesRef.current, focused: false, aurora: true };
+            on.layers.update.mockClear();
+            on.frame();
+            expect(on.layers.update).toHaveBeenCalled();
+            on.unmount();
+
+            const off = mountScene({ analyser: running() });
+            off.valuesRef.current = { ...off.valuesRef.current, focused: false, aurora: false };
+            off.layers.update.mockClear();
+            off.frame();
+            expect(off.layers.update).not.toHaveBeenCalled();
+        });
+
+        it('reads the hub bands with the Focused control on as well', () => {
+            const { frame, camera, hub, valuesRef } = mountScene({ analyser: running() });
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            for (let i = 0; i < 60; i++) frame();
+            const rest = uniformsOf(camera).uIntensity.value as number;
+            hub.setBands(bandsWith({ lowMid: 1, mid: 1, highs: 1 }));
+            for (let i = 0; i < 120; i++) frame();
+
+            expect(uniformsOf(camera).uIntensity.value as number).toBeGreaterThan(rest + 0.05);
+        });
+
+        it('hides when unchecked and writes nothing, then shows again when checked', () => {
+            const { frame, camera, hub, valuesRef } = mountScene({ analyser: running() });
+            for (let i = 0; i < 20; i++) frame();
+            expect(curtainOf(camera).visible).toBe(true);
+
+            valuesRef.current = { ...valuesRef.current, aurora: false };
+            frame();
+            const before = copyUniforms(camera);
+            hub.setBands(bandsWith({ lowMid: 1, mid: 1, highs: 1 }));
+            for (let i = 0; i < 20; i++) frame();
+
+            expect(curtainOf(camera).visible).toBe(false);
+            expect(copyUniforms(camera)).toEqual(before);
+            expect(readProbe()[38]).toBe(0);
+
+            valuesRef.current = { ...valuesRef.current, aurora: true };
+            frame();
+            expect(curtainOf(camera).visible).toBe(true);
+            expect(readProbe()[38]).toBeGreaterThan(0);
+        });
+
+        it('treats a frame with no source as silence', () => {
+            const { frame, camera, hub } = mountScene();
+            for (let i = 0; i < 60; i++) frame();
+            const rest = uniformsOf(camera).uIntensity.value as number;
+            hub.setBands(bandsWith({ lowMid: 1, mid: 1, highs: 1 }));
+            for (let i = 0; i < 120; i++) frame();
+
+            expect(uniformsOf(camera).uIntensity.value as number).toBeCloseTo(rest, 2);
+        });
+
+        it('uses one layer on a software renderer and two on the standard look', () => {
+            software.value = true;
+            try {
+                const soft = mountScene();
+                soft.frame();
+                expect(uniformsOf(soft.camera).uLayers.value).toBe(auroraCurtainConfig.table.software[0].layers);
+                soft.unmount();
+            } finally {
+                software.value = false;
+            }
+            const standard = mountScene();
+            standard.frame();
+            expect(uniformsOf(standard.camera).uLayers.value).toBe(auroraCurtainConfig.table.standard[0].layers);
+            expect(uniformsOf(standard.camera).uMaxLuma.value).toBe(auroraCap('standard'));
+        });
+
+        it('goes rich with the enhanced look, stepping down with its render scale, and back to standard when it is off', async () => {
+            enhancedModule.handles.length = 0;
+            enhancedModule.fail = false;
+            const { frame, camera, rerender } = mountScene({ enhanced: true });
+            frame();
+            await settle();
+            frame();
+            const rows = auroraCurtainConfig.table.rich;
+            expect(uniformsOf(camera).uLayers.value).toBe(rows[0].layers);
+            expect(uniformsOf(camera).uMaxLuma.value).toBe(auroraCap('enhanced'));
+
+            enhancedHandles()[0].renderScale = ENHANCED_RENDER_SCALES[2];
+            frame();
+            expect(uniformsOf(camera).uLayers.value).toBe(rows[2].layers);
+
+            rerender({ analyser: undefined, cameraLocked: true, enhanced: false });
+            frame();
+            expect(uniformsOf(camera).uLayers.value).toBe(auroraCurtainConfig.table.standard[0].layers);
+            expect(uniformsOf(camera).uMaxLuma.value).toBe(auroraCap('standard'));
+        });
+
+        it('follows the viewport aspect on resize and ignores a collapsed one', () => {
+            const { frame, camera, resizes } = mountScene();
+            expect(uniformsOf(camera).uAspect.value).toBeCloseTo(800 / 600, 6);
+
+            resizes.resize(1000, 500);
+            frame();
+            expect(uniformsOf(camera).uAspect.value).toBeCloseTo(2, 6);
+
+            resizes.resize(1000, 0);
+            frame();
+            expect(uniformsOf(camera).uAspect.value).toBeCloseTo(2, 6);
+        });
+
+        it('frees the curtain and takes it off the camera on unmount', () => {
+            const { frame, camera, unmount } = mountScene();
+            frame();
+            const curtain = curtainOf(camera);
+            const geometryDispose = vi.spyOn(curtain.geometry, 'dispose');
+            const materialDispose = vi.spyOn(curtain.material as ShaderMaterial, 'dispose');
+
+            unmount();
+
+            expect(geometryDispose).toHaveBeenCalled();
+            expect(materialDispose).toHaveBeenCalled();
+            expect(camera.children).toHaveLength(0);
+        });
+
+        it('survives a StrictMode double mount with one curtain on the live camera', () => {
+            // Spy before the mount so the first mount's curtain, which StrictMode tears down, is seen being freed.
+            const geometryDispose = vi.spyOn(PlaneGeometry.prototype, 'dispose');
+            const materialDispose = vi.spyOn(ThreeShaderMaterial.prototype, 'dispose');
+            try {
+                const { frame, camera, scene } = mountScene({}, { strict: true });
+                frame();
+
+                expect(camera.children).toHaveLength(1);
+                expect(scene.children).toContain(camera);
+                const live = curtainOf(camera);
+                expect(live.visible).toBe(true);
+
+                const freedGeometries = geometryDispose.mock.contexts as PlaneGeometry[];
+                const freedMaterials = materialDispose.mock.contexts as unknown[];
+                // The curtain's quad is the 2 x 2 plane; the dead first mount's one was disposed, the live one was not.
+                const freedQuads = freedGeometries.filter((g) => g.parameters.width === 2 && g.parameters.height === 2);
+                expect(freedQuads.length).toBeGreaterThanOrEqual(1);
+                expect(freedGeometries).not.toContain(live.geometry);
+                expect(freedMaterials.length).toBeGreaterThanOrEqual(1);
+                expect(freedMaterials).not.toContain(live.material);
+            } finally {
+                geometryDispose.mockRestore();
+                materialDispose.mockRestore();
+            }
         });
     });
 
@@ -2046,19 +2294,22 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('coreSwell');
-            expect(columns.at(-2)).toBe('stars');
-            expect(columns.at(-3)).toBe('detail');
-            expect(columns.at(-4)).toBe('field');
-            expect(columns.at(-5)).toBe('focused');
-            expect(columns.at(-6)).toBe('renderScale');
-            expect(columns.at(-7)).toBe('enhancedActive');
-            expect(columns.at(-8)).toBe('orbitSpeed');
-            expect(columns.at(-9)).toBe('orbitAngle');
-            expect(columns.at(-10)).toBe('viewYaw');
-            expect(columns.at(-11)).toBe('viewTilt');
-            expect(columns.at(-12)).toBe('postActive');
-            expect(columns.at(-13)).toBe('sprayLive');
+            expect(columns.at(-1)).toBe('auroraCalm');
+            expect(columns.at(-2)).toBe('auroraSway');
+            expect(columns.at(-3)).toBe('aurora');
+            expect(columns.at(-4)).toBe('coreSwell');
+            expect(columns.at(-5)).toBe('stars');
+            expect(columns.at(-6)).toBe('detail');
+            expect(columns.at(-7)).toBe('field');
+            expect(columns.at(-8)).toBe('focused');
+            expect(columns.at(-9)).toBe('renderScale');
+            expect(columns.at(-10)).toBe('enhancedActive');
+            expect(columns.at(-11)).toBe('orbitSpeed');
+            expect(columns.at(-12)).toBe('orbitAngle');
+            expect(columns.at(-13)).toBe('viewYaw');
+            expect(columns.at(-14)).toBe('viewTilt');
+            expect(columns.at(-15)).toBe('postActive');
+            expect(columns.at(-16)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2280,7 +2531,10 @@ describe('useBassInkScene', () => {
             const update = vi.spyOn(SpectrumField.prototype, 'update');
             const write = vi.spyOn(SpectrumField.prototype, 'write');
             const { analyser, node } = createAnalyser();
-            const { frame, layers } = mountScene({ analyser: node });
+            const { frame, layers, valuesRef } = mountScene({ analyser: node });
+            // The aurora also reads the layers, so it is off for this check of the layers' other users.
+            layers.update.mockClear();
+            valuesRef.current = { ...valuesRef.current, aurora: false };
             analyser.setByteFrequencyData(51);
             layers.set({ bassline: 1, kick: 1 });
 
