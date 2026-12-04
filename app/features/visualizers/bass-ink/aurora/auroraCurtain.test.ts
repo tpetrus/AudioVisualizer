@@ -1,0 +1,240 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { AuroraCurtain } from './auroraCurtain';
+import { auroraCurtainConfig, layerRow, maxLayerCount } from './auroraCurtainConfig';
+import { AURORA_MAX_LAYERS, auroraFragmentShader, glslFloat } from './auroraShaders';
+import type { AuroraUniforms } from './auroraTypes';
+
+const caps = { standard: 0.2, enhanced: 0.35 };
+const rest: AuroraUniforms = {
+    intensity: 0.5,
+    height: 0.6,
+    ripple: 0.3,
+    sway: 0.25,
+    hueShift: 0.01,
+    tintMix: 1,
+    parallax: 0.4,
+};
+
+function make(): { curtain: AuroraCurtain; material: THREE.ShaderMaterial; u: Record<string, THREE.IUniform> } {
+    const curtain = new AuroraCurtain(caps);
+    const material = (curtain.object3d as THREE.Mesh).material as THREE.ShaderMaterial;
+    return { curtain, material, u: material.uniforms };
+}
+
+function saturation(c: THREE.Color): number {
+    const hi = Math.max(c.r, c.g, c.b);
+    return hi === 0 ? 0 : (hi - Math.min(c.r, c.g, c.b)) / hi;
+}
+
+describe('AuroraCurtain mesh', () => {
+    it('is one fullscreen additive quad drawn behind the cloud', () => {
+        const { curtain, material } = make();
+        expect(curtain.object3d).toBeInstanceOf(THREE.Mesh);
+        expect(curtain.object3d.renderOrder).toBe(-1);
+        expect(curtain.object3d.frustumCulled).toBe(false);
+        expect(material.transparent).toBe(true);
+        expect(material.blending).toBe(THREE.AdditiveBlending);
+        expect(material.depthTest).toBe(false);
+        expect(material.depthWrite).toBe(false);
+    });
+
+    it('starts standard, enabled, at rest, with dim gray tints', () => {
+        const { curtain, u } = make();
+        expect(curtain.enabled).toBe(true);
+        expect(curtain.object3d.visible).toBe(true);
+        expect(u.uLayers.value).toBe(2);
+        expect(u.uRays.value).toBe(0);
+        expect(u.uMaxLuma.value).toBe(caps.standard);
+        expect(u.uAspect.value).toBe(1);
+        expect(u.uTintMix.value).toBe(1);
+        expect(u.uIntensity.value).toBe(0);
+        const tint = u.uTint0.value as THREE.Color;
+        expect(tint.r).toBeCloseTo(auroraCurtainConfig.restTint, 6);
+        expect(saturation(tint)).toBe(0);
+    });
+
+    it('shows and hides with setEnabled', () => {
+        const { curtain } = make();
+        curtain.setEnabled(false);
+        expect(curtain.enabled).toBe(false);
+        expect(curtain.object3d.visible).toBe(false);
+        curtain.setEnabled(true);
+        expect(curtain.enabled).toBe(true);
+        expect(curtain.object3d.visible).toBe(true);
+    });
+});
+
+describe('AuroraCurtain.setVariant', () => {
+    const cases: [Parameters<AuroraCurtain['setVariant']>[0], number, number, number, number][] = [
+        ['software', 0, 1, 0, caps.standard],
+        ['software', 5, 1, 0, caps.standard],
+        ['standard', 0, 2, 0, caps.standard],
+        ['standard', 3, 2, 0, caps.standard],
+        ['rich', 0, 4, 1, caps.enhanced],
+        ['rich', 1, 3, 1, caps.enhanced],
+        ['rich', 2, 2, 1, caps.enhanced],
+        ['rich', 5, 2, 1, caps.enhanced],
+        ['rich', -1, 4, 1, caps.enhanced],
+        ['rich', NaN, 4, 1, caps.enhanced],
+    ];
+    it.each(cases)('%s level %s gives %s layers, rays %s, cap %s', (variant, level, layers, rays, luma) => {
+        const { curtain, u } = make();
+        curtain.setVariant(variant, level);
+        expect(u.uLayers.value).toBe(layers);
+        expect(u.uRays.value).toBe(rays);
+        expect(u.uMaxLuma.value).toBe(luma);
+    });
+
+    it('defaults the level to 0', () => {
+        const { curtain, u } = make();
+        curtain.setVariant('rich');
+        expect(u.uLayers.value).toBe(4);
+    });
+
+    it('is idempotent and never asks for a recompile', () => {
+        const { curtain, material } = make();
+        const version = material.version;
+        const defines = JSON.stringify(material.defines);
+        curtain.setVariant('rich', 1);
+        curtain.setVariant('rich', 1);
+        curtain.setVariant('software');
+        expect(material.version).toBe(version);
+        expect(JSON.stringify(material.defines)).toBe(defines);
+    });
+});
+
+describe('AuroraCurtain.update', () => {
+    it('copies every field into its uniform', () => {
+        const { curtain, u } = make();
+        curtain.update(rest);
+        expect(u.uIntensity.value).toBe(0.5);
+        expect(u.uHeight.value).toBe(0.6);
+        expect(u.uRipple.value).toBe(0.3);
+        expect(u.uSway.value).toBe(0.25);
+        expect(u.uHueShift.value).toBe(0.01);
+        expect(u.uTintMix.value).toBe(1);
+        expect(u.uParallax.value).toBe(0.4);
+    });
+
+    it('replaces non-finite values with safe ones', () => {
+        const { curtain, u } = make();
+        curtain.update({
+            intensity: NaN,
+            height: Infinity,
+            ripple: NaN,
+            sway: NaN,
+            hueShift: NaN,
+            tintMix: NaN,
+            parallax: NaN,
+        });
+        for (const name of ['uIntensity', 'uHeight', 'uRipple', 'uSway', 'uHueShift', 'uParallax']) {
+            expect(u[name].value).toBe(0);
+        }
+        expect(u.uTintMix.value).toBe(1);
+    });
+});
+
+describe('AuroraCurtain.setTints', () => {
+    const palette = { core: [1, 0.2, 0.1], edge: new Float32Array([0.1, 0.3, 1]) };
+
+    it('copies in place, keeping the Color objects, and desaturates', () => {
+        const { curtain, u } = make();
+        const before = [u.uTint0.value, u.uTint1.value, u.uTint2.value];
+        curtain.setTints(palette);
+        expect([u.uTint0.value, u.uTint1.value, u.uTint2.value]).toEqual(before);
+        before.forEach((c, i) => expect(c).toBe([u.uTint0.value, u.uTint1.value, u.uTint2.value][i]));
+        const core = u.uTint0.value as THREE.Color;
+        const edge = u.uTint2.value as THREE.Color;
+        const middle = u.uTint1.value as THREE.Color;
+        expect(saturation(core)).toBeLessThan(saturation(new THREE.Color().setRGB(1, 0.2, 0.1)));
+        expect(saturation(core)).toBeGreaterThan(0);
+        expect(saturation(edge)).toBeLessThan(saturation(new THREE.Color().setRGB(0.1, 0.3, 1)));
+        expect(middle.r).toBeCloseTo((core.r + edge.r) / 2, 6);
+        expect(middle.b).toBeCloseTo((core.b + edge.b) / 2, 6);
+    });
+
+    it('keeps luminance and treats bad channels as 0', () => {
+        const { curtain, u } = make();
+        curtain.setTints({ core: [0.5, 0.5, 0.5], edge: [NaN, -1, Infinity] });
+        const core = u.uTint0.value as THREE.Color;
+        expect(core.g).toBeCloseTo(0.5, 6);
+        const edge = u.uTint2.value as THREE.Color;
+        expect([edge.r, edge.g, edge.b]).toEqual([0, 0, 0]);
+    });
+
+    it('snapshots the shown tints as the previous ones when tintMix drops, and only then', () => {
+        const { curtain, u } = make();
+        const previous = u.uPrevTint0.value as THREE.Color;
+        curtain.setTints(palette);
+        curtain.update(rest);
+        // Steady and rising tintMix never snapshots.
+        expect(previous.r).toBeCloseTo(auroraCurtainConfig.restTint, 6);
+        curtain.update({ ...rest, tintMix: 0 });
+        const core = u.uTint0.value as THREE.Color;
+        expect(previous.r).toBeCloseTo(core.r, 6);
+        // Tints change after the section change; the previous set holds while tintMix rises.
+        curtain.setTints({ core: [0, 1, 0], edge: [0, 0, 1] });
+        curtain.update({ ...rest, tintMix: 0.5 });
+        expect(previous.r).not.toBeCloseTo((u.uTint0.value as THREE.Color).r, 3);
+        curtain.update({ ...rest, tintMix: 0.5 });
+        expect(previous.r).toBeGreaterThan(0.1);
+    });
+});
+
+describe('AuroraCurtain.setAspect and dispose', () => {
+    it('ignores bad aspects', () => {
+        const { curtain, u } = make();
+        curtain.setAspect(1.78);
+        expect(u.uAspect.value).toBe(1.78);
+        for (const bad of [NaN, Infinity, 0, -2]) {
+            curtain.setAspect(bad);
+            expect(u.uAspect.value).toBe(1.78);
+        }
+    });
+
+    it('frees the geometry and the material once', () => {
+        const { curtain, material } = make();
+        const geometry = (curtain.object3d as THREE.Mesh).geometry;
+        const geometrySpy = vi.spyOn(geometry, 'dispose');
+        const materialSpy = vi.spyOn(material, 'dispose');
+        curtain.dispose();
+        curtain.dispose();
+        expect(geometrySpy).toHaveBeenCalledTimes(1);
+        expect(materialSpy).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('config and shader source', () => {
+    it('sets MAX_LAYERS to the largest layer count in the table', () => {
+        expect(AURORA_MAX_LAYERS).toBe(maxLayerCount());
+        expect(AURORA_MAX_LAYERS).toBe(4);
+        expect(auroraFragmentShader).toContain(`#define MAX_LAYERS ${AURORA_MAX_LAYERS}`);
+        expect(auroraCurtainConfig.periods.length).toBeGreaterThanOrEqual(AURORA_MAX_LAYERS);
+        expect(auroraCurtainConfig.cellsPerUnit.length).toBeGreaterThanOrEqual(AURORA_MAX_LAYERS);
+    });
+
+    it('keeps the periods whole numbers, growing with depth, and the ray density whole', () => {
+        const { periods, rayDensity } = auroraCurtainConfig;
+        for (const p of periods) expect(Number.isInteger(p)).toBe(true);
+        expect([...periods].sort((a, b) => a - b)).toEqual([...periods]);
+        expect(Number.isInteger(rayDensity)).toBe(true);
+    });
+
+    it('caps the summed luminance and breaks out of the layer loop', () => {
+        expect(auroraFragmentShader).toContain('if (i >= uLayers) break;');
+        expect(auroraFragmentShader).toContain('c *= min(1.0, uMaxLuma / max(luma, 1e-5));');
+        expect(auroraFragmentShader).toContain('dot(c, vec3(0.2126, 0.7152, 0.0722))');
+        expect(auroraFragmentShader).toContain('#include <colorspace_fragment>');
+    });
+
+    it('writes float literals with a decimal point', () => {
+        expect(glslFloat(8)).toBe('8.0');
+        expect(glslFloat(0.45)).toBe('0.45');
+    });
+
+    it('reads a level outside the table as the nearest row', () => {
+        expect(layerRow('rich', 99)).toEqual({ layers: 2, rays: true });
+        expect(layerRow('standard', -3)).toEqual({ layers: 2, rays: false });
+    });
+});
