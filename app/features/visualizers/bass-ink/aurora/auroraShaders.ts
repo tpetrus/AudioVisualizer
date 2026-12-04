@@ -129,7 +129,8 @@ void main() {
     float centerDistance = length(vec2(ndc.x * uAspect, ndc.y));
     float mask = smoothstep(${glslFloat(config.centerRadius)}, ${glslFloat(config.centerRadius + config.centerSoftness)}, centerDistance);
 
-    vec3 c = hueRotate(sum, uHueShift) * (vertical * foot * mask * uIntensity);
+    // A hue rotation can push a channel below 0, and an additive blend would then take light away from the ink.
+    vec3 c = max(hueRotate(sum, uHueShift), 0.0) * (vertical * foot * mask * uIntensity);
     // The cap applies to the sum of the layers, so stacked layers cannot add up past what the look allows.
     float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c *= min(1.0, uMaxLuma / max(luma, 1e-5));
