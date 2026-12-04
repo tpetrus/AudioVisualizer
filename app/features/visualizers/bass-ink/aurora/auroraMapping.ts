@@ -1,15 +1,22 @@
 import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
 import type { AuroraInput, AuroraUniforms } from './auroraTypes';
 import {
+    AURORA_BREATHE,
+    AURORA_BUSY_FLOOR,
+    AURORA_BUSY_RATE,
+    AURORA_CALM_FALL_SECONDS,
+    AURORA_CALM_LEVEL,
+    AURORA_CALM_RISE_SECONDS,
     AURORA_CAP_ENHANCED,
     AURORA_CAP_STANDARD,
+    AURORA_DRUM_RATE_SECONDS,
     AURORA_FALL_SECONDS,
     AURORA_FREE_SWAY_SECONDS,
     AURORA_HEIGHT_SECONDS,
+    AURORA_HEIGHT_MID_SHARE,
     AURORA_HIGH_WEIGHT,
     AURORA_HUE_RANGE,
     AURORA_HUE_SECONDS,
-    AURORA_INTENSITY_SPAN,
     AURORA_MID_WEIGHT,
     AURORA_PEAK_DECAY_SECONDS,
     AURORA_PEAK_FLOOR,
@@ -55,6 +62,13 @@ export interface AuroraState {
     azimuth: number;
     lastAzimuth: number;
     hasAzimuth: boolean;
+    // The last drum count adopted, and whether there is one. Leaky sum of the hits seen (decays with
+    // AURORA_DRUM_RATE_SECONDS), whose value over that time constant is the drum rate in hits per second.
+    drumCount: number;
+    hasDrumCount: boolean;
+    drumAccumulator: number;
+    // The slewed calm, 0..1. It starts at 1: nothing has played yet.
+    calm: number;
 }
 
 export function createAuroraState(): AuroraState {
@@ -74,13 +88,21 @@ export function createAuroraState(): AuroraState {
         azimuth: 0,
         lastAzimuth: 0,
         hasAzimuth: false,
+        drumCount: 0,
+        hasDrumCount: false,
+        drumAccumulator: 0,
+        calm: 1,
     };
 }
 
-// The rest pose: no music, steady tints, the camera at azimuth 0.
+// The rest pose: no music, steady tints, the camera at azimuth 0. Calm starts at 1 and vividness with it, since nothing
+// has played and the state starts calm too; the intensity stays at the dim rest until the first mapAurora call, so the
+// mount does not flash.
 export function createAuroraUniforms(): AuroraUniforms {
     return {
         intensity: AURORA_REST_INTENSITY,
+        calm: 1,
+        vividness: 1,
         height: 0,
         ripple: 0,
         sway: 0,
@@ -141,6 +163,27 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
     state.smoothedMid = follow(state.smoothedMid, mid, AURORA_HEIGHT_SECONDS, dt);
     state.smoothedHigh = follow(state.smoothedHigh, high, AURORA_RIPPLE_SECONDS, dt);
 
+    // Drum rate. A finite count above the stored one adds its increase; the first one is only adopted. A smaller count
+    // (a reset hub) or a non-finite one adds nothing, and a smaller finite one is adopted so the next increase counts
+    // from there. Nothing advances under dt <= 0.
+    const drums = input.drumOnsetCount;
+    if (Number.isFinite(drums)) {
+        if (state.hasDrumCount && drums > state.drumCount) state.drumAccumulator += drums - state.drumCount;
+        state.drumCount = drums;
+        state.hasDrumCount = true;
+    }
+    if (dt > 0) {
+        state.drumAccumulator *= Math.exp(-dt / AURORA_DRUM_RATE_SECONDS);
+        const rate = state.drumAccumulator / AURORA_DRUM_RATE_SECONDS;
+        const busy = clamp01(rate / AURORA_BUSY_RATE);
+        const calmTarget = 1 - busy;
+        const calmTau = calmTarget < state.calm ? AURORA_CALM_FALL_SECONDS : AURORA_CALM_RISE_SECONDS;
+        state.calm = clamp01(follow(state.calm, calmTarget, calmTau, dt));
+    }
+    // Vividness is calm itself: a gentle curve would only make the desaturation lag the brightness.
+    out.calm = state.calm;
+    out.vividness = state.calm;
+
     // Section change: the first count is adopted without a fade, later increases restart it.
     const count = input.sectionChangeCount;
     if (Number.isFinite(count)) {
@@ -155,11 +198,19 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
     // Smoothstep, so the cross-fade starts and ends gently.
     const tintMix = fade * fade * (3 - 2 * fade);
 
-    // The dip gives up part of the lift above rest while the palette changes.
-    const lift = AURORA_INTENSITY_SPAN * state.slewed;
-    out.intensity = clamp01(AURORA_REST_INTENSITY + lift * (1 - AURORA_SECTION_DIP * (1 - tintMix)));
+    // Calm sets the brightness (a dim floor in a busy groove, bright in a calm passage) and the normalized mid and high
+    // energy breathes around it. Both inputs are already slewed, so the sum needs no further slew. The dip gives up part
+    // of the lift above rest while the palette changes.
+    const target = clamp01(
+        AURORA_BUSY_FLOOR +
+            (AURORA_CALM_LEVEL - AURORA_BUSY_FLOOR) * state.calm +
+            AURORA_BREATHE * (state.slewed - 0.5),
+    );
+    out.intensity = clamp01(
+        AURORA_REST_INTENSITY + (target - AURORA_REST_INTENSITY) * (1 - AURORA_SECTION_DIP * (1 - tintMix)),
+    );
     out.tintMix = tintMix;
-    out.height = state.smoothedMid;
+    out.height = clamp01(AURORA_HEIGHT_MID_SHARE * state.smoothedMid + (1 - AURORA_HEIGHT_MID_SHARE) * state.calm);
     // The shader's fold frequency follows the ripple, so under reduced motion it holds its last value (out keeps it
     // between frames) and the folds stop moving with the music. The smoothing above keeps running, so it resumes.
     if (!input.reducedMotion) out.ripple = state.smoothedHigh;

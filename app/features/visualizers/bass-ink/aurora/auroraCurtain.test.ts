@@ -15,6 +15,8 @@ import type { AuroraUniforms } from './auroraTypes';
 const caps = { standard: 0.2, enhanced: 0.35 };
 const rest: AuroraUniforms = {
     intensity: 0.5,
+    calm: 0.5,
+    vividness: 0,
     height: 0.6,
     ripple: 0.3,
     sway: 0.25,
@@ -128,6 +130,8 @@ describe('AuroraCurtain.update', () => {
         const { curtain, u } = make();
         curtain.update({
             intensity: NaN,
+            calm: NaN,
+            vividness: NaN,
             height: Infinity,
             ripple: NaN,
             sway: NaN,
@@ -149,6 +153,7 @@ describe('AuroraCurtain.setTints', () => {
         const { curtain, u } = make();
         const before = [u.uTint0.value, u.uTint1.value, u.uTint2.value];
         curtain.setTints(palette);
+        curtain.update(rest);
         expect([u.uTint0.value, u.uTint1.value, u.uTint2.value]).toEqual(before);
         before.forEach((c, i) => expect(c).toBe([u.uTint0.value, u.uTint1.value, u.uTint2.value][i]));
         const core = u.uTint0.value as THREE.Color;
@@ -161,9 +166,42 @@ describe('AuroraCurtain.setTints', () => {
         expect(middle.b).toBeCloseTo((core.b + edge.b) / 2, 6);
     });
 
+    it('desaturates less as the vividness rises, and treats a NaN vividness as 0', () => {
+        const shown = (vividness: number) => {
+            const { curtain, u } = make();
+            curtain.setTints(palette);
+            curtain.update({ ...rest, vividness });
+            return u.uTint0.value as THREE.Color;
+        };
+        const flat = saturation(shown(0));
+        const vivid = saturation(shown(1));
+        expect(vivid).toBeGreaterThan(flat);
+        expect(saturation(shown(0.5))).toBeGreaterThan(flat);
+        expect(saturation(shown(0.5))).toBeLessThan(vivid);
+        // Out of range clamps, and NaN reads as 0 (the flattest look).
+        expect(saturation(shown(5))).toBeCloseTo(vivid, 9);
+        expect(saturation(shown(Number.NaN))).toBeCloseTo(flat, 9);
+        // Full vividness keeps (1 - desaturation * (1 - boost)) of the color.
+        const keep = 1 - auroraCurtainConfig.desaturation * (1 - auroraCurtainConfig.vividBoost);
+        const luma = 0.2126 * 1 + 0.7152 * 0.2 + 0.0722 * 0.1;
+        expect(shown(1).r).toBeCloseTo(luma + (1 - luma) * keep, 6);
+    });
+
+    it('recomputes the tints in place on update, creating no new colors', () => {
+        const { curtain, u } = make();
+        const colors = [u.uTint0.value, u.uTint1.value, u.uTint2.value];
+        curtain.setTints(palette);
+        const spy = vi.spyOn(THREE.Color.prototype, 'clone');
+        for (let i = 0; i < 5; i++) curtain.update({ ...rest, vividness: i / 4 });
+        expect(spy).not.toHaveBeenCalled();
+        spy.mockRestore();
+        colors.forEach((c, i) => expect(c).toBe([u.uTint0.value, u.uTint1.value, u.uTint2.value][i]));
+    });
+
     it('keeps luminance and treats bad channels as 0', () => {
         const { curtain, u } = make();
         curtain.setTints({ core: [0.5, 0.5, 0.5], edge: [NaN, -1, Infinity] });
+        curtain.update(rest);
         const core = u.uTint0.value as THREE.Color;
         expect(core.g).toBeCloseTo(0.5, 6);
         const edge = u.uTint2.value as THREE.Color;

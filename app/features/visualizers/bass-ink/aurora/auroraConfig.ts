@@ -4,8 +4,24 @@
 // The intensity with no music. The curtain is never fully dark, so switching the aurora on shows something at once
 // and a quiet passage does not make it vanish.
 export const AURORA_REST_INTENSITY = 0.25;
-// How far above rest the loudest mid and high energy lifts the intensity (rest + span reaches 1 at the peak).
-export const AURORA_INTENSITY_SPAN = 0.75;
+// Calm (revision D12). The drum hits (kick plus snare counts) feed a leaky integrator with this time constant, so the
+// drum rate is an average over a few seconds and a single hit or a short fill barely moves it.
+export const AURORA_DRUM_RATE_SECONDS = 3;
+// The drum rate, in hits per second, that counts as fully busy (calm 0). A four-on-the-floor kick with a backbeat snare
+// at 120 BPM is 3 hits a second.
+export const AURORA_BUSY_RATE = 3;
+// Time constants of the calm follower. It falls quickly when drums arrive (about a bar or two) so the ink takes over,
+// and rises slowly when they stop so a break of a bar or two does not bring the aurora back and forth.
+export const AURORA_CALM_FALL_SECONDS = 1.2;
+export const AURORA_CALM_RISE_SECONDS = 5;
+// The intensity at calm 0 (a busy groove) and at calm 1, before the mid and high breathing is added.
+export const AURORA_BUSY_FLOOR = 0.3;
+export const AURORA_CALM_LEVEL = 0.95;
+// How far the normalized mid and high energy swings the intensity around the calm mix (energy 0.5 adds nothing).
+export const AURORA_BREATHE = 0.25;
+// Share of the curtain's height taken from the smoothed mid band; the rest comes from calm, so a calm passage shows
+// more sky.
+export const AURORA_HEIGHT_MID_SHARE = 0.35;
 
 // Weights of the mid and high bands in the energy that drives the intensity. Mids carry most of the music's body, the
 // highs add shimmer; the bass is deliberately absent so the ink keeps it to itself.

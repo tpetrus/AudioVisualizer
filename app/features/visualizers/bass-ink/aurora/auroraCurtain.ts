@@ -18,13 +18,16 @@ export class AuroraCurtain implements AuroraCurtainApi {
     private readonly geometry = new THREE.PlaneGeometry(2, 2);
     private readonly material: THREE.ShaderMaterial;
     private readonly uniforms: Record<string, THREE.IUniform>;
+    // The palette as handed in, before desaturation: update() derives the shown tints from it with the current vividness.
     // The tints now shown, and the ones to cross-fade from after a section change. Preallocated and written in place.
+    private readonly rawTints = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
     private readonly tints = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
     private readonly previousTints = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
     // The tints as they stood at the end of the last update(), which is what the screen showed. The scene calls
     // setTints before update, so by the time update sees a fade start, `tints` already holds the new palette.
     private readonly lastShownTints = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
     private lastTintMix = 1;
+    private hasPalette = false;
     private disposed = false;
 
     constructor(private readonly caps: AuroraCaps) {
@@ -71,6 +74,7 @@ export class AuroraCurtain implements AuroraCurtainApi {
     update(u: Readonly<AuroraUniforms>): void {
         const uniforms = this.uniforms;
         uniforms.uIntensity.value = finiteOr(u.intensity, 0);
+        this.applyTints(Math.min(1, Math.max(0, finiteOr(u.vividness, 0))));
         uniforms.uHeight.value = finiteOr(u.height, 0);
         uniforms.uRipple.value = finiteOr(u.ripple, 0);
         uniforms.uSway.value = finiteOr(u.sway, 0);
@@ -92,25 +96,38 @@ export class AuroraCurtain implements AuroraCurtainApi {
 
     setTints(palette: { readonly core: ArrayLike<number>; readonly edge: ArrayLike<number> }): void {
         const { core, edge } = palette;
-        const keep = 1 - auroraCurtainConfig.desaturation;
-        const near = this.tints[0];
-        const between = this.tints[1];
-        const far = this.tints[2];
-        this.desaturate(near, core[0], core[1], core[2], keep);
-        this.desaturate(far, edge[0], edge[1], edge[2], keep);
-        // The third tint sits halfway between the two, so the depth gradient has a middle stop.
-        between.copy(near).lerp(far, 0.5);
+        // Kept raw: the desaturation depends on the vividness, which only update() knows.
+        this.rawTints[0].setRGB(
+            Math.max(0, finiteOr(core[0], 0)),
+            Math.max(0, finiteOr(core[1], 0)),
+            Math.max(0, finiteOr(core[2], 0)),
+            THREE.LinearSRGBColorSpace,
+        );
+        this.rawTints[2].setRGB(
+            Math.max(0, finiteOr(edge[0], 0)),
+            Math.max(0, finiteOr(edge[1], 0)),
+            Math.max(0, finiteOr(edge[2], 0)),
+            THREE.LinearSRGBColorSpace,
+        );
+        this.hasPalette = true;
     }
 
-    // Writes one linear RGB color into `out`, pulled toward its own luminance by the desaturation amount.
-    private desaturate(out: THREE.Color, r: number, g: number, b: number, keep: number): void {
-        const red = Math.max(0, finiteOr(r, 0));
-        const green = Math.max(0, finiteOr(g, 0));
-        const blue = Math.max(0, finiteOr(b, 0));
-        const luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-        out.r = luma + (red - luma) * keep;
-        out.g = luma + (green - luma) * keep;
-        out.b = luma + (blue - luma) * keep;
+    // Writes the shown tints from the raw palette: each is pulled toward its own luminance by the desaturation, which a
+    // vivid (calm) passage mostly takes back. Until the first palette arrives the rest tints stay as they are.
+    private applyTints(vividness: number): void {
+        if (!this.hasPalette) return;
+        const keep = 1 - auroraCurtainConfig.desaturation * (1 - auroraCurtainConfig.vividBoost * vividness);
+        this.desaturate(this.tints[0], this.rawTints[0], keep);
+        this.desaturate(this.tints[2], this.rawTints[2], keep);
+        // The third tint sits halfway between the two, so the depth gradient has a middle stop.
+        this.tints[1].copy(this.tints[0]).lerp(this.tints[2], 0.5);
+    }
+
+    private desaturate(out: THREE.Color, raw: THREE.Color, keep: number): void {
+        const luma = 0.2126 * raw.r + 0.7152 * raw.g + 0.0722 * raw.b;
+        out.r = luma + (raw.r - luma) * keep;
+        out.g = luma + (raw.g - luma) * keep;
+        out.b = luma + (raw.b - luma) * keep;
     }
 
     setVariant(variant: AuroraVariant, level = 0): void {

@@ -16,6 +16,9 @@ export interface AuroraCurtainConfig {
     // Share of a tint's luminance-gray that is mixed back in (0 keeps the palette's color, 1 is gray). The scene's ink
     // palette is vivid; the aurora should only hint at it, so it never competes with the cloud.
     desaturation: number;
+    // How much of the desaturation a fully vivid (calm) passage takes back: amount = desaturation * (1 - vividBoost *
+    // vividness), so 0.7 leaves 30% of it at full vividness.
+    vividBoost: number;
     // The neutral dim gray every tint starts from, before the scene hands over its first palette.
     restTint: number;
     // The shader's per-layer pattern periods in lattice cells, far layer first. Whole numbers, because the camera's
@@ -83,6 +86,7 @@ export const auroraCurtainConfig: AuroraCurtainConfig = {
         ],
     },
     desaturation: 0.45,
+    vividBoost: 0.7,
     restTint: 0.12,
     periods: [8, 11, 14, 18],
     cellsPerUnit: [1.2, 1.4, 1.6, 1.8],

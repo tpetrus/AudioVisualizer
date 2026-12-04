@@ -127,6 +127,7 @@ export function useBassInkScene(
             cameraAzimuth: 0,
             dt: 0,
             reducedMotion: false,
+            drumOnsetCount: 0,
         };
         const auroraState = createAuroraState();
         const auroraUniforms = createAuroraUniforms();
@@ -438,6 +439,7 @@ export function useBassInkScene(
                     'coreSwell',
                     'aurora',
                     'auroraSway',
+                    'auroraCalm',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -497,6 +499,8 @@ export function useBassInkScene(
                     // The aurora's overall brightness (0 while it is off) and the phase of its sideways sway.
                     out[38] = valuesRef.current.aurora ? auroraUniforms.intensity : 0;
                     out[39] = auroraUniforms.sway;
+                    // How calm the music is for the aurora (1 no drum movement, 0 a busy groove; 0 while it is off).
+                    out[40] = valuesRef.current.aurora ? auroraUniforms.calm : 0;
                 },
             );
         }
@@ -769,6 +773,9 @@ export function useBassInkScene(
                     auroraInput.cameraAzimuth = Math.atan2(camera.position.x, camera.position.z);
                     auroraInput.dt = dt;
                     auroraInput.reducedMotion = reducedMotion;
+                    // Drum hits so far. With no source the counters keep their last values (they only grow), so the
+                    // drum rate decays to zero and the aurora turns calm, as the other inputs go to zero.
+                    auroraInput.drumOnsetCount = snapshot.onsets.kick.count + snapshot.onsets.snare.count;
                     mapAurora(auroraInput, auroraState, auroraUniforms);
                     aurora.setTints(paletteShown);
                     aurora.update(auroraUniforms);

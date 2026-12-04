@@ -297,7 +297,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(40);
+    const out = new Float32Array(41);
     probeRead()(out);
     return out;
 }
@@ -1615,6 +1615,7 @@ describe('useBassInkScene', () => {
                     'coreSwell',
                     'aurora',
                     'auroraSway',
+                    'auroraCalm',
                 ],
                 expect.any(Function),
             );
@@ -2047,7 +2048,7 @@ describe('useBassInkScene', () => {
             expect(scene.children).toContain(currentCore().object);
         });
 
-        it('rises with raised mids and highs, and stays near rest with only the bass raised', () => {
+        it('breathes with raised mids and highs, and ignores raised bass bands', () => {
             const quiet = mountScene({ analyser: running() });
             for (let i = 0; i < 60; i++) quiet.frame();
             const rest = uniformsOf(quiet.camera).uIntensity.value as number;
@@ -2062,8 +2063,27 @@ describe('useBassInkScene', () => {
             for (let i = 0; i < 120; i++) loud.frame();
             const withMids = uniformsOf(loud.camera).uIntensity.value as number;
 
-            expect(withBass).toBeCloseTo(rest, 2);
+            expect(withBass).toBeCloseTo(rest, 6);
             expect(withMids).toBeGreaterThan(rest + 0.05);
+        });
+
+        it('recedes when drum hits come in at a groove rate, and reports the calm in the probe', () => {
+            const calm = mountScene({ analyser: running() });
+            for (let i = 0; i < 600; i++) calm.frame();
+            const calmIntensity = uniformsOf(calm.camera).uIntensity.value as number;
+            expect(readProbe()[40]).toBeCloseTo(1, 6);
+            calm.unmount();
+
+            const busy = mountScene({ analyser: running() });
+            // 3 hits a second (a kick and a snare, alternating) for 10 s at the 16 ms test frame.
+            for (let i = 0; i < 625; i++) {
+                if (i % 21 === 0) busy.hub.fireOnset(i % 42 === 0 ? 'kick' : 'snare');
+                busy.frame();
+            }
+            const busyIntensity = uniformsOf(busy.camera).uIntensity.value as number;
+
+            expect(busyIntensity).toBeLessThan(calmIntensity - 0.3);
+            expect(readProbe()[40]).toBeLessThan(0.2);
         });
 
         it('reads the hub bands with the Focused control on as well', () => {
@@ -2257,21 +2277,22 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('auroraSway');
-            expect(columns.at(-2)).toBe('aurora');
-            expect(columns.at(-3)).toBe('coreSwell');
-            expect(columns.at(-4)).toBe('stars');
-            expect(columns.at(-5)).toBe('detail');
-            expect(columns.at(-6)).toBe('field');
-            expect(columns.at(-7)).toBe('focused');
-            expect(columns.at(-8)).toBe('renderScale');
-            expect(columns.at(-9)).toBe('enhancedActive');
-            expect(columns.at(-10)).toBe('orbitSpeed');
-            expect(columns.at(-11)).toBe('orbitAngle');
-            expect(columns.at(-12)).toBe('viewYaw');
-            expect(columns.at(-13)).toBe('viewTilt');
-            expect(columns.at(-14)).toBe('postActive');
-            expect(columns.at(-15)).toBe('sprayLive');
+            expect(columns.at(-1)).toBe('auroraCalm');
+            expect(columns.at(-2)).toBe('auroraSway');
+            expect(columns.at(-3)).toBe('aurora');
+            expect(columns.at(-4)).toBe('coreSwell');
+            expect(columns.at(-5)).toBe('stars');
+            expect(columns.at(-6)).toBe('detail');
+            expect(columns.at(-7)).toBe('field');
+            expect(columns.at(-8)).toBe('focused');
+            expect(columns.at(-9)).toBe('renderScale');
+            expect(columns.at(-10)).toBe('enhancedActive');
+            expect(columns.at(-11)).toBe('orbitSpeed');
+            expect(columns.at(-12)).toBe('orbitAngle');
+            expect(columns.at(-13)).toBe('viewYaw');
+            expect(columns.at(-14)).toBe('viewTilt');
+            expect(columns.at(-15)).toBe('postActive');
+            expect(columns.at(-16)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
