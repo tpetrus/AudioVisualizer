@@ -2,7 +2,7 @@
 import { renderHook } from '@testing-library/react';
 import { StrictMode } from 'react';
 import type { Mesh, PerspectiveCamera, Points, Scene, ShaderMaterial } from 'three';
-import { Vector3 } from 'three';
+import { PlaneGeometry, ShaderMaterial as ThreeShaderMaterial, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
@@ -2173,12 +2173,30 @@ describe('useBassInkScene', () => {
         });
 
         it('survives a StrictMode double mount with one curtain on the live camera', () => {
-            const { frame, camera, scene } = mountScene({}, { strict: true });
-            frame();
+            // Spy before the mount so the first mount's curtain, which StrictMode tears down, is seen being freed.
+            const geometryDispose = vi.spyOn(PlaneGeometry.prototype, 'dispose');
+            const materialDispose = vi.spyOn(ThreeShaderMaterial.prototype, 'dispose');
+            try {
+                const { frame, camera, scene } = mountScene({}, { strict: true });
+                frame();
 
-            expect(camera.children).toHaveLength(1);
-            expect(scene.children).toContain(camera);
-            expect(curtainOf(camera).visible).toBe(true);
+                expect(camera.children).toHaveLength(1);
+                expect(scene.children).toContain(camera);
+                const live = curtainOf(camera);
+                expect(live.visible).toBe(true);
+
+                const freedGeometries = geometryDispose.mock.contexts as PlaneGeometry[];
+                const freedMaterials = materialDispose.mock.contexts as unknown[];
+                // The curtain's quad is the 2 x 2 plane; the dead first mount's one was disposed, the live one was not.
+                const freedQuads = freedGeometries.filter((g) => g.parameters.width === 2 && g.parameters.height === 2);
+                expect(freedQuads.length).toBeGreaterThanOrEqual(1);
+                expect(freedGeometries).not.toContain(live.geometry);
+                expect(freedMaterials.length).toBeGreaterThanOrEqual(1);
+                expect(freedMaterials).not.toContain(live.material);
+            } finally {
+                geometryDispose.mockRestore();
+                materialDispose.mockRestore();
+            }
         });
     });
 

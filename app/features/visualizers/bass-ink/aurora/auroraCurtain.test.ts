@@ -293,3 +293,57 @@ describe('richLevelFor', () => {
         expect(richLevelFor(Number.NaN)).toBe(0);
     });
 });
+
+// A port of the fragment shader's hash21 and periodicNoise, so the wrap can be checked without a GPU. GLSL fract is
+// x - floor(x), and mod is x - y * floor(x / y), which differs from JS % for negative x.
+const fract = (x: number) => x - Math.floor(x);
+const glslMod = (x: number, y: number) => x - y * Math.floor(x / y);
+
+function hash21(px: number, py: number): number {
+    let x = fract(px * 123.34);
+    let y = fract(py * 456.21);
+    const d = x * (x + 45.32) + y * (y + 45.32);
+    x += d;
+    y += d;
+    return fract(x * y);
+}
+
+function periodicNoise(px: number, py: number, period: number): number {
+    const cx = Math.floor(px);
+    const cy = Math.floor(py);
+    let fx = fract(px);
+    let fy = fract(py);
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    const x0 = glslMod(cx, period);
+    const x1 = glslMod(cx + 1, period);
+    const a = hash21(x0, cy);
+    const b = hash21(x1, cy);
+    const c = hash21(x0, cy + 1);
+    const d = hash21(x1, cy + 1);
+    const mix = (m: number, n: number, t: number) => m + (n - m) * t;
+    return mix(mix(a, b, fx), mix(c, d, fx), fy);
+}
+
+describe('periodic noise wrap', () => {
+    const xs = [-13.7, -2.25, -0.5, 0, 0.3, 1.9, 6.45, 21.1];
+    const ys = [-4.2, 0, 1.5, 7.31, 20.8];
+    const { periods, rayDensity } = auroraCurtainConfig;
+
+    it.each([...periods])('repeats after one whole period of %s cells', (period) => {
+        for (const x of xs) {
+            for (const y of ys) {
+                expect(periodicNoise(x + period, y, period)).toBeCloseTo(periodicNoise(x, y, period), 9);
+            }
+        }
+    });
+
+    it.each([...periods])('repeats the ray octave of period %s after one ray period', (period) => {
+        const ray = period * rayDensity;
+        for (const x of xs) {
+            for (const y of ys) {
+                expect(periodicNoise(x * rayDensity + ray, y, ray)).toBeCloseTo(periodicNoise(x * rayDensity, y, ray), 9);
+            }
+        }
+    });
+});
