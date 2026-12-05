@@ -6,6 +6,7 @@ import { PlaneGeometry, ShaderMaterial as ThreeShaderMaterial, Vector3 } from 't
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
+import { FakeBassSource } from '~/test/fakeBassSource';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { asTracker, FakeRhythmTracker } from '~/test/fakeEngines';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
@@ -329,6 +330,17 @@ function mountScene(initial: Partial<Props> = {}, options: { strict?: boolean } 
     const tracker = new FakeRhythmTracker();
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
+    const bass = new FakeBassSource();
+    // At sync offset 0 the source's fields are the hub's and the layers' own values, so the fake reads them live; a bass
+    // that is really there (presence 1) leaves the bump unweighted. Specs of the offset are in bassInkBassSource.test.ts.
+    bass.read.mockImplementation((target) => {
+        Object.assign(target, bass.frame, {
+            gateInput: hub.snapshot.gateBass.pulse,
+            kickStrength: layers.layers.kick,
+            bassEnv: layers.layers.bassline,
+            presence: 1,
+        });
+    });
     const containerRef = { current: createContainer(800, 600) };
     // The specs outside "the focused look" cover the full-spectrum path (the Focused control off); that describe turns it
     // on.
@@ -344,6 +356,7 @@ function mountScene(initial: Partial<Props> = {}, options: { strict?: boolean } 
                 analyser,
                 hub,
                 layers,
+                bassSource: bass.reader('bass-ink'),
                 rhythm: asTracker(tracker),
                 valuesRef,
                 cameraLocked,
@@ -375,6 +388,7 @@ function mountScene(initial: Partial<Props> = {}, options: { strict?: boolean } 
         tracker,
         hub,
         layers,
+        bass,
         valuesRef,
         onViewChanged,
         onEnhancedStatus,
@@ -1334,6 +1348,7 @@ describe('useBassInkScene', () => {
                         analyser: undefined,
                         hub: new FakeAudioHub(),
                         layers: new FakeAudioHubLayers(),
+                        bassSource: new FakeBassSource().reader('bass-ink'),
                         rhythm: asTracker(new FakeRhythmTracker()),
                         valuesRef: { current: defaultValues(bassInkControls) },
                         cameraLocked: true,
