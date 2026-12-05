@@ -130,7 +130,8 @@ export interface ReplayResult {
 // What the replay records of the legacy bass signals: the hub kick onset times, and three envelopes per render tick (tick k is
 // at k / 60 s).
 export interface BassRecording {
-    // The time (audio seconds, as the hub reports it) of every hub kick onset, as the count advanced.
+    // The render tick time (audio seconds) at which the hub's kick count advanced, once per counted kick: the time a
+    // consumer reading the count live would see the kick, on the same clock as the envelopes below.
     hubKick: number[];
     // HubLayers.bassline.
     hubBassline: Float32Array;
@@ -386,9 +387,11 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         stepBassGate(layers.layers.kick, rhythm, tempoLocked, layerKickGate, RENDER_DT);
         layerKickTally.tick(layerKickGate.open, time);
         const kickOnset = hub.snapshot.onsets.kick;
-        if (kickOnset.count > lastKickCount) {
-            lastKickCount = kickOnset.count;
-            bassRecording.hubKick.push(kickOnset.lastTime);
+        // Stamped at the render tick that reveals the kick, as every envelope pipeline is and as the live kickOnset reads
+        // the count; one event per counted kick, all at this tick.
+        while (kickOnset.count > lastKickCount) {
+            lastKickCount++;
+            bassRecording.hubKick.push(time);
         }
         const bumped = bassBump.step(hub.snapshot.gateBass.pulse, RENDER_DT);
         const normalizedBumped = normalizedBump.step(hub.snapshot.gateBass.pulse, RENDER_DT);
@@ -453,6 +456,10 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         batchEndSample = frame.endSample;
         // The window is centered half its length before its end.
         const time = (frame.endSample - FFT_SIZE / 2) / sampleRate;
+        // Replay delivers a batch at its last frame's centre time, which is FFT_SIZE / 2 samples (about 11.6 ms at 44.1 kHz)
+        // before the batch's end sample, the moment the audio exists live. So replayed latencies are optimistic by that
+        // much. Delivering at the end sample would be exact, but the replay derives the beat clock from the delivery time
+        // and that moved five blocking beat.errorMedianMs cells, a restructure of the replay that is out of scope here.
         if (batch.count === 0) batch.time0 = time;
         packFrame(frame, batch.frames, batch.count * FRAME_STRIDE);
         batch.frameTimes[batch.count] = time;

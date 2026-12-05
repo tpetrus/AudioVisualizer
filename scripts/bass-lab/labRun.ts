@@ -29,9 +29,13 @@ export const hopSamplesFor = (sampleRate: number): number => Math.round(sampleRa
 // What a set produced over a whole track, before presence gating.
 export interface StageRun {
     hz: number;
+    // Event times are compensated for the stage's delay (as the tracker will stamp them); the report times are when the
+    // stage raised each event (the end of its hop), which is what a live gate sees.
     kickTimes: number[];
+    kickReports: number[];
     kickStrengths: number[];
     noteTimes: number[];
+    noteReports: number[];
     // Per hop: the bassline envelope, the pitch (0 unvoiced), its confidence.
     env: Float32Array;
     pitch: Float32Array;
@@ -48,8 +52,10 @@ export function runStageSet(set: StageSet, audio: Float32Array): StageRun {
     const run: StageRun = {
         hz: set.sampleRate / hop,
         kickTimes: [],
+        kickReports: [],
         kickStrengths: [],
         noteTimes: [],
+        noteReports: [],
         env: new Float32Array(hops),
         pitch: new Float32Array(hops),
         confidence: new Float32Array(hops),
@@ -62,12 +68,14 @@ export function runStageSet(set: StageSet, audio: Float32Array): StageRun {
         const frame = set.process(audio, i * hop, ((i + 1) * hop) / set.sampleRate);
         if (frame.kickOnset === 1) {
             run.kickTimes.push(frame.kickTime);
+            run.kickReports.push(((i + 1) * hop) / set.sampleRate);
             run.kickStrengths.push(frame.kickStrength);
             run.kickFlag[i] = 1;
             run.kickStrength[i] = frame.kickStrength;
         }
         if (frame.noteOnset === 1) {
             run.noteTimes.push(frame.noteTime);
+            run.noteReports.push(((i + 1) * hop) / set.sampleRate);
             run.noteFlag[i] = 1;
         }
         run.env[i] = frame.bassEnv;
@@ -84,7 +92,8 @@ export interface GatedRun {
     env: Float32Array;
 }
 
-// Presence gating: the kicks go by the presence itself, the notes and the envelope by its average over
+// Presence gating, read at the time the stage raised the event (a live gate cannot see the presence of the moment the
+// event is stamped with, which is earlier by the stage's delay and before the presence has risen to the kick): the kicks go by the presence itself, the notes and the envelope by its average over
 // BASS_PRESENCE_SUSTAIN_TAU_S (a note is held, a kick is not), as the legacy bassline layer does. Events under
 // PRESENCE_GATE_MIN of weight are dropped, the envelope is multiplied by the weight.
 export function gateByPresence(run: StageRun, presence: Float32Array, config: LabConfig): GatedRun {
@@ -104,8 +113,13 @@ export function gateByPresence(run: StageRun, presence: Float32Array, config: La
     for (let i = 0; i < env.length; i++) env[i] = run.env[i] * weightAt(sustained, i / run.hz);
     return {
         hz: run.hz,
-        kickTimes: run.kickTimes.filter((t) => weightAt(presence, t) >= config.PRESENCE_GATE_MIN),
-        noteTimes: run.noteTimes.filter((t) => weightAt(sustained, t) >= config.PRESENCE_GATE_MIN),
+        kickTimes: run.kickTimes.filter(
+            (_, n) => weightAt(presence, run.kickReports[n] + config.PRESENCE_GATE_DELAY_S) >= config.PRESENCE_GATE_MIN,
+        ),
+        noteTimes: run.noteTimes.filter(
+            (_, n) =>
+                weightAt(sustained, run.noteReports[n] + config.PRESENCE_GATE_DELAY_S) >= config.PRESENCE_GATE_MIN,
+        ),
         env,
     };
 }
