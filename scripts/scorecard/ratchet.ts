@@ -28,6 +28,13 @@ export function compareToBaseline(baseline: Scorecard, current: Scorecard): { ok
         problems.push(`sidecar for ${track} ${what}: regenerate the baseline after re-tapping`);
     }
 
+    for (const [track, hash] of Object.entries(baseline.header.bassSidecarHashes ?? {})) {
+        const now = current.header.bassSidecarHashes?.[track];
+        if (now === hash) continue;
+        const what = now === undefined ? 'is missing' : 'changed';
+        problems.push(`bass label for ${track} ${what}: regenerate the baseline after relabelling`);
+    }
+
     const currentByKey = new Map(current.cells.map((cell) => [keyOf(cell), cell]));
     for (const before of baseline.cells) {
         const now = currentByKey.get(keyOf(before));
