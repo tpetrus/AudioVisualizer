@@ -1,7 +1,8 @@
 import { type RefObject, useCallback, useRef } from 'react';
 import * as THREE from 'three';
-import { BassBump, hubLowEnd } from '~/features/audio/hub/bassBump';
-import type { AudioHubReader } from '~/features/audio/hub/types';
+import { BassBump } from '~/features/audio/hub/bassBump';
+import { createBassFrame } from '~/features/audio/hub/bassTypes';
+import { useBassSource } from '~/features/audio/hub/useBassSource';
 import { disposeDancingCharacterAssets, isAbortError, loadDancingCharacterAssets } from './dancingCharacterAssets';
 import { CHARACTER_REGISTRY, DEFAULT_CHARACTER_ID, findCharacter, type CharacterEntry } from './characterRegistry';
 import { DANCER_BUMP, MAX_FRAME_DT } from './dancingCharacterConfig';
@@ -26,10 +27,8 @@ const CAMERA_FAR = 200;
 export type DancingCharacterLoadStatus = 'loading' | 'ready' | 'modelFailed';
 
 interface DancingCharacterSceneOptions {
-    // Only used to notice a new source; the bass itself comes from the hub.
+    // Only used to notice a new source; the bass itself comes from the bass source.
     analyser: AnalyserNode | undefined;
-    // The shared audio hub: a stable instance, so the scene reads its snapshot directly without a ref.
-    hub: AudioHubReader;
     // The app-wide rhythm tracker: a stable instance, so the scene reads its state without a ref.
     rhythm: RhythmTracker;
     valuesRef: { readonly current: DancingCharacterSettings };
@@ -63,7 +62,6 @@ export function useDancingCharacterScene(
     containerRef: RefObject<HTMLElement | null>,
     {
         analyser,
-        hub,
         rhythm,
         valuesRef,
         cameraLocked,
@@ -89,6 +87,9 @@ export function useDancingCharacterScene(
     const onStatusRef = useLatestRef(onStatus);
     const onCharacterProblemRef = useLatestRef(onCharacterProblem);
     const resetViewRef = useRef<() => void>(() => {});
+    // The bass the gate hears, read once per frame at the render time (hub low end and gate-input bass; contract C5).
+    // The view is stable for the component's life, so the scene holds it without a ref.
+    const bassSource = useBassSource('dancing-character');
 
     useThreeScene(
         containerRef,
@@ -258,9 +259,9 @@ export function useDancingCharacterScene(
                     });
             }
 
-            // The snapshot is only refreshed by update(), so it may be stale (the hub started, or this page was left and
-            // revisited). Catch up first so the first frame does not read an old low end.
-            hub.update();
+            // One frame object reused every frame; the bass source refreshes the hub at the render time on each read, so
+            // there is no catch-up to do when the scene is built.
+            const bassFrame = createBassFrame();
             let boundAnalyser: AnalyserNode | undefined;
             // The bass envelope over the hub's gate-input bass. A new source gets a fresh one so the old source's levels are
             // not carried over; it is replaced only then, never per frame.
@@ -395,14 +396,15 @@ export function useDancingCharacterScene(
                     }
 
                     rhythm.updatePhase();
-                    hub.update();
                     frame.dt = Math.min(delta / 1000, MAX_FRAME_DT);
                     // The gate keeps its own clock and needs the real gap (the scene makes it finite and at least 0).
                     frame.gateDt = delta / 1000;
                     frame.rhythm = rhythm.state;
-                    // With no source the hub has nothing to read, so the gate sees silence.
-                    lowEnd = source ? hubLowEnd(hub.snapshot.bands) : 0;
-                    gateLevel = source ? hub.snapshot.gateBass.pulse : 0;
+                    // The bass source updates the hub at the render time and fills this frame's low end and gate input. With
+                    // no source the gate sees silence. The presence is not given to the bump (K5): the gate was tuned without it.
+                    bassSource.read(bassFrame);
+                    lowEnd = source ? bassFrame.lowEnd : 0;
+                    gateLevel = source ? bassFrame.gateInput : 0;
                     frame.bass = source ? bump.step(gateLevel, frame.dt) : 0;
                     frame.settings = valuesRef.current;
                     frame.danceSelection = valuesRef.current.dance;
