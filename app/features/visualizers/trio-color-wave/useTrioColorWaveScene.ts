@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BANDS } from './trioColorWaveConfig';
 import { TrioColorWaveSheet } from './trioColorWaveSheet';
 import { stepTrioGates, stepTrioTipTint, TRIO_TIP_TINT_BASE } from './trioFocused';
+import { createBassFrame, type BassSourceReader } from '~/features/audio/hub/bassTypes';
 import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
 import type { TrioAllControlValues } from './trioLookControls';
 import { isHardwareForced, resolveTrioLookMode } from './trioLookMode';
@@ -45,6 +46,8 @@ interface TrioColorWaveSceneOptions {
     rhythm?: RhythmTracker;
     // The hub's focused layers (acquired by the page): what the bars' heights follow while the Focused control is on.
     layersReader: AudioHubLayersReader;
+    // The bass source, read once per frame while Focused is on, for the bass sheet's bassline and kick.
+    bassSource: BassSourceReader;
     // Called when the enhanced look's progress changes (never per frame): undefined while standard.
     onEnhancedStatus?: (status: EnhancedGraphicsStatus | undefined) => void;
     // A test seam for the lazy chunk; the page never passes it.
@@ -62,6 +65,7 @@ export function useTrioColorWaveScene(
         valuesRef,
         rhythm,
         layersReader,
+        bassSource,
         onEnhancedStatus,
         loadEnhancedLook = loadDefaultLook,
         cameraLocked,
@@ -97,6 +101,8 @@ export function useTrioColorWaveScene(
         let boundAnalyser: AnalyserNode | undefined;
         // Focused mode: each sheet's gate (BANDS order) and the tips' tint, preallocated.
         const gates = new Float32Array(BANDS.length);
+        // One frame, filled in place each animation frame.
+        const bassFrame = createBassFrame();
         let tipTint = TRIO_TIP_TINT_BASE;
 
         // DEV only: the bass sheet is the last one, at the back.
@@ -274,7 +280,9 @@ export function useTrioColorWaveScene(
                 // the full spectrum as before, with the mesh's own tint.
                 if (values.focused) {
                     layersReader.update();
-                    stepTrioGates(layersReader.layers, gates);
+                    // Filled in place; every field describes the render time (the sync offset included).
+                    bassSource.read(bassFrame);
+                    stepTrioGates(layersReader.layers, bassFrame, gates);
                     tipTint = stepTrioTipTint(tipTint, layersReader.layers.brightness, delta / 1000);
                 } else {
                     gates.fill(1);
