@@ -38,6 +38,7 @@ describe('TrioColorWavePage', () => {
     it('hands the scene the capturing analyser and the default control values', () => {
         const { engine } = renderWithProviders(<TrioColorWavePage />);
         expect(latestOptions().analyser).toBeUndefined();
+        expect(latestOptions().bassSource.activeKind).toBe('legacy');
 
         const analyser = asWebAudio<AnalyserNode>({});
         act(() => engine.setAnalyser(analyser));

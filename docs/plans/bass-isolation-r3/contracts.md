@@ -8,6 +8,8 @@ wins.
 
 ## C1a `BassFrame` and C5 `BassSourceReader`
 
+**Status: C1a frozen at the exit of S6d (every qualifying reader migrated without a field change).**
+
 The types and their comments are in `app/features/audio/hub/bassTypes.ts`; that file is the contract. In short:
 
 - `BassFrame` holds `kickOnset` (0/1), `kickStrength`, `bassEnv`, `presence`, `lowEnd` (all 0..1) and `gateInput`
