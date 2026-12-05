@@ -26,7 +26,7 @@ const find = (cells: ReturnType<typeof bassCells>, metric: string, track: string
 
 describe('bassCells', () => {
     it('bumps the targets version and knows the bass metrics', () => {
-        expect(TARGETS_VERSION).toBe(11);
+        expect(TARGETS_VERSION).toBe(13);
         expect(directionOf('bass.kickF')).toBe('higher');
         expect(unitOf('bass.lagMedianMs')).toBe('ms');
     });

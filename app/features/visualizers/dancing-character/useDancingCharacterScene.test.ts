@@ -7,8 +7,19 @@ import { asTracker, FakeRhythmTracker } from '~/test/fakeEngines';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
+import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
+import { FakeBassSource } from '~/test/fakeBassSource';
+import { BassBump, hubLowEnd } from '~/features/audio/hub/bassBump';
+import { BassSource, type BassTracker } from '~/features/audio/hub/bassSource';
+import type { BassFrame } from '~/features/audio/hub/bassTypes';
+import { AudioHubLayersContext } from '~/features/audio/hub/layers/useAudioHubLayers';
+import { BassSourceContext } from '~/features/audio/hub/useBassSource';
+import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
+import { RhythmTrackerContext } from '~/features/rhythm/rhythmTrackerContext';
+import type { TimingSettings } from '~/features/audio/timingModel';
+import { DANCER_BUMP } from './dancingCharacterConfig';
+import { createElement, type ReactNode } from 'react';
 import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAudio';
-import type { AudioHubReader } from '~/features/audio/hub/types';
 import { getActivePlayback, type FilePlayback } from '~/features/audio/devFileSource';
 import type { DancingCharacterAssets } from './dancingCharacterAssets';
 import { loadDancingCharacterAssets, disposeDancingCharacterAssets } from './dancingCharacterAssets';
@@ -102,7 +113,11 @@ vi.mock('~/features/audio/devTelemetry', () => ({
     tickTelemetry: telemetry.tick,
 }));
 
-const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
+// The bass source's own probe registers with the hook too; the scene's is the one named after the visualizer.
+const probeRead = () =>
+    telemetry.register.mock.calls.filter((call) => call[0] === 'dancing-character').at(-1)![2] as (
+        out: Float32Array,
+    ) => void;
 function readProbe(width: number): Float32Array {
     const out = new Float32Array(width);
     probeRead()(out);
@@ -133,6 +148,32 @@ function makeAssets(): DancingCharacterAssets {
     return { model: { name: 'model' } as unknown as Group, dances: new Map() };
 }
 
+// The bass source as it was before S6c: the frame's low end and gate input are what the scene used to read from the hub
+// itself, so the specs below keep driving the scene with `hub.setBands` and `hub.setGateBass`.
+class HubBackedBassSource extends FakeBassSource {
+    constructor(private readonly hub: FakeAudioHub) {
+        super();
+        this.read.mockImplementation((target: BassFrame) => {
+            Object.assign(target, this.frame);
+            target.lowEnd = hubLowEnd(this.hub.snapshot.bands);
+            target.gateInput = this.hub.snapshot.gateBass.pulse;
+        });
+    }
+}
+
+// A bass tracker the real BassSource can read: a clock the spec moves and a timing it sets.
+class ClockTracker implements BassTracker {
+    now = 0;
+    source: AnalyserNode | undefined;
+    timing: TimingSettings = { displayDelayMs: 0, userSyncOffsetMs: 0 };
+    audioNow = () => this.now;
+    getSource = () => this.source;
+    fillTiming = (out: TimingSettings) => {
+        out.displayDelayMs = this.timing.displayDelayMs;
+        out.userSyncOffsetMs = this.timing.userSyncOffsetMs;
+    };
+}
+
 interface Props {
     analyser: AnalyserNode | undefined;
     cameraLocked: boolean;
@@ -140,10 +181,28 @@ interface Props {
     registry?: readonly CharacterEntry[];
 }
 
-function mountScene(initial: Partial<Props> = {}) {
+interface MountOptions {
+    // Reads the real BassSource over the fake hub instead of the stand-in, with this clock.
+    real?: ClockTracker;
+}
+
+function mountScene(initial: Partial<Props> = {}, { real }: MountOptions = {}) {
     const resizes = installFakeResizeObserver();
     const tracker = new FakeRhythmTracker();
     const hub = new FakeAudioHub();
+    const layers = new FakeAudioHubLayers(hub);
+    const bass = real ? new BassSource(hub, layers, 'legacy') : new HubBackedBassSource(hub);
+    const trackerValue = real ? (real as unknown as RhythmTracker) : null;
+    const wrapper = ({ children }: { children: ReactNode }) =>
+        createElement(
+            RhythmTrackerContext.Provider,
+            { value: trackerValue },
+            createElement(
+                AudioHubLayersContext.Provider,
+                { value: layers },
+                createElement(BassSourceContext.Provider, { value: bass }, children),
+            ),
+        );
     const container = document.createElement('div');
     Object.defineProperty(container, 'clientWidth', { value: 800 });
     Object.defineProperty(container, 'clientHeight', { value: 600 });
@@ -161,7 +220,6 @@ function mountScene(initial: Partial<Props> = {}) {
         ({ analyser, cameraLocked, reducedMotion, registry }: Props) =>
             useDancingCharacterScene(containerRef, {
                 analyser,
-                hub,
                 rhythm: asTracker(tracker),
                 valuesRef,
                 cameraLocked,
@@ -173,7 +231,10 @@ function mountScene(initial: Partial<Props> = {}) {
                 onEnhancedStatus,
                 onSlowFrames,
             }),
-        { initialProps: { analyser: undefined, cameraLocked: true, reducedMotion: false, ...initial } as Props },
+        {
+            wrapper,
+            initialProps: { analyser: undefined, cameraLocked: true, reducedMotion: false, ...initial } as Props,
+        },
     );
 
     const renderer = FakeRenderer.last;
@@ -182,6 +243,8 @@ function mountScene(initial: Partial<Props> = {}) {
         renderer,
         tracker,
         hub,
+        layers,
+        bass,
         valuesRef,
         onViewChanged,
         onStatus,
@@ -590,14 +653,53 @@ describe('useDancingCharacterScene', () => {
     describe('bass from the hub', () => {
         const createAnalyser = () => asWebAudio<AnalyserNode>(new FakeAnalyserNode(new FakeAudioContext()));
 
-        it('catches the hub up once when the scene is built, then once per frame', () => {
-            const { renderer, hub } = mountScene({ analyser: createAnalyser() });
-            expect(hub.update).toHaveBeenCalledTimes(1);
-
+        it('reads the bass source once per frame and leaves the hub update to it', () => {
+            const { renderer, hub, bass } = mountScene({ analyser: createAnalyser() });
             renderer.renderFrame(0);
             renderer.renderFrame(16);
 
-            expect(hub.update).toHaveBeenCalledTimes(3);
+            expect((bass as HubBackedBassSource).read).toHaveBeenCalledTimes(2);
+            expect(hub.update).not.toHaveBeenCalled();
+        });
+
+        // AC19: at sync offset 0 the dancer hears exactly what it heard before BassSource, frame by frame.
+        it('feeds the bump the same values the hub gave it before, at sync offset 0', () => {
+            const clock = new ClockTracker();
+            const analyser = createAnalyser();
+            clock.source = analyser;
+            const { renderer, hub, layers } = mountScene({ analyser }, { real: clock });
+            const old = new BassBump(DANCER_BUMP);
+            const kick = [0.05, 0.05, 0.3, 0.1, 0.05, 0.4, 0.05];
+            for (let i = 0; i < 700; i++) {
+                clock.now = 10 + i * 0.016;
+                hub.setGateBass(i < 600 ? 0.05 : kick[i % kick.length], 0.5);
+                hub.setBands([0.2 + (i % 5) * 0.1, 0.4, 0, 0, 0, 0]);
+                renderer.renderFrame(i * 16);
+                const frame = character().frames[i];
+                expect(frame.bass).toBe(old.step(hub.snapshot.gateBass.pulse, frame.dt));
+            }
+            expect(Math.max(...character().frames.map((f) => f.bass))).toBeGreaterThan(0);
+            expect(layers.update).toHaveBeenCalledTimes(700);
+        });
+
+        // AC17: the gate input follows the render time, not the newest audio.
+        it('reads the gate input at the render time when a sync offset is set', () => {
+            const clock = new ClockTracker();
+            const analyser = createAnalyser();
+            clock.source = analyser;
+            clock.timing = { displayDelayMs: 0, userSyncOffsetMs: 100 };
+            const { renderer, hub } = mountScene({ analyser }, { real: clock });
+            const live = () => scenes[scenes.length - 1] as unknown as Record<string, unknown>;
+            for (let i = 0; i <= 20; i++) {
+                clock.now = 10 + i * 0.016;
+                // The audio of each moment carries its own level, so a late read shows which moment it came from.
+                hub.setGateBass(i * 0.01);
+                renderer.renderFrame(i * 16);
+            }
+            live().bassGate = { open: false, score: 0, weight: 0 };
+            // The render time of the last frame is 10.32 - 0.1 = 10.22: the newest level at or before it was heard at
+            // 10.208 (frame 13), not the 0.2 of the newest audio.
+            expect(readProbe(30)[29]).toBeCloseTo(0.13, 6);
         });
 
         it('rises above 0 when the gate-input bass jumps from a settled level', () => {
@@ -1001,7 +1103,8 @@ describe('useDancingCharacterScene', () => {
 
             unmount();
 
-            expect(telemetry.unregister).toHaveBeenCalledTimes(1);
+            // The scene's probe and the bass source's (registered by useBassSource).
+            expect(telemetry.unregister).toHaveBeenCalledTimes(2);
         });
     });
 
@@ -1071,7 +1174,6 @@ describe('useDancingCharacterScene', () => {
                     { current: null },
                     {
                         analyser: undefined,
-                        hub: new FakeAudioHub() as AudioHubReader,
                         rhythm: asTracker(new FakeRhythmTracker()),
                         valuesRef: { current: defaultValues(dancingCharacterControls) },
                         cameraLocked: true,
