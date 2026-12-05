@@ -107,3 +107,76 @@ Reading it: `hubKick` finds the kicks on the tuning mixes (kickF 0.55 to 0.80) b
 almost no recall of the notes (noteF 0 to 0.25) and a negative envelope correlation, so it does not follow the bass
 stem; `bassBump` and `gateInput` are late by one envelope rise and miss many kicks, with leaks near the 0.1 floor. The
 held-out gap says the legacy detectors are tuned to material like the tuning mixes.
+
+## Early win (S5): the bass's share of the music (BassPresence)
+
+The hub scales every band by its own running peak and the input runs through AGC, so a quiet bass fills its range and a
+loud non-bass passage moves the bass signals as much as the bass does. `BassPresence`
+(`app/features/rhythm/bass/bassPresence.ts`, constants in `bassConfig.ts`) measures how much of the music the bass is: the
+fast follower (30 ms) of the loudest low band (`sub`, `kick`, `bass`, 20 to 300 Hz) over the 0.25 power of the slow (5 s)
+loudness of the loudest upper band, each as a linear power (`expm1(energy)` squared, because the frames carry log-squeezed
+energies), divided by its own decaying peak (30 s) to land in 0..1. It is computed per frame in `AudioHub.pushFrame` from the
+unscaled band energies and exposed as `snapshot.bassPresence` (the one additive hub field; read at render time, so it follows
+the sync offset). `presence` of `BassSource` now maps to it.
+
+Where it is applied now:
+- **The kick and bassline layers** (`HubLayers.kick`, `HubLayers.bassline`, read by cubes, bass-ink, trio-color-wave and
+  the dominant-layer logic): the kick layer's input is weighted by `presenceWeight(presence)` (0 at no presence, linear to 1
+  at 0.8); the bassline layer's by the presence averaged over 1 s, because a bass note is held and a kick is over in 0.1 s.
+  `HubLayers.percussive` and everything the aurora reads are not weighted and stay bit-identical. The raw hub onsets
+  (`snapshot.onsets`) are unchanged, so the tracker and RhythmStats see what they saw.
+- **`BassBump`** has an optional `presence` option that weights its target by the same weight. Cubes, bass-ink and
+  the dancing character construct `BassBump` in their own folders (`cubesBass.ts`, `useBassInkScene.ts`,
+  `useDancingCharacterScene.ts`), which this slice may not edit, so their bump does not use it yet and its effect for them
+  waits for S6. The scorecard measures it as `legacyNormalized.bump`. What changes for visualizers now is therefore the
+  layers (`HubLayers.kick` and `HubLayers.bassline` readers), not their bump. The dancer's gate input is untouched.
+
+### Tuning sweep (tuning split only, means over the four genres; each row changes one constant from the defaults)
+
+| Setting | kick leak /beat | kickF | bassline leak /beat | noteF | envCorr | bump leak /beat |
+|---|---|---|---|---|---|---|
+| legacy (no presence) | 0.537 | 0.682 | 0.116 | 0.047 | -0.172 | 0.096 |
+| first defaults (exp 0.25, upper 2 s, reference 12 s) | 0.041 | 0.772 | 0.030 | 0.032 | 0.217 | 0.102 |
+| exponent 0.5 | 0.030 | 0.765 | 0.039 | 0.031 | 0.211 | 0.089 |
+| exponent 0.1 | 0.053 | 0.766 | 0.028 | 0.030 | 0.214 | 0.106 |
+| full weight at 0.95 | 0.038 | 0.760 | 0.008 | 0.036 | 0.209 | 0.099 |
+| full weight at 0.6 | 0.048 | 0.779 | 0.083 | 0.026 | 0.216 | 0.102 |
+| upper 0.7 s | 0.044 | 0.767 | 0.041 | 0.027 | 0.200 | 0.104 |
+| upper 5 s | 0.040 | 0.773 | 0.020 | 0.030 | 0.224 | 0.104 |
+| reference 30 s | 0.010 | 0.774 | 0.021 | 0.033 | 0.218 | 0.087 |
+| low 0.1 s | 0.045 | 0.768 | 0.079 | 0.035 | 0.227 | 0.099 |
+| **upper 5 s and reference 30 s (chosen)** | 0.009 | 0.778 | 0.013 | 0.037 | 0.223 | 0.091 |
+| chosen and full at 0.95 | 0.002 | 0.757 | 0.008 | 0.013 | 0.211 | 0.091 |
+| chosen and exponent 0.5 | 0.000 | 0.771 | 0.020 | 0.017 | 0.198 | 0.087 |
+
+Chosen: `BASS_PRESENCE_EXPONENT` 0.25, `BASS_PRESENCE_LOW_TAU_S` 0.03, `BASS_PRESENCE_UPPER_TAU_S` 5,
+`BASS_PRESENCE_REFERENCE_TAU_S` 30, `BASS_PRESENCE_FULL` 0.8, `BASS_PRESENCE_SUSTAIN_TAU_S` 1 (floors in `bassConfig.ts`). The
+chosen row keeps the full weight at 0.8 because 0.95 and exponent 0.5 buy a little leakage at the price of recall.
+
+### Held-out before and after (mean of the genre's held-out mixes: legacy > normalized)
+
+| Pipeline and measure | drum-and-bass | dubstep-bass | hiphop-trap | house-techno | mean |
+|---|---|---|---|---|---|
+| kick layer, kickF | 0.113 > 0.211 | 0.146 > 0.348 | 0.242 > 0.381 | 0.092 > 0.123 | 0.148 > 0.266 |
+| kick layer, kick leak per beat | 0.842 > 0.005 | 1.268 > 0.000 | 1.215 > 0.010 | 1.500 > 0.016 | 1.206 > 0.008 |
+| bassline layer, noteF | 0.000 > 0.009 | 0.017 > 0.018 | 0.246 > 0.000 | 0.000 > 0.022 | 0.066 > 0.012 |
+| bassline layer, bass leak per beat | 0.101 > 0.038 | 0.100 > 0.076 | 0.174 > 0.066 | 0.161 > 0.063 | 0.134 > 0.061 |
+| bassline layer, envCorr | -0.117 > 0.172 | -0.118 > 0.359 | -0.129 > 0.287 | -0.104 > 0.158 | -0.117 > 0.244 |
+| bump, kickF | 0.194 > 0.222 | 0.282 > 0.331 | 0.443 > 0.440 | 0.219 > 0.238 | 0.285 > 0.308 |
+| bump, kick leak per beat | 0.124 > 0.097 | 0.078 > 0.073 | 0.200 > 0.201 | 0.130 > 0.151 | 0.133 > 0.130 |
+
+AC10 gate on the held-out split (tapped excerpts are absent for now): the kick layer's leak is 150 times lower and its kickF is
+0.12 higher (the gate allows 0.02 lower); the bassline layer's leak is 2.2 times lower (gate: 2). Shortfall: the bump's
+leak is not lower (1.02 times), because the bump's leak already sits near the 0.1 floor that the gate input sets; its
+presence weighting acts only once the visualizers pass it (S6). The bassline's noteF is still near 0 (the layer is not a
+note detector; the later tracker slices own that) and its envCorr turned positive (0.24) but is far from the 0.8 floor: the
+floors of S8 are not met by this early win and are not meant to be.
+
+### AC7 (tests in `bassPresence.test.ts` and `scripts/scorecard/bassPresence.replay.test.ts`)
+
+With a 6 dB step on the whole input before analysis (AGC on) on a bass-dominant dubstep and a trap mix, measured against the
+same mix replayed without the step: the share is within 10% from 3 s after the step (passes, both directions). In the 3 s of
+the step itself it moves by 46 to 69%, not the 25% the contract asks: the long-term reference and the gain control follow a
+step at different speeds. This shortfall is recorded as `it.fails` tests; the tie-break (leakage wins) applies. 6 dB more on
+the non-bass bands alone does not raise it (within 5%) and lowers it by less than 15%; it keeps at least 80% of the bass stem's
+relative dynamic range on both mixes; leakage with AGC on is no worse than with it off.
