@@ -1,0 +1,1049 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "dancer-boiler-room-20261204t205716z-8a836eb0",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R2",
+  "created": "2026-12-04T20:57:16.817Z",
+  "updated": "2026-12-04T21:09:15.934Z",
+  "feature": {
+    "slug": "dancer-boiler-room",
+    "title": "Dancing character boiler room backdrop",
+    "request": "I want to add a beautiful, visual interest to the background of the dancing-character workflow. Right now, the background is black with some stars. I want it to mimic the boiler room aesthetic, where it is industral and has rgb line sticks all over the walls and ceiling. This can be either custom made, or use existing assets online, but i suspect it will have to be built by hand"
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "2d33a343b3e0c3fddac71366e346af72bda1187f"
+  },
+  "problem": {
+    "statement": "The dancing-character visualizer's surroundings are a flat near-black background with fog (standard mode) or a night-sky dome with stars (enhanced mode). Beyond the LED floor there is nothing to look at, so the scene feels empty. The user wants the backdrop to evoke a Boiler Room set: a dark industrial room whose walls and ceiling are covered in RGB LED tube sticks that move with the music.",
+    "users": [
+      "Viewers of the dancing-character visualizer, on ordinary laptops (standard graphics) and stronger machines (enhanced graphics)",
+      "The repo owner, who maintains the scene code and the landing card image"
+    ],
+    "evidence": [
+      "context-brief.md: ClubSet in dancingCharacterClub.ts L166-219 sets scene.background to CLUB_BACKGROUND #07080f and fog; no room geometry beyond the floor, frame, cones and spill lights",
+      "context-brief.md: EnhancedLook draws a sky dome from the qwantani_night_puresky JPG (dancingCharacterEnhanced.ts L117-143, L339-343), the likely source of the stars"
+    ]
+  },
+  "goals": [
+    "Replace the black/starfield surroundings with a stylised industrial room (walls, ceiling, industrial props such as beams or pipes) built procedurally in three.js, in both graphics modes",
+    "Cover the walls and ceiling with RGB LED tube sticks that react to the beat and bass the dancer already uses, sharing the floor's colour scheme",
+    "Make the enhanced mode richer (glow or bloom, finer detail) while standard mode stays cheap enough for ordinary hardware and software-WebGL e2e",
+    "Keep every existing guarantee: flash cap and reduced motion, no per-frame allocation, full disposal, bundle budget"
+  ],
+  "non_goals": [
+    "No toggle back to the stars or sky: the room replaces them completely",
+    "No Boiler Room logos, branding, DJ booth, crowd or other detailed set dressing",
+    "No downloaded 3D models or textures unless one is clearly better and properly licensed (CC0); the default is hand-built geometry",
+    "No change to the dancer, dances, bass gate or rhythm tracker",
+    "No new user-facing setting beyond what the existing controls already cover"
+  ],
+  "success_metrics": [
+    "In npm run dev, from every camera angle the dancer is framed by visible lit walls and ceiling, with no black void or stars",
+    "The tubes visibly pulse or chase on beats of a kick track and stay calm on a quiet passage",
+    "npm run size stays within .size-limit.json without loosening it, or the PR states an intended increase",
+    "No new e2e failures, page errors or WebGL-context warnings; frame rate in standard mode not noticeably lower than today on the dev machine"
+  ],
+  "constraints": [
+    "three.js r186 pinned; addons only from three/addons; no new npm dependency",
+    "Logic in classes and pure functions; per-frame values via refs; no per-frame allocation; every GPU object disposed by its owner (AGENTS.md rules 2-5)",
+    "Flashes stay under CLUB_MAX_FLASHES_PER_SECOND = 3 and respect reduced motion (dancingCharacterConfig.ts L219, dancingCharacterScene.ts L173)",
+    "Bundle budget: total JS gzip 400 kB, entry 133 kB (.size-limit.json)",
+    "95% unit coverage over app/**; e2e on software WebGL is CPU-bound",
+    "Any added asset needs a CREDITS.md entry"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "the dancing-character visualizer in standard graphics",
+      "when": "the scene renders and the camera orbits through its full configured range",
+      "then": "a dark industrial room encloses the floor. A unit test derived from the camera config asserts that the room's half-extents exceed the maximum orbit distance, that the farthest wall lies inside both the room fog's far distance (ROOM_FOG_NEAR and ROOM_FOG_FAR, or fog false on the tubes) and camera.far, that the nearest wall stays beyond camera.near at the closest orbit, and that the camera's elevation range stays between floor and ceiling. So no view shows a flat void or a star field"
+    },
+    {
+      "id": "AC2",
+      "given": "the dancing-character visualizer in enhanced graphics",
+      "when": "the scene renders",
+      "then": "the same room replaces the starry sky dome, with added glow on the tubes, and the floor reflection and shadows still work"
+    },
+    {
+      "id": "AC3",
+      "given": "a synthetic 120 bpm kick with bass above CLUB_FLASH_BASS_THRESHOLD, a beat with no bass, and silence",
+      "when": "ClubSet.update steps the room",
+      "then": "on silence every tube's level settles inside the idle band ROOM_IDLE_MIN..ROOM_IDLE_MAX (about 0.05..0.2) and never drops to 0. On the kick, the total level (base plus flash) of the wall and ceiling tubes peaks at least 2 times its trough within each beat, because beat-locked pulses come from the limiter flash. On a beat with no bass, the sweeps and chases keep moving but the room does not pulse. With reduced motion, the kick ratio is at least ROOM_REDUCED_MOTION_MIN_RATIO (about 1.3). Colours come from the floor's palette (rainbow or chosen colours) with the room's own patterns"
+    },
+    {
+      "id": "AC4",
+      "given": "continuous loud bass, a 180 bpm beat-phase signal, or reduced motion",
+      "when": "ClubSet.update steps the floor and the room together",
+      "then": "the combined luminance is the instance-count-weighted mean of the Rec.709 luma of every floor tile and room tube instance colour, the floor ripple included. A large jump is a rise of more than FLASH_JUMP_THRESHOLD (a fraction of full scale, about 0.1) within 1 frame. A unit test finds at most 3 large jumps in any 1 s window. Outside the limiter's flash, the room's mean luminance moves at most ROOM_MAX_LUMA_STEP per frame. Reduced motion lowers the flash strength and makes chases slow fades. In enhanced mode, bloom threshold and strength are tuned so the glow does not visibly widen the flashing area (manual check)"
+    },
+    {
+      "id": "AC5",
+      "given": "the visualizer is opened and left repeatedly",
+      "when": "the round-trip e2e runs",
+      "then": "the room's geometries, materials and any render targets are disposed, the WebGL context is released and there are no console errors or context warnings"
+    },
+    {
+      "id": "AC6",
+      "given": "the change is built",
+      "when": "npm run size, npm run test:coverage and npm run test:e2e run",
+      "then": "all pass without loosening a budget. A unit test proves BoilerRoom.update allocates nothing: buffer identity stays the same across calls and spied constructors are not called. Tube counts and draw calls stay within the config ceilings: ROOM_TUBES_STANDARD of at most 160, ROOM_TUBES_ENHANCED of at most 400, at most 6 added draw calls in standard mode and at most 10 in enhanced mode. The Reflector excludes the tube layer via layers. The e2e trackRenderedFrames draw count and longestGapMs stay within 25% of the baseline recorded before S2"
+    },
+    {
+      "id": "AC7",
+      "given": "the landing page",
+      "when": "the dancing-character card image is recaptured with npm run cards:capture and npm run images",
+      "then": "the card shows the new room"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "Should the LED sticks react to the music?",
+      "answer": "Yes, beat-reactive using the rhythm and bass signals the dancer already consumes",
+      "decided_by": "user",
+      "rationale": "Most alive; ties the room to the track"
+    },
+    {
+      "id": "D2",
+      "question": "Replace the stars always or make it a setting?",
+      "answer": "Replace completely; no toggle",
+      "decided_by": "user",
+      "rationale": "User answered 'replace completely'"
+    },
+    {
+      "id": "D3",
+      "question": "How does the room relate to enhanced graphics?",
+      "answer": "Room in both modes; enhanced adds glow/bloom and finer detail",
+      "decided_by": "user",
+      "rationale": "Works on all machines, enhanced still earns its cost"
+    },
+    {
+      "id": "D4",
+      "question": "How faithful to Boiler Room?",
+      "answer": "Stylised evocation: concrete walls, beams or pipes, dense RGB tube grid on walls and ceiling, haze; no branding",
+      "decided_by": "user",
+      "rationale": "Recommended balance of look and cost"
+    },
+    {
+      "id": "D5",
+      "question": "Where does the room code live?",
+      "answer": "Inside the dancing-character feature, owned by or alongside ClubSet, driven from DancingCharacterScene.update",
+      "decided_by": "repo-fact",
+      "rationale": "ClubSet already owns background, fog and the reactive floor (dancingCharacterClub.ts L166-219, dancingCharacterScene.ts L437)"
+    },
+    {
+      "id": "D6",
+      "question": "Downloaded assets or hand-built?",
+      "answer": "Hand-built procedural geometry by default",
+      "decided_by": "planner-assumption",
+      "rationale": "Tubes and boxes are trivial procedurally, keep the bundle small and avoid licence work; the user expected hand-built"
+    },
+    {
+      "id": "D7",
+      "question": "Do visual baselines need regenerating?",
+      "answer": "No. The settings-panel baseline hides the canvas, so only the landing card image changes",
+      "decided_by": "repo-fact",
+      "rationale": "Verified by the lead: e2e/visual.spec.ts L24 and L80 pass stylePath HIDE_CANVAS to every settings-panel shot"
+    },
+    {
+      "id": "D8",
+      "question": "Is the framing (problem, goals, non-goals, ACs) right?",
+      "answer": "Yes, proceed",
+      "decided_by": "user",
+      "rationale": "Full-lane checkpoint confirmed"
+    },
+    {
+      "id": "D9",
+      "question": "Tube colours: mirror the floor or own patterns?",
+      "answer": "Same palette as the floor (rainbow or chosen colours) with the tubes' own chase and sweep patterns",
+      "decided_by": "user",
+      "rationale": "Unified palette, more depth"
+    },
+    {
+      "id": "D10",
+      "question": "Risk class after the critic's photosensitivity finding?",
+      "answer": "R2: the room enlarges the flashing area, a material behaviour change on a safety guarantee",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F1. Bounded and reversible, but the photosensitivity cap is a sensitive boundary"
+    },
+    {
+      "id": "D11",
+      "question": "How do tubes stay under the flash cap?",
+      "answer": "Split each tube's level into a slow base (idle breathe, sweep, chase, bass swell), clamped so the room's mean luminance moves at most ROOM_MAX_LUMA_STEP per frame, plus a flash term that only the ClubSet limiter output can drive",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F1: the raw beat and bass must not bypass the limiter"
+    },
+    {
+      "id": "D12",
+      "question": "How does bloom keep the enhanced look's tone mapping and antialiasing?",
+      "answer": "The RenderPass draws into a HalfFloat target with MSAA samples 4. OutputPass applies AgX and the sRGB output once. The self-lit materials that were toneMapped false (tiles, seams, tubes, reflector glass) are re-tuned so their saturation survives, checked by a before and after screenshot of floor saturation and tube edges. If they cannot match, ship the additive halo instead",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F2. Three r186 applies renderer tone mapping only when drawing to the screen"
+    },
+    {
+      "id": "D13",
+      "question": "How do flash strength and reduced motion reach the room?",
+      "answer": "ClubSet passes one pre-scaled flash (limiter level times flashStrength, as the floor gets it). A new ClubSet.setReducedMotion is called next to setFlashStrength at dancingCharacterScene.ts L173",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F12: avoids applying the strength twice; the flag has no other source today"
+    },
+    {
+      "id": "D14",
+      "question": "How does the async enhanced look plug into rendering?",
+      "answer": "The dancer hook returns a SceneHandle whose render and resize always exist and delegate to the look when it is live, otherwise renderer.render and the standard resize. Renderer tone mapping is applied only while the composer is not live, so AgX is never applied twice",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F14: useThreeScene reads handle.render each frame (useThreeScene.ts L101-110), and the look loads later by dynamic import"
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "Add a RoomShell class beside ClubSet that builds walls, ceiling, beams and two InstancedMeshes of emissive LED tubes, driven by the same club.update call; enhanced mode drops the sky dome and adds glow via a cheap additive halo layer instead of a composer.",
+      "approach": [
+        "Add room constants to dancingCharacterConfig.ts (room size, tube counts, idle glow, pulse gain, chase speed).",
+        "Create dancingCharacterRoom.ts: RoomShell builds BoxGeometry walls and ceiling (dark concrete, BackSide MeshBasicMaterial), a few beam boxes, and one InstancedMesh of tubes with per-instance vertexColors, mirroring the floor's InstancedMesh pattern.",
+        "Pure function tubeIntensity(index, beatPhase, bass, t) gives chase and sweep patterns; RoomShell.update writes into preallocated Color and instanceColor buffers using the floor's palette.",
+        "ClubSet owns RoomShell, calls room.update(...) from club.update, and passes the same limiter-scaled flash value so room and floor share the 3 per second cap and the reduced-motion factor.",
+        "Replace CLUB_BACKGROUND void with the room; keep fog, tuned so far walls stay visible; ClubSet.dispose disposes the room.",
+        "Enhanced: remove the sky dome and sky JPG load from EnhancedLook; add a second additive, larger-scale tube InstancedMesh (soft halo quads) as the glow; keep Reflector and shadows; delete the sky asset and its CREDITS entry.",
+        "Unit tests for tubeIntensity, limiter path, no allocation and disposal; recapture the card image."
+      ],
+      "components": [
+        {
+          "name": "RoomShell",
+          "responsibility": "Walls, ceiling, beams and LED tubes; per-frame colour updates",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterRoom.ts"
+        },
+        {
+          "name": "ClubSet (edit)",
+          "responsibility": "Owns the room, forwards beat, bass and limited flash, disposes it",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterClub.ts"
+        },
+        {
+          "name": "EnhancedLook (edit)",
+          "responsibility": "Remove sky dome, add halo layer",
+          "location": "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts"
+        },
+        {
+          "name": "Room config",
+          "responsibility": "Tuning constants",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterConfig.ts"
+        }
+      ],
+      "contracts": [
+        "RoomShell(scene, options).update(beatPhase, bass, flash, dt, palette)",
+        "RoomShell.setGlow(enabled) for the enhanced halo layer",
+        "RoomShell.dispose()",
+        "tubeIntensity(index, beatPhase, bass, t): number, pure"
+      ],
+      "pros": [
+        "No new dependency and no composer, so the bundle barely moves",
+        "Reuses the floor's InstancedMesh, palette and limiter patterns",
+        "Standard mode stays cheap: unlit materials, two draw calls for tubes"
+      ],
+      "cons": [
+        "Halo glow is faked, not true bloom, so it is less rich than a bloom pass",
+        "Removing the sky dome changes EnhancedLook contract C2 and its tests",
+        "Fog may need per-mode tuning"
+      ],
+      "risks": [
+        "Dense additive halos may overdraw on software WebGL e2e",
+        "Per-instance colour upload each frame for many tubes; keep the count under a few hundred",
+        "Room flashes must go through the same limiter or AC4 fails"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 4,
+        "ux": 3,
+        "reversibility": 5
+      },
+      "total": 4.25
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "A separate BoilerRoom class beside ClubSet builds the room from a few InstancedMeshes, with pure pattern and shared-limiter functions driving the tubes, plus an opt-in bloom pass in enhanced mode and full disposal.",
+      "approach": [
+        "Add pure module dancingCharacterRoomPatterns.ts: tubeLevel(index, group, beatPhase, bass, t, mode) plus a palette lookup. No three.js dependency, so it is unit-testable at 95%.",
+        "Add BoilerRoom class (dancingCharacterRoom.ts): concrete wall and ceiling planes (BackSide box), beams and pipes via InstancedMesh, and the tube sticks as one unlit InstancedMesh with instanceColor, all preallocated. The room is sized so every orbit angle sees walls and ceiling.",
+        "Extract the flash limiter in dancingCharacterClub.ts L55-90 into a shared FlashBudget instance. ClubSet and BoilerRoom draw from the same budget, so the combined 3 per second cap holds, and reduced motion scales strength in one place.",
+        "ClubSet delegates scene.background and fog to the room (dark haze colour, no void). The room is constructed in DancingCharacterScene and updated next to club.update (L437). It writes instance colours in place; no allocation per frame.",
+        "Remove the sky dome and sky JPG load from EnhancedLook. Enhanced mode sets room.setDetail('enhanced') for denser tubes and a haze plane, and adds an EffectComposer with UnrealBloomPass copied from bassInkPost, owned and disposed by EnhancedLook. Check that the Reflector still renders the room.",
+        "Dispose through disposeScene and an explicit dispose() that frees composer targets. Add a unit test for the shared budget and an e2e round-trip assertion. Recapture the card with cards:capture and images."
+      ],
+      "components": [
+        {
+          "name": "BoilerRoom",
+          "responsibility": "Room geometry, tube instances, per-frame colour writes, dispose",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterRoom.ts"
+        },
+        {
+          "name": "roomPatterns",
+          "responsibility": "Pure chase, sweep and pulse maths and palette sampling",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterRoomPatterns.ts"
+        },
+        {
+          "name": "FlashBudget",
+          "responsibility": "Shared flash limiter and reduced-motion scaling",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterFlash.ts"
+        },
+        {
+          "name": "EnhancedLook bloom",
+          "responsibility": "Composer and bloom for tube glow; sky removed",
+          "location": "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts"
+        }
+      ],
+      "contracts": [
+        "BoilerRoom.update(beatPhase, bass, danceWeight, dt, budget): void, with no allocation",
+        "FlashBudget.take(strength, dt): number, shared by ClubSet and BoilerRoom",
+        "BoilerRoom.setDetail('standard' | 'enhanced')",
+        "EnhancedLook no longer exposes the sky; it owns the composer and its dispose"
+      ],
+      "pros": [
+        "Single flash budget gives a provable AC4",
+        "Pure patterns are easy to test and keep coverage high",
+        "Clean ownership and disposal",
+        "Few draw calls through instancing"
+      ],
+      "cons": [
+        "Refactors the limiter in ClubSet, which touches working code",
+        "More files than a minimal change",
+        "Composer in enhanced mode costs fill rate and a few kB"
+      ],
+      "risks": [
+        "Bloom with Reflector and PCF shadows may conflict in render order",
+        "Software WebGL e2e slows with a composer",
+        "Tube count and overdraw may hurt low-end GPUs",
+        "Bundle growth near the 133 kB entry limit"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 3,
+        "risk": 3,
+        "effort": 2,
+        "ux": 4,
+        "reversibility": 4
+      },
+      "total": 3.05
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "experience",
+      "summary": "A procedural BoilerRoom owned by ClubSet: instanced LED tubes on walls and ceiling with a calm idle breathe, beat-phase chases and a bass swell, a shared flash budget with the floor, and enhanced-only bloom plus finer detail.",
+      "approach": [
+        "Add dancingCharacterRoom.ts with a BoilerRoom class: box room enclosing the floor (concrete walls, ceiling, beams and pipes) built once, sized beyond the camera orbit range so no view shows a void; background and fog become the room's dark tone.",
+        "Tubes are one InstancedMesh per surface group (unlit, instanceColor), laid out by a pure function (layoutTubes) returning preallocated Float32Arrays; standard mode uses fewer, thicker tubes.",
+        "A pure function tubeLevel(index, beatPhase, bass, time, mode) gives each tube a pattern: wall sweeps travel with beat phase, ceiling rows chase, bass swells everything slightly. Palette comes from the floor's colour function (D9).",
+        "Silent input or no beat: tubes hold a dim idle breathe (low-amplitude slow sine), so the room never reads as dead or as a flat black void.",
+        "Room brightness change passes through the existing flash limiter (shared budget with floor, max 3 per second); reduced motion scales strength and replaces chases with slow fades.",
+        "Enhanced: EnhancedLook removes the sky dome, enables a bloom pass (copy bassInkPost setup) with threshold tuned to tubes, adds haze and finer tube end caps and a mirror-lit floor reflection; bloom and RTs disposed by their owner.",
+        "Recapture the landing card; add unit tests for layout, level, limiter, zero-alloc, and disposal; run size and e2e."
+      ],
+      "components": [
+        {
+          "name": "BoilerRoom",
+          "responsibility": "Builds, updates and disposes room geometry and tube instances",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterRoom.ts"
+        },
+        {
+          "name": "roomLayout and tubeLevel",
+          "responsibility": "Pure layout and per-tube pattern and level functions",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterRoomPatterns.ts"
+        },
+        {
+          "name": "ClubSet integration",
+          "responsibility": "Owns BoilerRoom, shares the flash limiter, drops starfield background",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterClub.ts"
+        },
+        {
+          "name": "EnhancedLook bloom",
+          "responsibility": "Removes the sky dome, adds bloom and haze",
+          "location": "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts"
+        }
+      ],
+      "contracts": [
+        "BoilerRoom.update(beatPhase, bass, danceWeight, dt, flashScale): void, no allocation",
+        "ClubSet.update passes one limiter-derived flashScale to both floor and room",
+        "BoilerRoom.dispose() releases all geometry and materials; ClubSet.dispose calls it",
+        "Config constants for room size, tube counts per mode, idle level in dancingCharacterConfig.ts"
+      ],
+      "pros": [
+        "Always-lit idle state avoids an empty room on silence",
+        "Single shared flash budget keeps photosensitivity guarantees obvious",
+        "Standard mode stays cheap through instancing and fewer tubes",
+        "Pure pattern functions are easy to unit test for coverage"
+      ],
+      "cons": [
+        "Bloom in enhanced adds bundle weight and per-frame cost",
+        "Tube look needs manual tuning in the browser",
+        "Touches the flash limiter, which is sensitive code"
+      ],
+      "risks": [
+        "Walls too bright dilute the dancer's contrast; mitigate with a darker concrete tone and capped tube brightness",
+        "Software-WebGL e2e timing with many instances",
+        "Bloom may clash with the Reflector floor reflection"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 3,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 3.7
+    },
+    {
+      "id": "O4",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "Hybrid of O3 (experience), O2 (robust) and O1 (minimal). A procedural BoilerRoom (walls, ceiling, beams, pipes, instanced LED tubes) is owned by ClubSet. Pure layout and pattern functions drive the tubes: an idle breathe, beat-phase chases and sweeps, and a bass swell. ClubSet passes one limiter-derived flash scale to both floor and room, so the limiter is not refactored. In enhanced mode the sky dome is removed and an EffectComposer bloom is added, following the bass-ink pattern. The O1 additive halo is the fallback if bloom fails on cost or clashes with the Reflector.",
+      "approach": [
+        "Add dancingCharacterRoomPatterns.ts with pure functions: layoutTubes (wall and ceiling tube transforms into preallocated arrays) and tubeLevel(index, group, beatPhase, bass, time, reducedMotion) for idle breathe, wall sweep, ceiling chase and bass swell. The palette is sampled from the floor's colour function (rainbow or chosen colours). No three.js dependency; unit-tested.",
+        "Add a BoilerRoom class in dancingCharacterRoom.ts. A BackSide box gives dark concrete walls and ceiling, sized to enclose the full camera orbit. Beams and pipes are an InstancedMesh with MeshStandardMaterial, so the spill lights tint them. Tubes are one unlit InstancedMesh with instanceColor. update() writes colours in place with no allocation; dispose() frees everything.",
+        "ClubSet constructs and owns BoilerRoom and calls room.update from ClubSet.update with the same limiter output and flashStrength it applies to the floor. Room and floor share one 3 per second budget, and reduced motion scales both. Background and fog become the room's haze tone, tuned so the far walls stay visible.",
+        "EnhancedLook drops the sky dome, the sky JPG load and the sky asset with its CREDITS entry. It calls room.setDetail('enhanced') for denser, thinner tubes and haze, and it owns an EffectComposer (RenderPass, UnrealBloomPass, OutputPass, following bassInkPost.ts L184-202 and bassInkEnhanced.ts L185-213) that the dancer hook renders through while enhanced mode is on. Composer and render targets are disposed with the look. Check the Reflector and shadows under bloom; if they clash or e2e slows too much, fall back to the additive halo layer from O1.",
+        "Recapture the dancer card (npm run cards:capture -- --viz dancing-character --install, then npm run images) and confirm npm run size against the budget."
+      ],
+      "components": [
+        {
+          "name": "roomPatterns",
+          "responsibility": "Pure tube layout, per-tube level and palette sampling",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterRoomPatterns.ts"
+        },
+        {
+          "name": "BoilerRoom",
+          "responsibility": "Room geometry, tube instances, per-frame colour writes, setDetail, dispose",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterRoom.ts"
+        },
+        {
+          "name": "ClubSet (edit)",
+          "responsibility": "Owns BoilerRoom, passes the limiter-scaled flash and palette, haze background and fog",
+          "location": "app/features/visualizers/dancing-character/dancingCharacterClub.ts"
+        },
+        {
+          "name": "EnhancedLook (edit)",
+          "responsibility": "Removes the sky, owns the bloom composer, enhanced detail",
+          "location": "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts"
+        },
+        {
+          "name": "Scene hook (edit)",
+          "responsibility": "Renders through the look's composer when present",
+          "location": "app/features/visualizers/dancing-character/useDancingCharacterScene.ts"
+        }
+      ],
+      "contracts": [
+        "tubeLevel(index, group, beatPhase, bass, time, reducedMotion): number, pure, in 0..1",
+        "BoilerRoom.update(beatPhase, bass, danceWeight, dt, flashScale, palette): void, no allocation",
+        "BoilerRoom.setDetail('standard' | 'enhanced'); BoilerRoom.dispose()",
+        "ClubSet.update gives floor and room the same limiter output (one budget of 3 per second)",
+        "EnhancedLook exposes an optional render path the hook calls in place of renderer.render; its dispose frees composer targets"
+      ],
+      "pros": [
+        "Keeps O3's experience: the room is never dead on silence, and patterns differ across walls and ceiling",
+        "Pure pattern functions (from O2) keep coverage easy",
+        "No limiter refactor (from O1 and O3): one shared scale passed down",
+        "Real bloom in enhanced mode, with the cheap halo as a planned fallback"
+      ],
+      "cons": [
+        "The dancer has no composer today, so bloom adds a render-path hook in useDancingCharacterScene",
+        "Bloom adds a few kB to the lazy enhanced chunk",
+        "The look needs hand tuning in the browser"
+      ],
+      "risks": [
+        "Bloom and Reflector render order",
+        "Software-WebGL e2e time with many instances plus bloom",
+        "Brighter walls reduce the dancer's contrast"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 3,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 3.7
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O4",
+  "decision_rationale": "O1 scores highest on fit and effort, but its faked halo glow falls short of D3 (enhanced mode visibly richer, with bloom), and it has no idle state for silence. O4 keeps O1's no-refactor shared flash scale and keeps O1's halo as the fallback. It takes O3's idle breathe and per-surface patterns, and O2's pure pattern module for testability. This costs about one size step more effort, which the visual goal justifies.",
+  "design": {
+    "overview": "A new BoilerRoom inside the dancing-character feature replaces the flat background (standard mode) and the sky dome with stars (enhanced mode). ClubSet owns the room and drives it from the existing ClubSet.update(beatPhase, bass, danceWeight, dt), so it needs no new rhythm wiring. The room is a dark concrete box sized to enclose the camera's full orbit, with instanced beams and pipes and a dense grid of instanced RGB LED tubes on the walls and ceiling. Pure functions compute each tube's level from beat phase, bass and time: a dim idle breathe, sweeps on the walls, chases on the ceiling and a bass swell. The palette is the floor's (D9). Room flashes are multiplied by the same limiter output as the floor, so room and floor share one 3 per second cap and reduced motion scales both. In enhanced mode EnhancedLook removes the sky, raises the room's detail and renders through a bloom composer. If the bloom proves too costly or clashes with the Reflector, an additive halo layer replaces it.",
+    "components": [
+      {
+        "name": "roomPatterns",
+        "responsibility": "Pure tube layout, per-tube level and palette sampling",
+        "location": "app/features/visualizers/dancing-character/dancingCharacterRoomPatterns.ts"
+      },
+      {
+        "name": "BoilerRoom",
+        "responsibility": "Room geometry, tube instances, per-frame colour writes, setDetail, dispose",
+        "location": "app/features/visualizers/dancing-character/dancingCharacterRoom.ts"
+      },
+      {
+        "name": "ClubSet (edit)",
+        "responsibility": "Owns and updates BoilerRoom with the shared flash scale and palette; haze background and fog",
+        "location": "app/features/visualizers/dancing-character/dancingCharacterClub.ts"
+      },
+      {
+        "name": "Room config",
+        "responsibility": "Room size, tube counts per detail level, idle level, gains, colours",
+        "location": "app/features/visualizers/dancing-character/dancingCharacterConfig.ts"
+      },
+      {
+        "name": "EnhancedLook (edit)",
+        "responsibility": "Sky removed; bloom composer owned and disposed; enhanced room detail",
+        "location": "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts"
+      },
+      {
+        "name": "Scene hook (edit)",
+        "responsibility": "Renders through the look's render path when enhanced mode provides one",
+        "location": "app/features/visualizers/dancing-character/useDancingCharacterScene.ts"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "tubeLevel and layoutTubes",
+        "kind": "pure function",
+        "definition": "layoutTubes(detail, out): fills preallocated position, rotation and length arrays for wall and ceiling tubes within the ROOM_TUBES_STANDARD or ROOM_TUBES_ENHANCED ceiling and returns the count. tubeBase(index, group, beatPhase, bass, time, reducedMotion): number in ROOM_IDLE_MIN..1, the slow pattern (idle breathe, wall sweep, ceiling chase, gentle bass swell); with reducedMotion it gives slow fades only. tubeLevel(base, flash): number in 0..1, where flash is already scaled by flashStrength. Only flash may move the mean by more than ROOM_MAX_LUMA_STEP per frame."
+      },
+      {
+        "id": "C2",
+        "name": "BoilerRoom",
+        "kind": "class API",
+        "definition": "new BoilerRoom(scene); update(beatPhase, bass, dt, flash, reducedMotion, palette): void, with no allocation per call. It slew-limits the mean of the base levels to ROOM_MAX_LUMA_STEP per frame. setDetail('standard' | 'enhanced') rebuilds the tube layout, delivered in S2. setGlow('none' | 'halo') adds or removes an additive halo InstancedMesh that shares the tubes' instance colours (the fallback glow). Tubes and halo sit on ROOM_TUBE_LAYER so the Reflector can skip them. dispose() removes every object it added and frees its geometries and materials."
+      },
+      {
+        "id": "C3",
+        "name": "Shared flash budget",
+        "kind": "behaviour",
+        "definition": "ClubSet.update computes flash = limiter level times flashStrength once per frame and passes that same value to the floor and to BoilerRoom.update. ClubSet.setReducedMotion(boolean), called next to setFlashStrength at dancingCharacterScene.ts L173, is forwarded to the room. The large jumps of floor and room together, as defined in AC4, stay within CLUB_MAX_FLASHES_PER_SECOND."
+      },
+      {
+        "id": "C4",
+        "name": "Enhanced render path",
+        "kind": "class API",
+        "definition": "EnhancedLook gains render(): void and setSize(width, height, pixelRatio). The dancer hook's SceneHandle has stable render and resize closures that delegate to the look while its composer is live, otherwise to renderer.render and the standard resize (D14). The composer follows bassInkEnhanced: a constructor try/rollback that frees passes on a throw, bloom skipped when the drawing is tiny, a render-scale step-down driven by the existing FrameRateMonitor, resize handling, and dispose() freeing the composer and its targets. The colour pipeline follows D12; renderer tone mapping applies only while the composer is not live. If the go/no-go chooses the halo, EnhancedLook calls room.setGlow('halo'), adds no composer, and C4's render path is not built."
+      },
+      {
+        "id": "C5",
+        "name": "Sky removal",
+        "kind": "behaviour",
+        "definition": "Enhanced mode no longer creates the sky dome or loads the qwantani sky texture. The asset, its CREDITS entry and the ENHANCED_SKY_* config are deleted. The e2e asset filter (e2e/enhanced-graphics.spec.ts L74) drops qwantani. docs/plans/dancer-enhanced-graphics/contracts.md C2 is revised. PMREM environment lighting stays. Enhanced mode calls room.setDetail('enhanced')."
+      }
+    ],
+    "data": "No persisted data. The sky JPG asset and its CREDITS.md entry are removed. All room assets are procedural.",
+    "ux": "The room is visible from every orbit angle, dark enough that the dancer stays the focus. Tubes breathe dimly on silence, sweep and chase on beats and swell on bass. They use the floor palette but their own patterns. Enhanced mode adds glow and denser tubes. No new settings.",
+    "accessibility": "Photosensitivity: the 3 per second flash cap is shared with the floor, and reduced motion lowers flash strength and swaps chases for slow fades.",
+    "security_privacy": "None: client-side rendering only, with no new network requests (the sky JPG fetch is removed).",
+    "observability": "PerformanceStats shows the frame rate. Check it in dev in both modes. Optionally run debug:viz on a kick track to watch the reaction.",
+    "rollout": "Ships to production on merge to main through Cloudflare Workers Builds; check the PR preview URL first. Roll back with a Cloudflare rollback or a revert PR. Title: feat(dancing-character): boiler room backdrop (minor bump)."
+  },
+  "test_strategy": {
+    "unit": "dancingCharacterRoomPatterns.test.ts covers layout counts against the ceilings, the idle band on silence, the base slew limit, and reduced-motion slow fades. dancingCharacterRoom.test.ts covers the AC1 geometry checks (orbit, fog far, camera near and far, elevation), buffer identity and no constructor calls in update, setDetail, setGlow halo on and off, layers, and dispose. dancingCharacterClub.test.ts covers the AC3 cases (kick ratio at least 2, a no-bass beat with no pulse, the reduced-motion ratio), the AC4 jump count with the defined luma formula under continuous bass and 180 bpm, a single pre-scaled flash, and setReducedMotion forwarding. dancingCharacterEnhanced.test.ts covers the sky being gone, the composer built, resized, rolled back on a throw, skipped when tiny and disposed, and the halo path calling setGlow. Coverage stays at or above 95%.",
+    "integration": "useDancingCharacterScene.test.ts covers the handle's render and resize delegation across the loading, ready, rolled-back and fell-back-to-standard transitions, tone mapping applied once, and the FrameRateMonitor step-down reaching the look.",
+    "e2e": "npm run test:e2e, with these updates. Before S2, record a trackRenderedFrames baseline (draws per frame, longestGapMs) for the dancer in standard and enhanced modes and assert against it in S2 and S4. e2e/enhanced-graphics.spec.ts L74 no longer expects qwantani. Check that expectCanvasRendering (e2e/fixtures.ts L209) still passes with the darker scene. Round trips release the context with no console errors or warnings. The settings-panel baselines hide the canvas (D7).",
+    "manual": "Before S2, record today's frame time in both modes in npm run dev. After S2, S3 and S4, orbit through the full range in both modes on a kick track, a quiet track and silence. Check that the dancer stays readable against the wall behind them, toggle reduced motion, and check that the bloom does not widen the flashing area. The exit criterion of S4 is the user's look-and-feel approval in npm run dev, before S5's capture.",
+    "non_functional": "npm run size within .size-limit.json; npm run build; Lighthouse is unaffected (it only covers /)."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "Bloom clashes with the Reflector, the shadows or the tone mapping of self-lit materials, or costs too much frame time",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "S3 opens with a measured go/no-go (Q1). Bloom must keep enhanced frame time within 20% of the baseline, not trip the FrameRateMonitor fallback during 60 s of play, and pass the D12 saturation and aliasing check. Otherwise ship the additive halo."
+    },
+    {
+      "id": "K2",
+      "description": "Many tube instances plus bloom slow software-WebGL e2e into timeouts",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Tube and draw-call ceilings (AC6). Measure the e2e baseline before S2. Bloom only in enhanced mode."
+    },
+    {
+      "id": "K3",
+      "description": "Bright walls dilute the dancer's contrast or make the room look busy",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Dark concrete tone, capped tube brightness, fog tuned in the browser, and the user's look approval at the end of S3"
+    },
+    {
+      "id": "K4",
+      "description": "Room flashes bypass the limiter and break the photosensitivity cap",
+      "likelihood": "low",
+      "impact": "high",
+      "mitigation": "D11 and C1-C3: a base slew limit plus a flash term from the shared limiter only, with a unit test counting combined large jumps under continuous bass and a 180 bpm beat"
+    },
+    {
+      "id": "K5",
+      "description": "The bloom widens the bright area beyond what the instance-colour flash metric sees",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Bloom threshold and strength are tuned so glow stays local to the tubes. The AC4 manual check runs in enhanced mode on continuous bass."
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Pure tube layout and patterns",
+      "objective": "Freeze the C1-C5 signatures, then implement layoutTubes, tubeBase and tubeLevel with the room config constants (ceilings, idle band, ROOM_MAX_LUMA_STEP, FLASH_JUMP_THRESHOLD, room fog, layer). Unit-tested for layout, the idle band, the base slew limit and reduced motion. The combined AC4 count is tested in S2",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC3",
+        "AC6"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R2",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/dancing-character/dancingCharacterRoomPatterns.ts",
+        "app/features/visualizers/dancing-character/dancingCharacterRoomPatterns.test.ts",
+        "app/features/visualizers/dancing-character/dancingCharacterConfig.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "BoilerRoom in standard mode, owned by ClubSet",
+      "objective": "First record the frame-time and trackRenderedFrames baselines and check expectCanvasRendering. The room shell, beams, pipes and reactive tubes replace the black background in standard mode. They share the floor's pre-scaled flash, take reduced motion through setReducedMotion, and use the floor's palette. setDetail, setGlow and layers land here, and everything is disposed",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC6"
+      ],
+      "contracts": [
+        "C2",
+        "C3"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/dancing-character/dancingCharacterRoom.ts",
+        "app/features/visualizers/dancing-character/dancingCharacterRoom.test.ts",
+        "app/features/visualizers/dancing-character/dancingCharacterClub.ts",
+        "app/features/visualizers/dancing-character/dancingCharacterClub.test.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Enhanced mode: remove the sky, use room detail",
+      "objective": "Remove the sky dome, the sky asset, its CREDITS entry and the ENHANCED_SKY_* config. Drop qwantani from the e2e filter, revise docs/plans/dancer-enhanced-graphics/contracts.md and call room.setDetail('enhanced'). This is reviewable and revertable on its own, with no bloom yet",
+      "depends_on": [
+        "S2"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC5"
+      ],
+      "contracts": [
+        "C5"
+      ],
+      "risk": "R2",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts",
+        "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhancedConfig.ts",
+        "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.test.ts",
+        "app/features/visualizers/dancing-character/assets/CREDITS.md",
+        "e2e/enhanced-graphics.spec.ts",
+        "docs/plans/dancer-enhanced-graphics/contracts.md"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Enhanced glow: bloom or halo",
+      "objective": "Start with the go/no-go (Q1, K1). If it passes, the bloom composer goes in through the handle delegation (C4, D12, D14), with the Reflector skipping the tube layer. If it fails, call room.setGlow('halo') and record the outcome in the plan before writing code. Exit: the user approves the look in npm run dev in both modes",
+      "depends_on": [
+        "S3"
+      ],
+      "acceptance_refs": [
+        "AC2",
+        "AC4",
+        "AC5",
+        "AC6"
+      ],
+      "contracts": [
+        "C4",
+        "C2"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts",
+        "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.test.ts",
+        "app/features/visualizers/dancing-character/useDancingCharacterScene.ts",
+        "app/features/visualizers/dancing-character/useDancingCharacterScene.test.ts"
+      ]
+    },
+    {
+      "id": "S5",
+      "title": "Recapture the landing card",
+      "objective": "Confirm which graphics mode the card recipe captures (scripts/card-images/recipes.ts), then recapture so the dancer's landing card shows the new room, and confirm the size budget",
+      "depends_on": [
+        "S4"
+      ],
+      "acceptance_refs": [
+        "AC7",
+        "AC6"
+      ],
+      "contracts": [],
+      "risk": "R2",
+      "size": "S",
+      "draft_paths": [
+        "public/visualization-images/",
+        "scripts/card-images/recipes.ts"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Bloom go/no-go at the start of S4: does it keep enhanced frame time within 20% of the baseline, avoid the FrameRateMonitor fallback for 60 s, stay within the AC6 draw and gap limits and pass the D12 saturation check? If not, the halo (C2 setGlow) ships and the plan records it before code.",
+      "owner": "implementer, confirmed by the user in npm run dev",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 2,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F11",
+        "severity": "high",
+        "area": "acceptance",
+        "finding": "AC3 and D11/C2 pull against each other. AC3 requires the wall and ceiling tubes' MEAN level to show a peak-to-trough ratio of at least 2 within each beat, but D11/C2 slew-limit the mean of the base levels to ROOM_MAX_LUMA_STEP per frame, and sweeps and chases are mean-neutral by construction (a travelling bar keeps the average flat). So the only term that can lift the mean by 2x within a beat is the flash term. That term comes from stepFlashLimiter (dancingCharacterClub.ts L70-79), which fires only when bass >= CLUB_FLASH_BASS_THRESHOLD (0.5) and at least CLUB_MIN_FLASH_INTERVAL_SECONDS (about 0.353 s) after the last flash. At 180 bpm (0.333 s per beat), some beats get no flash. Under reduced motion the strength is lowered, so the ratio probably cannot hold. The AC3 unit test is therefore either unachievable as written or passes only because of the flash term, and the plan does not say which. It also leaves unsaid that on a beat without bass the room does not pulse at all (chase only).",
+        "suggestion": "Reword AC3 so the ratio is measured on total level (base + flash) for a 120 bpm synthetic kick with bass above the gate, and state that beat-locked pulses come from the limiter flash while the base only breathes, sweeps and chases. Add a case for a beat with no bass (chase only, no pulse) and a reduced-motion case with an explicit lower ratio.",
+        "resolution": "Fixed: AC3 now measures total level on a 120 bpm kick with bass above the gate, states that pulses come from the limiter flash, and adds a no-bass beat case (chase only, no pulse) and a reduced-motion ratio."
+      },
+      {
+        "id": "F12",
+        "severity": "medium",
+        "area": "design",
+        "finding": "C1/C2/C3 pass both `flash` and `flashStrength` to the room, but ClubSet already computes flash = limiter.level * flashStrength (dancingCharacterClub.ts L448). C1's tubeLevel(base, flash, flashStrength) 'adds the limiter's flash times flashStrength', so the strength is applied twice. That squares the reduced-motion scaling, or leaves it ambiguous which value the unit test treats as truth. ClubSet also has no reduced-motion boolean today, only setFlashStrength (L441); scene.ts L173 turns the flag into a strength and drops it. C2 needs a boolean (tubeBase takes reducedMotion), and the plan does not say how ClubSet gets it (constructor option, setter, or derived from flashStrength).",
+        "suggestion": "Pass one pre-scaled flash value into the room (flash = level * strength, as the floor gets it), and add an explicit setReducedMotion on ClubSet, called next to setFlashStrength at dancingCharacterScene.ts L173, or derive the flag from strength < 1. Fix C1's tubeLevel signature to match.",
+        "resolution": "Fixed: one pre-scaled flash passes to floor and room (C1, C2, C3); D13 adds ClubSet.setReducedMotion, called next to setFlashStrength."
+      },
+      {
+        "id": "F13",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "AC4's 'large luminance jump' has no definition: no threshold constant, no formula for combined floor-plus-room luminance (area weighting, instance colours versus rendered pixels), and no window. The test is therefore tunable until it passes. The floor's ripple (rippleAt, dancingCharacterClub.ts L462) follows beatPhase directly and is not limiter-gated, so at 180 bpm it adds beat-rate swings that the counted metric may or may not include. The metric also reads pre-render instance colours, so it cannot see bloom (S3) spreading tube glow over a larger lit area, which is the quantity photosensitivity guidance cares about.",
+        "suggestion": "Name the constants (jump threshold as a fraction of full-scale combined luminance, window of 1 s) in config and state the luminance formula in AC4. Say explicitly whether the ripple counts. Add a note or a manual check that bloom threshold and strength are tuned so glow does not enlarge the flashing area.",
+        "resolution": "Fixed: AC4 defines combined luminance (instance-weighted Rec.709 luma of tiles and tubes, ripple included), FLASH_JUMP_THRESHOLD and a 1 s window; K5 and a manual enhanced check cover bloom spread."
+      },
+      {
+        "id": "F14",
+        "severity": "medium",
+        "area": "design",
+        "finding": "C4 integration is under-specified for the async look. useThreeScene reads `handle.render` every frame from the object the hook returns at setup (app/hooks/useThreeScene.ts L101-110, `render` is a SceneHandle member, not an option). In the dancer hook the enhanced look arrives later through a dynamic import (useDancingCharacterScene.ts L233-236) and can fail, falling back to standard. 'The hook passes the active look's render' has no way to work unless the handle gets a stable render closure that delegates to `look?.render` and falls back to renderer.render(scene, camera). The same applies to `handle.resize` for look.setSize and the pixel ratio (the hook sets one at L61, and a composer needs it too). Until the chunk loads the scene is drawn directly, then switches to the composer mid-session, so the tone-mapping and tube-aliasing change shows up as a visible pop. The integration test names only the 'enhanced on' and 'off' cases.",
+        "suggestion": "Write into C4 that the hook returns a handle whose render and resize always exist and delegate to the look when present. Test the loading, ready, rolled-back and fell-back-to-standard transitions. Decide whether renderer.toneMapping is applied only once the composer is live, so there is no double tone map.",
+        "resolution": "Fixed: D14 and C4 specify stable handle render and resize closures that delegate to the look when live, single tone mapping, and tests of the loading, ready, rolled-back and fallback transitions."
+      },
+      {
+        "id": "F15",
+        "severity": "medium",
+        "area": "design",
+        "finding": "The enhanced cost is not bounded by any AC. AC6 gives a draw-call ceiling only for standard mode (at most 6 added). In enhanced mode the Reflector floor re-renders the whole scene for the mirror, which now includes up to 400 tubes, beams and the room shell, and bloom adds its mip-chain passes at full size. K1/K2 name 'clash' and 'frame time', but only manually, and the baseline is the dev machine's PerformanceStats. The success metric 'standard frame rate not noticeably lower' and the 10% and 20% limits are noisy and unrepeatable, and nothing exists in e2e even though e2e/fixtures.ts already offers trackRenderedFrames (draw counts and longestGapMs).",
+        "suggestion": "Add an enhanced draw-call ceiling to AC6, and decide whether the Reflector should skip the room tubes (layers, or a reduced tube layout in the reflection). Record the e2e trackRenderedFrames baseline (draws per frame and longestGapMs) before S2 and assert against it in S2 and S3, in addition to the manual measurement.",
+        "resolution": "Fixed: AC6 adds an enhanced draw-call ceiling of 10, the Reflector skipping the tube layer, and an e2e trackRenderedFrames baseline with a 25% limit."
+      },
+      {
+        "id": "F16",
+        "severity": "medium",
+        "area": "delivery",
+        "finding": "The halo fallback named in D12, K1 and Q1 has no contract, tests or slice work. C4 describes only the composer path, S3's draft paths and test strategy assume the composer, and O1's halo needs a second instanced layer and probably a setGlow-style API on BoilerRoom that C2 does not list. If the S3 go/no-go fails, the fallback is built from scratch in the same slice with no frozen contract, and AC2's 'added glow' test is not defined for it. Q1 is marked blocking:false although S3's start (go/no-go) and exit (user approval) block S4.",
+        "suggestion": "Add a short C5 (or an addendum to C2) for the halo path, with one test line per path. Mark Q1 blocking for S3's exit, or state in S3 that a halo outcome produces a revised contract before code.",
+        "resolution": "Fixed: C2 adds setGlow('halo') as the fallback contract with tests; S4 records the go/no-go outcome before code. Q1 stays non-blocking for the plan because both outcomes have frozen contracts."
+      },
+      {
+        "id": "F17",
+        "severity": "low",
+        "area": "delivery",
+        "finding": "Slice acceptance mapping is loose. S1 lists AC4 in acceptance_refs, but the AC4 test (combined floor plus room jumps) lives in dancingCharacterClub.test.ts in S2, and S1 only tests base slew and levels. S3 carries the sky removal, the e2e filter change, the contract-doc revision, the hook change, the composer and the look-and-feel gate in one M slice, so a failed go/no-go makes rework land in a slice with many unrelated edits. The sky removal and the contract revision are independent of bloom and could land earlier and reduce S3's blast radius.",
+        "suggestion": "Move AC4 out of S1's refs or say S1 covers only its base-slew part. Split the sky removal and contract doc (and the e2e filter) from the bloom work, so the room-without-sky state is reviewable and revertable on its own.",
+        "resolution": "Fixed: S1 no longer claims AC4; the sky removal and contract doc are split into S3, separate from the glow work in S4."
+      },
+      {
+        "id": "F18",
+        "severity": "low",
+        "area": "acceptance",
+        "finding": "AC1's unit test checks room half-extents against the maximum orbit distance and the far walls against the fog far distance, but not the camera's far clip plane, nor that the nearest wall stays beyond the camera near plane at the closest orbit. A room that fits the fog can still clip at the camera far plane or cut through the orbit at a different aspect ratio. The ceiling height relative to the dancer and camera elevation range is not asserted either.",
+        "suggestion": "Add to the AC1 test that max orbit distance plus extent is within camera.far and that the camera's minimum and elevation range stay inside the box (floor to ceiling).",
+        "resolution": "Fixed: the AC1 test adds camera.far, camera.near at the closest orbit, and the elevation range between floor and ceiling."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "37eb249dac1f926591d12d851d658fbda1815c508f6cd5a00c09905b165f0a89",
+    "cards": {
+      "O1": "cb90560fdb07d432c51e345d7fef989bd64fdb58d47eb8c12b66d66316ee6561",
+      "O2": "715bcd5d0e30cf3380135d98365c48058a01621ad02ddde47d3f5608cad63e9b",
+      "O3": "29bfd1fd7936c4a9fda5083d8ddad45ef434a97101ea98f8c279e29b76032499"
+    },
+    "critic_sha256": "ecbf2a8ba6414a18a5bea3000b03ee9e3ff04c3c3d0c2cebb322e679cffed2eb",
+    "critic_basis": {
+      "chosen_option": "O4",
+      "risk": "R2",
+      "contracts_sha256": "063a41ab8847f73d",
+      "acs_sha256": "589c1a705192e781"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "13ef488811bc5fd6",
+      "base_revision": "2d33a343b3e0c3fddac71366e346af72bda1187f",
+      "risk": "R2",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "tubeLevel and layoutTubes",
+          "kind": "pure function",
+          "definition": "layoutTubes(detail, out): fills preallocated position, rotation and length arrays for wall and ceiling tubes within the ROOM_TUBES_STANDARD or ROOM_TUBES_ENHANCED ceiling and returns the count. tubeBase(index, group, beatPhase, bass, time, reducedMotion): number in ROOM_IDLE_MIN..1, the slow pattern (idle breathe, wall sweep, ceiling chase, gentle bass swell); with reducedMotion it gives slow fades only. tubeLevel(base, flash): number in 0..1, where flash is already scaled by flashStrength. Only flash may move the mean by more than ROOM_MAX_LUMA_STEP per frame."
+        },
+        {
+          "id": "C2",
+          "name": "BoilerRoom",
+          "kind": "class API",
+          "definition": "new BoilerRoom(scene); update(beatPhase, bass, dt, flash, reducedMotion, palette): void, with no allocation per call. It slew-limits the mean of the base levels to ROOM_MAX_LUMA_STEP per frame. setDetail('standard' | 'enhanced') rebuilds the tube layout, delivered in S2. setGlow('none' | 'halo') adds or removes an additive halo InstancedMesh that shares the tubes' instance colours (the fallback glow). Tubes and halo sit on ROOM_TUBE_LAYER so the Reflector can skip them. dispose() removes every object it added and frees its geometries and materials."
+        },
+        {
+          "id": "C3",
+          "name": "Shared flash budget",
+          "kind": "behaviour",
+          "definition": "ClubSet.update computes flash = limiter level times flashStrength once per frame and passes that same value to the floor and to BoilerRoom.update. ClubSet.setReducedMotion(boolean), called next to setFlashStrength at dancingCharacterScene.ts L173, is forwarded to the room. The large jumps of floor and room together, as defined in AC4, stay within CLUB_MAX_FLASHES_PER_SECOND."
+        },
+        {
+          "id": "C5",
+          "name": "Sky removal",
+          "kind": "behaviour",
+          "definition": "Enhanced mode no longer creates the sky dome or loads the qwantani sky texture. The asset, its CREDITS entry and the ENHANCED_SKY_* config are deleted. The e2e asset filter (e2e/enhanced-graphics.spec.ts L74) drops qwantani. docs/plans/dancer-enhanced-graphics/contracts.md C2 is revised. PMREM environment lighting stays. Enhanced mode calls room.setDetail('enhanced')."
+        },
+        {
+          "id": "C4",
+          "name": "Enhanced render path",
+          "kind": "class API",
+          "definition": "EnhancedLook gains render(): void and setSize(width, height, pixelRatio). The dancer hook's SceneHandle has stable render and resize closures that delegate to the look while its composer is live, otherwise to renderer.render and the standard resize (D14). The composer follows bassInkEnhanced: a constructor try/rollback that frees passes on a throw, bloom skipped when the drawing is tiny, a render-scale step-down driven by the existing FrameRateMonitor, resize handling, and dispose() freeing the composer and its targets. The colour pipeline follows D12; renderer tone mapping applies only while the composer is not live. If the go/no-go chooses the halo, EnhancedLook calls room.setGlow('halo'), adds no composer, and C4's render path is not built."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Pure tube layout and patterns: Freeze the C1-C5 signatures, then implement layoutTubes, tubeBase and tubeLevel with the room config constants (ceilings, idle band, ROOM_MAX_LUMA_STEP, FLASH_JUMP_THRESHOLD, room fog, layer). Unit-tested for layout, the idle band, the base slew limit and reduced motion. The combined AC4 count is tested in S2",
+          "dependencies": [],
+          "base_revision": "2d33a343b3e0c3fddac71366e346af72bda1187f",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/dancing-character/dancingCharacterRoomPatterns.ts",
+            "app/features/visualizers/dancing-character/dancingCharacterRoomPatterns.test.ts",
+            "app/features/visualizers/dancing-character/dancingCharacterConfig.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 tubeLevel and layoutTubes (pure function): layoutTubes(detail, out): fills preallocated position, rotation and length arrays for wall and ceiling tubes within the ROOM_TUBES_STANDARD or ROOM_TUBES_ENHANCED ceiling and returns the count. tubeBase(index, group, beatPhase, bass, time, reducedMotion): number in ROOM_IDLE_MIN..1, the slow pattern (idle breathe, wall sweep, ceiling chase, gentle bass swell); with reducedMotion it gives slow fades only. tubeLevel(base, flash): number in 0..1, where flash is already scaled by flashStrength. Only flash may move the mean by more than ROOM_MAX_LUMA_STEP per frame."
+          ],
+          "acceptance": [
+            "AC3: Given a synthetic 120 bpm kick with bass above CLUB_FLASH_BASS_THRESHOLD, a beat with no bass, and silence, when ClubSet.update steps the room, then on silence every tube's level settles inside the idle band ROOM_IDLE_MIN..ROOM_IDLE_MAX (about 0.05..0.2) and never drops to 0. On the kick, the total level (base plus flash) of the wall and ceiling tubes peaks at least 2 times its trough within each beat, because beat-locked pulses come from the limiter flash. On a beat with no bass, the sweeps and chases keep moving but the room does not pulse. With reduced motion, the kick ratio is at least ROOM_REDUCED_MOTION_MIN_RATIO (about 1.3). Colours come from the floor's palette (rainbow or chosen colours) with the room's own patterns",
+            "AC6: Given the change is built, when npm run size, npm run test:coverage and npm run test:e2e run, then all pass without loosening a budget. A unit test proves BoilerRoom.update allocates nothing: buffer identity stays the same across calls and spied constructors are not called. Tube counts and draw calls stay within the config ceilings: ROOM_TUBES_STANDARD of at most 160, ROOM_TUBES_ENHANCED of at most 400, at most 6 added draw calls in standard mode and at most 10 in enhanced mode. The Reflector excludes the tube layer via layers. The e2e trackRenderedFrames draw count and longestGapMs stay within 25% of the baseline recorded before S2"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "BoilerRoom in standard mode, owned by ClubSet: First record the frame-time and trackRenderedFrames baselines and check expectCanvasRendering. The room shell, beams, pipes and reactive tubes replace the black background in standard mode. They share the floor's pre-scaled flash, take reduced motion through setReducedMotion, and use the floor's palette. setDetail, setGlow and layers land here, and everything is disposed",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "2d33a343b3e0c3fddac71366e346af72bda1187f",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/dancing-character/dancingCharacterRoom.ts",
+            "app/features/visualizers/dancing-character/dancingCharacterRoom.test.ts",
+            "app/features/visualizers/dancing-character/dancingCharacterClub.ts",
+            "app/features/visualizers/dancing-character/dancingCharacterClub.test.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 BoilerRoom (class API): new BoilerRoom(scene); update(beatPhase, bass, dt, flash, reducedMotion, palette): void, with no allocation per call. It slew-limits the mean of the base levels to ROOM_MAX_LUMA_STEP per frame. setDetail('standard' | 'enhanced') rebuilds the tube layout, delivered in S2. setGlow('none' | 'halo') adds or removes an additive halo InstancedMesh that shares the tubes' instance colours (the fallback glow). Tubes and halo sit on ROOM_TUBE_LAYER so the Reflector can skip them. dispose() removes every object it added and frees its geometries and materials.",
+            "C3 Shared flash budget (behaviour): ClubSet.update computes flash = limiter level times flashStrength once per frame and passes that same value to the floor and to BoilerRoom.update. ClubSet.setReducedMotion(boolean), called next to setFlashStrength at dancingCharacterScene.ts L173, is forwarded to the room. The large jumps of floor and room together, as defined in AC4, stay within CLUB_MAX_FLASHES_PER_SECOND."
+          ],
+          "acceptance": [
+            "AC1: Given the dancing-character visualizer in standard graphics, when the scene renders and the camera orbits through its full configured range, then a dark industrial room encloses the floor. A unit test derived from the camera config asserts that the room's half-extents exceed the maximum orbit distance, that the farthest wall lies inside both the room fog's far distance (ROOM_FOG_NEAR and ROOM_FOG_FAR, or fog false on the tubes) and camera.far, that the nearest wall stays beyond camera.near at the closest orbit, and that the camera's elevation range stays between floor and ceiling. So no view shows a flat void or a star field",
+            "AC3: Given a synthetic 120 bpm kick with bass above CLUB_FLASH_BASS_THRESHOLD, a beat with no bass, and silence, when ClubSet.update steps the room, then on silence every tube's level settles inside the idle band ROOM_IDLE_MIN..ROOM_IDLE_MAX (about 0.05..0.2) and never drops to 0. On the kick, the total level (base plus flash) of the wall and ceiling tubes peaks at least 2 times its trough within each beat, because beat-locked pulses come from the limiter flash. On a beat with no bass, the sweeps and chases keep moving but the room does not pulse. With reduced motion, the kick ratio is at least ROOM_REDUCED_MOTION_MIN_RATIO (about 1.3). Colours come from the floor's palette (rainbow or chosen colours) with the room's own patterns",
+            "AC4: Given continuous loud bass, a 180 bpm beat-phase signal, or reduced motion, when ClubSet.update steps the floor and the room together, then the combined luminance is the instance-count-weighted mean of the Rec.709 luma of every floor tile and room tube instance colour, the floor ripple included. A large jump is a rise of more than FLASH_JUMP_THRESHOLD (a fraction of full scale, about 0.1) within 1 frame. A unit test finds at most 3 large jumps in any 1 s window. Outside the limiter's flash, the room's mean luminance moves at most ROOM_MAX_LUMA_STEP per frame. Reduced motion lowers the flash strength and makes chases slow fades. In enhanced mode, bloom threshold and strength are tuned so the glow does not visibly widen the flashing area (manual check)",
+            "AC5: Given the visualizer is opened and left repeatedly, when the round-trip e2e runs, then the room's geometries, materials and any render targets are disposed, the WebGL context is released and there are no console errors or context warnings",
+            "AC6: Given the change is built, when npm run size, npm run test:coverage and npm run test:e2e run, then all pass without loosening a budget. A unit test proves BoilerRoom.update allocates nothing: buffer identity stays the same across calls and spied constructors are not called. Tube counts and draw calls stay within the config ceilings: ROOM_TUBES_STANDARD of at most 160, ROOM_TUBES_ENHANCED of at most 400, at most 6 added draw calls in standard mode and at most 10 in enhanced mode. The Reflector excludes the tube layer via layers. The e2e trackRenderedFrames draw count and longestGapMs stay within 25% of the baseline recorded before S2"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Enhanced mode: remove the sky, use room detail: Remove the sky dome, the sky asset, its CREDITS entry and the ENHANCED_SKY_* config. Drop qwantani from the e2e filter, revise docs/plans/dancer-enhanced-graphics/contracts.md and call room.setDetail('enhanced'). This is reviewable and revertable on its own, with no bloom yet",
+          "dependencies": [
+            "S2"
+          ],
+          "base_revision": "2d33a343b3e0c3fddac71366e346af72bda1187f",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts",
+            "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhancedConfig.ts",
+            "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.test.ts",
+            "app/features/visualizers/dancing-character/assets/CREDITS.md",
+            "e2e/enhanced-graphics.spec.ts",
+            "docs/plans/dancer-enhanced-graphics/contracts.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C5 Sky removal (behaviour): Enhanced mode no longer creates the sky dome or loads the qwantani sky texture. The asset, its CREDITS entry and the ENHANCED_SKY_* config are deleted. The e2e asset filter (e2e/enhanced-graphics.spec.ts L74) drops qwantani. docs/plans/dancer-enhanced-graphics/contracts.md C2 is revised. PMREM environment lighting stays. Enhanced mode calls room.setDetail('enhanced')."
+          ],
+          "acceptance": [
+            "AC1: Given the dancing-character visualizer in standard graphics, when the scene renders and the camera orbits through its full configured range, then a dark industrial room encloses the floor. A unit test derived from the camera config asserts that the room's half-extents exceed the maximum orbit distance, that the farthest wall lies inside both the room fog's far distance (ROOM_FOG_NEAR and ROOM_FOG_FAR, or fog false on the tubes) and camera.far, that the nearest wall stays beyond camera.near at the closest orbit, and that the camera's elevation range stays between floor and ceiling. So no view shows a flat void or a star field",
+            "AC5: Given the visualizer is opened and left repeatedly, when the round-trip e2e runs, then the room's geometries, materials and any render targets are disposed, the WebGL context is released and there are no console errors or context warnings"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Enhanced glow: bloom or halo: Start with the go/no-go (Q1, K1). If it passes, the bloom composer goes in through the handle delegation (C4, D12, D14), with the Reflector skipping the tube layer. If it fails, call room.setGlow('halo') and record the outcome in the plan before writing code. Exit: the user approves the look in npm run dev in both modes",
+          "dependencies": [
+            "S3"
+          ],
+          "base_revision": "2d33a343b3e0c3fddac71366e346af72bda1187f",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts",
+            "app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.test.ts",
+            "app/features/visualizers/dancing-character/useDancingCharacterScene.ts",
+            "app/features/visualizers/dancing-character/useDancingCharacterScene.test.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C4 Enhanced render path (class API): EnhancedLook gains render(): void and setSize(width, height, pixelRatio). The dancer hook's SceneHandle has stable render and resize closures that delegate to the look while its composer is live, otherwise to renderer.render and the standard resize (D14). The composer follows bassInkEnhanced: a constructor try/rollback that frees passes on a throw, bloom skipped when the drawing is tiny, a render-scale step-down driven by the existing FrameRateMonitor, resize handling, and dispose() freeing the composer and its targets. The colour pipeline follows D12; renderer tone mapping applies only while the composer is not live. If the go/no-go chooses the halo, EnhancedLook calls room.setGlow('halo'), adds no composer, and C4's render path is not built.",
+            "C2 BoilerRoom (class API): new BoilerRoom(scene); update(beatPhase, bass, dt, flash, reducedMotion, palette): void, with no allocation per call. It slew-limits the mean of the base levels to ROOM_MAX_LUMA_STEP per frame. setDetail('standard' | 'enhanced') rebuilds the tube layout, delivered in S2. setGlow('none' | 'halo') adds or removes an additive halo InstancedMesh that shares the tubes' instance colours (the fallback glow). Tubes and halo sit on ROOM_TUBE_LAYER so the Reflector can skip them. dispose() removes every object it added and frees its geometries and materials."
+          ],
+          "acceptance": [
+            "AC2: Given the dancing-character visualizer in enhanced graphics, when the scene renders, then the same room replaces the starry sky dome, with added glow on the tubes, and the floor reflection and shadows still work",
+            "AC4: Given continuous loud bass, a 180 bpm beat-phase signal, or reduced motion, when ClubSet.update steps the floor and the room together, then the combined luminance is the instance-count-weighted mean of the Rec.709 luma of every floor tile and room tube instance colour, the floor ripple included. A large jump is a rise of more than FLASH_JUMP_THRESHOLD (a fraction of full scale, about 0.1) within 1 frame. A unit test finds at most 3 large jumps in any 1 s window. Outside the limiter's flash, the room's mean luminance moves at most ROOM_MAX_LUMA_STEP per frame. Reduced motion lowers the flash strength and makes chases slow fades. In enhanced mode, bloom threshold and strength are tuned so the glow does not visibly widen the flashing area (manual check)",
+            "AC5: Given the visualizer is opened and left repeatedly, when the round-trip e2e runs, then the room's geometries, materials and any render targets are disposed, the WebGL context is released and there are no console errors or context warnings",
+            "AC6: Given the change is built, when npm run size, npm run test:coverage and npm run test:e2e run, then all pass without loosening a budget. A unit test proves BoilerRoom.update allocates nothing: buffer identity stays the same across calls and spied constructors are not called. Tube counts and draw calls stay within the config ceilings: ROOM_TUBES_STANDARD of at most 160, ROOM_TUBES_ENHANCED of at most 400, at most 6 added draw calls in standard mode and at most 10 in enhanced mode. The Reflector excludes the tube layer via layers. The e2e trackRenderedFrames draw count and longestGapMs stay within 25% of the baseline recorded before S2"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S5",
+          "objective": "Recapture the landing card: Confirm which graphics mode the card recipe captures (scripts/card-images/recipes.ts), then recapture so the dancer's landing card shows the new room, and confirm the size budget",
+          "dependencies": [
+            "S4"
+          ],
+          "base_revision": "2d33a343b3e0c3fddac71366e346af72bda1187f",
+          "worker_class": "builder",
+          "owned_paths": [
+            "public/visualization-images/",
+            "scripts/card-images/recipes.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [],
+          "acceptance": [
+            "AC7: Given the landing page, when the dancing-character card image is recaptured with npm run cards:capture and npm run images, then the card shows the new room",
+            "AC6: Given the change is built, when npm run size, npm run test:coverage and npm run test:e2e run, then all pass without loosening a budget. A unit test proves BoilerRoom.update allocates nothing: buffer identity stays the same across calls and spied constructors are not called. Tube counts and draw calls stay within the config ceilings: ROOM_TUBES_STANDARD of at most 160, ROOM_TUBES_ENHANCED of at most 400, at most 6 added draw calls in standard mode and at most 10 in enhanced mode. The Reflector excludes the tube layer via layers. The e2e trackRenderedFrames draw count and longestGapMs stay within 25% of the baseline recorded before S2"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 2,
+    "lane_changes": []
+  }
+}

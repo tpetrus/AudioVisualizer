@@ -351,6 +351,7 @@ export function attachTelemetry(engine: AudioEngine, onsets?: { bandOnsets: Arra
     after balancing), `focused` (1 or 0) and `shown` (`out` after the focused gate, the reaction column).
   - `dancing-character`: `in` (bass input to the gate), `out` (gate output), `gateOpen`, `gateScore`, `gateWeight`,
     `tempoLocked` (booleans as 0/1), then the tempo columns of C5.
+  - `bass` (DEV, one probe while any reader holds the bass source; the frame all readers share at their render time): `presence`, `gateInput`, `kickStrength`, `bassEnv`, `lowEnd`. It has no `in`/`out` columns. `bassSource.<reader>` is the per-reader 0/1 backing column. Probe columns come after the base columns, so `syncOffsetMs` stays the last base column.
 
 ### C3 Window telemetry hook (DEV only)
 Installed by `attachTelemetry`, removed on detach:

@@ -1,3 +1,4 @@
+import { registerTelemetryProbe } from '~/features/audio/devTelemetry';
 import { bassReadTime, TimeRing, type TimingSettings } from '~/features/audio/timingModel';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import { audioHub } from './audioHub';
@@ -104,14 +105,39 @@ function copyFrame(from: BassFrame, to: BassFrame): void {
     to.gateInput = from.gateInput;
 }
 
+// One reader's view. The kick onset is per view: each keeps the hub kick count it last saw, so a reader that skips frames
+// or reads at its own time still sees one onset per kick.
 class BassSourceView implements BassSourceReader {
+    private epoch = -1;
+    private seq = -1;
+    private lastCount: number | undefined;
+    private onset = 0;
+
     public constructor(
         private readonly source: BassSource,
         public readonly activeKind: BassSourceKind,
     ) {}
 
     public read(target: BassFrame, audioNow?: number): void {
-        this.source.fill(target, audioNow);
+        const source = this.source;
+        if (!source.fill(target, audioNow)) {
+            // At rest: the next read starts a new run.
+            this.epoch = -1;
+            target.kickOnset = 0;
+            return;
+        }
+        if (this.epoch !== source.epoch) {
+            this.epoch = source.epoch;
+            this.lastCount = undefined;
+            this.seq = -1;
+        }
+        if (this.seq !== source.frameSeq) {
+            const count = source.kickCount;
+            this.onset = this.lastCount !== undefined && count > this.lastCount ? 1 : 0;
+            this.lastCount = count;
+            this.seq = source.frameSeq;
+        }
+        target.kickOnset = this.onset;
     }
 }
 
@@ -125,13 +151,16 @@ export class BassSource implements BassSourceProvider {
 
     private tracker: BassTracker | undefined;
     private held = 0;
+    private unregisterProbe: (() => void) | undefined;
     private boundSource: AnalyserNode | undefined;
     // The audio time and render time the held frame was computed at; NaN before the first and after a reset.
     private frameAudioNow = Number.NaN;
     private frameRenderTime = Number.NaN;
-    // The hub's kick count at the previous distinct render time; undefined until one has been seen, so the first read
-    // after a reset reports no onset for the kicks that came before it.
-    private lastKickCount: number | undefined;
+    // What the views compare: which computed frame this is, which run since a reset, and the hub's kick count then. A
+    // view's first read after a reset reports no onset for the kicks that came before it.
+    public frameSeq = 0;
+    public epoch = 0;
+    public kickCount = 0;
 
     public constructor(
         private readonly hub: AudioHubReader = audioHub,
@@ -153,27 +182,52 @@ export class BassSource implements BassSourceProvider {
         this.held++;
         // The first tracker to acquire wins while it is held; the app has one tracker.
         this.tracker ??= tracker;
-        this.reset();
+        // Only the first holder starts from rest; a reader mounting mid-play must not clear what the others recorded.
+        if (this.held === 1) {
+            this.reset();
+            this.registerProbe();
+        }
         let released = false;
         return () => {
             if (released) return;
             released = true;
             this.held--;
             if (this.held === 0) {
+                this.unregisterProbe?.();
+                this.unregisterProbe = undefined;
                 this.tracker = undefined;
                 this.reset();
             }
         };
     }
 
-    // Fills `target` with the frame at the render time of `audioNow`, or of the tracker's clock without it.
-    public fill(target: BassFrame, audioNow?: number): void {
+    // DEV: one row of the held frame for debug:viz, while anyone holds the source (the per-reader 'bassSource' probe says
+    // which backing each reader uses).
+    private registerProbe(): void {
+        if (!import.meta.env.DEV) return;
+        this.unregisterProbe = registerTelemetryProbe(
+            'bass',
+            ['presence', 'gateInput', 'kickStrength', 'bassEnv', 'lowEnd'],
+            (out) => {
+                const frame = this.frame;
+                out[0] = frame.presence;
+                out[1] = frame.gateInput;
+                out[2] = frame.kickStrength;
+                out[3] = frame.bassEnv;
+                out[4] = frame.lowEnd;
+            },
+        );
+    }
+
+    // Fills `target` (the kick onset is left to each view) with the frame at the render time of `audioNow`, or of the
+    // tracker's clock without it. False when there is no source, so the frame is at rest.
+    public fill(target: BassFrame, audioNow?: number): boolean {
         const tracker = this.tracker;
         const now = audioNow ?? tracker?.audioNow();
         if (!tracker || now === undefined) {
             this.reset();
             setRest(target);
-            return;
+            return false;
         }
         const source = tracker.getSource();
         if (source !== this.boundSource) {
@@ -182,7 +236,7 @@ export class BassSource implements BassSourceProvider {
         }
         if (!source) {
             setRest(target);
-            return;
+            return false;
         }
         tracker.fillTiming(this.timing);
         // Every field below is read at this one time.
@@ -191,6 +245,7 @@ export class BassSource implements BassSourceProvider {
             this.compute(now, time);
         }
         copyFrame(this.frame, target);
+        return true;
     }
 
     // Forgets the old source: nothing recorded on its clock may leak into the next one.
@@ -198,7 +253,7 @@ export class BassSource implements BassSourceProvider {
         this.gateRing.clear();
         this.frameAudioNow = Number.NaN;
         this.frameRenderTime = Number.NaN;
-        this.lastKickCount = undefined;
+        this.epoch++;
         this.boundSource = undefined;
         setRest(this.frame);
     }
@@ -211,9 +266,9 @@ export class BassSource implements BassSourceProvider {
         const layers = this.layerReader.layers;
         const frame = this.frame;
 
-        const count = snapshot.onsets.kick.count;
-        frame.kickOnset = this.lastKickCount !== undefined && count > this.lastKickCount ? 1 : 0;
-        this.lastKickCount = count;
+        this.kickCount = snapshot.onsets.kick.count;
+        this.frameSeq++;
+        frame.kickOnset = 0;
 
         frame.kickStrength = layers.kick;
         frame.bassEnv = layers.bassline;

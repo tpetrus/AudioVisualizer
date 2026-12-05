@@ -1,0 +1,992 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "landing-settings-20261201t205909z-b7457f08",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R1",
+  "created": "2026-12-01T20:59:09.160Z",
+  "updated": "2026-12-01T21:05:56.798Z",
+  "feature": {
+    "slug": "landing-settings",
+    "title": "Reorganize landing page settings",
+    "request": "on the landing page, I want to clean up and reorganize the settings options. Do research on the best UI/UX practice for this. right now it is a lot of words floating in space, and doesnt feel properly at home where it is"
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "5ff8b1b974340ada15e5907cf538ce989a696519"
+  },
+  "problem": {
+    "statement": "The landing page's settings read as loose text floating between the title banner and the card grid: a centred 'Audio source active' line with a ghost 'Audio settings' / 'Connect audio' button, then a centred Enhanced graphics Section with a switch, badge and a paragraph of help. There is no container, heading or hierarchy, so the settings do not look like a settings area and compete with the cards. Inside the visualizers the ControlPanel and the Audio source dialog each have their own look (details sections, footer of buttons and checkboxes, long help paragraphs), so the app has no single, consistent settings pattern.",
+    "users": [
+      "Casual visitor who opens the landing page, connects audio and picks a visualizer",
+      "Returning power user who tunes sync offset, normalization and graphics quality"
+    ],
+    "evidence": [
+      "User: landing settings are 'a lot of words floating in space' and do not feel at home.",
+      "LandingPage.tsx renders a centred status line with a ghost button and a centred EnhancedGraphicsToggle Section with badge and paragraph, no container.",
+      "Research: Android settings design guidelines (developer.android.com/design/ui/mobile/guides/patterns/settings), Carbon forms pattern (carbondesignsystem.com/patterns/forms-pattern), NN/g forms topic on grouping with white space, WooCommerce settings guidelines."
+    ]
+  },
+  "goals": [
+    "The landing page settings sit in one clearly bounded, labelled area with a visible hierarchy (audio status first, then quick settings), using the app's surface tokens.",
+    "Text is cut down: 1-3 word labels, at most one short hint line per setting, longer explanations behind progressive disclosure.",
+    "Casual users see only the essential settings; advanced tuning (sync offset, normalize tuning) is tucked behind an Advanced disclosure.",
+    "The visualizer ControlPanel and the Audio source dialog use the same settings group and row pattern as the landing page, so settings look the same everywhere."
+  ],
+  "non_goals": [
+    "No new settings and no change to what any setting does, its default, its storage key or the AudioEngine API.",
+    "No redesign of the title banner, visualization cards or coming-soon strip beyond spacing around the new settings area.",
+    "No change to visualizer-specific control definitions (controls config files), only how ControlPanel renders them.",
+    "No new UI library or design-system dependency; reuse app/components/ui and Tailwind tokens."
+  ],
+  "success_metrics": [
+    "A LandingSettings unit test counts visible words in the settings area at first render and asserts it is at most half of the recorded pre-change count (status line plus Enhanced graphics section).",
+    "Lighthouse on / keeps accessibility >= 0.95 and performance >= 0.9; axe reports no serious violations on /, the Audio source dialog and a visualizer page with the panel open.",
+    "The size-limit budget passes without raising limits."
+  ],
+  "constraints": [
+    "Reuse ~/components/ui primitives (Section, Switch, Range, Button, Badge, Dialog, Checkbox) and existing tokens (bg-surface-*, text-text, text-text-muted, rounded-ui); named exports only; comments explain why (AGENTS.md rules 1, 6, 7).",
+    "Setting values stay owned where they are: AudioEngine (source, normalize, normalizeSettings, syncOffsetMs via storage.ts) and enhancedGraphicsStore; UI only reads and writes through them.",
+    "Every switch and range keeps an accessible name and aria-describedby hint; disclosure uses native details/summary or a button with aria-expanded; keyboard reachable; motion respects motion-reduce.",
+    "Changed labels require updating LandingPage.test.tsx, ActiveSourcePanel.test.tsx, SyncOffsetSetting.test.tsx, EnhancedGraphicsToggle.test.tsx, ControlPanel tests, the shared e2e helpers (e2e/visualizers.ts, e2e/cursorSweep.ts) and e2e specs; visual baselines regenerate via the Update visual snapshots workflow on the PR branch.",
+    "The session git status shows LandingPage.tsx modified in the working tree; at implementation start, check git diff and either commit those edits or fold them into S2, starting from base 5ff8b1b plus that diff.",
+    "Coverage stays >= 95%; format, lint, typecheck, build, e2e, size and lighthouse pass."
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "the landing page at desktop and 375px widths",
+      "when": "it first renders",
+      "then": "the audio status and quick settings appear inside one surfaced container with a visible heading and left-aligned rows, between the title banner and the card grid, and no settings text sits loose on the page background"
+    },
+    {
+      "id": "AC2",
+      "given": "the landing page with no audio captured, and again with audio capturing",
+      "when": "it renders",
+      "then": "the status row shows a not-connected state with a primary Connect audio action, or the active-source state with an action that opens the Audio source dialog; when capture starts or stops (including the silent resume of a saved device on mount) the row updates in place without a reload and without shifting the layout"
+    },
+    {
+      "id": "AC3",
+      "given": "the landing settings area",
+      "when": "it renders",
+      "then": "each row shows a 1-3 word label with its control on the same row and at most one muted hint line; longer explanations are visible only after the user opens an info or Advanced disclosure"
+    },
+    {
+      "id": "AC4",
+      "given": "the Audio source dialog with a source active",
+      "when": "it opens",
+      "then": "normalize tuning and sync offset are inside a collapsed Advanced disclosure, and opening it shows them with their reset actions working as before"
+    },
+    {
+      "id": "AC5",
+      "given": "any setting changed from the landing page, dialog or panel",
+      "when": "the page reloads",
+      "then": "the value persists under the same storage key as before and visualizers read the same value"
+    },
+    {
+      "id": "AC6",
+      "given": "a visualizer's ControlPanel is open",
+      "when": "it renders",
+      "then": "its sections, rows, hints and footer use the same shared settings group and row components as the landing page (same heading style, row spacing, label column and hint style)"
+    },
+    {
+      "id": "AC7",
+      "given": "keyboard-only and screen-reader use",
+      "when": "navigating the landing settings, the dialog and the ControlPanel",
+      "then": "every control is reachable in visual order with an accessible name and description, disclosures announce expanded state, and axe reports no serious violations"
+    },
+    {
+      "id": "AC8",
+      "given": "the full check suite",
+      "when": "run after the change",
+      "then": "format, lint, typecheck, test:coverage (>= 95%), build, size, lighthouse and test:e2e pass, with visual baselines regenerated and reviewed"
+    },
+    {
+      "id": "AC9",
+      "given": "the e2e helper that opens settings sections (openAllSections) on a visualizer panel",
+      "when": "the settings-panel visual baselines are captured",
+      "then": "only section and Advanced disclosures are opened (selected by a data attribute), info disclosures stay closed, and the helper terminates"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "decided_by": "user",
+      "question": "Scope",
+      "answer": "Landing settings, the Audio source dialog and the visualizer ControlPanel look.",
+      "rationale": "User chose landing plus visualizer panels for one consistent settings look."
+    },
+    {
+      "id": "D2",
+      "decided_by": "user",
+      "question": "Audience priority",
+      "answer": "Casual first: essential settings visible, advanced tuning behind an Advanced disclosure.",
+      "rationale": "User choice."
+    },
+    {
+      "id": "D3",
+      "decided_by": "user",
+      "question": "May wording change",
+      "answer": "Yes, labels and help text may be reworded and shortened; tests and e2e selectors are updated to match.",
+      "rationale": "User choice."
+    },
+    {
+      "id": "D4",
+      "decided_by": "repo-fact",
+      "question": "Where values live",
+      "answer": "Unchanged: localStorage under the existing audioVisualizer.* keys through storage.ts and enhancedGraphicsStore.",
+      "rationale": "storage.ts and enhancedGraphicsStore.ts own the keys; visualizers read them."
+    },
+    {
+      "id": "D5",
+      "decided_by": "planner-assumption",
+      "question": "Which UX guidance to follow",
+      "answer": "Group related settings under a heading in a contained surface, most-used first; 1-3 word labels with the control on the same row; short helper text below; progressive disclosure for advanced items (only when it hides 3 or more items).",
+      "rationale": "Android settings guidelines, Carbon forms pattern, NN/g on grouping with white space, WooCommerce settings guidelines."
+    },
+    {
+      "id": "D6",
+      "question": "Is Advanced in the dialog justified under the 3+ items rule",
+      "answer": "Yes: NormalizeSettings holds several controls plus sync offset, so Advanced hides 3 or more controls. The Advanced summary shows a short hint naming timing so the sync setting stays findable.",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F4; keeps D5 consistent."
+    },
+    {
+      "id": "D7",
+      "question": "Rollout shape",
+      "answer": "One PR per release: PR 1 = S1+S2+S3 (landing and dialog), PR 2 = S4 (ControlPanel). Each PR runs the Update visual snapshots workflow once on its branch and its own full check suite; S4 is separable and can ship later.",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F2 and F9: baselines can only be regenerated on a PR branch, and landing value should not wait on the L-sized panel work."
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "Add two small presentational components (SettingsGroup, SettingRow) in app/components/ui and wrap the existing landing, dialog and ControlPanel content in them, moving advanced items into one native details.",
+      "approach": [
+        "Add SettingsGroup (bg-surface-2 rounded-ui container, h2 heading, optional footer slot) and SettingRow (label left, control right, one muted hint with id for aria-describedby, optional info details for long text) to app/components/ui.",
+        "LandingPage: replace the loose status line and centred toggle with one SettingsGroup 'Audio and graphics': status row (Not connected + primary Connect audio, or Active + Settings button) then an Enhanced graphics row. Left-aligned, between banner and grid.",
+        "EnhancedGraphicsToggle: render as a SettingRow (label 'Enhanced graphics', short hint, Badge kept); move the long description into the info disclosure; keep the description prop so the dancer panel still works.",
+        "ActiveSourcePanel: Normalize volume becomes a SettingRow; NormalizeSettings and SyncOffsetSetting move inside one collapsed details 'Advanced' (keeping their order and reset buttons); shorten help text, keep the ahead/behind guidance in SyncOffset info.",
+        "ControlPanel: swap its details sections and help text for SettingsGroup and SettingRow; control definitions untouched.",
+        "Update LandingPage, ActiveSourcePanel and ControlPanel tests and e2e selectors; regenerate visual snapshots via the workflow.",
+        "No store, storage.ts or AudioEngine changes, so AC5 holds by construction."
+      ],
+      "components": [
+        {
+          "name": "SettingsGroup",
+          "responsibility": "Bounded surface with heading and optional footer",
+          "location": "app/components/ui/SettingsGroup.tsx"
+        },
+        {
+          "name": "SettingRow",
+          "responsibility": "Label, control, hint and optional info disclosure on one row",
+          "location": "app/components/ui/SettingRow.tsx"
+        },
+        {
+          "name": "Landing settings area",
+          "responsibility": "Status row plus quick settings",
+          "location": "app/features/landing/LandingPage.tsx"
+        }
+      ],
+      "contracts": [
+        "SettingsGroup props: title, children, footer?",
+        "SettingRow props: label, hint?, info?, children (control), htmlFor?; generates the hint id and passes it for aria-describedby",
+        "EnhancedGraphicsToggle keeps its props; markup and labels change"
+      ],
+      "pros": [
+        "Smallest surface: two presentational components, no state or storage changes",
+        "One pattern across landing, dialog and panel",
+        "Keeps native details, so there is no new a11y machinery"
+      ],
+      "cons": [
+        "ControlPanel migration touches many tests",
+        "Landing has only about two quick settings, so the Advanced disclosure there is mostly empty and lives in the dialog",
+        "Working-tree edits in LandingPage.tsx may conflict"
+      ],
+      "risks": [
+        "Visual snapshot churn",
+        "Hidden info text may reduce discoverability of the sync guidance",
+        "Shared EnhancedGraphicsToggle regresses the dancer panel"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 3,
+        "ux": 3,
+        "reversibility": 4
+      },
+      "total": 3.95
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "Add a shared SettingsGroup/SettingsRow/SettingsDisclosure primitive set in app/components/ui, then rebuild the landing settings panel, Audio source dialog and ControlPanel on it so one tested pattern owns layout, a11y wiring and hint style.",
+      "approach": [
+        "Create SettingsGroup (surface card, heading via useId, role=group aria-labelledby), SettingsRow (label + control same row, optional one-line hint wired by aria-describedby, optional info toggle), SettingsDisclosure (native details/summary for Advanced) in ~/components/ui, with unit tests.",
+        "Extract a LandingSettings component: group 'Audio' (status row with primary Connect audio or active-source row opening the dialog) and group 'Graphics' (Enhanced graphics row, recommended Badge). LandingPage renders it between TitleBanner and grid.",
+        "Refactor EnhancedGraphicsToggle to render a SettingsRow (keeps aria-live status, description prop override, dancer panel reuse); long copy moves into an info disclosure.",
+        "Refactor ActiveSourcePanel: Normalize volume as a row; NormalizeSettings and SyncOffsetSetting move into one collapsed SettingsDisclosure 'Advanced' (keeps sync-after-normalize order, reset actions, ahead/behind guidance).",
+        "Refactor ControlPanel to map its existing sections/controls onto SettingsGroup/SettingsRow; controls config files untouched.",
+        "Update LandingPage, ActiveSourcePanel, ControlPanel tests and e2e selectors; add persistence regression tests per storage key; regenerate visual baselines via the workflow.",
+        "Verify axe on /, dialog and open panel; Lighthouse and size-limit."
+      ],
+      "components": [
+        {
+          "name": "SettingsGroup / SettingsRow / SettingsDisclosure",
+          "responsibility": "Shared layout, heading, hint and disclosure with built-in a11y wiring",
+          "location": "app/components/ui/Settings*.tsx"
+        },
+        {
+          "name": "LandingSettings",
+          "responsibility": "Landing composition of audio status and quick settings",
+          "location": "app/features/landing/LandingSettings.tsx"
+        },
+        {
+          "name": "Refactored consumers",
+          "responsibility": "Render existing controls through shared primitives",
+          "location": "EnhancedGraphicsToggle, ActiveSourcePanel, ControlPanel"
+        }
+      ],
+      "contracts": [
+        "SettingsRow props: label, hint?, info?, children (control), htmlFor/controlId; generates hint id and passes describedBy via render prop or cloneable id.",
+        "SettingsGroup props: heading, children, optional footer.",
+        "SettingsDisclosure props: summary, children, defaultOpen=false.",
+        "No change to AudioEngine, storage.ts or enhancedGraphicsStore APIs."
+      ],
+      "pros": [
+        "Single pattern enforces AC6 structurally, not by copy-paste",
+        "A11y wiring (labels, describedby, expanded state) tested once",
+        "Values stay in existing owners, so AC5 is untouched",
+        "Future settings are cheap and consistent"
+      ],
+      "cons": [
+        "Largest diff: touches landing, dialog, ControlPanel and many tests",
+        "New primitives add some bundle weight",
+        "ControlPanel refactor is the riskiest piece, with different control types"
+      ],
+      "risks": [
+        "ControlPanel control variety may strain the SettingsRow API",
+        "Native details styling and animation vary across browsers; keep motion-reduce",
+        "Visual baselines and e2e selectors churn",
+        "Uncommitted LandingPage.tsx edits may conflict with the extraction"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 2,
+        "ux": 4,
+        "reversibility": 4
+      },
+      "total": 3.35
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "experience",
+      "summary": "One shared SettingsGroup/SettingRow kit renders a headed 'Settings' card on the landing page (status row, then Enhanced graphics), with advanced tuning behind a native Advanced disclosure, and the same kit restyles the Audio source dialog and ControlPanel.",
+      "approach": [
+        "Add SettingsGroup (heading, bg-surface-1 rounded-ui container, optional Advanced details) and SettingRow (short label left, control right, one muted hint linked by aria-describedby, optional info disclosure) in app/components/ui.",
+        "Landing: one 'Settings' card under the banner. Row 1 status: not connected shows a muted dot, 'No audio' and primary 'Connect audio'; active shows 'Audio on' plus 'Audio settings' button. Row 2 'Enhanced graphics' switch, Recommended badge, one-line hint; long copy moves to an info disclosure.",
+        "Stack rows full width at 375px: label and hint on top, control beneath only when it cannot fit; left aligned, 44px targets.",
+        "Dialog: ActiveSourcePanel shows source, meter and 'Normalize volume' as rows; normalize tuning and 'Visual timing' go inside one collapsed Advanced details (reset buttons unchanged, ahead/behind guidance in the info disclosure).",
+        "ControlPanel: render its sections, rows, hints and footer through the same components; controls config files untouched.",
+        "Keep live regions: aria-live status stays, disclosure uses native details/summary, chevron rotation honours motion-reduce.",
+        "Update tests, e2e selectors and regenerate visual baselines via the workflow."
+      ],
+      "components": [
+        {
+          "name": "SettingsGroup",
+          "responsibility": "Headed surfaced container with optional Advanced disclosure",
+          "location": "app/components/ui/SettingsGroup"
+        },
+        {
+          "name": "SettingRow",
+          "responsibility": "Label, control, hint and info layout with ids for aria",
+          "location": "app/components/ui/SettingRow"
+        },
+        {
+          "name": "LandingSettings",
+          "responsibility": "Status row plus quick settings composition",
+          "location": "app/features/landing/LandingSettings.tsx"
+        },
+        {
+          "name": "Panel adopters",
+          "responsibility": "Use kit in dialog and ControlPanel",
+          "location": "ActiveSourcePanel.tsx, SyncOffsetSetting.tsx, ControlPanel.tsx"
+        }
+      ],
+      "contracts": [
+        "SettingsGroup props: title, children, advanced?: ReactNode",
+        "SettingRow props: label, hint?, info?, children (control), htmlFor?",
+        "EnhancedGraphicsToggle drops its own Section, keeps the switch name /Enhanced graphics/ and status text"
+      ],
+      "pros": [
+        "Clear hierarchy, status first, fewer words",
+        "One pattern across landing, dialog and panel",
+        "Native disclosure is accessible without new dependencies"
+      ],
+      "cons": [
+        "Touches many files and tests",
+        "Dancer panel shares EnhancedGraphicsToggle so it changes too",
+        "ControlPanel restyle is the largest slice"
+      ],
+      "risks": [
+        "Uncommitted LandingPage edits conflict",
+        "Reworded labels break e2e selectors",
+        "Visual baseline churn",
+        "Advanced hiding only two items contradicts the 3+ guidance"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 3.5
+    },
+    {
+      "id": "O4",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "Hybrid of O2 and O3: O2's tested primitive set (SettingsGroup, SettingRow, SettingsDisclosure) and LandingSettings extraction, with O3's landing UX (one headed Settings card, status row first, mobile stacking, 44px targets, info disclosures for long copy), applied to the landing, the Audio source dialog and ControlPanel in separate slices.",
+      "approach": [
+        "Add SettingsGroup (surfaced bg-surface-1 rounded-ui card, heading via useId, role=group aria-labelledby, optional footer), SettingRow (1-3 word label left, control right, one muted hint wired with aria-describedby, optional info disclosure for long text, stacks below sm) and SettingsDisclosure (native details/summary, closed by default, chevron rotation off under motion-reduce) in ~/components/ui with unit tests.",
+        "Extract LandingSettings: one 'Settings' card between TitleBanner and the grid, max width aligned with the grid padding. Row 1 audio status: muted dot plus 'No audio' and a primary 'Connect audio', or a success dot plus 'Audio on' and an 'Audio settings' button that opens the dialog. Row 2 'Enhanced graphics' switch with the Recommended badge and a one-line hint; the long explanation moves to an info disclosure.",
+        "EnhancedGraphicsToggle renders through SettingRow; keeps its description prop, aria-live status and the accessible name matching /Enhanced graphics/, so the dancer panel and its e2e specs keep working.",
+        "ActiveSourcePanel: source and meter on top, 'Normalize volume' as a row, then one collapsed SettingsDisclosure 'Advanced' holding NormalizeSettings and SyncOffsetSetting in that order, reset actions unchanged, ahead/behind guidance kept in the sync info text.",
+        "ControlPanel: render each section as a SettingsDisclosure-styled group and each control as a SettingRow (range value and per-row reset kept in the control slot); footer buttons and stats checkboxes become a footer row; controls config files untouched.",
+        "No change to AudioEngine, storage.ts or enhancedGraphicsStore; add a persistence regression test per affected key.",
+        "Each slice updates its own unit and e2e tests; the last slice regenerates visual baselines and runs size and lighthouse."
+      ],
+      "components": [
+        {
+          "name": "SettingsGroup / SettingRow / SettingsDisclosure",
+          "responsibility": "Shared settings layout, hint and disclosure with built-in a11y wiring",
+          "location": "app/components/ui/"
+        },
+        {
+          "name": "LandingSettings",
+          "responsibility": "Landing settings card: audio status row and quick settings",
+          "location": "app/features/landing/LandingSettings.tsx"
+        },
+        {
+          "name": "EnhancedGraphicsToggle",
+          "responsibility": "Enhanced graphics row reused by landing and dancer panel",
+          "location": "app/components/EnhancedGraphicsToggle/"
+        },
+        {
+          "name": "ActiveSourcePanel",
+          "responsibility": "Dialog body with Advanced disclosure",
+          "location": "app/features/audio/components/"
+        },
+        {
+          "name": "ControlPanel",
+          "responsibility": "Visualizer settings panel rendered with shared rows",
+          "location": "app/components/ControlPanel/"
+        }
+      ],
+      "contracts": [
+        "SettingsGroup props: title, children, footer?",
+        "SettingRow props: label, hint?, info?, controlId?, children as a render function receiving the hint id for aria-describedby or a node",
+        "SettingsDisclosure props: summary, children, defaultOpen = false",
+        "EnhancedGraphicsToggle keeps its props and the /Enhanced graphics/ switch name and status text"
+      ],
+      "pros": [
+        "One tested pattern enforces AC6 structurally",
+        "Best landing UX: status first, fewer words, mobile-ready",
+        "Sliced so landing ships value before the riskier ControlPanel work",
+        "No storage or engine change"
+      ],
+      "cons": [
+        "Large overall diff across many tests",
+        "ControlPanel adoption remains the riskiest slice"
+      ],
+      "risks": [
+        "ControlPanel control variety strains SettingRow",
+        "Visual baseline and e2e selector churn",
+        "Conflict with uncommitted LandingPage.tsx edits"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 4.05
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O4",
+  "decision_rationale": "All three ideator options converge on the same shared settings kit, so the choice is about structure and UX detail. O4 takes O2's three tested primitives and the LandingSettings extraction (a11y wiring tested once, AC6 enforced by structure) and O3's landing experience (status-first card, mobile stacking, info disclosures), and slices the ControlPanel work last so the landing improvement can be verified first. O1 is cheaper but leaves the landing UX underspecified and has no separate disclosure primitive.",
+  "design": {
+    "overview": "Introduce three presentational settings primitives in app/components/ui and use them everywhere settings appear. The landing page gets one headed Settings card between the banner and the cards (audio status row first, Enhanced graphics second, long help behind info disclosures). The Audio source dialog shows normalize as a row and puts normalize tuning and sync offset in a collapsed Advanced disclosure. ControlPanel renders its existing sections and controls through the same rows. No setting behavior, default or storage changes.",
+    "components": [
+      {
+        "name": "SettingsGroup",
+        "responsibility": "Surfaced card with heading and role=group labelling, optional footer",
+        "location": "app/components/ui/SettingsGroup.tsx"
+      },
+      {
+        "name": "SettingRow",
+        "responsibility": "Label, control, one hint (aria-describedby), optional info disclosure; stacks below sm",
+        "location": "app/components/ui/SettingRow.tsx"
+      },
+      {
+        "name": "SettingsDisclosure",
+        "responsibility": "Native details/summary disclosure for Advanced and panel sections",
+        "location": "app/components/ui/SettingsDisclosure.tsx"
+      },
+      {
+        "name": "LandingSettings",
+        "responsibility": "Landing settings card composition",
+        "location": "app/features/landing/LandingSettings.tsx"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "Settings primitives API",
+        "kind": "component props",
+        "definition": "Frozen before S1. SettingsGroup {title: ReactNode, children, footer?, variant?: 'card' | 'flush'} where 'flush' drops the surface and padding for use inside the already-surfaced ControlPanel. SettingRow {label: ReactNode, controlId?: string, hint?: ReactNode, info?: ReactNode, value?: ReactNode, action?: ReactNode, stacked?: boolean, children: ReactNode}; the row renders the hint with id `${controlId}-hint` and controls set aria-describedby to that id; value and action slots hold the range value and the reset IconButton (visibility toggled, not removed); stacking is the explicit stacked prop or a container query, never the viewport sm breakpoint. SettingsDisclosure {summary: ReactNode, summaryExtra?: ReactNode, open?: boolean, onToggle?: (open: boolean) => void, defaultOpen?: boolean, kind: 'section' | 'advanced' | 'info'}; it renders data-settings-disclosure={kind} so e2e helpers can open only sections and Advanced. Info disclosures inside rows use SettingsDisclosure kind 'info'. Control definitions get no hint field; ControlPanel rows render without hints."
+      },
+      {
+        "id": "C2",
+        "name": "EnhancedGraphicsToggle compatibility",
+        "kind": "component props",
+        "definition": "Props unchanged (status?, className?, description?). description replaces the one-line hint; when description is passed the info disclosure is omitted. The toggle renders a SettingRow; callers outside a SettingsGroup (dancer panel header) get a flush SettingsGroup wrapper inside the toggle. Switch accessible name still matches /Enhanced graphics/ and the aria-live status strings are unchanged."
+      }
+    ],
+    "data": "No data change. Values stay in localStorage under audioVisualizer.source, .normalize, .normalizeSettings, .syncOffsetMs (storage.ts, AudioEngine) and audioVisualizer.enhancedGraphics (enhancedGraphicsStore).",
+    "ux": "Settings card left-aligned, same horizontal padding as the grid. Labels 1-3 words, one muted hint line, longer text behind an info toggle closed by default. Status row uses a coloured dot plus text (never colour alone) and keeps a fixed height so it does not shift when capture resumes. Primary action Connect audio when idle. Advanced collapsed by default with a hint naming normalize tuning and timing. Landing rows stack label over control below sm; ControlPanel uses the flush group and stacks rows via the stacked prop where a control needs full width; the tallest panel must fit at a 1280x720 viewport. Touch targets at least 44px on the landing card.",
+    "accessibility": "role=group with aria-labelledby on groups; every control labelled and described; native details give expanded state; focus order follows visual order; motion-reduce disables chevron and transitions; axe checks on /, the dialog and an open ControlPanel.",
+    "security_privacy": "None: no new data, network or storage.",
+    "observability": "None needed; console stays clean in e2e fixtures.",
+    "rollout": "Two PRs, both titled as feat (minor bump). PR 1 = S1, S2, S3 and S5 for landing and dialog; PR 2 = S4 and S5 for ControlPanel. On each PR branch run the Update visual snapshots workflow once after the code is final, review the images, push an empty commit to rerun checks. Never push to main directly. Revert with git revert of the merge commit; no data to migrate."
+  },
+  "test_strategy": {
+    "unit": "Specs for SettingsGroup (card and flush), SettingRow (labelling, hint id, value and action slots, stacked), SettingsDisclosure (controlled and uncontrolled, summaryExtra, data attribute); LandingSettings in both audio states, in-place update when capture starts, word-count metric; EnhancedGraphicsToggle with and without description and in a dancer-style header; ActiveSourcePanel Advanced closed by default with sync after normalize and SyncOffsetSetting no longer its own details; persistence tests for audioVisualizer.normalize, .normalizeSettings, .syncOffsetMs and .enhancedGraphics through the new UI; ControlPanel rows for range, select, color and checkbox with reset and changed badge.",
+    "integration": "renderWithProviders for LandingPage with injected engine: Connect audio opens the dialog; toggling Enhanced graphics updates the store.",
+    "e2e": "Update audio-source, a11y, enhanced-graphics, trio-enhanced-graphics, cubes-enhanced, bass-ink-enhanced, cursor and controls specs and the helpers e2e/visualizers.ts (open only data-settings-disclosure section/advanced) and e2e/cursorSweep.ts; axe on each surface in the slice that changes it; a 375px landing screenshot; regenerate and review landing.png, audio-source-dialog.png and settings-panel baselines.",
+    "manual": "npm run dev: landing at desktop and 375px, both audio states and a refresh with a saved device, the dialog Advanced section, the dancer panel's Enhanced graphics row, two visualizer panels including the longest at 1280x720; watch the console.",
+    "non_functional": "npm run size and npm run lighthouse pass without raising budgets; coverage >= 95%."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "ControlPanel's control types (range with value, select, checkbox, color, per-row reset) do not fit SettingRow cleanly.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "SettingRow takes the control as children so ControlInput, value and reset render inside it unchanged; do ControlPanel last."
+    },
+    {
+      "id": "K2",
+      "description": "Reworded labels break e2e selectors and visual baselines.",
+      "likelihood": "high",
+      "impact": "low",
+      "mitigation": "Keep accessible names of Enhanced graphics, Connect audio, Audio settings, Done and Choose a different source where possible; update specs in each slice; regenerate baselines once at the end."
+    },
+    {
+      "id": "K3",
+      "description": "Uncommitted LandingPage.tsx edits conflict with the LandingSettings extraction.",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Commit or stash the working-tree edits before starting; S2 starts from the working tree."
+    },
+    {
+      "id": "K4",
+      "description": "Hiding sync guidance behind Advanced makes it harder to find for returning users with late audio (two clicks instead of one).",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Remove SyncOffsetSetting's own details so it is one click deep; the Advanced summary hint names timing; a unit test asserts the hint text."
+    },
+    {
+      "id": "K5",
+      "description": "ControlPanel gets taller or cramped at 340px once rows gain structure.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Flush group variant, no hints on control definitions, stacked prop only where needed, manual check of the longest panel at 1280x720."
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Settings primitives",
+      "objective": "Freeze C1 and add SettingsGroup (card and flush), SettingRow and SettingsDisclosure with unit tests, including a prototype ControlPanel-style row (range with value and reset, select, color, checkbox) as a test, and export them from ~/components/ui.",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC7"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "app/components/ui/SettingsGroup.tsx",
+        "app/components/ui/SettingRow.tsx",
+        "app/components/ui/SettingsDisclosure.tsx",
+        "app/components/ui/index.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Landing settings card",
+      "objective": "Extract LandingSettings with the status row and Enhanced graphics row; refactor EnhancedGraphicsToggle onto SettingRow per C2; update landing and toggle unit and e2e tests; axe on /.",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC5",
+        "AC7"
+      ],
+      "contracts": [
+        "C1",
+        "C2"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/landing/LandingSettings.tsx",
+        "app/features/landing/LandingSettings.test.tsx",
+        "app/features/landing/LandingPage.tsx",
+        "app/features/landing/LandingPage.test.tsx",
+        "app/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle.tsx",
+        "app/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle.test.tsx",
+        "app/components/EnhancedGraphicsToggle/strings.ts",
+        "e2e/enhanced-graphics.spec.ts",
+        "e2e/trio-enhanced-graphics.spec.ts",
+        "e2e/a11y.spec.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Audio source dialog Advanced",
+      "objective": "Render normalize as a SettingRow; remove SyncOffsetSetting's own details wrapper and place NormalizeSettings and the sync row inside one collapsed Advanced SettingsDisclosure with a timing hint; shorten copy; persistence tests for the normalize and sync keys; axe on the dialog.",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC4",
+        "AC5",
+        "AC7"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/audio/components/ActiveSourcePanel.tsx",
+        "app/features/audio/components/ActiveSourcePanel.test.tsx",
+        "app/features/audio/components/SyncOffsetSetting.tsx",
+        "app/features/audio/components/SyncOffsetSetting.test.tsx",
+        "app/features/audio/components/NormalizeSettings.tsx",
+        "e2e/audio-source.spec.ts"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "ControlPanel adoption",
+      "objective": "Render ControlPanel sections as controlled SettingsDisclosure kind section (changed badge in summaryExtra) inside a flush group and controls as SettingRows (value and reset in their slots); update the e2e helpers to open only section and Advanced disclosures; axe on an open panel; fits at 1280x720. Separable: ships as its own PR.",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC6",
+        "AC7",
+        "AC9"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R1",
+      "size": "L",
+      "draft_paths": [
+        "app/components/ControlPanel/ControlPanel.tsx",
+        "app/components/ControlPanel/ControlPanel.module.css",
+        "app/components/ControlPanel/ControlPanel.test.tsx",
+        "e2e/visualizers.ts",
+        "e2e/cursorSweep.ts",
+        "e2e/controls.spec.ts",
+        "e2e/cursor.spec.ts"
+      ]
+    },
+    {
+      "id": "S5",
+      "title": "Full verification and baselines",
+      "objective": "Per PR: run the whole check suite, size and lighthouse, then run the Update visual snapshots workflow once on the PR branch and review the landing, dialog and settings-panel images.",
+      "depends_on": [
+        "S2",
+        "S3",
+        "S4"
+      ],
+      "acceptance_refs": [
+        "AC7",
+        "AC8",
+        "AC9"
+      ],
+      "contracts": [],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "e2e/a11y.spec.ts",
+        "e2e/visual.spec.ts"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Should the uncommitted LandingPage.tsx working-tree edits be committed first or folded into S2?",
+      "owner": "user",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 1,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "high",
+        "area": "design",
+        "finding": "C1 cannot express what ControlPanel needs, so S4 and AC6 will force an API change after S2/S3 already depend on C1. ControlPanel.tsx keeps section open state in the parent (open={openSections.has(name)} plus onToggle) and puts a 'N changed' Badge inside the summary. It also renders a per-row range value and a reset IconButton whose visibility is toggled (not removed) to keep the layout stable, and the label uses htmlFor=definition.key. SettingsDisclosure {summary, children, defaultOpen} has no open/onToggle and no summary-extra slot. SettingRow {label, hint?, info?, controlId?, children} has no slot for value or reset. The contract also disagrees with itself: C1 says plain children, O4 says a render function receiving the hint id. Control definitions have no hint field, so 'hints' in AC6 has nothing to render in ControlPanel.",
+        "suggestion": "Before S1, freeze C1 with: SettingsDisclosure {summary: ReactNode, open?, onToggle?, defaultOpen}; SettingRow {value?, action?, children as ReactNode with a documented controlId/hint-id convention}. Pick one children form. Prototype a ControlPanel row (range, select, color, checkbox) against it in S1 as a unit test, or reduce AC6 to 'same heading, spacing and label style'.",
+        "resolution": "Fixed: C1 frozen with value, action, stacked, summaryExtra, controlled open/onToggle, kind and one children form; control definitions get no hint field; S1 prototypes a ControlPanel row in tests."
+      },
+      {
+        "id": "F2",
+        "severity": "high",
+        "area": "delivery",
+        "finding": "Visual baselines are regenerated only by the 'Update visual snapshots' workflow, which runs on the PR branch (AGENTS.md; the git log has 'Update visual snapshots' commits). Pushes to main deploy to production. The plan regenerates baselines only in S5, but rollout offers 'a stack of PRs per slice'. S2 changes landing.png, S3 changes audio-source-dialog.png, and S4 changes the per-visualizer settings-panel baselines. Each of those PRs fails e2e:visual in CI until its baselines are updated. S5 also lists only a11y.spec.ts and visual.spec.ts as paths, while S2/S3/S4 each claim to update their own e2e specs.",
+        "suggestion": "Choose one rollout. Either a single PR where S5 runs the workflow once, or one baseline regeneration per slice PR. State this in rollout and in each slice's definition of done. Drop the 'stack of PRs' wording otherwise.",
+        "resolution": "Fixed: rollout is two PRs (S1-S3, then S4), each running the snapshot workflow once on its branch (D7, S5)."
+      },
+      {
+        "id": "F3",
+        "severity": "high",
+        "area": "acceptance",
+        "finding": "Shared e2e helpers are not in any slice's draft_paths and will break or change meaning. e2e/visualizers.ts openAllSections clicks every 'details:not([open]) > summary' until none remain, and it is used by visual, cursor, controls and trio specs. The plan adds native <details> for info disclosures inside every SettingRow, plus Advanced and section disclosures. The helper will therefore open all info text, so the settings-panel baselines show every long hint (defeating the 'fewer words' goal in the visuals) and the loop never ends if any summary is not toggleable. cursorSweep.ts also lists 'summary' for cursor checks, and the new summaries/chevrons must pass it. S4 draft_paths include only ControlPanel files and the unit test.",
+        "suggestion": "Add e2e/visualizers.ts, e2e/cursorSweep.ts, e2e/controls.spec.ts and e2e/visual.spec.ts to S2/S4 paths. Make the helper open only section disclosures (for example a data attribute on SettingsDisclosure), not info toggles. Add an AC for 'info text closed by default in panel baselines'.",
+        "resolution": "Fixed: e2e/visualizers.ts, cursorSweep.ts, controls and cursor specs added to S4; disclosures carry data-settings-disclosure and the helper opens only section/advanced; new AC9."
+      },
+      {
+        "id": "F4",
+        "severity": "medium",
+        "area": "design",
+        "finding": "AC4 and S3 put SyncOffsetSetting inside a collapsed Advanced disclosure, but SyncOffsetSetting.tsx is already a <details> with summary 'Sync'. The plan never says to remove it, so the dialog gets nested disclosures: Advanced, then Sync, then Visual timing. The existing tests (SyncOffsetSetting.test.tsx and ActiveSourcePanel.test.tsx ~L127) click 'Sync' to open it. Separately, D5 says an Advanced disclosure is warranted 'only when it hides 3 or more items', and the plan hides two (normalize tuning, sync). O3 flagged that contradiction and the chosen design leaves it unresolved. For the returning power user, the sync guidance for late audio (docs/agents/capture-delay.md) is now two or three clicks deep. K4 rates this 'low', but it is the main behaviour regression for that user.",
+        "suggestion": "State that SyncOffsetSetting's own details wrapper is removed and its content becomes a SettingRow inside Advanced. Update the 'Sync' click in the tests. Either justify Advanced against D5 (NormalizeSettings has several controls) or keep sync visible. Raise K4's likelihood and keep the hint on the Advanced summary, with a test.",
+        "resolution": "Fixed: S3 removes SyncOffsetSetting's own details; D6 justifies Advanced under 3+; K4 raised to medium with a tested timing hint."
+      },
+      {
+        "id": "F5",
+        "severity": "medium",
+        "area": "design",
+        "finding": "C2 says EnhancedGraphicsToggle 'keeps its props', but the `description` prop semantics become ambiguous. Today it replaces the single visible aria-describedby text, and the dancer panel passes it. The new design has a one-line hint plus an info disclosure with long copy. Nothing says which one the override replaces. The toggle also drops its Section (sectionTitle) and becomes a SettingRow, but SettingRow needs a parent SettingsGroup for heading and spacing. Where the dancer panel renders it (ControlPanel `header`, outside the sections) there is no group. The toggle is shared by the landing page and the dancer, so the regression risk sits with the landing change (S2), and the unit and e2e specs for it (EnhancedGraphicsToggle.test.tsx, enhanced-graphics.spec.ts, trio-enhanced-graphics.spec.ts) are not in S2 draft_paths.",
+        "suggestion": "Add to C2: description replaces the hint line, and the info is omitted when description is passed. Add a dancer panel render of the toggle (header slot) as an S2 test. Add the toggle's test and e2e specs to S2 paths.",
+        "resolution": "Fixed: C2 defines description as replacing the hint and omitting info, adds a flush wrapper for the dancer header; toggle specs added to S2."
+      },
+      {
+        "id": "F6",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "The success metric 'visible words ... drop by at least half ... (counted in the landing visual baseline)' cannot be observed. The baseline is a PNG, and no test or script counts words. AC3 ('at most one muted hint line', '1-3 word label') and AC1 ('no settings text sits loose') have no stated assertion either, and AC1 at 375px is not covered by any listed e2e project or viewport. AC7 'axe reports no serious violations' on the dialog and open panel is only listed under S5, so a11y regressions surface at the end rather than in S2 to S4.",
+        "suggestion": "Replace the metric with a unit test that counts words in LandingSettings text versus a recorded current count. Add a 375px landing screenshot or layout assertion. Run axe for each surface in the slice that changes it.",
+        "resolution": "Fixed: metric is now a unit word-count test; 375px landing screenshot added; axe runs in each slice."
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "design",
+        "finding": "ControlPanel is a position:fixed, 340px, overflow-y:auto overlay on top of a canvas, styled in ControlPanel.module.css (glassy panel, max-height calc(100vh - 24px)). S4 says to render it with a 'bg-surface-1 rounded-ui card' SettingsGroup, but a card inside an already surfaced panel gives double surfaces and extra padding. Panel height is the stated constraint ('so the panel stays short'), and adding row hints and info toggles adds vertical space for panels with many controls. ControlPanel.module.css is listed in S4, but nothing says how rows with a 340px width interact with the 'stack label over control below sm' rule. That rule is viewport-based, so at 340px on desktop the panel never stacks while controls like selects and ranges squeeze.",
+        "suggestion": "Give SettingsGroup a 'flush' or 'plain' variant for use inside the panel, and make row stacking a container query or explicit prop, not the sm breakpoint. Add a check that the tallest panel still fits at 720p height.",
+        "resolution": "Fixed: flush variant, stacked prop instead of the sm breakpoint in the panel, 1280x720 fit check, K5."
+      },
+      {
+        "id": "F8",
+        "severity": "low",
+        "area": "assumption",
+        "finding": "The constraint, K3 and Q1 treat LandingPage.tsx as having uncommitted local edits ('implementation starts from the user's working tree, not main'), but the context brief admits it could not see a diff (no shell) and the session git status is clean on main. The premise is unverified and probably stale, yet it drives a constraint, a risk and an open question, and tells the implementer to start from a possibly different base.",
+        "suggestion": "Drop the constraint and Q1, or verify with git status/diff at implementation start and record the result. Keep base_revision 5ff8b1b as the starting point.",
+        "resolution": "Accepted with change: the session git status does show LandingPage.tsx modified, so the constraint stays but now says to check git diff at start and base on 5ff8b1b plus that diff."
+      },
+      {
+        "id": "F9",
+        "severity": "low",
+        "area": "problem",
+        "finding": "The problem statement is the landing page ('words floating in space', 'not at home'), but D1 widened scope to the dialog and the ControlPanel, and S4 is L-sized with the most test and baseline churn (about 40 settings-panel baselines through VISUALIZERS_UNDER_TEST). No criterion or slice says the landing change can ship without S3/S4. The plan only says 'landing ships value first'. D5 (the UX guidance, a planner-assumption) cites sources, but the brief says the requested UX research was not covered. evidence is [].",
+        "suggestion": "Mark S4 as separable and independently shippable, with S2+S3 as the first release. Record the research sources in problem.evidence or note that D5 is assumed.",
+        "resolution": "Fixed: S4 is separable in its own PR (D7); research sources recorded in problem.evidence."
+      },
+      {
+        "id": "F10",
+        "severity": "low",
+        "area": "acceptance",
+        "finding": "AC2 covers only the connected and not-connected states. It omits the transient or failure state: LandingPage calls engine.resumeSavedSource() on mount and swallows errors, so the status row flips from 'No audio' to 'Audio on' after a refresh with a saved device. AC5 'persists under the same storage key' is asserted only by construction plus 'a persistence test per key', with no named test for the normalize and syncOffset keys through the new Advanced UI.",
+        "suggestion": "Add to AC2 that the row updates when capture starts or stops without a reload (aria-live or a stable layout, no jump). Name the persistence tests in S3's acceptance.",
+        "resolution": "Fixed: AC2 covers in-place update including silent resume; named persistence tests in S3 and the unit strategy."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "acce8586bb3279e0f7fcf3c0396db98a63dbb00e276085f80669f29264285e8e",
+    "cards": {
+      "O1": "556274abb8f065fb67111a49c80aaa4daca8e904947ed6f0032e48d5ae0151be",
+      "O2": "05582635d647ce26866d8d1c8054b717fab3ebc39ec2a418d0a869501a6ce6de",
+      "O3": "74aa0f0a4cc6031cf36f8bb5542ada0eea7c67d80e1d98ee4d777983577ab428"
+    },
+    "critic_sha256": "2aec015aa4aa11ce972cd30792c8d3a2cb6eef4fa5d5bedd6920befd506bea69",
+    "critic_basis": {
+      "chosen_option": "O4",
+      "risk": "R1",
+      "contracts_sha256": "2e531c10c1f9fc39",
+      "acs_sha256": "3e35b6539b5bf7ed"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "675284f0b8508757",
+      "base_revision": "5ff8b1b974340ada15e5907cf538ce989a696519",
+      "risk": "R1",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "Settings primitives API",
+          "kind": "component props",
+          "definition": "Frozen before S1. SettingsGroup {title: ReactNode, children, footer?, variant?: 'card' | 'flush'} where 'flush' drops the surface and padding for use inside the already-surfaced ControlPanel. SettingRow {label: ReactNode, controlId?: string, hint?: ReactNode, info?: ReactNode, value?: ReactNode, action?: ReactNode, stacked?: boolean, children: ReactNode}; the row renders the hint with id `${controlId}-hint` and controls set aria-describedby to that id; value and action slots hold the range value and the reset IconButton (visibility toggled, not removed); stacking is the explicit stacked prop or a container query, never the viewport sm breakpoint. SettingsDisclosure {summary: ReactNode, summaryExtra?: ReactNode, open?: boolean, onToggle?: (open: boolean) => void, defaultOpen?: boolean, kind: 'section' | 'advanced' | 'info'}; it renders data-settings-disclosure={kind} so e2e helpers can open only sections and Advanced. Info disclosures inside rows use SettingsDisclosure kind 'info'. Control definitions get no hint field; ControlPanel rows render without hints."
+        },
+        {
+          "id": "C2",
+          "name": "EnhancedGraphicsToggle compatibility",
+          "kind": "component props",
+          "definition": "Props unchanged (status?, className?, description?). description replaces the one-line hint; when description is passed the info disclosure is omitted. The toggle renders a SettingRow; callers outside a SettingsGroup (dancer panel header) get a flush SettingsGroup wrapper inside the toggle. Switch accessible name still matches /Enhanced graphics/ and the aria-live status strings are unchanged."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Settings primitives: Freeze C1 and add SettingsGroup (card and flush), SettingRow and SettingsDisclosure with unit tests, including a prototype ControlPanel-style row (range with value and reset, select, color, checkbox) as a test, and export them from ~/components/ui.",
+          "dependencies": [],
+          "base_revision": "5ff8b1b974340ada15e5907cf538ce989a696519",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/components/ui/SettingsGroup.tsx",
+            "app/components/ui/SettingRow.tsx",
+            "app/components/ui/SettingsDisclosure.tsx",
+            "app/components/ui/index.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Settings primitives API (component props): Frozen before S1. SettingsGroup {title: ReactNode, children, footer?, variant?: 'card' | 'flush'} where 'flush' drops the surface and padding for use inside the already-surfaced ControlPanel. SettingRow {label: ReactNode, controlId?: string, hint?: ReactNode, info?: ReactNode, value?: ReactNode, action?: ReactNode, stacked?: boolean, children: ReactNode}; the row renders the hint with id `${controlId}-hint` and controls set aria-describedby to that id; value and action slots hold the range value and the reset IconButton (visibility toggled, not removed); stacking is the explicit stacked prop or a container query, never the viewport sm breakpoint. SettingsDisclosure {summary: ReactNode, summaryExtra?: ReactNode, open?: boolean, onToggle?: (open: boolean) => void, defaultOpen?: boolean, kind: 'section' | 'advanced' | 'info'}; it renders data-settings-disclosure={kind} so e2e helpers can open only sections and Advanced. Info disclosures inside rows use SettingsDisclosure kind 'info'. Control definitions get no hint field; ControlPanel rows render without hints."
+          ],
+          "acceptance": [
+            "AC7: Given keyboard-only and screen-reader use, when navigating the landing settings, the dialog and the ControlPanel, then every control is reachable in visual order with an accessible name and description, disclosures announce expanded state, and axe reports no serious violations"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "Landing settings card: Extract LandingSettings with the status row and Enhanced graphics row; refactor EnhancedGraphicsToggle onto SettingRow per C2; update landing and toggle unit and e2e tests; axe on /.",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "5ff8b1b974340ada15e5907cf538ce989a696519",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/landing/LandingSettings.tsx",
+            "app/features/landing/LandingSettings.test.tsx",
+            "app/features/landing/LandingPage.tsx",
+            "app/features/landing/LandingPage.test.tsx",
+            "app/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle.tsx",
+            "app/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle.test.tsx",
+            "app/components/EnhancedGraphicsToggle/strings.ts",
+            "e2e/enhanced-graphics.spec.ts",
+            "e2e/trio-enhanced-graphics.spec.ts",
+            "e2e/a11y.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Settings primitives API (component props): Frozen before S1. SettingsGroup {title: ReactNode, children, footer?, variant?: 'card' | 'flush'} where 'flush' drops the surface and padding for use inside the already-surfaced ControlPanel. SettingRow {label: ReactNode, controlId?: string, hint?: ReactNode, info?: ReactNode, value?: ReactNode, action?: ReactNode, stacked?: boolean, children: ReactNode}; the row renders the hint with id `${controlId}-hint` and controls set aria-describedby to that id; value and action slots hold the range value and the reset IconButton (visibility toggled, not removed); stacking is the explicit stacked prop or a container query, never the viewport sm breakpoint. SettingsDisclosure {summary: ReactNode, summaryExtra?: ReactNode, open?: boolean, onToggle?: (open: boolean) => void, defaultOpen?: boolean, kind: 'section' | 'advanced' | 'info'}; it renders data-settings-disclosure={kind} so e2e helpers can open only sections and Advanced. Info disclosures inside rows use SettingsDisclosure kind 'info'. Control definitions get no hint field; ControlPanel rows render without hints.",
+            "C2 EnhancedGraphicsToggle compatibility (component props): Props unchanged (status?, className?, description?). description replaces the one-line hint; when description is passed the info disclosure is omitted. The toggle renders a SettingRow; callers outside a SettingsGroup (dancer panel header) get a flush SettingsGroup wrapper inside the toggle. Switch accessible name still matches /Enhanced graphics/ and the aria-live status strings are unchanged."
+          ],
+          "acceptance": [
+            "AC1: Given the landing page at desktop and 375px widths, when it first renders, then the audio status and quick settings appear inside one surfaced container with a visible heading and left-aligned rows, between the title banner and the card grid, and no settings text sits loose on the page background",
+            "AC2: Given the landing page with no audio captured, and again with audio capturing, when it renders, then the status row shows a not-connected state with a primary Connect audio action, or the active-source state with an action that opens the Audio source dialog; when capture starts or stops (including the silent resume of a saved device on mount) the row updates in place without a reload and without shifting the layout",
+            "AC3: Given the landing settings area, when it renders, then each row shows a 1-3 word label with its control on the same row and at most one muted hint line; longer explanations are visible only after the user opens an info or Advanced disclosure",
+            "AC5: Given any setting changed from the landing page, dialog or panel, when the page reloads, then the value persists under the same storage key as before and visualizers read the same value",
+            "AC7: Given keyboard-only and screen-reader use, when navigating the landing settings, the dialog and the ControlPanel, then every control is reachable in visual order with an accessible name and description, disclosures announce expanded state, and axe reports no serious violations"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Audio source dialog Advanced: Render normalize as a SettingRow; remove SyncOffsetSetting's own details wrapper and place NormalizeSettings and the sync row inside one collapsed Advanced SettingsDisclosure with a timing hint; shorten copy; persistence tests for the normalize and sync keys; axe on the dialog.",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "5ff8b1b974340ada15e5907cf538ce989a696519",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/audio/components/ActiveSourcePanel.tsx",
+            "app/features/audio/components/ActiveSourcePanel.test.tsx",
+            "app/features/audio/components/SyncOffsetSetting.tsx",
+            "app/features/audio/components/SyncOffsetSetting.test.tsx",
+            "app/features/audio/components/NormalizeSettings.tsx",
+            "e2e/audio-source.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Settings primitives API (component props): Frozen before S1. SettingsGroup {title: ReactNode, children, footer?, variant?: 'card' | 'flush'} where 'flush' drops the surface and padding for use inside the already-surfaced ControlPanel. SettingRow {label: ReactNode, controlId?: string, hint?: ReactNode, info?: ReactNode, value?: ReactNode, action?: ReactNode, stacked?: boolean, children: ReactNode}; the row renders the hint with id `${controlId}-hint` and controls set aria-describedby to that id; value and action slots hold the range value and the reset IconButton (visibility toggled, not removed); stacking is the explicit stacked prop or a container query, never the viewport sm breakpoint. SettingsDisclosure {summary: ReactNode, summaryExtra?: ReactNode, open?: boolean, onToggle?: (open: boolean) => void, defaultOpen?: boolean, kind: 'section' | 'advanced' | 'info'}; it renders data-settings-disclosure={kind} so e2e helpers can open only sections and Advanced. Info disclosures inside rows use SettingsDisclosure kind 'info'. Control definitions get no hint field; ControlPanel rows render without hints."
+          ],
+          "acceptance": [
+            "AC4: Given the Audio source dialog with a source active, when it opens, then normalize tuning and sync offset are inside a collapsed Advanced disclosure, and opening it shows them with their reset actions working as before",
+            "AC5: Given any setting changed from the landing page, dialog or panel, when the page reloads, then the value persists under the same storage key as before and visualizers read the same value",
+            "AC7: Given keyboard-only and screen-reader use, when navigating the landing settings, the dialog and the ControlPanel, then every control is reachable in visual order with an accessible name and description, disclosures announce expanded state, and axe reports no serious violations"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "ControlPanel adoption: Render ControlPanel sections as controlled SettingsDisclosure kind section (changed badge in summaryExtra) inside a flush group and controls as SettingRows (value and reset in their slots); update the e2e helpers to open only section and Advanced disclosures; axe on an open panel; fits at 1280x720. Separable: ships as its own PR.",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "5ff8b1b974340ada15e5907cf538ce989a696519",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/components/ControlPanel/ControlPanel.tsx",
+            "app/components/ControlPanel/ControlPanel.module.css",
+            "app/components/ControlPanel/ControlPanel.test.tsx",
+            "e2e/visualizers.ts",
+            "e2e/cursorSweep.ts",
+            "e2e/controls.spec.ts",
+            "e2e/cursor.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Settings primitives API (component props): Frozen before S1. SettingsGroup {title: ReactNode, children, footer?, variant?: 'card' | 'flush'} where 'flush' drops the surface and padding for use inside the already-surfaced ControlPanel. SettingRow {label: ReactNode, controlId?: string, hint?: ReactNode, info?: ReactNode, value?: ReactNode, action?: ReactNode, stacked?: boolean, children: ReactNode}; the row renders the hint with id `${controlId}-hint` and controls set aria-describedby to that id; value and action slots hold the range value and the reset IconButton (visibility toggled, not removed); stacking is the explicit stacked prop or a container query, never the viewport sm breakpoint. SettingsDisclosure {summary: ReactNode, summaryExtra?: ReactNode, open?: boolean, onToggle?: (open: boolean) => void, defaultOpen?: boolean, kind: 'section' | 'advanced' | 'info'}; it renders data-settings-disclosure={kind} so e2e helpers can open only sections and Advanced. Info disclosures inside rows use SettingsDisclosure kind 'info'. Control definitions get no hint field; ControlPanel rows render without hints."
+          ],
+          "acceptance": [
+            "AC6: Given a visualizer's ControlPanel is open, when it renders, then its sections, rows, hints and footer use the same shared settings group and row components as the landing page (same heading style, row spacing, label column and hint style)",
+            "AC7: Given keyboard-only and screen-reader use, when navigating the landing settings, the dialog and the ControlPanel, then every control is reachable in visual order with an accessible name and description, disclosures announce expanded state, and axe reports no serious violations",
+            "AC9: Given the e2e helper that opens settings sections (openAllSections) on a visualizer panel, when the settings-panel visual baselines are captured, then only section and Advanced disclosures are opened (selected by a data attribute), info disclosures stay closed, and the helper terminates"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S5",
+          "objective": "Full verification and baselines: Per PR: run the whole check suite, size and lighthouse, then run the Update visual snapshots workflow once on the PR branch and review the landing, dialog and settings-panel images.",
+          "dependencies": [
+            "S2",
+            "S3",
+            "S4"
+          ],
+          "base_revision": "5ff8b1b974340ada15e5907cf538ce989a696519",
+          "worker_class": "builder",
+          "owned_paths": [
+            "e2e/a11y.spec.ts",
+            "e2e/visual.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [],
+          "acceptance": [
+            "AC7: Given keyboard-only and screen-reader use, when navigating the landing settings, the dialog and the ControlPanel, then every control is reachable in visual order with an accessible name and description, disclosures announce expanded state, and axe reports no serious violations",
+            "AC8: Given the full check suite, when run after the change, then format, lint, typecheck, test:coverage (>= 95%), build, size, lighthouse and test:e2e pass, with visual baselines regenerated and reviewed",
+            "AC9: Given the e2e helper that opens settings sections (openAllSections) on a visualizer panel, when the settings-panel visual baselines are captured, then only section and Advanced disclosures are opened (selected by a data attribute), info disclosures stay closed, and the helper terminates"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 1,
+    "lane_changes": []
+  }
+}
