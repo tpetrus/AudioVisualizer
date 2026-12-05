@@ -281,13 +281,15 @@ describe('apply', () => {
 });
 
 describe('boiler room', () => {
-    it('sets the room to the enhanced detail and leaves its tubes (and halo) untoned', () => {
+    it('sets the room to the enhanced detail with its halo, and leaves the tubes and halo untoned', () => {
         const { club, look } = setup();
-        club.room.setGlow('halo');
         expect(club.room.detail).toBe('standard');
+        expect(club.room.glow).toBe('none');
         expect(club.room.materials.tube.toneMapped).toBe(true);
         look.apply();
         expect(club.room.detail).toBe('enhanced');
+        // The halo is the enhanced glow (contracts Q1: no bloom pass).
+        expect(club.room.glow).toBe('halo');
         expect(club.room.materials.tube.toneMapped).toBe(false);
         expect(club.room.materials.halo?.toneMapped).toBe(false);
         look.dispose();
