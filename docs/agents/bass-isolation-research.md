@@ -52,6 +52,7 @@ All fields are read at one render time: the audio clock minus the display delay 
 | before | 400.13 kB gzipped (limit 400.5 kB) | |
 | after | 400.17 kB gzipped | the seam is not imported by any reader yet, so only the tracker accessors ship |
 | after S5 | 400.72 kB gzipped (limit raised to 401 kB) | BassPresence and its config in the hub; D28 allows the core +5 kB |
+| after S6b | 401.92 kB gzipped (limit raised to 402 kB) | cubes is the first reader to bundle BassSource and useBassSource |
 
 ## Legacy baseline
 
