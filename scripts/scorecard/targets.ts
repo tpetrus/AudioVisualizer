@@ -11,7 +11,9 @@ import type { ScenarioMeasures, TrackClass, TrackMeasures } from './types';
 
 // Version 10 (S4 of the bass isolation plan): adds the bass.* cells (BASS_METRICS) that measure the legacy bass signals on
 // the DJ-mix bass corpus and on tapped real sets with a .bass.json. No existing cell changed.
-export const TARGETS_VERSION = 10;
+// Version 11 (S5): adds the legacyNormalized pipelines of the bass cells (the kick layer, the bassline layer and the bump
+// weighted by the bass presence). No existing cell changed.
+export const TARGETS_VERSION = 11;
 
 // The hit share cells' relative tolerance (version 9): a live or offline share may be at most this share of its pre-hub
 // value below it, and never more than its absolute 0.05.

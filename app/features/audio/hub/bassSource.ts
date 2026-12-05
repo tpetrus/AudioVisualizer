@@ -14,8 +14,8 @@ import { audioHubLayers } from './layers/layerReader';
 import type { AudioHubLayersReader } from './layers/types';
 import type { AudioHubReader } from './types';
 
-// Contract C5 over the legacy signals only (slice S1): the hub's kick onsets, the layers' kick, bassline and low, the
-// hub's sub and kick bands and the gate-input bass. No reader uses it yet; it exists so readers can move to one seam
+// Contract C5 over the legacy signals only (slice S1): the hub's kick onsets, the layers' kick and bassline, the hub's
+// bass presence (S5; it was the layers' low until then), the hub's sub and kick bands and the gate-input bass. No reader uses it yet; it exists so readers can move to one seam
 // before any new analysis is built behind it.
 
 // The part of the rhythm tracker BassSource needs.
@@ -217,7 +217,7 @@ export class BassSource implements BassSourceProvider {
 
         frame.kickStrength = layers.kick;
         frame.bassEnv = layers.bassline;
-        frame.presence = layers.low;
+        frame.presence = snapshot.bassPresence;
         frame.lowEnd = hubLowEnd(snapshot.bands);
 
         // The hub read the pulse just now, as new as the audio: record it under the audio clock, then read it back at
