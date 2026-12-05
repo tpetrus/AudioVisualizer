@@ -14,6 +14,7 @@ import {
     type ScenarioTarget,
 } from './targets';
 import type { SetDirectorMeasure } from './engine/setDirector';
+import { bassCells, type BassTrackMeasure } from './bassCells';
 import { EXPECTED_TRACKS } from './tracks';
 import type { Scorecard, ScorecardCell, ScenarioMeasures, TrackClass, TrackMeasures } from './types';
 
@@ -29,6 +30,9 @@ export interface ScorecardInput {
     available: { track: string; hasBeats: boolean }[];
     // The advisory set-director measure of each track (see setDirectorCells); absent when it was not measured.
     setDirector?: SetDirectorMeasure[];
+    // The bass cells (contract C3): the labeled tracks measured, and the corpus mixes expected but not found. The cells are
+    // built only when this is given, so a caller that does not measure the bass has none.
+    bass?: { measures: BassTrackMeasure[]; missing: string[] };
 }
 
 type CellBase = Pick<ScorecardCell, 'metric' | 'track' | 'visualizer' | 'class' | 'floor' | 'stretch' | 'blocking'>;
@@ -167,8 +171,11 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
     for (const target of SCENARIO_TARGETS) cells.push(scenarioCell(target, scenarioById.get(target.scenario)));
 
     cells.push(...setDirectorCells(input.setDirector ?? []));
+    if (input.bass) cells.push(...bassCells(input.bass.measures, input.bass.missing));
 
-    cells.sort((a, b) => compare(a.metric, b.metric) || compare(a.track, b.track));
+    cells.sort(
+        (a, b) => compare(a.metric, b.metric) || compare(a.track, b.track) || compare(a.visualizer, b.visualizer),
+    );
     return {
         header: {
             targetsVersion: TARGETS_VERSION,
