@@ -131,3 +131,17 @@ describe('replacing within the range', () => {
         expect(inRange(50.1, range)).toBe(false);
     });
 });
+
+describe('re-running a pass over a saved file', () => {
+    // The saved end is the track end rounded to microseconds; a re-run's end can be a hair below it.
+    const range = { from: 0, to: 87.0156455 };
+
+    it('drops a sub-microsecond leftover span instead of writing it empty', () => {
+        expect(replaceSpansInRange([[57.62, 87.015646]], [[10, 20]], range)).toEqual([[10, 20]]);
+    });
+
+    it('drops a sub-microsecond leftover section the same way', () => {
+        const saved = [{ start: 57.6, end: 87.015646, kind: 'drop' as const }];
+        expect(replaceSectionsInRange(saved, [], range)).toEqual([]);
+    });
+});
