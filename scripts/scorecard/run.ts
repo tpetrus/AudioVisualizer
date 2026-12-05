@@ -3,7 +3,7 @@
 // holds later runs to. Not part of the app bundle: nothing under app/ imports this file.
 
 import { execSync, spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { buildScorecard, scenarioNotes } from './cells';
 import { measureScenarios } from './engine';
@@ -30,6 +30,7 @@ import {
     OVERRIDES_ENV,
     overridesFromEnv,
     overridesRecord,
+    partitionOverrides,
     setBundlePath,
     splitSetArgs,
     withOverrides,
@@ -45,8 +46,8 @@ truth, shows up as unavailable cells.
 measured too, and a missing folder only warns and leaves them unavailable. A .bass.json beside a track in <folder> adds
 that track's bass cells (tapped real sets).
 --write-baseline also writes ${BASELINE_PATH}, the file npm run scorecard:check compares against.
---set NAME=VALUE (repeatable) overrides a rhythmConfig.ts constant for this run, as ablate:rhythm does, by bundling this
-runner with the override applied. It needs an explicit --out, cannot be combined with --write-baseline, and is recorded
+--set NAME=VALUE (repeatable) overrides a rhythmConfig.ts or bassConfig.ts constant for this run, as ablate:rhythm does, by
+bundling this runner with the override applied. It needs an explicit --out, cannot be combined with --write-baseline, and is recorded
 in the output's header.overrides.
 When ${LIVE_PATH} (written by npm run scorecard:live) exists for this targets version, its cells are merged in.`;
 
@@ -65,10 +66,21 @@ function write(path: string, text: string): void {
     console.log(`Wrote ${target}`);
 }
 
-// Re-bundles this runner with the overrides applied to rhythmConfig.ts and runs the bundle in a child process, which
-// records the overrides in its output. Returns the child's exit code.
+// The config files `--set` can override and where each lives.
+const CONFIG_FILES = [
+    { target: 'rhythmConfig.ts', path: 'app/features/rhythm/rhythmConfig.ts' },
+    { target: 'bassConfig.ts', path: 'app/features/rhythm/bass/bassConfig.ts' },
+] as const;
+
+// Re-bundles this runner with the overrides applied to rhythmConfig.ts and bassConfig.ts (each to the file that exports the
+// constant) and runs the bundle in a child process, which records the overrides in its output. Returns the child's exit
+// code.
 async function runWithOverrides(rest: readonly string[], overrides: readonly Override[]): Promise<number> {
-    let applied = false;
+    const groups = partitionOverrides(
+        overrides,
+        CONFIG_FILES.map(({ target, path }) => ({ target, source: readFileSync(resolve(path), 'utf8') })),
+    );
+    const applied = new Set<string>();
     const outfile = resolve(setBundlePath(process.pid));
     // The bundle is this run's own file, removed whether the build, the check or the child fails.
     try {
@@ -80,11 +92,18 @@ async function runWithOverrides(rest: readonly string[], overrides: readonly Ove
             packages: 'external',
             logLevel: 'warning',
             outfile,
-            plugins: [createOverridePlugin(overrides, () => (applied = true))],
+            plugins: groups.map((group) =>
+                createOverridePlugin(group.overrides, () => applied.add(group.target), group.target),
+            ),
         });
-        // A bundle that never loaded the config would silently ignore the overrides.
-        if (!applied)
-            throw new Error('rhythmConfig.ts was never loaded by the bundle, so the overrides would have no effect');
+        // A bundle that never loaded a config would silently ignore the overrides aimed at it.
+        for (const group of groups) {
+            if (!applied.has(group.target)) {
+                throw new Error(
+                    `${group.target} was never loaded by the bundle, so the overrides would have no effect`,
+                );
+            }
+        }
         const result = spawnSync(process.execPath, [outfile, ...rest], {
             stdio: 'inherit',
             env: { ...process.env, [OVERRIDES_ENV]: JSON.stringify(overridesRecord(overrides)) },

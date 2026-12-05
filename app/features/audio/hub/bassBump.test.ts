@@ -272,3 +272,31 @@ describe('hubLowEnd', () => {
         expect(plain.ratio).toBe(1);
     });
 });
+
+describe('BassBump with a presence', () => {
+    // A bed of 0.3 with a hit to 1 every half second, the drum input above.
+    function peak(presence: (() => number) | undefined): number {
+        const bump = new BassBump({ ...GATE_BASS_BUMP, presence });
+        let max = 0;
+        for (let i = 0; i < 600; i++) max = Math.max(max, bump.step(drumInput(i / 60), 1 / 60));
+        return max;
+    }
+
+    it('is the same envelope with no presence, or with a presence of 1', () => {
+        const plain = peak(undefined);
+        expect(plain).toBeGreaterThan(0.2);
+        expect(peak(() => 1)).toBe(plain);
+    });
+
+    it('scales the pulse by the weight of the presence, and shows nothing without it', () => {
+        const plain = peak(undefined);
+        // 0.4 of a full presence of 0.8 is a weight of 0.5.
+        expect(peak(() => 0.4)).toBeCloseTo(plain * 0.5, 6);
+        expect(peak(() => 0)).toBe(0);
+        expect(peak(() => Number.NaN)).toBe(0);
+    });
+
+    it('leaves GATE_BASS_BUMP without a presence, so the scenes that use it are unchanged', () => {
+        expect('presence' in GATE_BASS_BUMP).toBe(false);
+    });
+});
