@@ -138,6 +138,18 @@ export interface BassRecording {
     bassBump: Float32Array;
     // The hub's gate-input bass pulse itself.
     gateInput: Float32Array;
+    // The same shared signals with the hub's bass presence weighting their inputs (S5): the kick layer, the bassline layer
+    // and BassBump(GATE_BASS_BUMP with presence).
+    normalized: {
+        kick: Float32Array;
+        bassline: Float32Array;
+        bump: Float32Array;
+    };
+    // The kick layer without the weight, so the effect of the presence on its own can be told from the effect of reading the
+    // layer instead of the raw onsets. Not a pipeline of any cell.
+    kickLayer: Float32Array;
+    // The hub's bass presence per render tick.
+    presence: Float32Array;
 }
 
 export interface GateSummary {
@@ -278,15 +290,17 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
     const lowEndTally = new GateTally();
     // The layer candidates read the replay's own hub through a view whose update does nothing, so the hub is stepped once
     // per tick exactly as before and the shipped gate's input cannot change.
-    const layers = new LayerReader({
-        hub: {
-            get snapshot() {
-                return hub.snapshot;
-            },
-            update: () => {},
+    const hubView = {
+        get snapshot() {
+            return hub.snapshot;
         },
-        spectrum: NO_HOPS,
-    });
+        update: () => {},
+    };
+    // The legacy layers, without the presence weight, so every cell that reads them is what it was before S5.
+    const layers = new LayerReader({ hub: hubView, spectrum: NO_HOPS, normalize: false });
+    // The normalized layers and bump (S5).
+    const normalizedLayers = new LayerReader({ hub: hubView, spectrum: NO_HOPS });
+    const normalizedBump = new BassBump({ ...GATE_BASS_BUMP, presence: () => hub.snapshot.bassPresence });
     // The legacy bass pipelines of contract C3: the hub kick onsets, the layer bassline and the bump envelope of the cubes
     // and bass-ink, each sampled once per render tick.
     const bassBump = new BassBump(GATE_BASS_BUMP);
@@ -295,6 +309,13 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         hubBassline: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
         bassBump: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
         gateInput: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        normalized: {
+            kick: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+            bassline: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+            bump: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        },
+        kickLayer: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        presence: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
     };
     let lastKickCount = 0;
     const layerBasslineGate = createBassGateState();
@@ -359,6 +380,7 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         );
         lowEndTally.tick(lowEndGate.open, time);
         layers.update(time);
+        normalizedLayers.update(time);
         stepBassGate(layers.layers.bassline, rhythm, tempoLocked, layerBasslineGate, RENDER_DT);
         layerBasslineTally.tick(layerBasslineGate.open, time);
         stepBassGate(layers.layers.kick, rhythm, tempoLocked, layerKickGate, RENDER_DT);
@@ -369,7 +391,13 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
             bassRecording.hubKick.push(kickOnset.lastTime);
         }
         const bumped = bassBump.step(hub.snapshot.gateBass.pulse, RENDER_DT);
+        const normalizedBumped = normalizedBump.step(hub.snapshot.gateBass.pulse, RENDER_DT);
         if (tick - 1 < ticks) {
+            bassRecording.normalized.kick[tick - 1] = normalizedLayers.layers.kick;
+            bassRecording.normalized.bassline[tick - 1] = normalizedLayers.layers.bassline;
+            bassRecording.normalized.bump[tick - 1] = normalizedBumped;
+            bassRecording.kickLayer[tick - 1] = layers.layers.kick;
+            bassRecording.presence[tick - 1] = hub.snapshot.bassPresence;
             bassRecording.hubBassline[tick - 1] = layers.layers.bassline;
             bassRecording.bassBump[tick - 1] = bumped;
             bassRecording.gateInput[tick - 1] = hub.snapshot.gateBass.pulse;

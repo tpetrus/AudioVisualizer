@@ -2,6 +2,7 @@
 // low end of the music (below 130 Hz) gets louder than it has recently been. It keeps the idea of the older BassPulse
 // (a fast and a slow follower, a bump being the fast one rising above the slow one, a smooth rise and a slower settle)
 // but every rate is per second, so the picture reacts the same at 30, 60 or 144 fps.
+import { presenceWeight } from '~/features/rhythm/bass/bassPresence';
 import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
 
 const SUB_BAND = HUB_BANDS.indexOf('sub');
@@ -55,6 +56,11 @@ export interface BassBumpOptions {
     nearSilence?: number;
     // Whether both followers start at the first audible level (true, the default) or at 0, as BassPulse's do.
     seed?: boolean;
+    // The bass's share of the music now, 0..1 (the hub's `bassPresence`; S5). When given, the pulse's target is weighted by
+    // `presenceWeight` of it, so a bump needs the bass to be really there: a rise that comes from louder non-bass content,
+    // or from a low end far below its usual share, shows nothing. Read once per step. Left out, the weight is 1 and the
+    // envelope is exactly what it was, which is what GATE_BASS_BUMP's users still run until they pass it.
+    presence?: () => number;
 }
 
 // The envelope over the hub's gate-input bass (`snapshot.gateBass.pulse`, contract C1), a linear RMS level rather than a
@@ -62,7 +68,7 @@ export interface BassBumpOptions {
 // the hub, and its unseeded start, so at 60 fps the envelope is BassPulse's frame for frame from the first frame. From 0
 // the slow follower takes a second or two to reach the level, and the ratio reads as bumps meanwhile; the gate learns
 // from those bumps before the lock, so seeding would move where it opens (S4: up to 0.85 s on the drum tracks).
-export const GATE_BASS_BUMP: Readonly<Required<BassBumpOptions>> = {
+export const GATE_BASS_BUMP: Readonly<Required<Omit<BassBumpOptions, 'presence'>>> = {
     margin: 1.15,
     gain: 1.5,
     nearSilence: 0.005,
@@ -81,12 +87,14 @@ export class BassBump {
     private readonly margin: number;
     private readonly gain: number;
     private readonly nearSilence: number;
+    private readonly presence: (() => number) | undefined;
 
     public constructor(options: BassBumpOptions = {}) {
         this.margin = options.margin ?? BUMP_MARGIN;
         this.gain = options.gain ?? BUMP_GAIN;
         this.nearSilence = options.nearSilence ?? NEAR_SILENCE;
         this.seeded = options.seed === false;
+        this.presence = options.presence;
     }
 
     // Advances the envelope by `deltaSeconds` with the latest low-end level (0..1) and returns the pulse (0..1).
@@ -107,7 +115,8 @@ export class BassBump {
         const ratio = this.slow > this.nearSilence ? this.fast / this.slow : 1;
         this.input = input;
         this.ratio = ratio;
-        const target = Math.min(1, Math.max(0, (ratio - this.margin) * this.gain));
+        const weight = this.presence ? presenceWeight(this.presence()) : 1;
+        const target = Math.min(1, Math.max(0, (ratio - this.margin) * this.gain)) * weight;
 
         this.pulse += (target - this.pulse) * closing(target > this.pulse ? PULSE_RISE_LN : PULSE_FALL_LN, frames);
         return this.pulse;

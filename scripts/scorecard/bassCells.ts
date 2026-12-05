@@ -49,6 +49,22 @@ export function measureBassTrack(track: string, label: BassSidecar, recording: B
             envelope: recording.gateInput,
             hz: RENDER_HZ,
         },
+        // The normalized pipelines (S5) are envelopes of the layers and the bump, so the one envelope rule finds their events.
+        'legacyNormalized.kick': {
+            events: envelopeEvents(recording.normalized.kick, RENDER_HZ),
+            envelope: recording.normalized.kick,
+            hz: RENDER_HZ,
+        },
+        'legacyNormalized.bassline': {
+            events: envelopeEvents(recording.normalized.bassline, RENDER_HZ),
+            envelope: recording.normalized.bassline,
+            hz: RENDER_HZ,
+        },
+        'legacyNormalized.bump': {
+            events: envelopeEvents(recording.normalized.bump, RENDER_HZ),
+            envelope: recording.normalized.bump,
+            hz: RENDER_HZ,
+        },
     };
     const figures = {} as Record<BassPipeline, BassFigures>;
     for (const pipeline of BASS_PIPELINES) figures[pipeline] = measureBassPipeline(pipeline, signals[pipeline], label);
