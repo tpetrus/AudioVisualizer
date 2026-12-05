@@ -4,7 +4,7 @@ import { hitShare, reactionLatencyMs } from '../live/measures';
 import { LIVE_REACTION_COLUMN } from '../targets';
 import type { TrackMeasures, TrackClass } from '../types';
 import { scorecardBeatErrorMs, trackerOctave } from './beatError';
-import { RENDER_HZ, replayPcm } from './replay';
+import { RENDER_HZ, replayPcm, type ReplayResult } from './replay';
 import { countUnexplainedChanges, findSilences } from './songChanges';
 import { SCORECARD_TEMPO_TOLERANCE, constantTruth, driftingTruth, foldedError, type TempoTruth } from './tempoTruth';
 
@@ -19,6 +19,8 @@ export interface MeasureTrackInput {
     // tempo of the sidecar's beats instead.
     sidecar?: BeatSidecar;
     bpm?: number;
+    // Receives the replay this measure ran, so a caller that also wants the bass recording does not replay the track twice.
+    onReplay?: (replay: ReplayResult) => void;
 }
 
 // The tolerance of the onset F the scorecard reports.
@@ -105,6 +107,7 @@ function cubesReaction(pulse: Float32Array, beats: readonly number[] | undefined
 
 export function measureTrack(input: MeasureTrackInput): TrackMeasures {
     const replay = replayPcm(input.pcm, input.sampleRate);
+    input.onReplay?.(replay);
     const { sidecar } = input;
     const base = {
         track: input.track,
