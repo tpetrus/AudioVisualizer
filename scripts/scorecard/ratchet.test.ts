@@ -150,6 +150,18 @@ describe('compareToBaseline', () => {
         expect(missing.problems).toEqual(['sidecar for a.wav is missing: regenerate the baseline after re-tapping']);
     });
 
+    it('fails when a bass label hash differs or is missing, and ignores a baseline without any', () => {
+        const withBass = (hashes: Record<string, string>) => card([], { bassSidecarHashes: hashes });
+        const changed = compareToBaseline(withBass({ 'a.wav': 'b1' }), withBass({ 'a.wav': 'b2' }));
+        expect(changed.problems).toEqual(['bass label for a.wav changed: regenerate the baseline after relabelling']);
+        const missing = compareToBaseline(withBass({ 'a.wav': 'b1' }), card([]));
+        expect(missing.problems).toEqual([
+            'bass label for a.wav is missing: regenerate the baseline after relabelling',
+        ]);
+        expect(compareToBaseline(card([]), withBass({ 'a.wav': 'b1' })).ok).toBe(true);
+        expect(compareToBaseline(withBass({ 'a.wav': 'b1' }), withBass({ 'a.wav': 'b1' })).ok).toBe(true);
+    });
+
     // D13: the advisory set-director cells are not in the baseline until a later baseline rewrite adds them, and the
     // comparison walks the baseline's cells only, so they cannot fail scorecard:check, whatever their values.
     it('does not fail on a set-director cell that is absent from the baseline', () => {

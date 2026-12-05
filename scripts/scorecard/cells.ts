@@ -23,6 +23,8 @@ export interface ScorecardInput {
     measures: TrackMeasures[];
     scenarios: ScenarioMeasures[];
     sidecarHashes: Record<string, string>;
+    // The .bass.json hashes by audio file name; the header gets them only when there are any.
+    bassSidecarHashes?: Record<string, string>;
     // The expected tracks the runner found, and whether each has a .beats.json.
     available: { track: string; hasBeats: boolean }[];
     // The advisory set-director measure of each track (see setDirectorCells); absent when it was not measured.
@@ -173,6 +175,9 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
             revision: input.revision,
             created: input.created,
             sidecarHashes: input.sidecarHashes,
+            ...(input.bassSidecarHashes && Object.keys(input.bassSidecarHashes).length > 0
+                ? { bassSidecarHashes: input.bassSidecarHashes }
+                : {}),
         },
         cells,
     };
