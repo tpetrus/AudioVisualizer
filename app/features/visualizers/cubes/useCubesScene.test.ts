@@ -7,6 +7,7 @@ import type { EnhancedGraphicsStatus } from '~/components/EnhancedGraphicsToggle
 import { dismissSlowNotice, resetSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
+import { FakeBassSource } from '~/test/fakeBassSource';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAudio';
@@ -90,6 +91,9 @@ function mountScene(
     const resizes = installFakeResizeObserver();
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(layersHub ?? hub);
+    const bass = new FakeBassSource();
+    // A bass that is really there, so the presence weight of the pulse is 1 unless a test lowers it.
+    bass.set({ presence: 1 });
     const containerRef = { current: createContainer(width, height) };
     const valuesRef: { current: CubesEnhancedControlValues } = { current: defaultValues(cubesEnhancedControls) };
     const onViewChanged = vi.fn();
@@ -103,6 +107,7 @@ function mountScene(
                 analyser,
                 hub,
                 layersReader: layers,
+                bassSource: bass.reader('cubes'),
                 valuesRef,
                 cameraLocked,
                 onViewChanged,
@@ -130,6 +135,7 @@ function mountScene(
         frame,
         hub,
         layers,
+        bass,
         valuesRef,
         onViewChanged,
         statuses,
@@ -266,14 +272,15 @@ describe('useCubesScene', () => {
         it('never reads the spectrum or the full-spectrum bands, and the grid follows the layers', () => {
             const updateBandLevels = vi.spyOn(bands, 'updateBandLevels');
             const { analyser, node } = createAnalyser();
-            const { frame, gridMesh, layers } = mountScene({ analyser: node });
+            const { frame, gridMesh, layers, bass } = mountScene({ analyser: node });
             analyser.setByteFrequencyData(255);
             frame(16);
             const calmBass = cubeZ(gridMesh(), BASS_COLUMN);
             const calmHats = cubeZ(gridMesh(), HATS_COLUMN);
 
             // The bassline raises the middle only; the hats raise nothing (they only speed up the spin).
-            layers.set({ bassline: 1, hats: 1 });
+            layers.set({ hats: 1 });
+            bass.set({ bassEnv: 1 });
             frame(32);
             frame(48);
 
@@ -299,16 +306,16 @@ describe('useCubesScene', () => {
 
         it('clears the rings when Focused comes back on, so a ring cut off by the switch does not return', () => {
             const reset = vi.spyOn(cubesFocused, 'resetCubesFocusedState');
-            const { frame, layers, valuesRef } = mountScene();
+            const { frame, valuesRef, bass } = mountScene();
             frame(16);
             reset.mockClear();
-            layers.set({ kick: 1 });
+            bass.set({ kickStrength: 1 });
             frame(32);
             valuesRef.current = { ...valuesRef.current, focused: false };
             frame(48);
             expect(reset).not.toHaveBeenCalled();
             valuesRef.current = { ...valuesRef.current, focused: true };
-            layers.set({ kick: 0 });
+            bass.set({ kickStrength: 0 });
             frame(64);
             expect(reset).toHaveBeenCalledTimes(1);
             frame(80);
@@ -319,11 +326,11 @@ describe('useCubesScene', () => {
             // Six rows above the middle of the outermost column: the middle row is raised by any level at all, but
             // this one only by a tall column, which the ring makes and the brief whole-grid thump does not.
             const EDGE_HIGH = 0 * 32 + 22;
-            const { frame, gridMesh, layers } = mountScene();
+            const { frame, gridMesh, bass } = mountScene();
             frame(16);
-            layers.set({ kick: 1 });
+            bass.set({ kickStrength: 1 });
             frame(32);
-            layers.set({ kick: 0 });
+            bass.set({ kickStrength: 0 });
             const edge: number[] = [];
             for (let i = 3; i <= 40; i++) {
                 frame(i * 16);
@@ -361,10 +368,11 @@ describe('useCubesScene', () => {
         it('reads the full spectrum again with Focused off, and leaves the layers alone', () => {
             const updateBandLevels = vi.spyOn(bands, 'updateBandLevels');
             const { analyser, node } = createAnalyser();
-            const { frame, valuesRef, layers } = mountScene({ analyser: node });
+            const { frame, valuesRef, layers, bass } = mountScene({ analyser: node });
             valuesRef.current = { ...valuesRef.current, focused: false };
             layers.update.mockClear();
-            layers.set({ bassline: 1, kick: 1, snare: 1, hats: 1 });
+            layers.set({ snare: 1, hats: 1 });
+            bass.set({ bassEnv: 1, kickStrength: 1 });
 
             frame(16);
 
@@ -392,8 +400,9 @@ describe('useCubesScene', () => {
 
         it('tints the raised cubes for the dominant layer without moving the pulse or the heights', () => {
             const run = (dominant: number) => {
-                const { frame, layers, gridMesh, scene } = mountScene();
-                layers.set({ bassline: 1, dominant });
+                const { frame, layers, gridMesh, scene, bass } = mountScene();
+                layers.set({ dominant });
+                bass.set({ bassEnv: 1 });
                 for (let i = 1; i <= 30; i++) frame(i * 16);
                 const mesh = gridMesh()!;
                 const color = new Color();
@@ -410,8 +419,8 @@ describe('useCubesScene', () => {
         });
 
         it('reports the mode and the grid mean on the probe', () => {
-            const { frame, layers, valuesRef } = mountScene();
-            layers.set({ bassline: 1 });
+            const { frame, valuesRef, bass } = mountScene();
+            bass.set({ bassEnv: 1 });
             frame(16);
 
             const focused = readProbe(7);
@@ -425,21 +434,21 @@ describe('useCubesScene', () => {
     });
 
     describe('bass pulse', () => {
-        // A quiet bed, then a kick: the hub's low bands jump while the rest stays put.
-        function kick(hub: FakeAudioHub, frame: (time?: number) => void) {
-            hub.setGateBass(0.05);
+        // A quiet bed, then a kick: the gate-input bass jumps while the rest stays put.
+        function kick(bass: FakeBassSource, frame: (time?: number) => void) {
+            bass.set({ gateInput: 0.05 });
             for (let i = 1; i <= 30; i++) frame(i * 16);
-            hub.setGateBass(0.2);
+            bass.set({ gateInput: 0.2 });
             frame(31 * 16);
             frame(32 * 16);
             frame(33 * 16);
         }
 
         it('flashes the background with the resting color when the gate-input bass jumps', () => {
-            const { hub, frame, scene, valuesRef } = mountScene();
+            const { bass, frame, scene, valuesRef } = mountScene();
             valuesRef.current = { ...valuesRef.current, bgPulse: 1 };
 
-            kick(hub, frame);
+            kick(bass, frame);
 
             const background = scene.background as Color;
             // The resting color is dark red, so the flash is red only.
@@ -449,11 +458,11 @@ describe('useCubesScene', () => {
         });
 
         it('ignores the bands, the low end included: only the gate-input bass flashes it', () => {
-            const { hub, frame, scene, valuesRef } = mountScene();
+            const { hub, frame, scene, valuesRef, bass } = mountScene();
             valuesRef.current = { ...valuesRef.current, bgPulse: 1 };
 
             // A silent gate-input bass under a loud low end and loud bands, which jump: nothing flashes.
-            hub.setGateBass(0, 5);
+            bass.set({ gateInput: 0, lowEnd: 5 });
             hub.setBands([0.3, 0.3, 0.3, 0.3, 0.3, 0.3]);
             for (let i = 1; i <= 30; i++) frame(i * 16);
             hub.setBands([1, 1, 1, 1, 1, 1]);
@@ -464,10 +473,10 @@ describe('useCubesScene', () => {
         });
 
         it('does not flash when the bass bump is switched off', () => {
-            const { hub, frame, scene, valuesRef } = mountScene();
+            const { bass, frame, scene, valuesRef } = mountScene();
             valuesRef.current = { ...valuesRef.current, bassBump: false };
 
-            kick(hub, frame);
+            kick(bass, frame);
 
             expect((scene.background as Color).getHex()).toBe(0x000000);
         });
@@ -514,6 +523,7 @@ describe('useCubesScene', () => {
                         analyser: undefined,
                         hub,
                         layersReader: new FakeAudioHubLayers(hub),
+                        bassSource: new FakeBassSource().reader('cubes'),
                         valuesRef: { current: defaultValues(cubesEnhancedControls) },
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
@@ -547,6 +557,7 @@ describe('useCubesScene', () => {
                         analyser: undefined,
                         hub,
                         layersReader: new FakeAudioHubLayers(hub),
+                        bassSource: new FakeBassSource().reader('cubes'),
                         valuesRef: { current: defaultValues(cubesEnhancedControls) },
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
@@ -674,6 +685,7 @@ describe('useCubesScene', () => {
                         analyser: undefined,
                         hub: new FakeAudioHub(),
                         layersReader: new FakeAudioHubLayers(),
+                        bassSource: new FakeBassSource().reader('cubes'),
                         valuesRef: { current: defaultValues(cubesEnhancedControls) },
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
@@ -715,10 +727,10 @@ describe('useCubesScene', () => {
         });
 
         it('reads the bass envelope values and ticks with the frame time in seconds', () => {
-            const { hub, frame } = mountScene();
-            hub.setGateBass(0.05);
+            const { frame, bass } = mountScene();
+            bass.set({ gateInput: 0.05 });
             for (let i = 1; i <= 30; i++) frame(i * 16);
-            hub.setGateBass(0.25);
+            bass.set({ gateInput: 0.25 });
             frame(31 * 16);
             frame(32 * 16);
 
@@ -952,12 +964,12 @@ describe('useCubesScene', () => {
 
         it('passes the hook levels as bands with an analyser, and null phases while the beat is not locked', async () => {
             const { analyser, node } = createAnalyser();
-            const { frame, hub } = mountScene({ analyser: node, enhanced: true });
+            const { frame, hub, bass } = mountScene({ analyser: node, enhanced: true });
             await settle(ok);
             analyser.setByteFrequencyData(255);
             hub.snapshot.beat.phase = 0.7;
             hub.snapshot.beat.barPhase = 0.9;
-            hub.setGateBass(0.4);
+            bass.set({ gateInput: 0.4 });
 
             frame(16);
 
