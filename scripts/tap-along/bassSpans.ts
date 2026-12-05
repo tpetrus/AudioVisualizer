@@ -1,6 +1,7 @@
 // Span and time-list maths for the bass labels. Pure, so the rules are testable without a browser. Times are seconds
 // from the start of the track. Not part of the app bundle.
 
+import { roundTime } from '../ground-truth/bassSidecar';
 import type { BassNote, SectionKind, SectionSpan, Span } from '../ground-truth/bassSidecarTypes';
 
 export interface Range {
@@ -8,10 +9,12 @@ export interface Range {
     to: number;
 }
 
-// Clips each span to the range, drops the empty ones, sorts, and merges any that overlap or touch.
+// Clips each span to the range, drops the empty ones, sorts, and merges any that overlap or touch. Times are rounded to
+// microseconds first, as the writer does: a re-run's range end can differ from the saved one by less than that, and the
+// sliver it leaves would otherwise be written as a span with start equal to end, which the validator refuses.
 export function normalizeSpans(spans: readonly Span[], range: Range): Span[] {
     const clipped = spans
-        .map(([start, end]): Span => [Math.max(start, range.from), Math.min(end, range.to)])
+        .map(([start, end]): Span => [roundTime(Math.max(start, range.from)), roundTime(Math.min(end, range.to))])
         .filter(([start, end]) => start < end)
         .sort((a, b) => a[0] - b[0]);
     const merged: Span[] = [];
@@ -72,7 +75,11 @@ export function replaceSectionsInRange(
         if (section.start < range.from) outside.push({ ...section, end: Math.min(section.end, range.from) });
         if (section.end > range.to) outside.push({ ...section, start: Math.max(section.start, range.to) });
     }
-    return [...outside, ...fresh].filter((s) => s.start < s.end).sort((a, b) => a.start - b.start);
+    // Rounded like the spans above, so a sub-microsecond leftover is dropped rather than written empty.
+    return [...outside, ...fresh]
+        .map((s) => ({ ...s, start: roundTime(s.start), end: roundTime(s.end) }))
+        .filter((s) => s.start < s.end)
+        .sort((a, b) => a.start - b.start);
 }
 
 // Kicks outside the range stay, those inside are replaced by the new ones.
