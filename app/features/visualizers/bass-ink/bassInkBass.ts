@@ -1,4 +1,20 @@
+import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
+import type { BassFrame } from '~/features/audio/hub/bassTypes';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
+
+// Whether the swell's bump target is weighted by the bass's share of the music (BassFrame.presence, D12): a rise that
+// comes from louder non-bass content then shows nothing. The one intended behavior change of moving bass ink onto
+// BassSource; a spec runs it off to prove the rest is unchanged.
+export const BASS_INK_BASS_PRESENCE = true;
+
+// The envelope over the gate-input bass, one per source. `frame` is the scene's BassFrame, filled once per animation
+// frame before the step; with `weighted` the target is weighted by its presence.
+export function createBassInkBump(
+    frame: Readonly<Pick<BassFrame, 'presence'>>,
+    weighted: boolean = BASS_INK_BASS_PRESENCE,
+): BassBump {
+    return new BassBump(weighted ? { ...GATE_BASS_BUMP, presence: () => frame.presence } : GATE_BASS_BUMP);
+}
 
 // The bass reaction that needs no tempo lock and no learned gate: the whole cloud swells and glows on every bass hit,
 // like the cubes' backdrop does (`bump * bgPulse` in cubesBass.ts). The input is the scene's own `lastGateBass`, the
