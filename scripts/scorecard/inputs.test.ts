@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderTrack, TEST_SAMPLE_RATE } from '../../app/features/rhythm/testSignals';
+import { writeBassSidecar } from '../ground-truth/bassSidecar';
 import { writeWav } from '../rhythm-tools/wav';
 import { buildScorecard, SET_DIRECTOR_COUNT_METRIC } from './cells';
 import {
@@ -95,6 +96,46 @@ describe('loadTracks', () => {
         expect(generated).toHaveLength(2);
         expect(generated.every((s) => s.class === 'synthetic' && s.sidecar !== undefined)).toBe(true);
         expect(sources.find((s) => s.name === 'lonley.wav')?.sidecarHash).toBe(sha256(sidecarText));
+    });
+
+    it('hashes a .bass.json beside a track, warns about an excluded one and rejects a broken one', () => {
+        const dir = makeDir();
+        const bass = writeBassSidecar({
+            version: 1,
+            source: 'tapped',
+            split: 'real',
+            genre: 'house-techno',
+            bpm: 124,
+            kicks: [0.5, 1],
+            notes: [],
+            kickAbsentSpans: [],
+            bassAbsentSpans: [],
+            sectionSpans: [],
+        });
+        writeFileSync(join(dir, 'lonley.wav'), wav);
+        writeFileSync(join(dir, 'lonley.bpm'), '120\n');
+        writeFileSync(join(dir, 'lonley.bass.json'), bass);
+        const first = loadTracks(dir);
+        const source = first.sources.find((s) => s.name === 'lonley.wav');
+        expect(source?.bassSidecarHash).toBe(sha256(bass));
+        expect(source?.bassExcluded).toBe(false);
+        expect(first.warnings.join('\n')).not.toMatch(/excluded/);
+        const measured = measureSources([source!]);
+        expect(measured.bassSidecarHashes).toEqual({ 'lonley.wav': sha256(bass) });
+        const header = buildScorecard({ revision: 'r', created: 'c', scenarios: [], ...measured }).header;
+        expect(header.bassSidecarHashes).toEqual({ 'lonley.wav': sha256(bass) });
+        // No label, no key: a plain run's header does not change.
+        const plain = buildScorecard({ revision: 'r', created: 'c', scenarios: [], ...measureSources([]) }).header;
+        expect(plain).not.toHaveProperty('bassSidecarHashes');
+
+        const excluded = bass.replace('"split"', '"excluded": true,\n  "split"');
+        writeFileSync(join(dir, 'lonley.bass.json'), excluded);
+        const second = loadTracks(dir);
+        expect(second.sources.find((s) => s.name === 'lonley.wav')?.bassSidecarHash).toBe(sha256(excluded));
+        expect(second.warnings.join('\n')).toMatch(/lonley.bass.json is excluded; hashed but skipped/);
+
+        writeFileSync(join(dir, 'lonley.bass.json'), '{}');
+        expect(() => loadTracks(dir)).toThrow(/lonley.bass.json/);
     });
 
     it('warns about a missing folder and rejects a broken sidecar', () => {

@@ -62,6 +62,10 @@ export interface ScorecardHeader {
     // SHA-256 (hex) of each .beats.json used, by audio file name. A changed hash fails scorecard:check until the
     // baseline is regenerated.
     sidecarHashes: Record<string, string>;
+    // SHA-256 (hex) of each .bass.json used, by audio file name, written only when there is one. A changed or missing
+    // hash fails scorecard:check, like the .beats.json hashes. An excluded label is hashed too (it is skipped, not
+    // forgotten).
+    bassSidecarHashes?: Record<string, string>;
     // The rhythmConfig constants a `npm run scorecard -- --set` run overrode, by name with the value as source text.
     // Absent on a plain run.
     overrides?: Record<string, string>;
