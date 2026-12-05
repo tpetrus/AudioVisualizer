@@ -218,7 +218,7 @@ export class BoilerRoom {
         }
         mesh.instanceMatrix.needsUpdate = true;
         mesh.frustumCulled = false;
-        // The main camera enables this layer; the floor mirror's camera does not.
+        // The main camera enables this layer (the enhanced floor's mirror clones that camera, so it shows the tubes too).
         mesh.layers.set(ROOM_TUBE_LAYER);
         return mesh;
     }
