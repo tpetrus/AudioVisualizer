@@ -1,0 +1,170 @@
+[
+  {
+    "metric": "bass.kickF",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:hubKick",
+    "value": 0.07339449541284404
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:hubKick",
+    "value": 1.6481466124885977
+  },
+  {
+    "metric": "bass.bassLeakPerBeat",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:hubBassline",
+    "value": 0.15459136349582606
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:bassBump",
+    "value": 0.1875
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:bassBump",
+    "value": 0.12438842358404512
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:gateInput",
+    "value": 0.6593406593406593
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:gateInput",
+    "value": 0.09329131768803384
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:hubKick",
+    "value": 0.06451612903225806
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:hubKick",
+    "value": 0.9121490289733039
+  },
+  {
+    "metric": "bass.bassLeakPerBeat",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:hubBassline",
+    "value": 0.0961952473726611
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:bassBump",
+    "value": 0.23076923076923078
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:bassBump",
+    "value": 0.13585198303857718
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:gateInput",
+    "value": 0.7164179104477612
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:gateInput",
+    "value": 0.07762970459347267
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:hubKick",
+    "value": 0.1
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:hubKick",
+    "value": 1.4559497748957086
+  },
+  {
+    "metric": "bass.bassLeakPerBeat",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:hubBassline",
+    "value": 0.13105930870583304
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:bassBump",
+    "value": 0.25806451612903225
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:bassBump",
+    "value": 0.06195530957003016
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:gateInput",
+    "value": 0.1875
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:gateInput",
+    "value": 0.12391061914006032
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:hubKick",
+    "value": 0.22535211267605634
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:hubKick",
+    "value": 1.5862136492705377
+  },
+  {
+    "metric": "bass.bassLeakPerBeat",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:hubBassline",
+    "value": 0.1927246446639364
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:bassBump",
+    "value": 0.375
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:bassBump",
+    "value": 0.17624596103005974
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:gateInput",
+    "value": 0.6666666666666666
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:gateInput",
+    "value": 0.11749730735337316
+  }
+]

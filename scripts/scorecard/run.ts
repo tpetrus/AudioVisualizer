@@ -7,8 +7,10 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { buildScorecard, scenarioNotes } from './cells';
 import { measureScenarios } from './engine';
+import { measureBassCorpus } from './bassInputs';
 import {
     BASELINE_PATH,
+    DEFAULT_BASS_DIR,
     DEFAULT_DIR,
     DEFAULT_OUT,
     LIVE_PATH,
@@ -33,12 +35,15 @@ import {
     withOverrides,
 } from './setOverrides';
 
-const USAGE = `Usage: npm run scorecard -- [--dir <folder>] [--out <basename>] [--write-baseline] [--set NAME=VALUE]...
+const USAGE = `Usage: npm run scorecard -- [--dir <folder>] [--bass-dir <folder>] [--out <basename>] [--write-baseline] [--set NAME=VALUE]...
 
 Measures every WAV in <folder> (default ${DEFAULT_DIR}) offline, with the .beats.json and .bpm files beside it as truth, and
 writes <basename>.json and <basename>.md (default ${DEFAULT_OUT}). The generated tracks (bassline-kick-120,
 pad-lead-groove-110) are rendered in memory when the folder lacks them. A listed track that is missing, or has no tempo
 truth, shows up as unavailable cells.
+--bass-dir <folder> (default ${DEFAULT_BASS_DIR}, written by npm run bass:corpus) is the generated DJ-mix bass corpus; its bass cells are
+measured too, and a missing folder only warns and leaves them unavailable. A .bass.json beside a track in <folder> adds
+that track's bass cells (tapped real sets).
 --write-baseline also writes ${BASELINE_PATH}, the file npm run scorecard:check compares against.
 --set NAME=VALUE (repeatable) overrides a rhythmConfig.ts constant for this run, as ablate:rhythm does, by bundling this
 runner with the override applied. It needs an explicit --out, cannot be combined with --write-baseline, and is recorded
@@ -101,6 +106,10 @@ function main(): void {
     for (const warning of warnings) console.warn(`warning: ${warning}`);
 
     const measured = measureSources(sources, (name, seconds) => console.log(`  ${name}: ${seconds.toFixed(1)} s`));
+    const bassCorpus = measureBassCorpus(resolve(args.bassDir), (name, seconds) =>
+        console.log(`  ${name}: ${seconds.toFixed(1)} s`),
+    );
+    for (const warning of bassCorpus.warnings) console.warn(`warning: ${warning}`);
     const scenarioStarted = Date.now();
     const scenarios = measureScenarios();
     console.log(`  scenarios: ${((Date.now() - scenarioStarted) / 1000).toFixed(1)} s`);
@@ -110,6 +119,7 @@ function main(): void {
         created: new Date().toISOString(),
         scenarios,
         ...measured,
+        bass: { measures: [...measured.bassMeasures, ...bassCorpus.measures], missing: bassCorpus.missing },
     });
     // The live cells come from `npm run scorecard:live` and are advisory; they are merged in only when that file exists.
     const live = readLiveCells(resolve(LIVE_PATH));
