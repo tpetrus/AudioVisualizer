@@ -3,11 +3,14 @@ import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { BANDS } from './trioColorWaveConfig';
 import { stepTrioGates, stepTrioTipTint, TRIO_TIP_TINT_BASE } from './trioFocused';
 
-function gatesFor(values: Parameters<FakeAudioHubLayers['set']>[0]): number[] {
+function gatesFor(
+    values: Parameters<FakeAudioHubLayers['set']>[0],
+    bass: { bassEnv?: number; kickStrength?: number } = {},
+): number[] {
     const fake = new FakeAudioHubLayers();
     fake.set(values);
     const out = new Float32Array(BANDS.length);
-    stepTrioGates(fake.layers, out);
+    stepTrioGates(fake.layers, { bassEnv: bass.bassEnv ?? 0, kickStrength: bass.kickStrength ?? 0 }, out);
     return Array.from(out);
 }
 
@@ -18,8 +21,8 @@ describe('stepTrioGates', () => {
     });
 
     it('opens the bass sheet on the bassline, the kick or the low band, whichever is largest', () => {
-        expect(gatesFor({ bassline: 0.7 })).toEqual([0, 0, expect.closeTo(0.7, 6)]);
-        expect(gatesFor({ bassline: 0.2, kick: 0.9, low: 0.4 })[2]).toBeCloseTo(0.9, 6);
+        expect(gatesFor({}, { bassEnv: 0.7 })).toEqual([0, 0, expect.closeTo(0.7, 6)]);
+        expect(gatesFor({ low: 0.4 }, { bassEnv: 0.2, kickStrength: 0.9 })[2]).toBeCloseTo(0.9, 6);
         expect(gatesFor({ low: 0.5 })[2]).toBeCloseTo(0.5, 6);
     });
 
@@ -33,7 +36,7 @@ describe('stepTrioGates', () => {
     });
 
     it('stays within 0..1 and treats bad values as 0', () => {
-        expect(gatesFor({ bassline: 5, mid: Number.NaN, hats: -1 })).toEqual([0, 0, 1]);
+        expect(gatesFor({ mid: Number.NaN, hats: -1 }, { bassEnv: 5 })).toEqual([0, 0, 1]);
     });
 });
 
