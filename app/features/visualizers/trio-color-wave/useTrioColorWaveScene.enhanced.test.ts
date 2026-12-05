@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { ENHANCED_GRAPHICS_KEY, setEnhancedGraphics } from '~/features/settings/enhancedGraphicsStore';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
+import { FakeBassSource } from '~/test/fakeBassSource';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { BANDS } from './trioColorWaveConfig';
@@ -72,6 +73,7 @@ function mountEnhanced(options: { rhythm?: object; strict?: boolean } = {}) {
                     valuesRef,
                     rhythm: options.rhythm as never,
                     layersReader: new FakeAudioHubLayers(),
+                    bassSource: new FakeBassSource().reader('trio-color-wave'),
                     onEnhancedStatus,
                     loadEnhancedLook,
                     cameraLocked: true,

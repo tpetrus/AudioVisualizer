@@ -327,3 +327,24 @@ screen audio, and in DevTools run `stream.getAudioTracks()[0].getSettings()` on 
 `audioEngine.ts` where the display stream is opened); `echoCancellation`, `noiseSuppression` and `autoGainControl` should all
 read `false`, or be unsupported on a display track. If any reads `true`, record it here and in S8: the engine must pass those
 constraints explicitly. Record the browser version.
+
+## Migration onto BassSource (S6a-d)
+
+Every reader that qualified now reads its bass through `useBassSource(<reader>)`, legacy-backed. At sync offset 0 each
+moved input is equal frame for frame to what the reader read before (an equivalence spec per reader drives the old and
+the new computation from the same fake hub and layers); with a sync offset the gate input now follows the render time
+like the rest (AC17, D24). The one intended change is the S5 presence weight on the bumps of cubes and bass-ink (D12),
+each behind a named constant (`CUBES_BASS_PRESENCE`, `BASS_INK_BASS_PRESENCE`).
+
+| Reader | Moved | Stays on the old path until the tracker flip (AC19) |
+|---|---|---|
+| cubes (S6b) | gate bump (`gateInput`, presence-weighted), Focused kick (`kickStrength`) and bassline (`bassEnv`) | the analyser's full-spectrum columns: per-bin band levels, not one bass value |
+| dancing-character (S6c) | `lowEnd`, `gateInput` (DANCER_BUMP not presence-weighted, K5); the scene no longer updates the hub itself | none |
+| bass-ink (S6a) | gate bump (`gateInput`, presence-weighted), Focused kick (`kickStrength`), Focused bass `max(bassEnv, layers.low)` | the private analyser's bass level and the `readBandLevels` bass band (not measured); the aurora is untouched |
+| trio-color-wave (S6d) | Focused bass sheet `max(bassEnv, kickStrength, layers.low)` | the sheet's own analyser bass bars (not measured) |
+| bandLevels (S6d) | none | the shared multi-band reader (own analyser, shared with bass-ink; not measured) |
+| RhythmStats (S6d) | none | it reads the tracker's kick band onset level, not `HubLayers.kick`, so hub-signal parity cannot hold |
+
+The own-analyser inputs were not compared offline in these slices; they move at the tracker flip (S9), where AC8's
+recordings measure them. C1a is frozen as of S6d (`docs/plans/bass-isolation-r3/contracts.md`).
+
