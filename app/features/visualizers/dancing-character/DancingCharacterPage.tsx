@@ -14,7 +14,6 @@ import {
 } from '~/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle';
 import { isSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { SlowFrameNotice } from '~/features/settings/SlowFrameNotice';
-import { useAudioHub } from '~/features/audio/hub/useAudioHub';
 import { useAnalyser } from '~/features/audio/useAudioState';
 import { useRhythm } from '~/features/rhythm/rhythmTrackerContext';
 
@@ -23,7 +22,6 @@ export function DancingCharacterPage() {
     const fullscreenRef = useRef<HTMLDivElement>(null);
     const fullscreen = useFullscreen(fullscreenRef);
     const analyser = useAnalyser();
-    const hub = useAudioHub();
     const rhythm = useRhythm();
     // The control table is chosen once on mount (reduced motion gets calmer defaults); useControlValues needs it stable.
     const [controls] = useState(() => controlsForMotionPreference());
@@ -40,7 +38,6 @@ export function DancingCharacterPage() {
 
     const { resetView } = useDancingCharacterScene(containerRef, {
         analyser,
-        hub,
         rhythm,
         valuesRef,
         cameraLocked,
