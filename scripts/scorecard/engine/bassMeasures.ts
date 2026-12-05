@@ -7,35 +7,42 @@ import { BASS_PIPELINE_ROLE, BASS_TOLERANCE_MS, type BassMetricId, type BassPipe
 
 // The one rule that turns a signal that is an envelope (not a list of onsets) into events, so the legacy pipelines and
 // the later ones are judged by the same detector. An event is the render tick at which the envelope rises through RISE
-// of its running peak over the last PEAK_WINDOW_S seconds (the peak includes the current tick); after that it fires
-// again only once it has fallen below REARM of that peak. A peak under MIN_PEAK is silence and never fires.
+// of the peak of the PEAK_WINDOW_S seconds before it (the current tick is not part of that peak, so the first tick after
+// a silent stretch is judged against the silence and not against itself); after that it fires again only once it has
+// fallen below REARM of that peak. A value under MIN_EVENT never fires, whatever the peak before it was, so noise after
+// silence is not an onset. A prior peak under MIN_PEAK is silence: the detector is armed again.
 export const ENVELOPE_RISE = 0.5;
 export const ENVELOPE_REARM = 0.3;
 export const ENVELOPE_PEAK_WINDOW_S = 3;
 export const ENVELOPE_MIN_PEAK = 1e-3;
+// The absolute floor an event's value must reach. The envelopes are 0..1 level signals; 0.02 is well under the weakest
+// real kick of the corpus and well over the noise floor of the shared signals' idle ticks.
+export const ENVELOPE_MIN_EVENT = 0.02;
 
 // The events (seconds, ascending) of an envelope sampled at `hz`; sample k is at k / hz.
 export function envelopeEvents(values: ArrayLike<number>, hz: number): number[] {
     const window = Math.max(1, Math.round(ENVELOPE_PEAK_WINDOW_S * hz));
-    // A monotonic deque of indices whose values fall: the front is the running peak.
+    // A monotonic deque of indices whose values fall: after the eviction below the front is the peak of the ticks before
+    // the current one.
     const deque: number[] = [];
     let head = 0;
     let armed = true;
     const events: number[] = [];
     for (let k = 0; k < values.length; k++) {
         const value = values[k];
-        while (deque.length > head && values[deque[deque.length - 1]] <= value) deque.pop();
-        deque.push(k);
-        while (deque[head] <= k - window) head++;
-        const peak = values[deque[head]];
+        while (deque.length > head && deque[head] < k - window) head++;
+        const peak = deque.length > head ? values[deque[head]] : 0;
         if (peak < ENVELOPE_MIN_PEAK) {
             armed = true;
-        } else if (armed && value >= ENVELOPE_RISE * peak) {
-            events.push(k / hz);
-            armed = false;
         } else if (!armed && value < ENVELOPE_REARM * peak) {
             armed = true;
         }
+        if (armed && value >= ENVELOPE_MIN_EVENT && value >= ENVELOPE_RISE * peak) {
+            events.push(k / hz);
+            armed = false;
+        }
+        while (deque.length > head && values[deque[deque.length - 1]] <= value) deque.pop();
+        deque.push(k);
     }
     return events;
 }

@@ -42,6 +42,14 @@ describe('envelopeEvents', () => {
         // The loud sample at 0 is out of the 3 s window by tick 35, so 0.2 is a full-strength rise there.
         expect(envelopeEvents(long, 10)).toEqual([0, 3.5]);
     });
+
+    it('does not fire on faint noise after silence, and judges a value against the peak before it', () => {
+        // 0.005 is a full-strength rise against silence but under the absolute floor; 0.5 then fires once.
+        expect(envelopeEvents([0, 0, 0.005, 0, 0.5, 0.5, 0.5], 10)).toEqual([0.4]);
+        // A tick equal to half of the peak before it fires; one just under does not.
+        expect(envelopeEvents([1, 0.2, 0.49], 10)).toEqual([0]);
+        expect(envelopeEvents([1, 0.2, 0.5], 10)).toEqual([0, 0.2]);
+    });
 });
 
 describe('matching and scores', () => {
@@ -97,5 +105,38 @@ describe('measureBassPipeline', () => {
         expect(measureBassPipeline('hubKick', { events, hz: 60 }, label())['bass.kickF']).toBe(0);
         const tapped = measureBassPipeline('hubKick', { events, hz: 60 }, label({ source: 'tapped' }));
         expect(tapped['bass.kickF']).toBeGreaterThan(0);
+    });
+});
+
+// FU2: a constant delay between the events and the labels must come out as that lag, and a shift smaller than the
+// tolerance must not change F, so a stage's F cannot hang on a tuned time shift.
+describe('measureBassPipeline with a known delay', () => {
+    const kicks = Array.from({ length: 40 }, (_, n) => 1 + n * 0.5);
+    const toleranceMs = 50;
+
+    it('reports the injected delay as the median lag and the P95 lag', () => {
+        for (const delayMs of [-40, -10, 0, 25, 45]) {
+            const events = kicks.map((t) => t + delayMs / 1000);
+            const figures = measureBassPipeline('hubKick', { events, hz: 60 }, label({ kicks }));
+            expect(figures['bass.lagMedianMs']).toBeCloseTo(delayMs, 6);
+            expect(figures['bass.lagP95Ms']).toBeCloseTo(delayMs, 6);
+        }
+    });
+
+    it('keeps kickF at 1 for every constant shift under the tolerance and drops it only beyond', () => {
+        for (let shiftMs = -toleranceMs + 1; shiftMs < toleranceMs; shiftMs += 7) {
+            const events = kicks.map((t) => t + shiftMs / 1000);
+            expect(measureBassPipeline('hubKick', { events, hz: 60 }, label({ kicks }))['bass.kickF']).toBe(1);
+        }
+        const beyond = kicks.map((t) => t + (toleranceMs + 5) / 1000);
+        expect(measureBassPipeline('hubKick', { events: beyond, hz: 60 }, label({ kicks }))['bass.kickF']).toBe(0);
+    });
+
+    it('biases the lag toward zero when events fall outside the tolerance, so a lag alone cannot tune a shift', () => {
+        // Half the events are 20 ms late, half 80 ms late: only the first half matches, so the median lag says 20.
+        const events = kicks.map((t, n) => t + (n % 2 === 0 ? 0.02 : 0.08));
+        const figures = measureBassPipeline('hubKick', { events, hz: 60 }, label({ kicks }));
+        expect(figures['bass.lagMedianMs']).toBeCloseTo(20, 6);
+        expect(figures['bass.kickF']).toBeLessThan(0.7);
     });
 });
