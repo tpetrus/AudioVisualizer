@@ -1,10 +1,10 @@
 # Scorecard
 
-Targets version 9, revision 647e948, created 2026-11-25T03:00:02.821Z.
+Targets version 10, revision 9519c97, created 2026-12-05T02:44:31.177Z.
 
 Pre-hub is the same metric with the gate fed the pre-hub input; where it is blank the rhythm DSP is unchanged since the commit before the hub merge, so the pre-hub value equals the value shown.
 
-Applicable cells 446: 401 passing, 22 failing, 23 unavailable. Blocking failures: 11.
+Applicable cells 990: 657 passing, 242 failing, 91 unavailable. Blocking failures: 127.
 
 ## ac9
 
@@ -12,6 +12,557 @@ Applicable cells 446: 401 passing, 22 failing, 23 unavailable. Blocking failures
 |---|---|---|---|---|---|---|---|
 | ac9.dottedChangeCounted | scenario:dotted-100-150 | synthetic | 1 | 1 | - | - | pass |
 | ac9.dottedPassageQuiet | scenario:dotted-passage | synthetic | 0 | 0 | - | - | pass |
+
+## bass
+
+The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> rows are the mean of that split.
+
+| Metric | Track | Pipeline | Class | Value | Floor | Status |
+|---|---|---|---|---|---|---|
+| bass.bassLeakPerBeat | bass-dnb-heldout-loud.wav | bass:hubBassline | synthetic | 0.108 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-dnb-heldout-short.wav | bass:hubBassline | synthetic | 0.096 | 0.100 | pass |
+| bass.bassLeakPerBeat | bass-dnb-heldout.wav | bass:hubBassline | synthetic | 0.099 | 0.100 | pass |
+| bass.bassLeakPerBeat | bass-dnb-tuning-loud.wav | bass:hubBassline | synthetic | 0.066 | 0.100 | pass |
+| bass.bassLeakPerBeat | bass-dnb-tuning.wav | bass:hubBassline | synthetic | 0.123 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-dubstep-heldout-loud.wav | bass:hubBassline | synthetic | 0.073 | 0.100 | pass |
+| bass.bassLeakPerBeat | bass-dubstep-heldout-short.wav | bass:hubBassline | synthetic | 0.131 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-dubstep-heldout.wav | bass:hubBassline | synthetic | 0.097 | 0.100 | pass |
+| bass.bassLeakPerBeat | bass-dubstep-tuning-loud.wav | bass:hubBassline | synthetic | 0.135 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-dubstep-tuning.wav | bass:hubBassline | synthetic | 0.148 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-house-heldout-loud.wav | bass:hubBassline | synthetic | 0.146 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-house-heldout-short.wav | bass:hubBassline | synthetic | 0.155 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-house-heldout.wav | bass:hubBassline | synthetic | 0.183 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-house-tuning-loud.wav | bass:hubBassline | synthetic | 0.101 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-house-tuning.wav | bass:hubBassline | synthetic | 0.121 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-trap-heldout-loud.wav | bass:hubBassline | synthetic | 0.103 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-trap-heldout-short.wav | bass:hubBassline | synthetic | 0.193 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-trap-heldout.wav | bass:hubBassline | synthetic | 0.226 | 0.100 | fail |
+| bass.bassLeakPerBeat | bass-trap-tuning-loud.wav | bass:hubBassline | synthetic | 0.092 | 0.100 | pass |
+| bass.bassLeakPerBeat | bass-trap-tuning.wav | bass:hubBassline | synthetic | 0.138 | 0.100 | fail |
+| bass.bassLeakPerBeat | genre:drum-and-bass:heldout | bass:hubBassline | synthetic | 0.101 | 0.100 | fail (report-only) |
+| bass.bassLeakPerBeat | genre:drum-and-bass:real | bass:hubBassline | tapped | - | 0.100 | unavailable (report-only) |
+| bass.bassLeakPerBeat | genre:drum-and-bass:tuning | bass:hubBassline | synthetic | 0.094 | 0.100 | pass (report-only) |
+| bass.bassLeakPerBeat | genre:dubstep-bass:heldout | bass:hubBassline | synthetic | 0.100 | 0.100 | fail (report-only) |
+| bass.bassLeakPerBeat | genre:dubstep-bass:real | bass:hubBassline | tapped | - | 0.100 | unavailable (report-only) |
+| bass.bassLeakPerBeat | genre:dubstep-bass:tuning | bass:hubBassline | synthetic | 0.142 | 0.100 | fail (report-only) |
+| bass.bassLeakPerBeat | genre:hiphop-trap:heldout | bass:hubBassline | synthetic | 0.174 | 0.100 | fail (report-only) |
+| bass.bassLeakPerBeat | genre:hiphop-trap:real | bass:hubBassline | tapped | - | 0.100 | unavailable (report-only) |
+| bass.bassLeakPerBeat | genre:hiphop-trap:tuning | bass:hubBassline | synthetic | 0.115 | 0.100 | fail (report-only) |
+| bass.bassLeakPerBeat | genre:house-techno:heldout | bass:hubBassline | synthetic | 0.161 | 0.100 | fail (report-only) |
+| bass.bassLeakPerBeat | genre:house-techno:real | bass:hubBassline | tapped | - | 0.100 | unavailable (report-only) |
+| bass.bassLeakPerBeat | genre:house-techno:tuning | bass:hubBassline | synthetic | 0.111 | 0.100 | fail (report-only) |
+| bass.envCorr | bass-dnb-heldout-loud.wav | bass:hubBassline | synthetic | -0.153 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dnb-heldout-short.wav | bass:hubBassline | synthetic | -0.033 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dnb-heldout.wav | bass:hubBassline | synthetic | -0.167 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dnb-tuning-loud.wav | bass:hubBassline | synthetic | -0.148 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dnb-tuning.wav | bass:hubBassline | synthetic | -0.149 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dubstep-heldout-loud.wav | bass:hubBassline | synthetic | -0.137 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dubstep-heldout-short.wav | bass:hubBassline | synthetic | -0.066 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dubstep-heldout.wav | bass:hubBassline | synthetic | -0.152 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dubstep-tuning-loud.wav | bass:hubBassline | synthetic | -0.174 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dubstep-tuning.wav | bass:hubBassline | synthetic | -0.173 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-house-heldout-loud.wav | bass:hubBassline | synthetic | -0.103 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-house-heldout-short.wav | bass:hubBassline | synthetic | -0.093 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-house-heldout.wav | bass:hubBassline | synthetic | -0.117 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-house-tuning-loud.wav | bass:hubBassline | synthetic | -0.117 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-house-tuning.wav | bass:hubBassline | synthetic | -0.117 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-trap-heldout-loud.wav | bass:hubBassline | synthetic | -0.131 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-trap-heldout-short.wav | bass:hubBassline | synthetic | -0.097 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-trap-heldout.wav | bass:hubBassline | synthetic | -0.160 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-trap-tuning-loud.wav | bass:hubBassline | synthetic | -0.241 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-trap-tuning.wav | bass:hubBassline | synthetic | -0.256 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:drum-and-bass:heldout | bass:hubBassline | synthetic | -0.117 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:drum-and-bass:real | bass:hubBassline | tapped | - | 0.800 | unavailable (report-only) |
+| bass.envCorr | genre:drum-and-bass:tuning | bass:hubBassline | synthetic | -0.149 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:dubstep-bass:heldout | bass:hubBassline | synthetic | -0.118 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:dubstep-bass:real | bass:hubBassline | tapped | - | 0.800 | unavailable (report-only) |
+| bass.envCorr | genre:dubstep-bass:tuning | bass:hubBassline | synthetic | -0.173 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:hiphop-trap:heldout | bass:hubBassline | synthetic | -0.129 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:hiphop-trap:real | bass:hubBassline | tapped | - | 0.800 | unavailable (report-only) |
+| bass.envCorr | genre:hiphop-trap:tuning | bass:hubBassline | synthetic | -0.249 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:house-techno:heldout | bass:hubBassline | synthetic | -0.104 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:house-techno:real | bass:hubBassline | tapped | - | 0.800 | unavailable (report-only) |
+| bass.envCorr | genre:house-techno:tuning | bass:hubBassline | synthetic | -0.117 | 0.800 | fail (report-only) |
+| bass.kickF | bass-dnb-heldout-loud.wav | bass:bassBump | synthetic | 0.176 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout-loud.wav | bass:gateInput | synthetic | 0.788 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout-loud.wav | bass:hubKick | synthetic | 0.207 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout-short.wav | bass:bassBump | synthetic | 0.231 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout-short.wav | bass:gateInput | synthetic | 0.716 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout-short.wav | bass:hubKick | synthetic | 0.065 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout.wav | bass:bassBump | synthetic | 0.175 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout.wav | bass:gateInput | synthetic | 0.782 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout.wav | bass:hubKick | synthetic | 0.067 | 0.900 | fail |
+| bass.kickF | bass-dnb-tuning-loud.wav | bass:bassBump | synthetic | 0.210 | 0.900 | fail |
+| bass.kickF | bass-dnb-tuning-loud.wav | bass:gateInput | synthetic | 0.731 | 0.900 | fail |
+| bass.kickF | bass-dnb-tuning-loud.wav | bass:hubKick | synthetic | 0.614 | 0.900 | fail |
+| bass.kickF | bass-dnb-tuning.wav | bass:bassBump | synthetic | 0.225 | 0.900 | fail |
+| bass.kickF | bass-dnb-tuning.wav | bass:gateInput | synthetic | 0.741 | 0.900 | fail |
+| bass.kickF | bass-dnb-tuning.wav | bass:hubKick | synthetic | 0.627 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout-loud.wav | bass:bassBump | synthetic | 0.282 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout-loud.wav | bass:gateInput | synthetic | 0.268 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout-loud.wav | bass:hubKick | synthetic | 0.204 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout-short.wav | bass:bassBump | synthetic | 0.258 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout-short.wav | bass:gateInput | synthetic | 0.188 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout-short.wav | bass:hubKick | synthetic | 0.100 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout.wav | bass:bassBump | synthetic | 0.306 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout.wav | bass:gateInput | synthetic | 0.263 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout.wav | bass:hubKick | synthetic | 0.134 | 0.900 | fail |
+| bass.kickF | bass-dubstep-tuning-loud.wav | bass:bassBump | synthetic | 0.386 | 0.900 | fail |
+| bass.kickF | bass-dubstep-tuning-loud.wav | bass:gateInput | synthetic | 0.242 | 0.900 | fail |
+| bass.kickF | bass-dubstep-tuning-loud.wav | bass:hubKick | synthetic | 0.532 | 0.900 | fail |
+| bass.kickF | bass-dubstep-tuning.wav | bass:bassBump | synthetic | 0.452 | 0.900 | fail |
+| bass.kickF | bass-dubstep-tuning.wav | bass:gateInput | synthetic | 0.271 | 0.900 | fail |
+| bass.kickF | bass-dubstep-tuning.wav | bass:hubKick | synthetic | 0.567 | 0.900 | fail |
+| bass.kickF | bass-house-heldout-loud.wav | bass:bassBump | synthetic | 0.231 | 0.900 | fail |
+| bass.kickF | bass-house-heldout-loud.wav | bass:gateInput | synthetic | 0.700 | 0.900 | fail |
+| bass.kickF | bass-house-heldout-loud.wav | bass:hubKick | synthetic | 0.141 | 0.900 | fail |
+| bass.kickF | bass-house-heldout-short.wav | bass:bassBump | synthetic | 0.188 | 0.900 | fail |
+| bass.kickF | bass-house-heldout-short.wav | bass:gateInput | synthetic | 0.659 | 0.900 | fail |
+| bass.kickF | bass-house-heldout-short.wav | bass:hubKick | synthetic | 0.073 | 0.900 | fail |
+| bass.kickF | bass-house-heldout.wav | bass:bassBump | synthetic | 0.238 | 0.900 | fail |
+| bass.kickF | bass-house-heldout.wav | bass:gateInput | synthetic | 0.769 | 0.900 | fail |
+| bass.kickF | bass-house-heldout.wav | bass:hubKick | synthetic | 0.063 | 0.900 | fail |
+| bass.kickF | bass-house-tuning-loud.wav | bass:bassBump | synthetic | 0.284 | 0.900 | fail |
+| bass.kickF | bass-house-tuning-loud.wav | bass:gateInput | synthetic | 0.637 | 0.900 | fail |
+| bass.kickF | bass-house-tuning-loud.wav | bass:hubKick | synthetic | 0.788 | 0.900 | fail |
+| bass.kickF | bass-house-tuning.wav | bass:bassBump | synthetic | 0.326 | 0.900 | fail |
+| bass.kickF | bass-house-tuning.wav | bass:gateInput | synthetic | 0.622 | 0.900 | fail |
+| bass.kickF | bass-house-tuning.wav | bass:hubKick | synthetic | 0.803 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout-loud.wav | bass:bassBump | synthetic | 0.480 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout-loud.wav | bass:gateInput | synthetic | 0.740 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout-loud.wav | bass:hubKick | synthetic | 0.271 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout-short.wav | bass:bassBump | synthetic | 0.375 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout-short.wav | bass:gateInput | synthetic | 0.667 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout-short.wav | bass:hubKick | synthetic | 0.225 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout.wav | bass:bassBump | synthetic | 0.475 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout.wav | bass:gateInput | synthetic | 0.767 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout.wav | bass:hubKick | synthetic | 0.230 | 0.900 | fail |
+| bass.kickF | bass-trap-tuning-loud.wav | bass:bassBump | synthetic | 0.313 | 0.900 | fail |
+| bass.kickF | bass-trap-tuning-loud.wav | bass:gateInput | synthetic | 0.785 | 0.900 | fail |
+| bass.kickF | bass-trap-tuning-loud.wav | bass:hubKick | synthetic | 0.732 | 0.900 | fail |
+| bass.kickF | bass-trap-tuning.wav | bass:bassBump | synthetic | 0.354 | 0.900 | fail |
+| bass.kickF | bass-trap-tuning.wav | bass:gateInput | synthetic | 0.761 | 0.900 | fail |
+| bass.kickF | bass-trap-tuning.wav | bass:hubKick | synthetic | 0.794 | 0.900 | fail |
+| bass.kickF | genre:drum-and-bass:heldout | bass:bassBump | synthetic | 0.194 | 0.900 | fail (report-only) |
+| bass.kickF | genre:drum-and-bass:heldout | bass:gateInput | synthetic | 0.762 | 0.900 | fail (report-only) |
+| bass.kickF | genre:drum-and-bass:heldout | bass:hubKick | synthetic | 0.113 | 0.900 | fail (report-only) |
+| bass.kickF | genre:drum-and-bass:real | bass:bassBump | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:drum-and-bass:real | bass:gateInput | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:drum-and-bass:real | bass:hubKick | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:drum-and-bass:tuning | bass:bassBump | synthetic | 0.218 | 0.900 | fail (report-only) |
+| bass.kickF | genre:drum-and-bass:tuning | bass:gateInput | synthetic | 0.736 | 0.900 | fail (report-only) |
+| bass.kickF | genre:drum-and-bass:tuning | bass:hubKick | synthetic | 0.621 | 0.900 | fail (report-only) |
+| bass.kickF | genre:dubstep-bass:heldout | bass:bassBump | synthetic | 0.282 | 0.900 | fail (report-only) |
+| bass.kickF | genre:dubstep-bass:heldout | bass:gateInput | synthetic | 0.240 | 0.900 | fail (report-only) |
+| bass.kickF | genre:dubstep-bass:heldout | bass:hubKick | synthetic | 0.146 | 0.900 | fail (report-only) |
+| bass.kickF | genre:dubstep-bass:real | bass:bassBump | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:dubstep-bass:real | bass:gateInput | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:dubstep-bass:real | bass:hubKick | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:dubstep-bass:tuning | bass:bassBump | synthetic | 0.419 | 0.900 | fail (report-only) |
+| bass.kickF | genre:dubstep-bass:tuning | bass:gateInput | synthetic | 0.257 | 0.900 | fail (report-only) |
+| bass.kickF | genre:dubstep-bass:tuning | bass:hubKick | synthetic | 0.549 | 0.900 | fail (report-only) |
+| bass.kickF | genre:hiphop-trap:heldout | bass:bassBump | synthetic | 0.443 | 0.900 | fail (report-only) |
+| bass.kickF | genre:hiphop-trap:heldout | bass:gateInput | synthetic | 0.725 | 0.900 | fail (report-only) |
+| bass.kickF | genre:hiphop-trap:heldout | bass:hubKick | synthetic | 0.242 | 0.900 | fail (report-only) |
+| bass.kickF | genre:hiphop-trap:real | bass:bassBump | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:hiphop-trap:real | bass:gateInput | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:hiphop-trap:real | bass:hubKick | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:hiphop-trap:tuning | bass:bassBump | synthetic | 0.334 | 0.900 | fail (report-only) |
+| bass.kickF | genre:hiphop-trap:tuning | bass:gateInput | synthetic | 0.773 | 0.900 | fail (report-only) |
+| bass.kickF | genre:hiphop-trap:tuning | bass:hubKick | synthetic | 0.763 | 0.900 | fail (report-only) |
+| bass.kickF | genre:house-techno:heldout | bass:bassBump | synthetic | 0.219 | 0.900 | fail (report-only) |
+| bass.kickF | genre:house-techno:heldout | bass:gateInput | synthetic | 0.709 | 0.900 | fail (report-only) |
+| bass.kickF | genre:house-techno:heldout | bass:hubKick | synthetic | 0.092 | 0.900 | fail (report-only) |
+| bass.kickF | genre:house-techno:real | bass:bassBump | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:house-techno:real | bass:gateInput | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:house-techno:real | bass:hubKick | tapped | - | 0.900 | unavailable (report-only) |
+| bass.kickF | genre:house-techno:tuning | bass:bassBump | synthetic | 0.305 | 0.900 | fail (report-only) |
+| bass.kickF | genre:house-techno:tuning | bass:gateInput | synthetic | 0.630 | 0.900 | fail (report-only) |
+| bass.kickF | genre:house-techno:tuning | bass:hubKick | synthetic | 0.796 | 0.900 | fail (report-only) |
+| bass.kickLeakPerBeat | bass-dnb-heldout-loud.wav | bass:bassBump | synthetic | 0.104 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-heldout-loud.wav | bass:gateInput | synthetic | 0.118 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-heldout-loud.wav | bass:hubKick | synthetic | 0.770 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-heldout-short.wav | bass:bassBump | synthetic | 0.136 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-heldout-short.wav | bass:gateInput | synthetic | 0.078 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dnb-heldout-short.wav | bass:hubKick | synthetic | 0.912 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-heldout.wav | bass:bassBump | synthetic | 0.133 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-heldout.wav | bass:gateInput | synthetic | 0.118 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-heldout.wav | bass:hubKick | synthetic | 0.844 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-tuning-loud.wav | bass:bassBump | synthetic | 0.078 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dnb-tuning-loud.wav | bass:gateInput | synthetic | 0.117 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-tuning-loud.wav | bass:hubKick | synthetic | 0.964 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:bassBump | synthetic | 0.091 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:gateInput | synthetic | 0.117 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:hubKick | synthetic | 1.003 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-heldout-loud.wav | bass:bassBump | synthetic | 0.093 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dubstep-heldout-loud.wav | bass:gateInput | synthetic | 0.140 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-heldout-loud.wav | bass:hubKick | synthetic | 1.198 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-heldout-short.wav | bass:bassBump | synthetic | 0.062 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dubstep-heldout-short.wav | bass:gateInput | synthetic | 0.124 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-heldout-short.wav | bass:hubKick | synthetic | 1.456 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-heldout.wav | bass:bassBump | synthetic | 0.078 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dubstep-heldout.wav | bass:gateInput | synthetic | 0.140 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-heldout.wav | bass:hubKick | synthetic | 1.151 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-tuning-loud.wav | bass:bassBump | synthetic | 0.070 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dubstep-tuning-loud.wav | bass:gateInput | synthetic | 0.123 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-tuning-loud.wav | bass:hubKick | synthetic | 0.544 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-tuning.wav | bass:bassBump | synthetic | 0.088 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dubstep-tuning.wav | bass:gateInput | synthetic | 0.123 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-dubstep-tuning.wav | bass:hubKick | synthetic | 0.526 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-house-heldout-loud.wav | bass:bassBump | synthetic | 0.125 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-house-heldout-loud.wav | bass:gateInput | synthetic | 0.078 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-house-heldout-loud.wav | bass:hubKick | synthetic | 1.403 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-house-heldout-short.wav | bass:bassBump | synthetic | 0.124 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-house-heldout-short.wav | bass:gateInput | synthetic | 0.093 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-house-heldout-short.wav | bass:hubKick | synthetic | 1.648 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-house-heldout.wav | bass:bassBump | synthetic | 0.140 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-house-heldout.wav | bass:gateInput | synthetic | 0.062 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-house-heldout.wav | bass:hubKick | synthetic | 1.450 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-house-tuning-loud.wav | bass:bassBump | synthetic | 0.123 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-house-tuning-loud.wav | bass:gateInput | synthetic | 0.088 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-house-tuning-loud.wav | bass:hubKick | synthetic | 0.229 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-house-tuning.wav | bass:bassBump | synthetic | 0.088 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-house-tuning.wav | bass:gateInput | synthetic | 0.088 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-house-tuning.wav | bass:hubKick | synthetic | 0.229 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-heldout-loud.wav | bass:bassBump | synthetic | 0.212 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-heldout-loud.wav | bass:gateInput | synthetic | 0.091 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-trap-heldout-loud.wav | bass:hubKick | synthetic | 0.999 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-heldout-short.wav | bass:bassBump | synthetic | 0.176 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-heldout-short.wav | bass:gateInput | synthetic | 0.117 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-heldout-short.wav | bass:hubKick | synthetic | 1.586 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-heldout.wav | bass:bassBump | synthetic | 0.212 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-heldout.wav | bass:gateInput | synthetic | 0.091 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-trap-heldout.wav | bass:hubKick | synthetic | 1.060 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-tuning-loud.wav | bass:bassBump | synthetic | 0.114 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-tuning-loud.wav | bass:gateInput | synthetic | 0.076 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-trap-tuning-loud.wav | bass:hubKick | synthetic | 0.419 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-tuning.wav | bass:bassBump | synthetic | 0.114 | 0.100 | fail |
+| bass.kickLeakPerBeat | bass-trap-tuning.wav | bass:gateInput | synthetic | 0.076 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-trap-tuning.wav | bass:hubKick | synthetic | 0.381 | 0.100 | fail |
+| bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:bassBump | synthetic | 0.124 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:gateInput | synthetic | 0.105 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:hubKick | synthetic | 0.842 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:real | bass:bassBump | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:real | bass:gateInput | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:real | bass:hubKick | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:tuning | bass:bassBump | synthetic | 0.085 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:tuning | bass:gateInput | synthetic | 0.117 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:tuning | bass:hubKick | synthetic | 0.983 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:dubstep-bass:heldout | bass:bassBump | synthetic | 0.078 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:dubstep-bass:heldout | bass:gateInput | synthetic | 0.135 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:dubstep-bass:heldout | bass:hubKick | synthetic | 1.268 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:dubstep-bass:real | bass:bassBump | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:dubstep-bass:real | bass:gateInput | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:dubstep-bass:real | bass:hubKick | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:dubstep-bass:tuning | bass:bassBump | synthetic | 0.079 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:dubstep-bass:tuning | bass:gateInput | synthetic | 0.123 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:dubstep-bass:tuning | bass:hubKick | synthetic | 0.535 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:hiphop-trap:heldout | bass:bassBump | synthetic | 0.200 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:hiphop-trap:heldout | bass:gateInput | synthetic | 0.100 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:hiphop-trap:heldout | bass:hubKick | synthetic | 1.215 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:hiphop-trap:real | bass:bassBump | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:hiphop-trap:real | bass:gateInput | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:hiphop-trap:real | bass:hubKick | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:hiphop-trap:tuning | bass:bassBump | synthetic | 0.114 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:hiphop-trap:tuning | bass:gateInput | synthetic | 0.076 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:hiphop-trap:tuning | bass:hubKick | synthetic | 0.400 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:heldout | bass:bassBump | synthetic | 0.130 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:heldout | bass:gateInput | synthetic | 0.078 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:heldout | bass:hubKick | synthetic | 1.500 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:real | bass:bassBump | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:real | bass:gateInput | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:real | bass:hubKick | tapped | - | 0.100 | unavailable (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:tuning | bass:bassBump | synthetic | 0.106 | 0.100 | fail (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:tuning | bass:gateInput | synthetic | 0.088 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:tuning | bass:hubKick | synthetic | 0.229 | 0.100 | fail (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:bassBump | synthetic | 31.6 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:gateInput | synthetic | 25.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:hubKick | synthetic | 0.7 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:bassBump | synthetic | 38.8 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:gateInput | synthetic | 22.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:hubKick | synthetic | 6.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout.wav | bass:bassBump | synthetic | 31.6 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout.wav | bass:gateInput | synthetic | 24.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout.wav | bass:hubKick | synthetic | 0.8 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:bassBump | synthetic | 25.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:gateInput | synthetic | 23.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:hubKick | synthetic | 4.6 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning.wav | bass:bassBump | synthetic | 27.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning.wav | bass:gateInput | synthetic | 22.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning.wav | bass:hubKick | synthetic | 4.1 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:bassBump | synthetic | 33.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:gateInput | synthetic | 22.8 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:hubKick | synthetic | 11.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:bassBump | synthetic | 35.7 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:hubBassline | synthetic | 16.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:hubKick | synthetic | 4.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout.wav | bass:bassBump | synthetic | 33.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout.wav | bass:gateInput | synthetic | 20.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout.wav | bass:hubKick | synthetic | 2.8 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:bassBump | synthetic | 26.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:hubBassline | synthetic | 14.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:hubKick | synthetic | 5.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning.wav | bass:bassBump | synthetic | 26.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning.wav | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning.wav | bass:hubBassline | synthetic | 14.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning.wav | bass:hubKick | synthetic | 5.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-loud.wav | bass:bassBump | synthetic | 42.7 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-loud.wav | bass:gateInput | synthetic | 27.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-loud.wav | bass:hubKick | synthetic | 7.9 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-short.wav | bass:bassBump | synthetic | 32.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-short.wav | bass:gateInput | synthetic | 27.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-short.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-short.wav | bass:hubKick | synthetic | 3.6 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout.wav | bass:bassBump | synthetic | 42.7 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout.wav | bass:gateInput | synthetic | 25.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout.wav | bass:hubKick | synthetic | 4.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning-loud.wav | bass:bassBump | synthetic | 32.1 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning-loud.wav | bass:gateInput | synthetic | 23.8 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning-loud.wav | bass:hubKick | synthetic | 4.6 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning.wav | bass:bassBump | synthetic | 33.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning.wav | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning.wav | bass:hubKick | synthetic | 4.1 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout-loud.wav | bass:bassBump | synthetic | 36.9 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout-loud.wav | bass:gateInput | synthetic | 23.8 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout-loud.wav | bass:hubBassline | synthetic | 19.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout-loud.wav | bass:hubKick | synthetic | 7.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout-short.wav | bass:bassBump | synthetic | 33.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout-short.wav | bass:gateInput | synthetic | 19.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout-short.wav | bass:hubBassline | synthetic | 9.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout-short.wav | bass:hubKick | synthetic | 8.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout.wav | bass:bassBump | synthetic | 33.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout.wav | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout.wav | bass:hubBassline | synthetic | 19.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-heldout.wav | bass:hubKick | synthetic | 5.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-tuning-loud.wav | bass:bassBump | synthetic | 40.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-tuning-loud.wav | bass:gateInput | synthetic | 23.8 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-tuning-loud.wav | bass:hubBassline | synthetic | 9.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-tuning-loud.wav | bass:hubKick | synthetic | 4.1 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-tuning.wav | bass:bassBump | synthetic | 40.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-tuning.wav | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-tuning.wav | bass:hubBassline | synthetic | 11.9 | - | pass (report-only) |
+| bass.lagMedianMs | bass-trap-tuning.wav | bass:hubKick | synthetic | 4.1 | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:heldout | bass:bassBump | synthetic | 34.0 | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:heldout | bass:gateInput | synthetic | 23.8 | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:heldout | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:heldout | bass:hubKick | synthetic | 2.6 | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:real | bass:hubKick | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:tuning | bass:bassBump | synthetic | 26.1 | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:tuning | bass:gateInput | synthetic | 22.8 | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:tuning | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:tuning | bass:hubKick | synthetic | 4.3 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:heldout | bass:bassBump | synthetic | 34.1 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:heldout | bass:gateInput | synthetic | 21.6 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:heldout | bass:hubBassline | synthetic | 16.2 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:heldout | bass:hubKick | synthetic | 6.1 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:real | bass:hubKick | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:tuning | bass:bassBump | synthetic | 26.2 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:tuning | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:tuning | bass:hubBassline | synthetic | 14.3 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:tuning | bass:hubKick | synthetic | 5.5 | - | pass (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:heldout | bass:bassBump | synthetic | 34.5 | - | pass (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:heldout | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:heldout | bass:hubBassline | synthetic | 15.9 | - | pass (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:heldout | bass:hubKick | synthetic | 7.0 | - | pass (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:real | bass:hubKick | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:tuning | bass:bassBump | synthetic | 40.5 | - | pass (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:tuning | bass:gateInput | synthetic | 22.6 | - | pass (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:tuning | bass:hubBassline | synthetic | 10.7 | - | pass (report-only) |
+| bass.lagMedianMs | genre:hiphop-trap:tuning | bass:hubKick | synthetic | 4.1 | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:heldout | bass:bassBump | synthetic | 39.3 | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:heldout | bass:gateInput | synthetic | 26.6 | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:heldout | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:heldout | bass:hubKick | synthetic | 5.3 | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:house-techno:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:house-techno:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:house-techno:real | bass:hubKick | tapped | - | - | unavailable (report-only) |
+| bass.lagMedianMs | genre:house-techno:tuning | bass:bassBump | synthetic | 32.7 | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:tuning | bass:gateInput | synthetic | 22.6 | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:tuning | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:tuning | bass:hubKick | synthetic | 4.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:gateInput | synthetic | 33.7 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:hubKick | synthetic | 13.5 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:bassBump | synthetic | 49.2 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:hubKick | synthetic | 7.9 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout.wav | bass:gateInput | synthetic | 32.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout.wav | bass:hubKick | synthetic | 2.1 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:bassBump | synthetic | 48.9 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:hubKick | synthetic | 8.7 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning.wav | bass:bassBump | synthetic | 48.9 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning.wav | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning.wav | bass:hubKick | synthetic | 8.4 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout-loud.wav | bass:bassBump | synthetic | 46.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout-loud.wav | bass:gateInput | synthetic | 33.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout-loud.wav | bass:hubKick | synthetic | 14.4 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout-short.wav | bass:bassBump | synthetic | 42.7 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout-short.wav | bass:gateInput | synthetic | 26.5 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout-short.wav | bass:hubBassline | synthetic | 16.2 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout-short.wav | bass:hubKick | synthetic | 8.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout.wav | bass:bassBump | synthetic | 41.1 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout.wav | bass:gateInput | synthetic | 33.1 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-heldout.wav | bass:hubKick | synthetic | 14.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:bassBump | synthetic | 47.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:gateInput | synthetic | 26.2 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:hubBassline | synthetic | 14.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:hubKick | synthetic | 12.7 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-tuning.wav | bass:bassBump | synthetic | 47.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-tuning.wav | bass:gateInput | synthetic | 26.2 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-tuning.wav | bass:hubBassline | synthetic | 14.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-tuning.wav | bass:hubKick | synthetic | 11.2 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-loud.wav | bass:bassBump | synthetic | 47.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-loud.wav | bass:gateInput | synthetic | 36.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-loud.wav | bass:hubKick | synthetic | 19.4 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-short.wav | bass:bassBump | synthetic | 45.2 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-short.wav | bass:gateInput | synthetic | 33.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-short.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-short.wav | bass:hubKick | synthetic | 6.8 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout.wav | bass:bassBump | synthetic | 47.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout.wav | bass:gateInput | synthetic | 33.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout.wav | bass:hubKick | synthetic | 10.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning-loud.wav | bass:bassBump | synthetic | 47.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning-loud.wav | bass:gateInput | synthetic | 35.7 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning-loud.wav | bass:hubKick | synthetic | 9.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning.wav | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning.wav | bass:hubKick | synthetic | 8.9 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout-loud.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout-loud.wav | bass:gateInput | synthetic | 33.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout-loud.wav | bass:hubBassline | synthetic | 40.5 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout-loud.wav | bass:hubKick | synthetic | 17.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout-short.wav | bass:bassBump | synthetic | 38.1 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout-short.wav | bass:gateInput | synthetic | 28.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout-short.wav | bass:hubBassline | synthetic | 9.5 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout-short.wav | bass:hubKick | synthetic | 11.2 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout.wav | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout.wav | bass:hubBassline | synthetic | 40.5 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-heldout.wav | bass:hubKick | synthetic | 11.2 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-tuning-loud.wav | bass:bassBump | synthetic | 47.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-tuning-loud.wav | bass:gateInput | synthetic | 38.1 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-tuning-loud.wav | bass:hubBassline | synthetic | 35.7 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-tuning-loud.wav | bass:hubKick | synthetic | 9.8 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-tuning.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-tuning.wav | bass:gateInput | synthetic | 38.1 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-tuning.wav | bass:hubBassline | synthetic | 26.2 | - | pass (report-only) |
+| bass.lagP95Ms | bass-trap-tuning.wav | bass:hubKick | synthetic | 8.4 | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:heldout | bass:bassBump | synthetic | 49.7 | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:heldout | bass:gateInput | synthetic | 32.4 | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:heldout | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:heldout | bass:hubKick | synthetic | 7.8 | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:real | bass:hubKick | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:tuning | bass:bassBump | synthetic | 48.9 | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:tuning | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:tuning | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:tuning | bass:hubKick | synthetic | 8.6 | - | pass (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:heldout | bass:bassBump | synthetic | 43.3 | - | pass (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:heldout | bass:gateInput | synthetic | 31.1 | - | pass (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:heldout | bass:hubBassline | synthetic | 16.2 | - | pass (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:heldout | bass:hubKick | synthetic | 12.3 | - | pass (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:real | bass:hubKick | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:tuning | bass:bassBump | synthetic | 47.6 | - | pass (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:tuning | bass:gateInput | synthetic | 26.2 | - | pass (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:tuning | bass:hubBassline | synthetic | 14.3 | - | pass (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:tuning | bass:hubKick | synthetic | 12.0 | - | pass (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:heldout | bass:bassBump | synthetic | 46.0 | - | pass (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:heldout | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:heldout | bass:hubBassline | synthetic | 30.2 | - | pass (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:heldout | bass:hubKick | synthetic | 13.2 | - | pass (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:real | bass:hubKick | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:tuning | bass:bassBump | synthetic | 48.8 | - | pass (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:tuning | bass:gateInput | synthetic | 38.1 | - | pass (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:tuning | bass:hubBassline | synthetic | 31.0 | - | pass (report-only) |
+| bass.lagP95Ms | genre:hiphop-trap:tuning | bass:hubKick | synthetic | 9.1 | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:heldout | bass:bassBump | synthetic | 46.6 | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:heldout | bass:gateInput | synthetic | 34.4 | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:heldout | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:heldout | bass:hubKick | synthetic | 12.3 | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:house-techno:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:house-techno:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:house-techno:real | bass:hubKick | tapped | - | - | unavailable (report-only) |
+| bass.lagP95Ms | genre:house-techno:tuning | bass:bassBump | synthetic | 48.8 | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:tuning | bass:gateInput | synthetic | 33.3 | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:tuning | bass:hubBassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:tuning | bass:hubKick | synthetic | 9.1 | - | pass (report-only) |
+| bass.noteF | bass-dnb-heldout-loud.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dnb-heldout-short.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dnb-heldout.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dnb-tuning-loud.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dnb-tuning.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dubstep-heldout-loud.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dubstep-heldout-short.wav | bass:hubBassline | synthetic | 0.051 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dubstep-heldout.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dubstep-tuning-loud.wav | bass:hubBassline | synthetic | 0.025 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dubstep-tuning.wav | bass:hubBassline | synthetic | 0.024 | 0.850 | fail (report-only) |
+| bass.noteF | bass-house-heldout-loud.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-house-heldout-short.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-house-heldout.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-house-tuning-loud.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-house-tuning.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | bass-trap-heldout-loud.wav | bass:hubBassline | synthetic | 0.281 | 0.850 | fail (report-only) |
+| bass.noteF | bass-trap-heldout-short.wav | bass:hubBassline | synthetic | 0.074 | 0.850 | fail (report-only) |
+| bass.noteF | bass-trap-heldout.wav | bass:hubBassline | synthetic | 0.384 | 0.850 | fail (report-only) |
+| bass.noteF | bass-trap-tuning-loud.wav | bass:hubBassline | synthetic | 0.202 | 0.850 | fail (report-only) |
+| bass.noteF | bass-trap-tuning.wav | bass:hubBassline | synthetic | 0.121 | 0.850 | fail (report-only) |
+| bass.noteF | genre:drum-and-bass:heldout | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | genre:drum-and-bass:real | bass:hubBassline | tapped | - | 0.850 | unavailable (report-only) |
+| bass.noteF | genre:drum-and-bass:tuning | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | genre:dubstep-bass:heldout | bass:hubBassline | synthetic | 0.017 | 0.850 | fail (report-only) |
+| bass.noteF | genre:dubstep-bass:real | bass:hubBassline | tapped | - | 0.850 | unavailable (report-only) |
+| bass.noteF | genre:dubstep-bass:tuning | bass:hubBassline | synthetic | 0.025 | 0.850 | fail (report-only) |
+| bass.noteF | genre:hiphop-trap:heldout | bass:hubBassline | synthetic | 0.246 | 0.850 | fail (report-only) |
+| bass.noteF | genre:hiphop-trap:real | bass:hubBassline | tapped | - | 0.850 | unavailable (report-only) |
+| bass.noteF | genre:hiphop-trap:tuning | bass:hubBassline | synthetic | 0.162 | 0.850 | fail (report-only) |
+| bass.noteF | genre:house-techno:heldout | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
+| bass.noteF | genre:house-techno:real | bass:hubBassline | tapped | - | 0.850 | unavailable (report-only) |
+| bass.noteF | genre:house-techno:tuning | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 
 ## beat
 

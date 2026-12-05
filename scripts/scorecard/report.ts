@@ -32,6 +32,13 @@ function liveRow(cell: ScorecardCell): string {
     return `| ${cell.metric} | ${cell.track} | ${cell.visualizer} | ${cell.class} | ${formatNumber(cell.value, unit)} | ${formatNumber(cell.spread, unit)} | ${cell.runs} | ${formatNumber(cell.floor, unit)} | ${formatNumber(cell.stretch, unit)} | ${formatNumber(cell.prehub, unit)} | ${status} |`;
 }
 
+// The bass cells (contract C3) come from many pipelines of the same replay, so their table shows the pipeline too.
+function bassRow(cell: ScorecardCell): string {
+    const unit = unitOf(cell.metric);
+    const status = cell.blocking || cell.status === 'n/a' ? cell.status : `${cell.status} (report-only)`;
+    return `| ${cell.metric} | ${cell.track} | ${cell.visualizer} | ${cell.class} | ${formatNumber(cell.value, unit)} | ${formatNumber(cell.floor, unit)} | ${status} |`;
+}
+
 // `notes` carries caveats the cells cannot, such as an unobservable scenario count.
 export function renderMarkdown(scorecard: Scorecard, notes: string[] = []): string {
     const applicable = scorecard.cells.filter((cell) => cell.applicable);
@@ -68,6 +75,19 @@ export function renderMarkdown(scorecard: Scorecard, notes: string[] = []): stri
                 '| Metric | Track | Visualizer | Class | Median | Spread | Runs | Floor | Stretch | Pre-hub | Status |',
                 '|---|---|---|---|---|---|---|---|---|---|---|',
                 ...cells.map(liveRow),
+            );
+            continue;
+        }
+        if (group === 'bass') {
+            lines.push(
+                '',
+                '## bass',
+                '',
+                'The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> rows are the mean of that split.',
+                '',
+                '| Metric | Track | Pipeline | Class | Value | Floor | Status |',
+                '|---|---|---|---|---|---|---|',
+                ...cells.map(bassRow),
             );
             continue;
         }

@@ -1,5 +1,5 @@
 import { AudioHub } from '../../../app/features/audio/hub/audioHub';
-import { BassBump, BUMP_GAIN, BUMP_MARGIN, hubLowEnd } from '../../../app/features/audio/hub/bassBump';
+import { BassBump, BUMP_GAIN, BUMP_MARGIN, GATE_BASS_BUMP, hubLowEnd } from '../../../app/features/audio/hub/bassBump';
 import { LayerReader } from '../../../app/features/audio/hub/layers/layerReader';
 import type { LayerSpectrumSource } from '../../../app/features/audio/hub/layers/types';
 import type { TempoSample } from '../../../app/features/rhythm/eval/metrics';
@@ -113,6 +113,8 @@ export interface ReplayResult {
         prehubPulse: Float32Array;
     };
     // Gate inputs compared with the dancer's in S4's measurement; nothing in the scorecard reads them.
+    // The legacy bass pipelines of contract C3 (bass isolation plan), recorded for the bass cells; nothing else reads them.
+    bass: BassRecording;
     gateInputs: {
         // The gate fed by BassPulse's feature read at the end of the newest delivered worklet frame, through BassPulse.
         frameTimed: GateSummary;
@@ -123,6 +125,19 @@ export interface ReplayResult {
         layerBassline: GateSummary;
         layerKick: GateSummary;
     };
+}
+
+// What the replay records of the legacy bass signals: the hub kick onset times, and three envelopes per render tick (tick k is
+// at k / 60 s).
+export interface BassRecording {
+    // The time (audio seconds, as the hub reports it) of every hub kick onset, as the count advanced.
+    hubKick: number[];
+    // HubLayers.bassline.
+    hubBassline: Float32Array;
+    // BassBump(GATE_BASS_BUMP), the cubes' and bass-ink's bump, over the hub's gate-input bass pulse.
+    bassBump: Float32Array;
+    // The hub's gate-input bass pulse itself.
+    gateInput: Float32Array;
 }
 
 export interface GateSummary {
@@ -272,6 +287,16 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         },
         spectrum: NO_HOPS,
     });
+    // The legacy bass pipelines of contract C3: the hub kick onsets, the layer bassline and the bump envelope of the cubes
+    // and bass-ink, each sampled once per render tick.
+    const bassBump = new BassBump(GATE_BASS_BUMP);
+    const bassRecording: BassRecording = {
+        hubKick: [],
+        hubBassline: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        bassBump: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        gateInput: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+    };
+    let lastKickCount = 0;
     const layerBasslineGate = createBassGateState();
     const layerKickGate = createBassGateState();
     const layerBasslineTally = new GateTally();
@@ -279,7 +304,7 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
     // The cubes' trigger, at full strength so its pulse is the reaction the scorecard scores.
     const cubesEnvelope = createCubesBassEnvelope();
     const cubesSettings = { bassBump: true, bgPulse: 1 };
-    const ticks = Math.floor(seconds * RENDER_HZ) + 1;
+    const ticks = bassRecording.hubBassline.length;
     const cubesPulse = new Float32Array(ticks);
     const prehubCubesPulse = new Float32Array(ticks);
     // The locked clock of `lockedTempo`, written in place each tick.
@@ -338,6 +363,17 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         layerBasslineTally.tick(layerBasslineGate.open, time);
         stepBassGate(layers.layers.kick, rhythm, tempoLocked, layerKickGate, RENDER_DT);
         layerKickTally.tick(layerKickGate.open, time);
+        const kickOnset = hub.snapshot.onsets.kick;
+        if (kickOnset.count > lastKickCount) {
+            lastKickCount = kickOnset.count;
+            bassRecording.hubKick.push(kickOnset.lastTime);
+        }
+        const bumped = bassBump.step(hub.snapshot.gateBass.pulse, RENDER_DT);
+        if (tick - 1 < ticks) {
+            bassRecording.hubBassline[tick - 1] = layers.layers.bassline;
+            bassRecording.bassBump[tick - 1] = bumped;
+            bassRecording.gateInput[tick - 1] = hub.snapshot.gateBass.pulse;
+        }
     };
 
     // Every tick strictly before `until` has happened by the time a batch that arrives at `until` is delivered; a tick at
@@ -416,6 +452,7 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         dancerLockSeconds,
         prehubGate: prehubTally.summary(),
         cubes: { pulse: cubesPulse, prehubPulse: prehubCubesPulse },
+        bass: bassRecording,
         gateInputs: {
             frameTimed: frameTimedTally.summary(),
             hubLowEnd: lowEndTally.summary(),
