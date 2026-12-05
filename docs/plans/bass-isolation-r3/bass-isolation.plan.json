@@ -1,0 +1,2059 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "bass-isolation-20261204t212137z-859b3f06",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R2",
+  "created": "2026-12-04T21:21:38.028Z",
+  "updated": "2026-12-04T21:34:27.356Z",
+  "feature": {
+    "slug": "bass-isolation",
+    "title": "Live bass isolation and tracking for DJ sets r3",
+    "request": "this is the third and final iteration of this plan. Please address any gaps, bad assumptions, or new ideas that will help us complete our goal. most recent iteration to build off of: docs/plans/bass-isolation-r2/bass-isolation.plan.json"
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243"
+  },
+  "problem": {
+    "statement": "In DJ sets the bass (kick and bassline) drives the music, but the app's low-end reactions are polluted by pads, vocals, snares and broadband transients, kick and bassline are confused in 20-300 Hz, and the hub's per-band peak normalization and AGC let quiet bass vanish or loud non-bass content fire bass reactions. Revision 2 (docs/plans/bass-isolation-r2, final, not implemented) plans the fix, but as the last revision before building it has gaps: all 15 slices are equally required, so the goal is only met at the very end and any stretch idea can stall it; it rebuilds things the repo already has (the tracker's nextBeatTime for the predicted kick, the hub's causal harmonic/percussive split for HPSS, tap:beats for tapping); it cites a wrong kick-queue line (rhythmAnalyzer.ts pushKicks is L163-169, not L154); it does not know the new aurora calm signal reads the percussive balance, which overlaps its breakdown state; it leaves bass timing inconsistent (gateBass.pulse and lowEnd are not shifted by syncOffsetMs while the snapshot is); it plans a DJ-mix generator although the ground-truth renderer is single-track only; the reader inventory, the silver-label toolchain and what counts as done were undecided.",
+    "users": [
+      "Viewer playing a DJ set or bass-heavy music through tab or Stereo Mix capture who expects visuals to hit with the kick, move with the bassline and change when the drop lands",
+      "Developer (Trevor) tuning visualizers who needs a measurable, repeatable bass benchmark and a quick legacy-versus-new comparison, and a plan whose core can be finished and declared done"
+    ],
+    "evidence": [
+      "docs/plans/bass-isolation-r2/bass-isolation.plan.md: 15 required slices, migrations depend on S9 (predicted kick and section), so stretch work blocks the core",
+      "app/features/rhythm/types.ts L27, L64 and rhythmAnalyzer.ts L264: nextBeatTime already exists",
+      "app/features/audio/hub/layers/descriptors.ts L49-56: causal full-band harmonic/percussive median split already in the hub; bass-ink aurora/auroraConfig.ts L7-25 reads it as the calm signal (commits 2d33a34, 601d419, 65bc43d)",
+      "app/features/rhythm/rhythmAnalyzer.ts L163-169: pushKicks is the kick-queue feed; L155 is the overflow getter r2 cited",
+      "app/features/audio/hub/types.ts L56-64, audioHub.ts L38, L312: gateBass.pulse and lowEnd are not shifted by syncOffsetMs; audioEngine.ts L73, L148-151 holds the offset and the snapshot applies it",
+      "scripts/ground-truth render.ts L19: voices click, kick, bass, snare, highs, pad, lead; single-track, no stems, crossfades or mixes",
+      "scripts/tap-along/args.ts L3: taps beats only",
+      "app/features/rhythm/types.ts L77, rhythmConfig.ts L36-41, audioHub.ts L170-180: FEATURE_MESSAGE_VERSION 2, FRAME_STRIDE 19, the hub rejects a mismatched batch version; five tests pin the layout",
+      "Bass reader inventory (brief): bass-ink private analyser and hub gate, inkFocused, cubes (cubesBass, cubesFocused, analyser), dancing-character (hubLowEnd, gateBass.pulse), trio-color-wave (analyser, trioFocused), shared/bandLevels.ts readBandLevels, RhythmStats kick onset, devTelemetry",
+      ".gitignore L28-31 lacks .bass.json; scripts/scorecard/inputs.ts hashes only .beats.json; synthetic.test.ts MAX_SECONDS 40 under a 60 s testTimeout; TARGETS_VERSION 9",
+      "Python is used only in scripts/blender-characters; no Python setup exists for audio tooling"
+    ]
+  },
+  "goals": [
+    "Core (completes the goal on its own): a bass scorecard on a generated DJ-mix corpus and tapped real excerpts, an early win from ratio normalization on today's bass signals, a measured stage decision on the four most promising techniques, a shared allocation-free BassTracker in the worklet and the offline replay, every bass reader migrated to BassSource, legacy retired, docs current",
+    "Done means: blocking scorecard targets pass and Trevor's recorded side-by-side review of legacy versus new on real sets accepts the new bass for every migrated visualizer",
+    "Reuse what exists instead of rebuilding: the hub's harmonic/percussive split for HPSS, the tracker's nextBeatTime for the predicted kick, tap:beats for tapping, render.ts voices for the corpus, the existing probe/sweep/replay/trace/bench tools",
+    "Make bass timing consistent: every BassFrame field is aligned with the same syncOffsetMs the snapshot uses",
+    "Stretch (each independent, none blocks the core): silver labels from local Python Demucs, predicted kick, section state, flagged beat feed"
+  ],
+  "non_goals": [
+    "Shipping an ML separation model in the app; Demucs is a local dev tool only, never in CI or package.json",
+    "Committing copyrighted DJ-set or track audio, or separated stems",
+    "Retuning the tempo/beat tracker beyond the flagged kick feed",
+    "Room-microphone targets; stereo mid/side isolation (next iteration)",
+    "A user-facing legacy/new toggle or new visible settings UI",
+    "Prototyping every literature technique: only the four likely winners are prototyped, the rest are reviewed in the report",
+    "Upgrading three.js, adding visualizers, polyphonic transcription or MIDI export",
+    "Another plan revision: this is the final plan; later learning goes into the results report's next-iteration list"
+  ],
+  "success_metrics": [
+    "Leakage per signal: on kick-absent spans kick events, and on bass-absent spans bassline events, at least 5x below the named legacy signal and under 0.1 per beat",
+    "Generated held-out mixes: kick F at 50 ms at least 0.9, bassline note-onset F at least 0.85, envelope correlation at least 0.8, holding within 0.1 with non-bass layers at +6 dB",
+    "Real tapped excerpts (advisory, reviewed): kick F at 70 ms at least 0.85; leakage under 0.1 per beat on tapped absent spans",
+    "Latency: reactive kick median lag at or below 60 ms; bassline at most 20 ms above it",
+    "Early win: legacy kick and bassline leakage at least 2x lower on generated mixes, kick F at most 0.02 lower there and 0.03 per genre on tapped excerpts",
+    "Done: Trevor's review accepts the new bass for every migrated visualizer, recorded in the report",
+    "Stretch, when shipped: predicted kick median absolute error at most 15 ms in replay and 25 ms live; section macro recall at least 0.7 with drops within 2 beats; silver sets accepted at kick F70 0.9 and absent-span IoU 0.7; beat feed on only within 2 ms beat error and 0.5 s lock time",
+    "BassTracker CPU per frame within 1.5x of today's worklet per frame; bundle within .size-limit.json; coverage 95 percent"
+  ],
+  "constraints": [
+    "Pure DSP, client-side Web Audio in the app; no ML or WASM dependency in package.json or the bundle. The Demucs tool is a local Python script with a pinned requirements file and documented venv setup, never run in CI",
+    "Per-frame work in the rhythm AudioWorklet at 10 ms hops with no allocation per frame (rule 5); logic outside React (rule 2); reuse shared pieces (rule 6)",
+    "The hub rejects a feature batch whose version differs (audioHub.ts L170-180), so a layout bump ships worklet, packFrame and hub parser in one PR with the five layout tests updated",
+    "The offline scorecard replays the analysis classes on mono input (scripts/scorecard/engine/replay.ts), so BassTracker must be a class the replay can run",
+    "synthetic.test.ts: 60 s testTimeout, MAX_SECONDS 40; the CI bass subset must fit or the limit is raised deliberately",
+    "debug:viz keeps syncOffsetMs as its last column; bass columns are probe columns",
+    "Audio and stems never committed; .bass.json labels committed byte for byte and hash-checked; baseline rewrites deliberate with a TARGETS_VERSION bump",
+    "three.js pinned at 0.186.1; sample rates 44.1 and 48 kHz; capture priority is tab or Stereo Mix",
+    "Core slices never depend on stretch slices"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "the stage-decision slice is merged",
+      "when": "a developer opens docs/agents/bass-isolation-research.md",
+      "then": "it reviews at least six bass/kick isolation techniques plus grid prediction, section detection and ML separation; prototypes and measures the four likely winners (crossover chain with decimator, low-band HPSS built on the hub's harmonic/percussive split, kick template matching, sub-bass f0 tracking) with latency, CPU per frame and per-genre scores on held-out generated mixes and tapped excerpts, each as gain over BassPresence alone; and names the shipped stage set with reasons"
+    },
+    {
+      "id": "AC2",
+      "given": "the committed corpus recipes",
+      "when": "the developer runs the corpus generator command",
+      "then": "it extends the existing ground-truth renderer's voices with 808 glide and sub bass and writes DJ-style mixes (WAV, not committed) for house/techno, drum and bass, dubstep/bass music and hip-hop/trap with crossfades, filter sweeps, sidechain ducking, a mastering chain, loud non-bass layers and a breakdown-build-drop arc, in tuning and held-out sets with different seeds and synth parameters, plus byte-stable .bass.json labels (kicks, notes with pitch, bass-stem envelope, tempo, kickAbsentSpans, bassAbsentSpans, sectionSpans); rerunning yields identical labels"
+    },
+    {
+      "id": "AC3",
+      "given": "a real DJ-set recording in .debug-in",
+      "when": "the developer runs tap:beats in its new kick, bass-note or span mode on an excerpt",
+      "then": "it records kick taps (optionally snapped to the nearest low-band transient within the calibrated window) and kick-absent, bass-absent and section spans, with bass-note taps optional, into a .bass.json with source tapped that .gitignore whitelists, committed byte for byte and hash-checked by scorecard:check like .beats.json; the core needs at least one set and one 60-90 s excerpt per genre"
+    },
+    {
+      "id": "AC4",
+      "given": "the corpus and labels",
+      "when": "npm run scorecard runs",
+      "then": "it holds per-track and per-genre bass cells (kick F, bassline note F, envelope correlation, lag median and p95, per-signal leakage per beat, and, once their stretch slices land, predicted-kick error and leakage, section agreement and drop delay) for each named legacy signal and, from the tracker slice on, for the tracker; scorecard:check fails when a blocking bass cell that passed gets worse or a .bass.json hash changes; CI runs one short generated mix per genre in synthetic.test.ts within its measured timeout; real-set cells are local and advisory"
+    },
+    {
+      "id": "AC5",
+      "given": "a generated mix with pads, vocals, snares and hats boosted 6 dB and separate spans where the bass and where the kick are muted",
+      "when": "the BassTracker processes it",
+      "then": "it emits under 0.1 bassline events per beat on bass-absent spans and under 0.1 kick events per beat on kick-absent spans, with the legacy signals' leakage on the same spans recorded beside it"
+    },
+    {
+      "id": "AC6",
+      "given": "the BassTracker running in the rhythm worklet",
+      "when": "audio plays",
+      "then": "the feature batch carries the BassFrame fields, including reserved zero-filled slots for the stretch fields and two spare generic slots, under one FEATURE_MESSAGE_VERSION and FRAME_STRIDE bump shipped with packFrame and the hub parser in one PR (round-trip tested, the five layout tests updated); the offline replay runs the same class; nothing is allocated per frame; kick median lag is at or below the legacy kick median lag recorded in S4 and bassline lag at most 20 ms above it on generated mixes; the bench shows CPU within 1.5x of today's worklet per frame"
+    },
+    {
+      "id": "AC7",
+      "given": "a quiet passage, a loud drop and AGC gain steps of plus and minus 6 dB",
+      "when": "the bass signals are read",
+      "then": "kick and bassline strength, computed as low-band energy over a partial power (exponent chosen in S5) of the slow loudness of the bands above the low band, with the gain step injected at the replay input before analysis: measured from 3 s after a plus or minus 6 dB step with unchanged music it is within 10 percent of before, and stays within 25 percent during the step; it does not rise when only non-bass bands get 6 dB louder and falls at most 15 percent when they do; it keeps at least 80 percent of the bass stem's dynamic range on bass-dominant dubstep and trap mixes; AGC-on leakage is no worse than AGC-off; if no exponent meets every bound, the leakage-gate bound wins and the shortfall is recorded"
+    },
+    {
+      "id": "AC8",
+      "given": "each reader already on the legacy-backed BassSource (AC19)",
+      "when": "its default is flipped to the tracker",
+      "then": "debug:viz recordings on the same fixed excerpt and taps show absent-span leakage lower than after the early win and reaction F at most 0.02 below it; the dancer gate is re-checked with sweep:gate and replay:gate on the tracker input; e2e and visual checks pass; RhythmStats and bandLevels keep their displayed behaviour, covered by their specs"
+    },
+    {
+      "id": "AC9",
+      "given": "the core slices are complete",
+      "when": "the results are written up",
+      "then": "the report and scorecard give before and after numbers per genre, separately for held-out generated mixes and tapped excerpts (and silver sets if that stretch slice shipped), state which stretch slices shipped or were deferred with their measured result, and list prioritized next work (shipped ML, stereo mid/side, microphone capture, unshipped stretch)"
+    },
+    {
+      "id": "AC10",
+      "given": "the bass scorecard baseline from the legacy signals",
+      "when": "the early-win slice applies BassPresence ratio normalization to the shared legacy bass signals (hub kick and bassline layers and BassBump)",
+      "then": "their kick and bass leakage cells on generated mixes are at least 2x lower, kick F at most 0.02 lower on generated mixes and 0.03 per genre on tapped excerpts, the AC7 tests pass for them, the aurora calm signal's percussive balance input is unchanged, and the look is checked in npm run dev for every visualizer"
+    },
+    {
+      "id": "AC11",
+      "given": "stretch: a generated mix whose beat grid is locked and whose detected kicks have matched the tracker's nextBeatTime grid for at least 4 beats",
+      "when": "BassFrame is read",
+      "then": "BassFrame carries the next grid kick as a frame-relative delta in ms (no absolute Float32 time) derived from the analyzer's nextBeatTime (no second grid) with validity, and BassSource fires the predicted kick on the first animation frame where renderTime(audioNow, timing) from timingModel.ts reaches it; in a replay simulating a capture delay, display delay and sync offset, fired kicks have median absolute error to labelled kicks at most 15 ms, under 0.1 predicted kicks per beat on kick-absent spans, stop within 2 beats after the kicks stop and stay silent while unlocked; a manual debug:viz check on a real set shows median live error within 25 ms; visualizers that do not opt in see no change"
+    },
+    {
+      "id": "AC12",
+      "given": "stretch: a generated mix with labelled breakdown, build, drop and groove spans",
+      "when": "the section signal is read",
+      "then": "SectionTracker, built on BassPresence, the hub percussive balance and the boundary detector, reaches macro-average per-state recall at least 0.7, reports each labelled drop within 2 beats (median within 1), resets on a song change, reports tapped real sets as advisory (arc-less tracks not applicable); bass-ink's aurora calm then reads the section state instead of its own 2.5 s percussive average, with a before/after debug:viz recording and a look check; section-driven looks are checked by hand not to flash more than 3 times per second"
+    },
+    {
+      "id": "AC13",
+      "given": "stretch: a local DJ set in .debug-in and the Python Demucs environment set up from the committed pinned requirements and setup doc",
+      "when": "the developer runs the silver-label command",
+      "then": "it writes a .bass.json with source silver (envelope, notes, kick onsets from a drum-stem onset detector that differs from the shipped stages, absent spans with half-beat guard bands, section spans, model name and version) and an agreement report against that set's tapped excerpt; the set is accepted only at kick F70 at least 0.9 and absent-span IoU at least 0.7, otherwise marked excluded and skipped; silver data confirms but never decides the stage choice; nothing Python runs in CI or npm scripts that CI calls"
+    },
+    {
+      "id": "AC14",
+      "given": "npm run dev or a debug:viz run",
+      "when": "the developer sets the dev-only bass switch to legacy or new",
+      "then": "until legacy is retired, migrated readers read the chosen source through the same BassFrame interface, debug:viz records which source was active, and a production build contains no switch key and uses the default source"
+    },
+    {
+      "id": "AC15",
+      "given": "stretch: the flag that feeds BassTracker kicks into the analyzer through pushKicks (rhythmAnalyzer.ts L163-169), after any shipped predicted-kick and section cells are baselined",
+      "when": "the scorecard and trace:beats run with the flag off and on",
+      "then": "beat.errorMedianMs, lock times, tempo cells and any shipped AC11 and AC12 cells are reported per track both ways; the flag ships on only if beat error rises at most 2 ms and lock time at most 0.5 s on every track and those cells still pass; otherwise it stays off and the result is in the report"
+    },
+    {
+      "id": "AC16",
+      "given": "BassFrame and any shipped stretch signals",
+      "when": "a developer reads docs/agents/architecture.md, docs/agents/audio-presentation-audit.md and .agents/skills/add-visualizer/SKILL.md",
+      "then": "they describe BassFrame, BassSource and how a visualizer opts in, architecture.md L308-315 no longer claims bass-ink uses BassPulse and gives the real hub/bassBump.ts path, and no doc names a removed legacy signal as current"
+    },
+    {
+      "id": "AC17",
+      "given": "BassSource with any syncOffsetMs set",
+      "when": "a reader reads BassFrame in an animation frame",
+      "then": "every BassFrame field (kick, bassline, envelope, presence, lowEnd, gate input, predicted kick) is read at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, the same rule the snapshot uses (display delay plus user sync offset), unlike today's unshifted gateBass.pulse and lowEnd; a unit test calls renderTime directly with non-zero displayDelayMs and offset and checks each field"
+    },
+    {
+      "id": "AC18",
+      "given": "every core slice merged",
+      "when": "Trevor reviews each migrated visualizer side by side with the dev switch on at least one real set per genre",
+      "then": "the review (date, sets, visualizer, legacy or new preferred, notes) is recorded in docs/agents/bass-isolation-research.md, every migrated visualizer is accepted or has a fix slice before legacy is retired, and the plan's goal is declared complete without any stretch slice"
+    },
+    {
+      "id": "AC19",
+      "given": "the early win merged and a reader not yet migrated",
+      "when": "it moves onto the legacy-backed BassSource",
+      "then": "an automated headless debug:viz run on the fixed excerpt shows, for readers whose old input was a hub signal (cubes kick and bassline, dancer gate, RhythmStats), trigger counts within 5 percent and reaction F within 0.01 of the after-early-win recording; for readers whose old input was their own analyser bins (bass-ink, cubes and trio bass energy, bandLevels), leakage no worse and reaction F at most 0.02 below it; failing readers stay on their old path until the tracker flip"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "What should bass reactions follow?",
+      "answer": "Separate kick and bassline signals",
+      "decided_by": "user",
+      "rationale": "Revisions 1-2; fixes kick/bassline confusion"
+    },
+    {
+      "id": "D2",
+      "question": "Where does test audio come from?",
+      "answer": "Generated DJ-style mixes with exact labels, plus local real DJ sets with tapped excerpts; Trevor's own stems as a local advisory set",
+      "decided_by": "user",
+      "rationale": "Revisions 1-2"
+    },
+    {
+      "id": "D3",
+      "question": "Is ML allowed?",
+      "answer": "Not in the app; DSP ships. A local offline Demucs label tool is allowed (stretch)",
+      "decided_by": "user",
+      "rationale": "Revisions 1-2"
+    },
+    {
+      "id": "D4",
+      "question": "How is scope held in this final revision?",
+      "answer": "A must-ship core that completes the goal on its own, plus independent stretch slices (silver labels, predicted kick, section state, beat feed) that never block it",
+      "decided_by": "user",
+      "rationale": "r3 round 1; r2's 15 equally required slices risked stalling"
+    },
+    {
+      "id": "D5",
+      "question": "Which readers migrate?",
+      "answer": "All from the inventory: bass-ink (with inkFocused and its private analyser), cubes, dancing-character gate, trio-color-wave, shared bandLevels, RhythmStats",
+      "decided_by": "user",
+      "rationale": "Revision 1 'all consumers'; inventory now known from the brief"
+    },
+    {
+      "id": "D6",
+      "question": "Genres",
+      "answer": "House/techno, drum and bass, dubstep/bass music, hip-hop/trap",
+      "decided_by": "user",
+      "rationale": "Revision 1"
+    },
+    {
+      "id": "D7",
+      "question": "Latency budget",
+      "answer": "Reactive kick at today's latency; bassline up to about 20 ms more; predicted kick (stretch) near zero error when locked",
+      "decided_by": "user",
+      "rationale": "Revisions 1-2"
+    },
+    {
+      "id": "D8",
+      "question": "Iteration model",
+      "answer": "This is the final plan revision; learning after it goes into the results report's next-iteration list, not another plan revision",
+      "decided_by": "user",
+      "rationale": "r3 request"
+    },
+    {
+      "id": "D9",
+      "question": "Audio in the repo",
+      "answer": "Never commit audio or stems; commit generator code, recipes and byte-exact labels",
+      "decided_by": "repo-fact",
+      "rationale": "AGENTS.md worktrees and local test data"
+    },
+    {
+      "id": "D10",
+      "question": "Where does per-frame bass DSP run?",
+      "answer": "In the rhythm AudioWorklet at 10 ms hops, as a class the offline replay also runs",
+      "decided_by": "repo-fact",
+      "rationale": "rhythmProcessor.worklet.ts and scripts/scorecard/engine/replay.ts"
+    },
+    {
+      "id": "D11",
+      "question": "Silver-label toolchain",
+      "answer": "Local Python Demucs (htdemucs) with a pinned requirements file and documented venv; never in CI",
+      "decided_by": "user",
+      "rationale": "r3 round 1; best separation quality; Python already exists only for blender scripts"
+    },
+    {
+      "id": "D12",
+      "question": "Early visible win?",
+      "answer": "Yes: BassPresence ratio normalization on today's shared bass signals right after the scorecard",
+      "decided_by": "user",
+      "rationale": "Revision 2"
+    },
+    {
+      "id": "D13",
+      "question": "Predicted kick delivery",
+      "answer": "Stretch; an opt-in BassFrame field derived from the tracker's existing nextBeatTime, valid only when locked and matched to detected kicks, with reactive fallback",
+      "decided_by": "user",
+      "rationale": "Revision 2 plus repo fact that nextBeatTime exists (types.ts L27)"
+    },
+    {
+      "id": "D14",
+      "question": "Section states",
+      "answer": "Stretch; breakdown, build, drop, groove on BassPresence, the hub percussive balance and the boundary detector",
+      "decided_by": "user",
+      "rationale": "Revision 2; reuse the percussive split already in descriptors.ts"
+    },
+    {
+      "id": "D15",
+      "question": "Weight of silver labels",
+      "answer": "Accepted only on agreement with a tapped excerpt; confirm, never decide, the stage choice; advisory",
+      "decided_by": "user",
+      "rationale": "Revision 2"
+    },
+    {
+      "id": "D16",
+      "question": "Legacy/new switch",
+      "answer": "Dev-only switch in npm run dev and debug:viz, ships in the first slice",
+      "decided_by": "user",
+      "rationale": "Revision 2"
+    },
+    {
+      "id": "D17",
+      "question": "Feed the new kick to the beat tracker?",
+      "answer": "Stretch; measure behind a flag via pushKicks, ship on only within tolerances",
+      "decided_by": "user",
+      "rationale": "Revision 2"
+    },
+    {
+      "id": "D18",
+      "question": "Capture priority",
+      "answer": "Tab or Stereo Mix; microphones best-effort and unscored",
+      "decided_by": "user",
+      "rationale": "Revision 1"
+    },
+    {
+      "id": "D19",
+      "question": "Do browser voice-processing defaults damage bass?",
+      "answer": "No for getUserMedia (processing off); getDisplayMedia defaults checked once at runtime in the research slice",
+      "decided_by": "repo-fact",
+      "rationale": "audioEngine.ts L174, L191-193"
+    },
+    {
+      "id": "D20",
+      "question": "Legacy path and DEV switch at the end",
+      "answer": "Removed from app/ only after Trevor's review accepts every migrated visualizer; legacy signal classes move to scripts/scorecard/legacy/ for baselines",
+      "decided_by": "user",
+      "rationale": "r3 round 2"
+    },
+    {
+      "id": "D21",
+      "question": "What counts as done?",
+      "answer": "Blocking scorecard targets pass plus Trevor's recorded side-by-side legacy/new review per migrated visualizer on real sets",
+      "decided_by": "user",
+      "rationale": "r3 round 1"
+    },
+    {
+      "id": "D22",
+      "question": "How deep is the stage lab?",
+      "answer": "Prototype the four likely winners (crossover chain with decimator, low-band HPSS on the hub split, kick template, sub-bass f0); review the others in the report only",
+      "decided_by": "user",
+      "rationale": "r3 round 1"
+    },
+    {
+      "id": "D23",
+      "question": "How does the aurora calm relate to section state?",
+      "answer": "If SectionTracker ships, bass-ink's aurora calm moves to its breakdown state; until then it stays on the percussive balance",
+      "decided_by": "user",
+      "rationale": "r3 round 2: one notion of calm"
+    },
+    {
+      "id": "D24",
+      "question": "Sync offset on bass fields",
+      "answer": "BassSource reads every field at renderTime(audioNow, timing) from timingModel.ts (display delay plus user sync offset), including the dancer gate input and lowEnd; the gate is re-checked with sweep:gate at migration and again at the tracker flip",
+      "decided_by": "user",
+      "rationale": "r3 round 2; today gateBass.pulse and lowEnd are unshifted (audioHub.ts L38, L312)"
+    },
+    {
+      "id": "D25",
+      "question": "How are kick and bass notes tapped?",
+      "answer": "Extend tap:beats with kick and span modes, bass-note taps optional; the core needs kick taps and spans only",
+      "decided_by": "planner-assumption",
+      "rationale": "tap-along already has calibration and the .beats.json pipeline; fewer tools"
+    },
+    {
+      "id": "D26",
+      "question": "How is the corpus generated?",
+      "answer": "Extend the ground-truth renderer (render.ts voices) with 808 glide, sub bass, stems and a mix stage rather than a new generator",
+      "decided_by": "planner-assumption",
+      "rationale": "render.ts already has kick, bass, snare, highs, pad and lead voices and byte-stable output"
+    },
+    {
+      "id": "D27",
+      "question": "Minimum real-set data for the core",
+      "answer": "At least one real set and one 60-90 s tapped excerpt per genre, supplied by Trevor before S3; Q1 names them",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F6: the S5 gate, the S7 exit gate and the done review need tapped real data per genre"
+    },
+    {
+      "id": "D28",
+      "question": "Bundle budget for the core",
+      "answer": "npm run size is recorded in S1, S5, S8 and S9; the core may raise the total JS limit by at most 5 kB, in the slice that needs it with the reason; S10 should return most of it by removing legacy",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F9: the limit was just raised for the aurora, headroom is small, and legacy stays in the bundle until S10"
+    },
+    {
+      "id": "D29",
+      "question": "How does stretch code plug into core without the core importing it?",
+      "answer": "BassTracker accepts optional BassFrameStage objects (no-op by default); BassSource's predicted-kick firing is core code from S8, inert while the slot reads zero; one entry file app/features/rhythm/bass/stretch/register.ts is the only importer of stretch modules",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F1: makes the fence enforceable while stretch slices stay additive"
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "Ship a core-only chain (scorecard, ratio-normalization early win, one-PR layout bump with a reserved-slot BassTracker, BassSource migration, review, retire) where every stretch slice is a later additive PR reading reserved slots and reusing nextBeatTime, the hub HPSS and tap:beats.",
+      "approach": [
+        "C1 corpus and labels: extend render.ts with 808 glide and sub voices plus a small mix stage (sidechain, loud layers, one arc, per-genre recipes); no stems/crossfades beyond what AC2 needs; byte-stable .bass.json; add .bass.json to .gitignore whitelist and hash it in scorecard/inputs.ts; tap:beats gets kick, bass-note and span modes (args.ts) reusing calibration.",
+        "C2 scorecard: bass cells for named legacy signals through existing replay; one short mix per genre in synthetic.test.ts (measure runtime first, else raise MAX_SECONDS deliberately); TARGETS_VERSION bump; dev-only legacy/new switch in BassSource stub (D16).",
+        "C3 early win: BassPresence ratio normalization on hub kick/bassline layers and BassBump; AC7 tests; aurora percussive input untouched.",
+        "C4 stage lab: prototype only the four winners as plain classes run through replay and bench; low-band HPSS consumes descriptors.ts split; write bass-isolation-research.md with gain over BassPresence.",
+        "C5 BassTracker plus ONE layout bump: shipped stages, allocation-free class run by worklet and replay; FEATURE_MESSAGE_VERSION and FRAME_STRIDE bump with reserved zero slots (nextKickTime, valid, section, flag); packFrame, hub parser, five layout tests together.",
+        "C6 BassSource and migration: one interface applying syncOffsetMs to every field (D24); migrate bass-ink, inkFocused, cubes, dancer gate (sweep:gate), trio, bandLevels, RhythmStats one reader per commit; debug:viz records source.",
+        "C7 review and retire: Trevor's recorded review, legacy to scripts/scorecard/legacy, docs fixes (architecture L308-315, audit, skill), report. Stretch S1 silver, S2 predicted kick (nextBeatTime), S3 section (aurora calm moves only here), S4 pushKicks flag are separate PRs."
+      ],
+      "components": [
+        {
+          "name": "Corpus extension",
+          "responsibility": "808/sub voices, mix stage, .bass.json labels",
+          "location": "scripts/ground-truth/render.ts"
+        },
+        {
+          "name": "BassTracker",
+          "responsibility": "Shared allocation-free kick, bassline, envelope, presence",
+          "location": "app/features/rhythm/bassTracker.ts"
+        },
+        {
+          "name": "BassSource",
+          "responsibility": "Offset-aligned BassFrame reader and dev switch",
+          "location": "app/features/audio/hub/bassSource.ts"
+        },
+        {
+          "name": "Bass scorecard cells",
+          "responsibility": "Legacy and tracker cells, leakage, hash check",
+          "location": "scripts/scorecard/"
+        }
+      ],
+      "contracts": [
+        "BassFrame: kick, bassline, envelope, presence, gate input plus reserved zero slots for nextKickTime, validity, section, flag",
+        "FEATURE_MESSAGE_VERSION 3 and FRAME_STRIDE bump once, with packFrame and hub parser",
+        "BassSource.read(nowMs): every field shifted by syncOffsetMs",
+        ".bass.json schema (source generated, tapped or silver)"
+      ],
+      "pros": [
+        "Core is finished and declared done without any stretch",
+        "One layout bump means stretch needs no worklet/hub PR",
+        "Reuses nextBeatTime, hub HPSS, tap:beats, render.ts and existing tools"
+      ],
+      "cons": [
+        "Reserved slots are speculative wire format",
+        "Mix stage inside render.ts stays simple, with weaker DJ realism than a dedicated generator",
+        "Stage lab on generated mixes may favor synthetic artifacts"
+      ],
+      "risks": [
+        "CI timeout with four genre mixes",
+        "Early-win kick F regression on tapped excerpts",
+        "Dancer gate retuning after the offset shift",
+        "Trevor's review rejects a visualizer and needs a fix slice"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 3,
+        "ux": 4,
+        "reversibility": 3
+      },
+      "total": 3.45
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "Core-first spine with hard gates: freeze contracts in the first slice, ship one worklet layout bump with reserved stretch slots, migrate readers one by one behind a per-reader switch, and fence stretch behind a build-time dependency rule.",
+      "approach": [
+        "C1 contracts freeze: land BassFrame (all fields incl. reserved nextKickTime, validity, section as zero slots), BassSource interface, per-field sync-offset rule, and dev switch (D16) as types plus a legacy-backed BassSource; a contract test snapshots the field list so later slices cannot change it silently.",
+        "C2 scorecard and corpus: extend render.ts with 808/sub voices and a mix stage; .bass.json labels, .gitignore whitelist, inputs.ts hash, tap:beats kick/note/span modes; TARGETS_VERSION bump once, with the baseline written from legacy signals before any DSP change; CI subset sized against MAX_SECONDS 40 / 60 s timeout.",
+        "C3 early win: BassPresence ratio normalization on legacy hub signals and BassBump; aurora calm percussive input pinned by a test; guarded by AC7 tests and the 2x leakage cell.",
+        "C4 stage lab: prototype four techniques as replay classes reusing hub harmonic/percussive split; report only; silver data not required.",
+        "C5 the single layout bump: BassTracker class, packFrame, worklet, hub parser, FEATURE_MESSAGE_VERSION and FRAME_STRIDE, five layout tests, replay and bench in one PR; stretch fields are zero-filled slots.",
+        "C6 BassSource applies syncOffsetMs to every field through one shared shift helper (test with nonzero offset per field); migrate readers one PR each (bass-ink, cubes, dancing-character with sweep:gate, trio, bandLevels, RhythmStats), each flippable back to legacy via the switch with its own debug:viz before/after recording.",
+        "C7 review and retire: Trevor's recorded review per visualizer, fix slices, then remove legacy to scripts/scorecard/legacy and docs fixes (architecture.md L308-315 and others); declare done. Stretch slices (silver, predicted kick, section, beat feed) are separate branches that only consume the frozen slots and are excluded from C1-C7 by an import-boundary lint test."
+      ],
+      "components": [
+        {
+          "name": "BassFrame/BassSource contract",
+          "responsibility": "Frozen field list, single sync-offset shift, legacy or new backing",
+          "location": "app/features/audio/bass/"
+        },
+        {
+          "name": "BassTracker",
+          "responsibility": "Allocation-free per-frame class shared by worklet and replay",
+          "location": "app/features/rhythm/bassTracker.ts"
+        },
+        {
+          "name": "Corpus and labels",
+          "responsibility": "Voices, mix stage, byte-stable .bass.json, hash check",
+          "location": "scripts/ground-truth, scripts/scorecard"
+        },
+        {
+          "name": "Layout codec",
+          "responsibility": "Version bump, stride, packFrame, hub parser, with reserved slots",
+          "location": "app/features/rhythm/{types,rhythmConfig,onsetExtractor}.ts, audioHub.ts"
+        },
+        {
+          "name": "Boundary guard",
+          "responsibility": "Test that core files do not import stretch modules",
+          "location": "app/features/audio/bass/boundary.test.ts"
+        }
+      ],
+      "contracts": [
+        "BassFrame: kick, bassline, envelope, presence, gateInput, nextKickTime(reserved), nextKickValid(reserved), section(reserved)",
+        "BassSource.read(nowMs): every field shifted by one syncOffsetMs helper",
+        "FEATURE_MESSAGE_VERSION 3, FRAME_STRIDE 19 plus bass slots plus reserved slots, once",
+        "TARGETS_VERSION bump once, with a legacy baseline committed before DSP changes"
+      ],
+      "pros": [
+        "Layout bump happens once, so no mid-plan worklet or hub mismatch risk",
+        "Each reader migration is independently revertible",
+        "Core completes with no stretch dependency, enforced by a test, not by convention",
+        "Baselines are recorded before changes, so every gain is measurable"
+      ],
+      "cons": [
+        "Reserved slots enlarge the layout before stretch is justified",
+        "Frozen contract front-loads design before the stage lab results exist",
+        "More PRs and ceremony than a minimal path"
+      ],
+      "risks": [
+        "Frozen BassFrame may miss a field the stage lab finds necessary; mitigated by freezing only after C4 lab shape is known or by spare reserved slots",
+        "Shifting gate input by syncOffsetMs may change dancer feel; covered by sweep:gate and the per-reader switch",
+        "Synthetic CI subset may exceed the 40 s cap"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 4,
+        "effort": 2,
+        "ux": 4,
+        "reversibility": 5
+      },
+      "total": 3.7
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "contrarian",
+      "summary": "Freeze the BassFrame/BassSource contract and the one layout bump first, migrate every reader onto a legacy-plus-ratio adapter before the stage lab, build the corpus as a mix stage over existing per-voice renders, then swap the real tracker in behind the contract.",
+      "approach": [
+        "S1 scorecard + dev switch: render.ts gains per-voice stem output and a small mix stage (gain automation for crossfades, filter sweep, sidechain, master limiter) over existing voices plus 808 glide and sub; no new generator. Whitelist .bass.json, extend inputs.ts hashing, tap:beats kick/note/span modes.",
+        "S2 early win: BassPresence ratio normalization on hub kick/bassline layers and BassBump; baseline the legacy leakage.",
+        "S3 contract-first bump (breaks the assumption that the layout must wait for the stage lab): one FEATURE_MESSAGE_VERSION/FRAME_STRIDE bump with every BassFrame slot plus reserved stretch slots; worklet fills them from a thin BassPresence-based BassTracker v0. Five layout tests updated once.",
+        "S4 BassSource in the hub is the single place that applies syncOffsetMs to every field (ring of frames), with the dev switch choosing legacy-adapter or tracker; unit test with a non-zero offset (AC17).",
+        "S5 migrate all readers (ink, inkFocused, cubes, dancer gate with sweep:gate, trio, bandLevels, RhythmStats) onto BassSource now; they never change again when the tracker improves.",
+        "S6 stage lab prototypes the four techniques as replay-only classes (low-band HPSS reuses descriptors.ts split); winners replace v0 inside BassTracker with no layout, reader or hub change; AC5/AC7/AC8 leakage and lag numbers measured here.",
+        "S7 review, legacy retirement to scripts/scorecard/legacy, docs, report; stretch slices stay independent."
+      ],
+      "components": [
+        {
+          "name": "Corpus mix stage",
+          "responsibility": "Stems from render.ts voices mixed into DJ-style arcs with exact labels",
+          "location": "scripts/ground-truth/"
+        },
+        {
+          "name": "BassFrame layout",
+          "responsibility": "One-time packed layout with reserved slots",
+          "location": "app/features/rhythm/types.ts, rhythmConfig.ts, onsetExtractor.ts"
+        },
+        {
+          "name": "BassTracker",
+          "responsibility": "Allocation-free stage chain, v0 then lab winners",
+          "location": "app/features/rhythm/bassTracker.ts"
+        },
+        {
+          "name": "BassSource",
+          "responsibility": "Offset alignment, legacy/new switch, reader API",
+          "location": "app/features/audio/hub/bassSource.ts"
+        }
+      ],
+      "contracts": [
+        "BassFrame: kick, bassline, envelope, presence, gateInput, reserved nextKickTime/section/valid slots, all in one stride",
+        "BassSource.read(nowMs): BassFrame shifted by syncOffsetMs for every field",
+        "Tracker internals may change freely after S3 without a version bump"
+      ],
+      "pros": [
+        "Readers migrate once and early; the stage lab cannot stall migration",
+        "Layout bump risk is isolated to one small PR",
+        "Corpus reuses render.ts, cutting generator effort",
+        "Visible per-reader review can start before the lab ends"
+      ],
+      "cons": [
+        "Keeps DSP in the worklet (D10) instead of the hub; hub-only DSP would avoid the bump but breaks AC6",
+        "AC8 leakage claim is only verifiable after S6, so migration PRs land with provisional numbers",
+        "Reserved slots may be mis-sized, forcing a second bump"
+      ],
+      "risks": [
+        "Tracker v0 leakage may regress readers temporarily; the dev switch defaults to legacy-plus-ratio until S6",
+        "Mix-stage crossfades may be less realistic than real DJ mixes, so held-out generalization is weaker (tapped excerpts offset this)"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 3,
+        "risk": 3,
+        "effort": 4,
+        "ux": 4,
+        "reversibility": 4
+      },
+      "total": 3.45
+    },
+    {
+      "id": "O4",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "Hybrid of O1, O2 and O3: O1's core-only chain with stretch as later additive PRs; O2's baseline-before-change, single shared sync-offset helper and import fence that keeps core free of stretch; O3's corpus as a mix stage over per-voice render.ts stems and early migration of every reader onto a legacy-backed BassSource, so readers migrate once and the tracker later swaps in behind the seam; the worklet layout is frozen once, after the stage lab (not before, unlike O3), with reserved zero slots for stretch fields.",
+      "approach": [
+        "BassSource seam first: C1a interface, legacy adapter, one sync-offset shift helper, DEV switch, import-fence test, stale doc fixes (O2, r2)",
+        "Corpus as a mix stage over per-voice render.ts stems with 808 glide and sub voices; tap:beats kick, note and span modes (O3, O1)",
+        "Scorecard and fixed-excerpt debug:viz recordings of every visualizer on legacy before any DSP change (O2)",
+        "Early win: BassPresence ratio normalization on legacy hub layers and BassBump",
+        "Migrate every reader onto the legacy-backed BassSource early, one PR each, parity-checked (O3)",
+        "Stage lab on four techniques, decision and report; then BassTracker with the single layout bump and reserved stretch slots (O1, O2)",
+        "Flip each reader's default to the tracker with recordings, Trevor's review, then retire legacy and write results; stretch slices (silver, predicted kick, section with aurora calm, beat feed) depend only on the tracker and never block core"
+      ],
+      "components": [
+        {
+          "name": "BassSource",
+          "responsibility": "BassFrame reader, legacy or tracker backing, sync-offset alignment, DEV switch",
+          "location": "app/features/audio/hub/bassSource.ts"
+        },
+        {
+          "name": "Corpus mix stage",
+          "responsibility": "Per-voice stems, 808/sub voices, DJ-style mixes and .bass.json",
+          "location": "scripts/ground-truth/"
+        },
+        {
+          "name": "BassPresence",
+          "responsibility": "Ratio-normalized multi-timescale low-band presence",
+          "location": "app/features/rhythm/bass/bassPresence.ts"
+        },
+        {
+          "name": "BassTracker",
+          "responsibility": "Shipped stages per frame in worklet and replay",
+          "location": "app/features/rhythm/bass/bassTracker.ts"
+        },
+        {
+          "name": "Stretch fence",
+          "responsibility": "Test that core modules never import stretch modules",
+          "location": "app/features/rhythm/bass/stretchFence.test.ts"
+        }
+      ],
+      "contracts": [
+        "C1 BassFrame (C1a early, full at tracker slice)",
+        "C2 .bass.json",
+        "C3 bass scorecard cells",
+        "C4 BassStageConfig",
+        "C5 BassSource",
+        "C6 stretch fence"
+      ],
+      "pros": [
+        "Core finishes and is declared done without stretch",
+        "Readers migrate once, early, and the tracker swap is a default flip per reader",
+        "One layout bump after the lab, so the layout reflects measured stages",
+        "Baselines recorded before any change make every gain measurable"
+      ],
+      "cons": [
+        "Still about 14 slices; the core alone is around 10 PRs",
+        "Migrating onto the legacy adapter first changes bass-ink's look (private analyser replaced) before the tracker exists",
+        "Reserved slots enlarge the layout before stretch is justified"
+      ],
+      "risks": [
+        "Early migration of bass-ink may regress its look until the tracker lands; gated by parity recordings and the switch",
+        "Dancer feel changes with the sync-offset shift; sweep:gate retune"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 3,
+        "ux": 5,
+        "reversibility": 5
+      },
+      "total": 4.35
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O4",
+  "decision_rationale": "O4 scores highest. It keeps O1's core-only chain so the goal is reachable without stretch work, adds O2's guard rails (baseline before change, one sync-offset helper, an import fence that makes 'core never depends on stretch' a test rather than a promise), and takes O3's two cheapest ideas: the corpus as a mix stage over per-voice render.ts stems, and migrating every reader onto the legacy-backed BassSource early so readers change once and the tracker swaps in behind the seam. Unlike O3 it freezes the worklet layout only after the stage lab, which r2's critic (F3) showed is necessary to avoid a second bump. O2 alone freezes the full contract too early and adds ceremony; O1 alone migrates late and leaves the offset rule to convention.",
+  "design": {
+    "overview": "Core first, stretch fenced. S1 adds BassSource with the C1a fields (kickOnset, kickStrength, bassEnv, presence, gateInput), a legacy adapter, one shared sync-offset shift helper so every field is aligned like the snapshot (D24), a DEV-only switch (import.meta.env.DEV plus a query or localStorage key) recorded by debug:viz, a fence test that core modules never import stretch modules, and fixes architecture.md L308-315. S2 makes the corpus a mix stage over per-voice render.ts stems (new 808 glide and sub voices; gain automation for crossfades, filter sweep, sidechain, limiter, loud non-bass layers, a breakdown-build-drop arc) in tuning and held-out sets, writing byte-stable .bass.json. S3 adds kick, bass-note and span modes to tap:beats. S4 scores the legacy signals and records a fixed-excerpt debug:viz baseline per visualizer before any DSP change. S5 adds BassPresence (low-band energy over slow loudness of the bands above it, three timescales in seconds) and applies it to the hub kick and bassline layers and BassBump; the percussive balance is untouched. S6a-d move each reader onto the legacy-backed BassSource, one PR each, with parity recordings; the dancer gate is re-checked with sweep:gate after the offset shift. S7 prototypes four stages in scripts/bass-lab/ (crossover chain with decimator, low-band HPSS reusing the descriptors.ts median split on decimated low-band frames, kick template, sub-bass f0) as gain over BassPresence and writes the decision. S8 builds BassTracker in app/features/rhythm/bass/, run by the worklet and the replay, and ships the one layout bump (worklet, packFrame, hub parser, five layout tests) with reserved zero slots for nextKickTime, predictedKickValid, section and sectionAgeBeats. S9 flips each reader's default to the tracker with recordings and Trevor's review. S10 retires legacy and the switch, moves legacy signal classes to scripts/scorecard/legacy/, and writes the results. Stretch: S11 silver labels (Python Demucs, local), S12 PredictedKick from the analyzer's nextBeatTime, S13 SectionTracker (BassPresence, percussive balance, boundary.ts) with the aurora calm moved onto it, S14 kick feed via pushKicks behind a flag. Frame time is the block end sample minus the chain's group and decimation delay.",
+    "components": [
+      {
+        "name": "BassSource, shift helper and DEV switch",
+        "responsibility": "Single BassFrame reader, legacy or tracker backing, one syncOffsetMs alignment for every field, DEV selector, predicted kick firing at animation-frame time when that stretch ships",
+        "location": "app/features/audio/hub/bassSource.ts"
+      },
+      {
+        "name": "Corpus mix stage",
+        "responsibility": "Per-voice stems, 808 glide and sub voices, DJ-style mixes with arcs, byte-stable .bass.json",
+        "location": "scripts/ground-truth/"
+      },
+      {
+        "name": "tap:beats bass modes",
+        "responsibility": "Kick, bass-note and span taps with optional snapping",
+        "location": "scripts/tap-along/"
+      },
+      {
+        "name": "Bass scorecard cells",
+        "responsibility": "Per track and genre legacy and tracker cells, hash check, CI subset",
+        "location": "scripts/scorecard/"
+      },
+      {
+        "name": "BassPresence",
+        "responsibility": "Pure class over (lowEnergy, upperEnergy, dtSeconds), three timescales; used by the hub legacy signals and the tracker, parity tested",
+        "location": "app/features/rhythm/bass/bassPresence.ts"
+      },
+      {
+        "name": "Bass lab",
+        "responsibility": "Four stage prototypes, runner with --stages and --set, gain over BassPresence, CPU per frame",
+        "location": "scripts/bass-lab/"
+      },
+      {
+        "name": "BassTracker",
+        "responsibility": "Shipped stages per frame in worklet and replay, writes BassFrame slots",
+        "location": "app/features/rhythm/bass/bassTracker.ts"
+      },
+      {
+        "name": "Stretch classes",
+        "responsibility": "PredictedKick, SectionTracker and the beat-feed flag; fenced from core",
+        "location": "app/features/rhythm/bass/stretch/"
+      },
+      {
+        "name": "Silver label tool",
+        "responsibility": "Local Python Demucs labels and agreement report",
+        "location": "scripts/bass-labels/"
+      },
+      {
+        "name": "Legacy reference signals",
+        "responsibility": "Legacy classes kept for baselines after retirement, outside app coverage",
+        "location": "scripts/scorecard/legacy/"
+      },
+      {
+        "name": "Research and results report",
+        "responsibility": "Techniques, measured tables, decision, review log, next work",
+        "location": "docs/agents/bass-isolation-research.md"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "BassFrame",
+        "kind": "hub interface and worklet feature-batch layout",
+        "definition": "S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation."
+      },
+      {
+        "id": "C2",
+        "name": ".bass.json label file",
+        "kind": "file format",
+        "definition": "Sidecar next to a WAV: { version, source: generated|stems|tapped|silver, recipeHash?, model? { name, version }, excluded?, agreement? { kickF70, absentIoU }, split: tuning|heldout|real, genre, bpm, kicks: [s], notes: [{ t, hz }], envelope?: { hopS, values }, kickAbsentSpans: [[s, s]], bassAbsentSpans: [[s, s]], sectionSpans: [{ start, end, kind }] }. Byte-stable writer; .gitignore whitelists .debug-in/*.bass.json; scripts/scorecard/inputs.ts hashes it with a ratchet test; excluded silver files are kept but skipped."
+      },
+      {
+        "id": "C3",
+        "name": "Bass scorecard cells",
+        "kind": "scorecard schema",
+        "definition": "Per track and genre, per pipeline (legacy hubKick, hubBassline, bassBump, gateInput, legacyNormalized from S5, tracker from S8): bass.kickF (50 ms generated, 70 ms real), bass.noteF, bass.envCorr, bass.lagMedianMs, bass.lagP95Ms, bass.kickLeakPerBeat, bass.bassLeakPerBeat (beats = absent seconds times bpm/60); stretch adds bass.predKickErrMs, bass.predKickLeakPerBeat, bass.sectionRecall, bass.dropDelayBeats. Columns null until their slice; each adding slice bumps TARGETS_VERSION (from 9) with a deliberate baseline rewrite. Blocking: kickF and both leak cells on generated tracks, predKickLeakPerBeat once shipped; tapped, stems and silver advisory."
+      },
+      {
+        "id": "C4",
+        "name": "BassStageConfig",
+        "kind": "config module",
+        "definition": "app/features/rhythm/bass/bassConfig.ts: named constants for BassPresence and shipped stages, plus stretch flags (predicted kick, section, beat feed default off); lab-only stages keep config in scripts/bass-lab/; overridable with --set in lab and scorecard; read at construction. Provisional until S8."
+      },
+      {
+        "id": "C5",
+        "name": "BassSource",
+        "kind": "hub interface",
+        "definition": "read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero."
+      },
+      {
+        "id": "C6",
+        "name": "Stretch fence",
+        "kind": "module boundary",
+        "definition": "Stretch modules live in app/features/rhythm/bass/stretch/ and scripts/bass-labels/. Core exposes an optional BassFrameStage interface on BassTracker (no-op default). The only core-side file allowed to import stretch modules is app/features/rhythm/bass/stretch/register.ts; stretch slices may also change bassConfig.ts flags and, for the beat feed, the pushKicks call site in rhythmAnalyzer.ts behind its flag. A unit test scans imports and fails on any other core import of stretch, so core builds and passes with stretch absent."
+      }
+    ],
+    "data": "Audio and stems stay local (.debug-in, the generated corpus folder, Trevor's stem folder, all git-ignored). Committed: generator code and recipes, .bass.json labels (generated, tapped, silver), scorecard JSON/MD and baseline, the Python requirements file and setup doc for the silver tool. Silver labels record the model name and version.",
+    "ux": "Kicks punch, the bassline drives sustained motion and colour, false bass reactions to pads and vocals drop from the early win on. Opt-in visualizers can hit on the grid and change on a drop once those stretch slices ship; bass-ink's aurora calm then follows the section state. No new visible UI; the switch is DEV-only.",
+    "accessibility": "No new UI; axe checks unchanged. Section-driven look changes are checked by hand at no more than 3 flashes per second.",
+    "security_privacy": "Client-side only; no audio leaves the browser. The silver tool runs locally, downloads only the model weights from their official source and never uploads audio. Copyrighted audio and stems are never committed.",
+    "observability": "debug:viz gains BassFrame and active-source probe columns, syncOffsetMs kept last; scorecard and bass-lab tables are the source of truth; bench:tracker gains a BassTracker path; the report holds the review log.",
+    "rollout": "S1 ships the seam with only the legacy adapter: no visual change. S5 changes legacy signals for every reader at once, gated by the two-sided tests, generated and tapped kick F and a look check per visualizer; it reverts alone. S6a-d move one reader each onto the legacy-backed source with parity recordings; each reverts alone. S8 runs the tracker beside legacy, default legacy. S9 flips each reader's default to the tracker one PR at a time with recordings; Trevor's review must accept each before S10 retires legacy and the switch (coverage and size-limit must pass). Stretch slices are opt-in per visualizer and flag-gated. Production rollback is the Cloudflare deployment rollback."
+  },
+  "test_strategy": {
+    "unit": "BassPresence gain invariance (plus and minus 6 dB), flat on non-bass rises, dynamic range on bass-dominant mixes; shift helper with a non-zero offset per field (AC17); legacy adapter and switch; each lab stage at 44.1 and 48 kHz; BassTracker allocation-free; layout round trip and the five layout tests; byte-stable .bass.json writer; tap:beats modes; stretch fence import scan; stretch: PredictedKick lock, 4-beat agreement, 2-beat decay, song-change reset; SectionTracker transitions; silver agreement maths. Coverage 95 percent.",
+    "integration": "synthetic.test.ts runs one short held-out mix per genre (runtime measured in S4, trimmed or the limit raised deliberately) asserting kick and leak cells for legacy and tracker. Local full scorecard with scorecard:check blocking generated cells and .bass.json hashes. Worklet-to-hub round trip. Stretch: beat-feed flag on and off through scorecard and trace:beats.",
+    "e2e": "Existing Playwright suite (every visualizer renders, no WebGL leaks, no console errors); a check that the production build has no DEV switch key; visual baselines regenerated where looks change.",
+    "manual": "Fixed-excerpt debug:viz recordings per visualizer before S5, after S5, after S6 migration and after S9 flip; npm run dev look checks per visualizer and genre; Trevor's side-by-side review with the switch, logged in the report (AC18); one runtime check of getDisplayMedia processing defaults; sweep:gate after the dancer offset shift.",
+    "non_functional": "bench:tracker BassTracker path within 1.5x per frame (manual pre-merge); lag on generated mixes; size-limit within budget."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "Synthetic stems are cleaner than real mixes, so tuning overfits",
+      "likelihood": "high",
+      "impact": "high",
+      "mitigation": "Held-out set with different synth parameters and mastering; Trevor's stems and tapped excerpts must hold in the decision; results per source; final acceptance is Trevor's review on real sets"
+    },
+    {
+      "id": "K2",
+      "description": "Kick and 808 overlap in trap and dubstep defeats BassPresence and simple stages",
+      "likelihood": "medium",
+      "impact": "high",
+      "mitigation": "The lab measures HPSS and the kick template per genre; ship where they win; record gaps as next work"
+    },
+    {
+      "id": "K3",
+      "description": "Worklet CPU or bassline latency exceeds budget",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Decimate to about 1-2 kHz; lab reports ns per frame; drop low-gain stages; bench before merge"
+    },
+    {
+      "id": "K4",
+      "description": "Early migration onto the legacy adapter changes bass-ink's look (its private analyser goes away) before the tracker improves it",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "S6a parity recording and look check; the switch keeps the old path selectable in dev; if worse, S6a waits for S8 and migrates straight to the tracker"
+    },
+    {
+      "id": "K5",
+      "description": "Aligning the dancer gate and lowEnd to syncOffsetMs changes the dancer's feel",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "sweep:gate and replay:gate at the S6c migration and again at the S9 tracker flip; gate constants retuned in the same PR each time; Trevor checks it in dev at S9"
+    },
+    {
+      "id": "K6",
+      "description": "Reserved slots in the layout turn out wrong for a stretch signal, forcing a second bump",
+      "likelihood": "low",
+      "impact": "medium",
+      "mitigation": "Slots defined from the stretch ACs at S8; a stretch slice that needs a different layout bumps the version itself, without touching core readers"
+    },
+    {
+      "id": "K7",
+      "description": "Trevor's review rejects a visualizer and retirement stalls",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Review happens per reader in S9 as each flips; a rejected reader gets a fix slice; legacy stays until all are accepted"
+    },
+    {
+      "id": "K8",
+      "description": "The CI bass subset does not fit synthetic.test.ts limits",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Measure in S4; trim mixes to the minimum arc or raise MAX_SECONDS and the timeout deliberately"
+    },
+    {
+      "id": "K9",
+      "description": "Silver labels inherit Demucs errors",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Agreement gate on kick F70 and absent-span IoU; silver confirms, never decides; stretch only"
+    },
+    {
+      "id": "K10",
+      "description": "Predicted kick mis-fires on half-time dubstep, breaks or transitions",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Validity needs lock plus 4 matched beats, drops after 2 unmatched beats and on song change; opt-in; predKickLeakPerBeat blocking"
+    },
+    {
+      "id": "K11",
+      "description": "The DEV switch or legacy path leaks into the production bundle",
+      "likelihood": "low",
+      "impact": "low",
+      "mitigation": "import.meta.env.DEV gate; e2e asserts the key is absent; size-limit; S10 removes it"
+    },
+    {
+      "id": "K12",
+      "description": "Bundle grows past .size-limit.json because legacy stays until S10 while BassSource, BassPresence and the tracker are added",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "npm run size recorded in S1, S5, S8, S9; at most 5 kB core increase (D28); DEV switch code behind import.meta.env.DEV; S10 removes legacy"
+    },
+    {
+      "id": "K13",
+      "description": "The stage set chosen on generated mixes does not transfer to real sets, discovered only after the layout bump",
+      "likelihood": "medium",
+      "impact": "high",
+      "mitigation": "S7 exit gate: each shipped stage does not regress against BassPresence on tapped excerpts per genre, and Trevor checks lab replay output on one real set before S8; two spare slots absorb an extra stage output"
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "BassSource seam, shift helper, switch, fence and doc fixes",
+      "objective": "Write the per-reader mapping table, add BassSource with draft C1a and the legacy adapter, one renderTime-based shift helper with a per-field test, the DEV switch recorded by debug:viz, the stretch fence test and register.ts entry, record npm run size, and fix architecture.md L308-315 and r2's stale citations",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC14",
+        "AC17"
+      ],
+      "contracts": [
+        "C1",
+        "C5",
+        "C6"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/audio/hub/bassSource.ts",
+        "app/features/audio/timingModel.ts",
+        "app/features/audio/devTelemetry.ts",
+        "app/features/rhythm/bass/stretchFence.test.ts",
+        "app/features/rhythm/bass/stretch/register.ts",
+        "docs/agents/architecture.md",
+        "docs/agents/bass-isolation-research.md"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Corpus mix stage and label format",
+      "objective": "Per-voice stems from render.ts plus 808 glide and sub voices and a mix stage, four genres, tuning and held-out sets, byte-stable .bass.json; whitelist and hash it with a ratchet test",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC2"
+      ],
+      "contracts": [
+        "C2"
+      ],
+      "risk": "R1",
+      "size": "L",
+      "draft_paths": [
+        "scripts/ground-truth/",
+        "scripts/scorecard/inputs.ts",
+        ".gitignore",
+        "docs/agents/debug-harness.md"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "tap:beats kick, bass-note and span modes",
+      "objective": "Kick and span taps (bass notes optional) on Trevor's real excerpts, at least one 60-90 s excerpt per genre, into tapped .bass.json",
+      "depends_on": [
+        "S2"
+      ],
+      "acceptance_refs": [
+        "AC3"
+      ],
+      "contracts": [
+        "C2"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "scripts/tap-along/",
+        "docs/agents/tap-along.md"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Bass scorecard and legacy baseline",
+      "objective": "Score the legacy signals per genre and source, record legacy kick lag, add the CI subset within measured limits, live debug:viz bass cells, headless fixed-excerpt recordings per visualizer, TARGETS_VERSION bump and deliberate baseline",
+      "depends_on": [
+        "S2",
+        "S3"
+      ],
+      "acceptance_refs": [
+        "AC4"
+      ],
+      "contracts": [
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "scripts/scorecard/",
+        "scripts/scorecard/targets.ts",
+        "scripts/scorecard/synthetic.test.ts"
+      ]
+    },
+    {
+      "id": "S5",
+      "title": "Early win: BassPresence on legacy signals",
+      "objective": "Add BassPresence, choose its normalization exponent, apply it to the hub kick and bassline layers and BassBump; AC7 tests with the stated windows; gate on leakage and kick F; percussive balance untouched; look check per visualizer; record npm run size",
+      "depends_on": [
+        "S4"
+      ],
+      "acceptance_refs": [
+        "AC7",
+        "AC10"
+      ],
+      "contracts": [
+        "C3",
+        "C4"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/rhythm/bass/bassPresence.ts",
+        "app/features/audio/hub/bassBump.ts",
+        "app/features/audio/hub/layers/"
+      ]
+    },
+    {
+      "id": "S6a",
+      "title": "Migrate bass-ink onto BassSource (legacy backing)",
+      "objective": "Move bass-ink and inkFocused off the private analyser and direct hub reads onto BassSource; automated AC19 check against after-S5",
+      "depends_on": [
+        "S1",
+        "S5"
+      ],
+      "acceptance_refs": [
+        "AC19",
+        "AC17"
+      ],
+      "contracts": [
+        "C1",
+        "C5"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/"
+      ]
+    },
+    {
+      "id": "S6b",
+      "title": "Migrate cubes onto BassSource",
+      "objective": "Move cubesBass, cubesFocused and the analyser bass read onto BassSource; automated AC19 check",
+      "depends_on": [
+        "S1",
+        "S5"
+      ],
+      "acceptance_refs": [
+        "AC19"
+      ],
+      "contracts": [
+        "C1",
+        "C5"
+      ],
+      "risk": "R2",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/cubes/"
+      ]
+    },
+    {
+      "id": "S6c",
+      "title": "Migrate the dancer gate onto BassSource",
+      "objective": "Feed the dancer's gate and low end from BassSource at renderTime; retune with sweep:gate and replay:gate; automated AC19 check",
+      "depends_on": [
+        "S1",
+        "S5"
+      ],
+      "acceptance_refs": [
+        "AC19",
+        "AC17"
+      ],
+      "contracts": [
+        "C1",
+        "C5"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/dancing-character/",
+        "app/features/rhythm/bassGate.ts",
+        "app/features/rhythm/bassGateConfig.ts"
+      ]
+    },
+    {
+      "id": "S6d",
+      "title": "Migrate trio-color-wave, bandLevels and RhythmStats",
+      "objective": "Move the trio bass sheet, shared readBandLevels bass band and the RhythmStats kick onset onto BassSource; specs keep displayed behaviour; automated AC19 check; freeze C1a",
+      "depends_on": [
+        "S1",
+        "S5"
+      ],
+      "acceptance_refs": [
+        "AC19"
+      ],
+      "contracts": [
+        "C1",
+        "C5"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/trio-color-wave/",
+        "app/features/visualizers/shared/bandLevels.ts",
+        "app/components/RhythmStats/"
+      ]
+    },
+    {
+      "id": "S7",
+      "title": "Stage lab and decision",
+      "objective": "Prototype the four stages in scripts/bass-lab/ as gain over BassPresence with CPU per frame on the tuning set; decide on held-out, stems and tapped data with the exit gate that no shipped stage regresses against BassPresence on tapped excerpts per genre; Trevor checks lab replay output on one real set; record the getDisplayMedia check; write the report",
+      "depends_on": [
+        "S5"
+      ],
+      "acceptance_refs": [
+        "AC1"
+      ],
+      "contracts": [
+        "C3",
+        "C4"
+      ],
+      "risk": "R1",
+      "size": "L",
+      "draft_paths": [
+        "scripts/bass-lab/",
+        "docs/agents/bass-isolation-research.md"
+      ]
+    },
+    {
+      "id": "S8",
+      "title": "BassTracker and the single layout bump",
+      "objective": "Move the winning stages into BassTracker (with the optional BassFrameStage hook) run by the worklet and replay; bump the message version and stride once with reserved stretch and two spare slots; hub parser; tracker-backed BassSource beside legacy with inert predicted-kick firing; tracker scorecard column; bench path; record npm run size",
+      "depends_on": [
+        "S7",
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC4",
+        "AC5",
+        "AC6",
+        "AC7"
+      ],
+      "contracts": [
+        "C1",
+        "C3",
+        "C4",
+        "C5"
+      ],
+      "risk": "R2",
+      "size": "L",
+      "draft_paths": [
+        "app/features/rhythm/bass/",
+        "app/features/rhythm/rhythmProcessor.worklet.ts",
+        "app/features/rhythm/types.ts",
+        "app/features/rhythm/rhythmConfig.ts",
+        "app/features/rhythm/onsetExtractor.ts",
+        "app/features/audio/hub/audioHub.ts",
+        "scripts/scorecard/engine/",
+        "scripts/bench-tracker.ts"
+      ]
+    },
+    {
+      "id": "S9",
+      "title": "Flip readers to the tracker and Trevor's review",
+      "objective": "Flip each reader's default to the tracker one PR at a time with AC8 recordings; re-run sweep:gate and replay:gate for the dancer; record npm run size; Trevor reviews each with the switch on real sets per genre and the log goes in the report; fix slices for any rejection",
+      "depends_on": [
+        "S8",
+        "S6a",
+        "S6b",
+        "S6c",
+        "S6d"
+      ],
+      "acceptance_refs": [
+        "AC8",
+        "AC18"
+      ],
+      "contracts": [
+        "C5"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/audio/hub/bassSource.ts",
+        "docs/agents/bass-isolation-research.md"
+      ]
+    },
+    {
+      "id": "S10",
+      "title": "Retire legacy, docs and results",
+      "objective": "Remove the legacy path and DEV switch from app/, move legacy classes to scripts/scorecard/legacy/, rewrite the baseline, pass coverage and size-limit; update architecture.md, audio-presentation-audit.md and the add-visualizer skill; write per-genre before and after numbers, stretch status and next work",
+      "depends_on": [
+        "S9"
+      ],
+      "acceptance_refs": [
+        "AC9",
+        "AC14",
+        "AC16"
+      ],
+      "contracts": [
+        "C1",
+        "C3",
+        "C5"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/audio/hub/",
+        "app/features/rhythm/bassPulse.ts",
+        "scripts/scorecard/legacy/",
+        "docs/agents/architecture.md",
+        "docs/agents/audio-presentation-audit.md",
+        ".agents/skills/add-visualizer/SKILL.md",
+        "docs/agents/bass-isolation-research.md"
+      ]
+    },
+    {
+      "id": "S11",
+      "title": "Stretch: silver labels with local Demucs",
+      "objective": "Python Demucs tool with pinned requirements and setup doc writing silver .bass.json and agreement reports; accepted sets join advisory cells",
+      "depends_on": [
+        "S3",
+        "S4"
+      ],
+      "acceptance_refs": [
+        "AC13"
+      ],
+      "contracts": [
+        "C2",
+        "C6"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "scripts/bass-labels/"
+      ]
+    },
+    {
+      "id": "S12",
+      "title": "Stretch: PredictedKick from nextBeatTime",
+      "objective": "PredictedKick class reading the analyzer's nextBeatTime and tracker kicks, registered through register.ts, filling nextKickDeltaMs and validity; scorecard cells and a live check",
+      "depends_on": [
+        "S8"
+      ],
+      "acceptance_refs": [
+        "AC11"
+      ],
+      "contracts": [
+        "C1",
+        "C3",
+        "C5",
+        "C6"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/rhythm/bass/stretch/predictedKick.ts",
+        "app/features/rhythm/bass/stretch/register.ts",
+        "scripts/scorecard/"
+      ]
+    },
+    {
+      "id": "S13",
+      "title": "Stretch: SectionTracker and aurora calm",
+      "objective": "SectionTracker on BassPresence, the percussive balance and boundary.ts, registered through register.ts, filling the section slots; bass-ink's aurora calm moves onto it with before and after recordings; flash check",
+      "depends_on": [
+        "S8"
+      ],
+      "acceptance_refs": [
+        "AC12"
+      ],
+      "contracts": [
+        "C1",
+        "C3",
+        "C6"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/rhythm/bass/stretch/sectionTracker.ts",
+        "app/features/rhythm/bass/stretch/register.ts",
+        "app/features/visualizers/bass-ink/aurora/",
+        "scripts/scorecard/"
+      ]
+    },
+    {
+      "id": "S14",
+      "title": "Stretch: flagged kick feed to the beat tracker",
+      "objective": "Feed tracker kicks through pushKicks behind a flag; compare beat, lock and any shipped stretch cells off and on; ship on only within tolerances; record the result",
+      "depends_on": [
+        "S8"
+      ],
+      "acceptance_refs": [
+        "AC15"
+      ],
+      "contracts": [
+        "C4",
+        "C6"
+      ],
+      "risk": "R2",
+      "size": "S",
+      "draft_paths": [
+        "app/features/rhythm/rhythmAnalyzer.ts",
+        "app/features/rhythm/bass/bassConfig.ts"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Which real DJ sets (at least one per genre) and which 60-90 s excerpts will you tap, and which of your own stems go in .debug-in? Needed before S3 starts (D27).",
+      "owner": "Trevor, before S3 and S4",
+      "blocking": false
+    },
+    {
+      "id": "Q2",
+      "question": "Which Demucs release and model (for example htdemucs or htdemucs_ft) fits local hardware and run time?",
+      "owner": "implementer in S11, recorded in the report",
+      "blocking": false
+    },
+    {
+      "id": "Q3",
+      "question": "Which visualizers opt into the predicted kick and section state, and how should each change on a drop?",
+      "owner": "implementer per stretch slice, checked by Trevor in npm run dev",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 1,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "high",
+        "area": "design",
+        "finding": "The stretch fence (C6, S1 fence test) contradicts how stretch slices must be wired. S12/S13 fill reserved slots, but the worklet and BassTracker (core, S8) must instantiate PredictedKick and SectionTracker from app/features/rhythm/bass/stretch/. A core file importing stretch violates C6, so each stretch slice must edit core files (BassTracker, rhythmProcessor.worklet.ts, bassSource.ts, which C5 says 'also sets predictedKick'). S14 draft_paths are rhythmAnalyzer.ts and bassConfig.ts, both core. As written, 'core builds with stretch absent' and 'stretch needs no further core change' cannot both hold, so the fence test either blocks the stretch slices or gets loosened later.",
+        "suggestion": "Define the seam in S8: BassTracker takes optional stage objects behind a small core interface (no-op by default) and BassSource fires the predicted kick from the BassFrame slots only. Stretch code registers through one separate entry file that is the only allowed importer of stretch/. State in C6 which core files stretch slices may touch (that entry file only).",
+        "resolution": "Fixed: C6 and D29 add an optional BassFrameStage hook on BassTracker and one entry file stretch/register.ts as the only importer of stretch; predicted-kick firing is inert core code from S8; C6 lists exactly which core files stretch may touch."
+      },
+      {
+        "id": "F2",
+        "severity": "high",
+        "area": "design",
+        "finding": "The sync-offset rule in C5, AC11 and AC17 does not match the snapshot it claims to copy. app/features/audio/timingModel.ts L31-33 reads at renderTime = audioNow - (displayDelayMs + userSyncOffsetMs)/1000. C5 says 'audioTime minus syncOffsetMs' and omits displayDelayMs. AC11 and the overview say 'audio clock plus syncOffsetMs reaches nextKickTime', which has the opposite sign. An implementer following the plan literally makes predicted kicks fire off by the offset and display delay, and AC17's 'against the snapshot's timing' test has no concrete oracle.",
+        "suggestion": "Replace the wording in C5, AC11, AC17 and D24 with 'use renderTime(audioNow, timing)' from timingModel.ts for every field, including the predicted-kick firing condition (fire when renderTime >= nextKickTime). Make the AC17 test call renderTime directly with non-zero displayDelayMs and offset.",
+        "resolution": "Fixed: C5, AC11, AC17 and D24 now use renderTime(audioNow, timing) from timingModel.ts (display delay plus offset); the AC17 test calls renderTime with non-zero values; AC11 replay simulates display delay too."
+      },
+      {
+        "id": "F3",
+        "severity": "high",
+        "area": "acceptance",
+        "finding": "AC8 cannot be met by S6a-d as sliced. S6a-d move readers onto a legacy-backed BassSource, yet AC8 requires 'absent-span leakage lower than after the early win'. Identical signals cannot lower leakage, so only the S9 flip can satisfy it. Both S6 and S9 list AC8, and S6 has no testable parity threshold (parity recordings are not defined beyond 'parity recording'), so S6 reviews will be subjective or will fail an impossible bar.",
+        "suggestion": "Split AC8: S6 gets a parity criterion (per-reader debug:viz output within a stated tolerance of after-S5, e.g. reaction F within 0.01, same trigger counts on the fixed excerpt); S9 keeps the leakage-lower and F-within-0.02 criterion.",
+        "resolution": "Fixed: new AC19 is the S6 parity criterion with numeric tolerances per reader type; AC8 now applies only at the S9 tracker flip."
+      },
+      {
+        "id": "F4",
+        "severity": "high",
+        "area": "design",
+        "finding": "The C1a freeze at S1 (kickOnset, kickStrength, bassEnv, presence, gateInput) is made before readers are known to fit it, and the legacy adapter mapping is not defined. The dancer reads two inputs (hubLowEnd and gateBass.pulse, brief useDancingCharacterScene.ts L404-405) but C1a has one gateInput. bass-ink, cubes and trio take bass energy from their own byte-analyser bins (useBassInkScene L640-653, useCubesScene L344, trioColorWaveSheet L109), and readBandLevels is a multi-band reader, but the hub exposes no legacy bassEnv for them to read. The adapter must therefore compute new hub-side energy, and changing the contract later after S6 migrated four readers means touching every migrated reader.",
+        "suggestion": "Before freezing C1a in S1, tabulate per reader which legacy value maps to which BassFrame field and where the legacy bassEnv and lowEnd come from (hub low-band layer vs analyser). Add lowEnd (or a second gate field) to C1a if the dancer needs both. Treat C1a as provisional until S6c lands, or freeze it at S6a-d exit rather than S1.",
+        "resolution": "Fixed: S1 writes a per-reader mapping table; C1a adds lowEnd and names each legacy source; C1a stays provisional until S6d exits."
+      },
+      {
+        "id": "F5",
+        "severity": "high",
+        "area": "delivery",
+        "finding": "Reader tuning and review work is done twice. S6c retunes dancer gate constants with sweep:gate on the legacy-backed (offset-shifted) gateInput, then S9 flips the same reader to the tracker, whose gateInput has different statistics, so the gate constants and look parity from S6 are stale. K5 and S9 do not budget a second retune. Each visualizer also needs up to four manual debug:viz recordings (before S5, after S5, after S6, after S9) plus a look check, which is a large hand-run cost with no owner or tolerance.",
+        "suggestion": "Add sweep:gate and replay:gate to the S9 flip for the dancer and name them in AC8 and K5. Limit S6 recordings to an automated parity check from the fixed excerpt (see F3) so the manual cost lands once, at S9.",
+        "resolution": "Fixed: S6 checks are automated headless runs (AC19); sweep:gate and replay:gate are re-run at the S9 flip (AC8, K5); manual look checks land once, at S9."
+      },
+      {
+        "id": "F6",
+        "severity": "high",
+        "area": "delivery",
+        "finding": "Q1 (which real sets, which excerpts) is marked non-blocking, but S3 (tap modes), S4 (tapped baseline), AC10 (kick F within 0.03 per genre on tapped excerpts) and AC18 (Trevor's review per genre on real sets) all need them. If Q1 is unanswered, the S5 gate and the done criterion cannot be evaluated. Hand-tapping bass notes with pitch on real sets is also high effort with no budget, and note F on real sets is not even a blocking cell.",
+        "suggestion": "Make Q1 blocking before S3 with a minimum (one set and one excerpt length per genre, count stated). Drop bass-note tapping from AC3 or make it optional so the core only needs kick taps and spans on real excerpts.",
+        "resolution": "Fixed: D27 sets the minimum (one set and one 60-90 s excerpt per genre) and Q1 says it is needed before S3; bass-note tapping is optional in AC3 and D25. Q1 stays non-blocking for the plan because it gates only S3's start."
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "AC7 mixes incompatible requirements without a measurement window. Strength is 'low-band energy over slow loudness of the bands above' (BassPresence, three timescales in seconds), so across a +/-6 dB AGC step the ratio moves for seconds until the slow denominator settles. 'Move less than 10 percent across a gain step' and 'fall at most 15 percent when non-bass bands get 6 dB louder' (a ratio would halve) need either a settle time, an instantaneous denominator or a partial normalization. The plan does not say where AGC sits relative to the worklet input, so the test cannot be built unambiguously. AC6's absolute '60 ms kick lag' also sits beside D7's 'today's latency' without a measured legacy figure.",
+        "suggestion": "State the window (e.g. measured 3 s after the step, plus a bound on the transient during it), the time constants, and where the gain step is injected in the replay. Record legacy kick lag in S4 and set the AC6 number from it.",
+        "resolution": "Fixed: AC7 states the 3 s settle window, a 25 percent transient bound, the injection point and a partial-power normalization exponent chosen in S5, with a tie-break; AC6 lag is set from the legacy lag recorded in S4."
+      },
+      {
+        "id": "F8",
+        "severity": "medium",
+        "area": "assumption",
+        "finding": "The stage decision (S7) and the blocking targets rest on generated mixes built from the same render.ts voices. A kick template and f0 tracker can overfit the generator's synth (K1 is high/high). The only real-source evidence that can reject the stage set arrives at S9, after S8's irreversible layout bump and four reader migrations. K6's mitigation covers wrong reserved slots, not a wrong or changed stage set (for example, f0 confidence or extra stage outputs not in the frozen field list), so the 'bump once' claim is fragile.",
+        "suggestion": "Add an S7 exit gate that requires each shipped stage to not regress against BassPresence on the tapped excerpts per genre, and a short Trevor dev check of the replay prototypes on a real set before S8. Reserve a few spare generic slots in the layout beyond the named stretch fields.",
+        "resolution": "Fixed: S7 exit gate on tapped excerpts per genre plus Trevor's real-set check before S8; two spare slots; new risk K13."
+      },
+      {
+        "id": "F9",
+        "severity": "medium",
+        "area": "delivery",
+        "finding": "Bundle size is not planned. The total JS limit in .size-limit.json is 400.5 kB, raised in commit 965ab0b for the aurora, so headroom is small. S1 adds BassSource, the legacy adapter, the shift helper and the DEV switch, S5 adds BassPresence, and S8 adds the tracker. Legacy code stays in the production bundle until S10 (default is legacy until S9). The plan lists 'size-limit within budget' only as a final non-functional check, and K11 covers the switch key but not accumulated size. A late budget failure at S10 would force a size bump or a trim after Trevor's review.",
+        "suggestion": "Run npm run size in S1, S5, S8 and S9 and record the headroom in the slice. Keep the legacy adapter lazy or tree-shakeable behind import.meta.env.DEV where it is not the default, and decide the allowed budget increase for the core up front.",
+        "resolution": "Fixed: D28 and K12: npm run size recorded in S1, S5, S8, S9 with at most a 5 kB core increase."
+      },
+      {
+        "id": "F10",
+        "severity": "low",
+        "area": "data",
+        "finding": "C1 defines nextKickTime as absolute AudioContext seconds in a packed Float32 slot (packFrame writes a Float32Array). Float32 resolution at 4 hours of context time (14400 s) is about 1 ms and about 4 ms at 10 hours, against a 15 ms median error target (AC11). Separately, S4 lists AC5 ('the BassTracker processes it') but the tracker does not exist until S8, so S4 can only close the legacy half of AC5.",
+        "suggestion": "Define the reserved time slot as a frame-relative delta (ms from the frame time) or add a Float64 side channel. Move the tracker half of AC5 to S8's acceptance_refs only.",
+        "resolution": "Fixed: the reserved slot is nextKickDeltaMs, frame-relative; AC5 removed from S4 so only S8 closes it."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "c05b8bd74f33e1ee81a2d3ac16a56c6cbf7c0b8fd40cf2ded76d06fc534df811",
+    "cards": {
+      "O1": "08126e76db62768a457731263712e7de127e40162690492e84162983cc607933",
+      "O2": "bf75d48846529835dba247efe72650534736a5d8d9ff77f5dc2a722365417add",
+      "O3": "b15ac778398575e87f27568ead2f0e41d727e342b9fab991a7254aeb0be1c230"
+    },
+    "critic_sha256": "326a61733ef3dd767dc400724186e389437d6cb0d916594ae7979b662add8809",
+    "critic_basis": {
+      "chosen_option": "O4",
+      "risk": "R2",
+      "contracts_sha256": "4a3e4cc95f6a1c7c",
+      "acs_sha256": "db0a927d175a9d4e"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "8fab10d524c8309b",
+      "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+      "risk": "R2",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "BassFrame",
+          "kind": "hub interface and worklet feature-batch layout",
+          "definition": "S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation."
+        },
+        {
+          "id": "C5",
+          "name": "BassSource",
+          "kind": "hub interface",
+          "definition": "read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero."
+        },
+        {
+          "id": "C6",
+          "name": "Stretch fence",
+          "kind": "module boundary",
+          "definition": "Stretch modules live in app/features/rhythm/bass/stretch/ and scripts/bass-labels/. Core exposes an optional BassFrameStage interface on BassTracker (no-op default). The only core-side file allowed to import stretch modules is app/features/rhythm/bass/stretch/register.ts; stretch slices may also change bassConfig.ts flags and, for the beat feed, the pushKicks call site in rhythmAnalyzer.ts behind its flag. A unit test scans imports and fails on any other core import of stretch, so core builds and passes with stretch absent."
+        },
+        {
+          "id": "C2",
+          "name": ".bass.json label file",
+          "kind": "file format",
+          "definition": "Sidecar next to a WAV: { version, source: generated|stems|tapped|silver, recipeHash?, model? { name, version }, excluded?, agreement? { kickF70, absentIoU }, split: tuning|heldout|real, genre, bpm, kicks: [s], notes: [{ t, hz }], envelope?: { hopS, values }, kickAbsentSpans: [[s, s]], bassAbsentSpans: [[s, s]], sectionSpans: [{ start, end, kind }] }. Byte-stable writer; .gitignore whitelists .debug-in/*.bass.json; scripts/scorecard/inputs.ts hashes it with a ratchet test; excluded silver files are kept but skipped."
+        },
+        {
+          "id": "C3",
+          "name": "Bass scorecard cells",
+          "kind": "scorecard schema",
+          "definition": "Per track and genre, per pipeline (legacy hubKick, hubBassline, bassBump, gateInput, legacyNormalized from S5, tracker from S8): bass.kickF (50 ms generated, 70 ms real), bass.noteF, bass.envCorr, bass.lagMedianMs, bass.lagP95Ms, bass.kickLeakPerBeat, bass.bassLeakPerBeat (beats = absent seconds times bpm/60); stretch adds bass.predKickErrMs, bass.predKickLeakPerBeat, bass.sectionRecall, bass.dropDelayBeats. Columns null until their slice; each adding slice bumps TARGETS_VERSION (from 9) with a deliberate baseline rewrite. Blocking: kickF and both leak cells on generated tracks, predKickLeakPerBeat once shipped; tapped, stems and silver advisory."
+        },
+        {
+          "id": "C4",
+          "name": "BassStageConfig",
+          "kind": "config module",
+          "definition": "app/features/rhythm/bass/bassConfig.ts: named constants for BassPresence and shipped stages, plus stretch flags (predicted kick, section, beat feed default off); lab-only stages keep config in scripts/bass-lab/; overridable with --set in lab and scorecard; read at construction. Provisional until S8."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "BassSource seam, shift helper, switch, fence and doc fixes: Write the per-reader mapping table, add BassSource with draft C1a and the legacy adapter, one renderTime-based shift helper with a per-field test, the DEV switch recorded by debug:viz, the stretch fence test and register.ts entry, record npm run size, and fix architecture.md L308-315 and r2's stale citations",
+          "dependencies": [],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/audio/hub/bassSource.ts",
+            "app/features/audio/timingModel.ts",
+            "app/features/audio/devTelemetry.ts",
+            "app/features/rhythm/bass/stretchFence.test.ts",
+            "app/features/rhythm/bass/stretch/register.ts",
+            "docs/agents/architecture.md",
+            "docs/agents/bass-isolation-research.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 BassFrame (hub interface and worklet feature-batch layout): S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation.",
+            "C5 BassSource (hub interface): read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero.",
+            "C6 Stretch fence (module boundary): Stretch modules live in app/features/rhythm/bass/stretch/ and scripts/bass-labels/. Core exposes an optional BassFrameStage interface on BassTracker (no-op default). The only core-side file allowed to import stretch modules is app/features/rhythm/bass/stretch/register.ts; stretch slices may also change bassConfig.ts flags and, for the beat feed, the pushKicks call site in rhythmAnalyzer.ts behind its flag. A unit test scans imports and fails on any other core import of stretch, so core builds and passes with stretch absent."
+          ],
+          "acceptance": [
+            "AC14: Given npm run dev or a debug:viz run, when the developer sets the dev-only bass switch to legacy or new, then until legacy is retired, migrated readers read the chosen source through the same BassFrame interface, debug:viz records which source was active, and a production build contains no switch key and uses the default source",
+            "AC17: Given BassSource with any syncOffsetMs set, when a reader reads BassFrame in an animation frame, then every BassFrame field (kick, bassline, envelope, presence, lowEnd, gate input, predicted kick) is read at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, the same rule the snapshot uses (display delay plus user sync offset), unlike today's unshifted gateBass.pulse and lowEnd; a unit test calls renderTime directly with non-zero displayDelayMs and offset and checks each field"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "Corpus mix stage and label format: Per-voice stems from render.ts plus 808 glide and sub voices and a mix stage, four genres, tuning and held-out sets, byte-stable .bass.json; whitelist and hash it with a ratchet test",
+          "dependencies": [],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "scripts/ground-truth/",
+            "scripts/scorecard/inputs.ts",
+            ".gitignore",
+            "docs/agents/debug-harness.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 .bass.json label file (file format): Sidecar next to a WAV: { version, source: generated|stems|tapped|silver, recipeHash?, model? { name, version }, excluded?, agreement? { kickF70, absentIoU }, split: tuning|heldout|real, genre, bpm, kicks: [s], notes: [{ t, hz }], envelope?: { hopS, values }, kickAbsentSpans: [[s, s]], bassAbsentSpans: [[s, s]], sectionSpans: [{ start, end, kind }] }. Byte-stable writer; .gitignore whitelists .debug-in/*.bass.json; scripts/scorecard/inputs.ts hashes it with a ratchet test; excluded silver files are kept but skipped."
+          ],
+          "acceptance": [
+            "AC2: Given the committed corpus recipes, when the developer runs the corpus generator command, then it extends the existing ground-truth renderer's voices with 808 glide and sub bass and writes DJ-style mixes (WAV, not committed) for house/techno, drum and bass, dubstep/bass music and hip-hop/trap with crossfades, filter sweeps, sidechain ducking, a mastering chain, loud non-bass layers and a breakdown-build-drop arc, in tuning and held-out sets with different seeds and synth parameters, plus byte-stable .bass.json labels (kicks, notes with pitch, bass-stem envelope, tempo, kickAbsentSpans, bassAbsentSpans, sectionSpans); rerunning yields identical labels"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "tap:beats kick, bass-note and span modes: Kick and span taps (bass notes optional) on Trevor's real excerpts, at least one 60-90 s excerpt per genre, into tapped .bass.json",
+          "dependencies": [
+            "S2"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "scripts/tap-along/",
+            "docs/agents/tap-along.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 .bass.json label file (file format): Sidecar next to a WAV: { version, source: generated|stems|tapped|silver, recipeHash?, model? { name, version }, excluded?, agreement? { kickF70, absentIoU }, split: tuning|heldout|real, genre, bpm, kicks: [s], notes: [{ t, hz }], envelope?: { hopS, values }, kickAbsentSpans: [[s, s]], bassAbsentSpans: [[s, s]], sectionSpans: [{ start, end, kind }] }. Byte-stable writer; .gitignore whitelists .debug-in/*.bass.json; scripts/scorecard/inputs.ts hashes it with a ratchet test; excluded silver files are kept but skipped."
+          ],
+          "acceptance": [
+            "AC3: Given a real DJ-set recording in .debug-in, when the developer runs tap:beats in its new kick, bass-note or span mode on an excerpt, then it records kick taps (optionally snapped to the nearest low-band transient within the calibrated window) and kick-absent, bass-absent and section spans, with bass-note taps optional, into a .bass.json with source tapped that .gitignore whitelists, committed byte for byte and hash-checked by scorecard:check like .beats.json; the core needs at least one set and one 60-90 s excerpt per genre"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Bass scorecard and legacy baseline: Score the legacy signals per genre and source, record legacy kick lag, add the CI subset within measured limits, live debug:viz bass cells, headless fixed-excerpt recordings per visualizer, TARGETS_VERSION bump and deliberate baseline",
+          "dependencies": [
+            "S2",
+            "S3"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "scripts/scorecard/",
+            "scripts/scorecard/targets.ts",
+            "scripts/scorecard/synthetic.test.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 .bass.json label file (file format): Sidecar next to a WAV: { version, source: generated|stems|tapped|silver, recipeHash?, model? { name, version }, excluded?, agreement? { kickF70, absentIoU }, split: tuning|heldout|real, genre, bpm, kicks: [s], notes: [{ t, hz }], envelope?: { hopS, values }, kickAbsentSpans: [[s, s]], bassAbsentSpans: [[s, s]], sectionSpans: [{ start, end, kind }] }. Byte-stable writer; .gitignore whitelists .debug-in/*.bass.json; scripts/scorecard/inputs.ts hashes it with a ratchet test; excluded silver files are kept but skipped.",
+            "C3 Bass scorecard cells (scorecard schema): Per track and genre, per pipeline (legacy hubKick, hubBassline, bassBump, gateInput, legacyNormalized from S5, tracker from S8): bass.kickF (50 ms generated, 70 ms real), bass.noteF, bass.envCorr, bass.lagMedianMs, bass.lagP95Ms, bass.kickLeakPerBeat, bass.bassLeakPerBeat (beats = absent seconds times bpm/60); stretch adds bass.predKickErrMs, bass.predKickLeakPerBeat, bass.sectionRecall, bass.dropDelayBeats. Columns null until their slice; each adding slice bumps TARGETS_VERSION (from 9) with a deliberate baseline rewrite. Blocking: kickF and both leak cells on generated tracks, predKickLeakPerBeat once shipped; tapped, stems and silver advisory."
+          ],
+          "acceptance": [
+            "AC4: Given the corpus and labels, when npm run scorecard runs, then it holds per-track and per-genre bass cells (kick F, bassline note F, envelope correlation, lag median and p95, per-signal leakage per beat, and, once their stretch slices land, predicted-kick error and leakage, section agreement and drop delay) for each named legacy signal and, from the tracker slice on, for the tracker; scorecard:check fails when a blocking bass cell that passed gets worse or a .bass.json hash changes; CI runs one short generated mix per genre in synthetic.test.ts within its measured timeout; real-set cells are local and advisory"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S5",
+          "objective": "Early win: BassPresence on legacy signals: Add BassPresence, choose its normalization exponent, apply it to the hub kick and bassline layers and BassBump; AC7 tests with the stated windows; gate on leakage and kick F; percussive balance untouched; look check per visualizer; record npm run size",
+          "dependencies": [
+            "S4"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/rhythm/bass/bassPresence.ts",
+            "app/features/audio/hub/bassBump.ts",
+            "app/features/audio/hub/layers/"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C3 Bass scorecard cells (scorecard schema): Per track and genre, per pipeline (legacy hubKick, hubBassline, bassBump, gateInput, legacyNormalized from S5, tracker from S8): bass.kickF (50 ms generated, 70 ms real), bass.noteF, bass.envCorr, bass.lagMedianMs, bass.lagP95Ms, bass.kickLeakPerBeat, bass.bassLeakPerBeat (beats = absent seconds times bpm/60); stretch adds bass.predKickErrMs, bass.predKickLeakPerBeat, bass.sectionRecall, bass.dropDelayBeats. Columns null until their slice; each adding slice bumps TARGETS_VERSION (from 9) with a deliberate baseline rewrite. Blocking: kickF and both leak cells on generated tracks, predKickLeakPerBeat once shipped; tapped, stems and silver advisory.",
+            "C4 BassStageConfig (config module): app/features/rhythm/bass/bassConfig.ts: named constants for BassPresence and shipped stages, plus stretch flags (predicted kick, section, beat feed default off); lab-only stages keep config in scripts/bass-lab/; overridable with --set in lab and scorecard; read at construction. Provisional until S8."
+          ],
+          "acceptance": [
+            "AC7: Given a quiet passage, a loud drop and AGC gain steps of plus and minus 6 dB, when the bass signals are read, then kick and bassline strength, computed as low-band energy over a partial power (exponent chosen in S5) of the slow loudness of the bands above the low band, with the gain step injected at the replay input before analysis: measured from 3 s after a plus or minus 6 dB step with unchanged music it is within 10 percent of before, and stays within 25 percent during the step; it does not rise when only non-bass bands get 6 dB louder and falls at most 15 percent when they do; it keeps at least 80 percent of the bass stem's dynamic range on bass-dominant dubstep and trap mixes; AGC-on leakage is no worse than AGC-off; if no exponent meets every bound, the leakage-gate bound wins and the shortfall is recorded",
+            "AC10: Given the bass scorecard baseline from the legacy signals, when the early-win slice applies BassPresence ratio normalization to the shared legacy bass signals (hub kick and bassline layers and BassBump), then their kick and bass leakage cells on generated mixes are at least 2x lower, kick F at most 0.02 lower on generated mixes and 0.03 per genre on tapped excerpts, the AC7 tests pass for them, the aurora calm signal's percussive balance input is unchanged, and the look is checked in npm run dev for every visualizer"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S6a",
+          "objective": "Migrate bass-ink onto BassSource (legacy backing): Move bass-ink and inkFocused off the private analyser and direct hub reads onto BassSource; automated AC19 check against after-S5",
+          "dependencies": [
+            "S1",
+            "S5"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 BassFrame (hub interface and worklet feature-batch layout): S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation.",
+            "C5 BassSource (hub interface): read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero."
+          ],
+          "acceptance": [
+            "AC19: Given the early win merged and a reader not yet migrated, when it moves onto the legacy-backed BassSource, then an automated headless debug:viz run on the fixed excerpt shows, for readers whose old input was a hub signal (cubes kick and bassline, dancer gate, RhythmStats), trigger counts within 5 percent and reaction F within 0.01 of the after-early-win recording; for readers whose old input was their own analyser bins (bass-ink, cubes and trio bass energy, bandLevels), leakage no worse and reaction F at most 0.02 below it; failing readers stay on their old path until the tracker flip",
+            "AC17: Given BassSource with any syncOffsetMs set, when a reader reads BassFrame in an animation frame, then every BassFrame field (kick, bassline, envelope, presence, lowEnd, gate input, predicted kick) is read at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, the same rule the snapshot uses (display delay plus user sync offset), unlike today's unshifted gateBass.pulse and lowEnd; a unit test calls renderTime directly with non-zero displayDelayMs and offset and checks each field"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S6b",
+          "objective": "Migrate cubes onto BassSource: Move cubesBass, cubesFocused and the analyser bass read onto BassSource; automated AC19 check",
+          "dependencies": [
+            "S1",
+            "S5"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/cubes/"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 BassFrame (hub interface and worklet feature-batch layout): S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation.",
+            "C5 BassSource (hub interface): read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero."
+          ],
+          "acceptance": [
+            "AC19: Given the early win merged and a reader not yet migrated, when it moves onto the legacy-backed BassSource, then an automated headless debug:viz run on the fixed excerpt shows, for readers whose old input was a hub signal (cubes kick and bassline, dancer gate, RhythmStats), trigger counts within 5 percent and reaction F within 0.01 of the after-early-win recording; for readers whose old input was their own analyser bins (bass-ink, cubes and trio bass energy, bandLevels), leakage no worse and reaction F at most 0.02 below it; failing readers stay on their old path until the tracker flip"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S6c",
+          "objective": "Migrate the dancer gate onto BassSource: Feed the dancer's gate and low end from BassSource at renderTime; retune with sweep:gate and replay:gate; automated AC19 check",
+          "dependencies": [
+            "S1",
+            "S5"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/dancing-character/",
+            "app/features/rhythm/bassGate.ts",
+            "app/features/rhythm/bassGateConfig.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 BassFrame (hub interface and worklet feature-batch layout): S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation.",
+            "C5 BassSource (hub interface): read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero."
+          ],
+          "acceptance": [
+            "AC19: Given the early win merged and a reader not yet migrated, when it moves onto the legacy-backed BassSource, then an automated headless debug:viz run on the fixed excerpt shows, for readers whose old input was a hub signal (cubes kick and bassline, dancer gate, RhythmStats), trigger counts within 5 percent and reaction F within 0.01 of the after-early-win recording; for readers whose old input was their own analyser bins (bass-ink, cubes and trio bass energy, bandLevels), leakage no worse and reaction F at most 0.02 below it; failing readers stay on their old path until the tracker flip",
+            "AC17: Given BassSource with any syncOffsetMs set, when a reader reads BassFrame in an animation frame, then every BassFrame field (kick, bassline, envelope, presence, lowEnd, gate input, predicted kick) is read at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, the same rule the snapshot uses (display delay plus user sync offset), unlike today's unshifted gateBass.pulse and lowEnd; a unit test calls renderTime directly with non-zero displayDelayMs and offset and checks each field"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S6d",
+          "objective": "Migrate trio-color-wave, bandLevels and RhythmStats: Move the trio bass sheet, shared readBandLevels bass band and the RhythmStats kick onset onto BassSource; specs keep displayed behaviour; automated AC19 check; freeze C1a",
+          "dependencies": [
+            "S1",
+            "S5"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/trio-color-wave/",
+            "app/features/visualizers/shared/bandLevels.ts",
+            "app/components/RhythmStats/"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 BassFrame (hub interface and worklet feature-batch layout): S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation.",
+            "C5 BassSource (hub interface): read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero."
+          ],
+          "acceptance": [
+            "AC19: Given the early win merged and a reader not yet migrated, when it moves onto the legacy-backed BassSource, then an automated headless debug:viz run on the fixed excerpt shows, for readers whose old input was a hub signal (cubes kick and bassline, dancer gate, RhythmStats), trigger counts within 5 percent and reaction F within 0.01 of the after-early-win recording; for readers whose old input was their own analyser bins (bass-ink, cubes and trio bass energy, bandLevels), leakage no worse and reaction F at most 0.02 below it; failing readers stay on their old path until the tracker flip"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S7",
+          "objective": "Stage lab and decision: Prototype the four stages in scripts/bass-lab/ as gain over BassPresence with CPU per frame on the tuning set; decide on held-out, stems and tapped data with the exit gate that no shipped stage regresses against BassPresence on tapped excerpts per genre; Trevor checks lab replay output on one real set; record the getDisplayMedia check; write the report",
+          "dependencies": [
+            "S5"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "scripts/bass-lab/",
+            "docs/agents/bass-isolation-research.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C3 Bass scorecard cells (scorecard schema): Per track and genre, per pipeline (legacy hubKick, hubBassline, bassBump, gateInput, legacyNormalized from S5, tracker from S8): bass.kickF (50 ms generated, 70 ms real), bass.noteF, bass.envCorr, bass.lagMedianMs, bass.lagP95Ms, bass.kickLeakPerBeat, bass.bassLeakPerBeat (beats = absent seconds times bpm/60); stretch adds bass.predKickErrMs, bass.predKickLeakPerBeat, bass.sectionRecall, bass.dropDelayBeats. Columns null until their slice; each adding slice bumps TARGETS_VERSION (from 9) with a deliberate baseline rewrite. Blocking: kickF and both leak cells on generated tracks, predKickLeakPerBeat once shipped; tapped, stems and silver advisory.",
+            "C4 BassStageConfig (config module): app/features/rhythm/bass/bassConfig.ts: named constants for BassPresence and shipped stages, plus stretch flags (predicted kick, section, beat feed default off); lab-only stages keep config in scripts/bass-lab/; overridable with --set in lab and scorecard; read at construction. Provisional until S8."
+          ],
+          "acceptance": [
+            "AC1: Given the stage-decision slice is merged, when a developer opens docs/agents/bass-isolation-research.md, then it reviews at least six bass/kick isolation techniques plus grid prediction, section detection and ML separation; prototypes and measures the four likely winners (crossover chain with decimator, low-band HPSS built on the hub's harmonic/percussive split, kick template matching, sub-bass f0 tracking) with latency, CPU per frame and per-genre scores on held-out generated mixes and tapped excerpts, each as gain over BassPresence alone; and names the shipped stage set with reasons"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S8",
+          "objective": "BassTracker and the single layout bump: Move the winning stages into BassTracker (with the optional BassFrameStage hook) run by the worklet and replay; bump the message version and stride once with reserved stretch and two spare slots; hub parser; tracker-backed BassSource beside legacy with inert predicted-kick firing; tracker scorecard column; bench path; record npm run size",
+          "dependencies": [
+            "S7",
+            "S1"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/rhythm/bass/",
+            "app/features/rhythm/rhythmProcessor.worklet.ts",
+            "app/features/rhythm/types.ts",
+            "app/features/rhythm/rhythmConfig.ts",
+            "app/features/rhythm/onsetExtractor.ts",
+            "app/features/audio/hub/audioHub.ts",
+            "scripts/scorecard/engine/",
+            "scripts/bench-tracker.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 BassFrame (hub interface and worklet feature-batch layout): S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation.",
+            "C3 Bass scorecard cells (scorecard schema): Per track and genre, per pipeline (legacy hubKick, hubBassline, bassBump, gateInput, legacyNormalized from S5, tracker from S8): bass.kickF (50 ms generated, 70 ms real), bass.noteF, bass.envCorr, bass.lagMedianMs, bass.lagP95Ms, bass.kickLeakPerBeat, bass.bassLeakPerBeat (beats = absent seconds times bpm/60); stretch adds bass.predKickErrMs, bass.predKickLeakPerBeat, bass.sectionRecall, bass.dropDelayBeats. Columns null until their slice; each adding slice bumps TARGETS_VERSION (from 9) with a deliberate baseline rewrite. Blocking: kickF and both leak cells on generated tracks, predKickLeakPerBeat once shipped; tapped, stems and silver advisory.",
+            "C4 BassStageConfig (config module): app/features/rhythm/bass/bassConfig.ts: named constants for BassPresence and shipped stages, plus stretch flags (predicted kick, section, beat feed default off); lab-only stages keep config in scripts/bass-lab/; overridable with --set in lab and scorecard; read at construction. Provisional until S8.",
+            "C5 BassSource (hub interface): read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero."
+          ],
+          "acceptance": [
+            "AC4: Given the corpus and labels, when npm run scorecard runs, then it holds per-track and per-genre bass cells (kick F, bassline note F, envelope correlation, lag median and p95, per-signal leakage per beat, and, once their stretch slices land, predicted-kick error and leakage, section agreement and drop delay) for each named legacy signal and, from the tracker slice on, for the tracker; scorecard:check fails when a blocking bass cell that passed gets worse or a .bass.json hash changes; CI runs one short generated mix per genre in synthetic.test.ts within its measured timeout; real-set cells are local and advisory",
+            "AC5: Given a generated mix with pads, vocals, snares and hats boosted 6 dB and separate spans where the bass and where the kick are muted, when the BassTracker processes it, then it emits under 0.1 bassline events per beat on bass-absent spans and under 0.1 kick events per beat on kick-absent spans, with the legacy signals' leakage on the same spans recorded beside it",
+            "AC6: Given the BassTracker running in the rhythm worklet, when audio plays, then the feature batch carries the BassFrame fields, including reserved zero-filled slots for the stretch fields and two spare generic slots, under one FEATURE_MESSAGE_VERSION and FRAME_STRIDE bump shipped with packFrame and the hub parser in one PR (round-trip tested, the five layout tests updated); the offline replay runs the same class; nothing is allocated per frame; kick median lag is at or below the legacy kick median lag recorded in S4 and bassline lag at most 20 ms above it on generated mixes; the bench shows CPU within 1.5x of today's worklet per frame",
+            "AC7: Given a quiet passage, a loud drop and AGC gain steps of plus and minus 6 dB, when the bass signals are read, then kick and bassline strength, computed as low-band energy over a partial power (exponent chosen in S5) of the slow loudness of the bands above the low band, with the gain step injected at the replay input before analysis: measured from 3 s after a plus or minus 6 dB step with unchanged music it is within 10 percent of before, and stays within 25 percent during the step; it does not rise when only non-bass bands get 6 dB louder and falls at most 15 percent when they do; it keeps at least 80 percent of the bass stem's dynamic range on bass-dominant dubstep and trap mixes; AGC-on leakage is no worse than AGC-off; if no exponent meets every bound, the leakage-gate bound wins and the shortfall is recorded"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S9",
+          "objective": "Flip readers to the tracker and Trevor's review: Flip each reader's default to the tracker one PR at a time with AC8 recordings; re-run sweep:gate and replay:gate for the dancer; record npm run size; Trevor reviews each with the switch on real sets per genre and the log goes in the report; fix slices for any rejection",
+          "dependencies": [
+            "S8",
+            "S6a",
+            "S6b",
+            "S6c",
+            "S6d"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/audio/hub/bassSource.ts",
+            "docs/agents/bass-isolation-research.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C5 BassSource (hub interface): read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero."
+          ],
+          "acceptance": [
+            "AC8: Given each reader already on the legacy-backed BassSource (AC19), when its default is flipped to the tracker, then debug:viz recordings on the same fixed excerpt and taps show absent-span leakage lower than after the early win and reaction F at most 0.02 below it; the dancer gate is re-checked with sweep:gate and replay:gate on the tracker input; e2e and visual checks pass; RhythmStats and bandLevels keep their displayed behaviour, covered by their specs",
+            "AC18: Given every core slice merged, when Trevor reviews each migrated visualizer side by side with the dev switch on at least one real set per genre, then the review (date, sets, visualizer, legacy or new preferred, notes) is recorded in docs/agents/bass-isolation-research.md, every migrated visualizer is accepted or has a fix slice before legacy is retired, and the plan's goal is declared complete without any stretch slice"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S10",
+          "objective": "Retire legacy, docs and results: Remove the legacy path and DEV switch from app/, move legacy classes to scripts/scorecard/legacy/, rewrite the baseline, pass coverage and size-limit; update architecture.md, audio-presentation-audit.md and the add-visualizer skill; write per-genre before and after numbers, stretch status and next work",
+          "dependencies": [
+            "S9"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/audio/hub/",
+            "app/features/rhythm/bassPulse.ts",
+            "scripts/scorecard/legacy/",
+            "docs/agents/architecture.md",
+            "docs/agents/audio-presentation-audit.md",
+            ".agents/skills/add-visualizer/SKILL.md",
+            "docs/agents/bass-isolation-research.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 BassFrame (hub interface and worklet feature-batch layout): S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation.",
+            "C3 Bass scorecard cells (scorecard schema): Per track and genre, per pipeline (legacy hubKick, hubBassline, bassBump, gateInput, legacyNormalized from S5, tracker from S8): bass.kickF (50 ms generated, 70 ms real), bass.noteF, bass.envCorr, bass.lagMedianMs, bass.lagP95Ms, bass.kickLeakPerBeat, bass.bassLeakPerBeat (beats = absent seconds times bpm/60); stretch adds bass.predKickErrMs, bass.predKickLeakPerBeat, bass.sectionRecall, bass.dropDelayBeats. Columns null until their slice; each adding slice bumps TARGETS_VERSION (from 9) with a deliberate baseline rewrite. Blocking: kickF and both leak cells on generated tracks, predKickLeakPerBeat once shipped; tapped, stems and silver advisory.",
+            "C5 BassSource (hub interface): read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero."
+          ],
+          "acceptance": [
+            "AC9: Given the core slices are complete, when the results are written up, then the report and scorecard give before and after numbers per genre, separately for held-out generated mixes and tapped excerpts (and silver sets if that stretch slice shipped), state which stretch slices shipped or were deferred with their measured result, and list prioritized next work (shipped ML, stereo mid/side, microphone capture, unshipped stretch)",
+            "AC14: Given npm run dev or a debug:viz run, when the developer sets the dev-only bass switch to legacy or new, then until legacy is retired, migrated readers read the chosen source through the same BassFrame interface, debug:viz records which source was active, and a production build contains no switch key and uses the default source",
+            "AC16: Given BassFrame and any shipped stretch signals, when a developer reads docs/agents/architecture.md, docs/agents/audio-presentation-audit.md and .agents/skills/add-visualizer/SKILL.md, then they describe BassFrame, BassSource and how a visualizer opts in, architecture.md L308-315 no longer claims bass-ink uses BassPulse and gives the real hub/bassBump.ts path, and no doc names a removed legacy signal as current"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S11",
+          "objective": "Stretch: silver labels with local Demucs: Python Demucs tool with pinned requirements and setup doc writing silver .bass.json and agreement reports; accepted sets join advisory cells",
+          "dependencies": [
+            "S3",
+            "S4"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "scripts/bass-labels/"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 .bass.json label file (file format): Sidecar next to a WAV: { version, source: generated|stems|tapped|silver, recipeHash?, model? { name, version }, excluded?, agreement? { kickF70, absentIoU }, split: tuning|heldout|real, genre, bpm, kicks: [s], notes: [{ t, hz }], envelope?: { hopS, values }, kickAbsentSpans: [[s, s]], bassAbsentSpans: [[s, s]], sectionSpans: [{ start, end, kind }] }. Byte-stable writer; .gitignore whitelists .debug-in/*.bass.json; scripts/scorecard/inputs.ts hashes it with a ratchet test; excluded silver files are kept but skipped.",
+            "C6 Stretch fence (module boundary): Stretch modules live in app/features/rhythm/bass/stretch/ and scripts/bass-labels/. Core exposes an optional BassFrameStage interface on BassTracker (no-op default). The only core-side file allowed to import stretch modules is app/features/rhythm/bass/stretch/register.ts; stretch slices may also change bassConfig.ts flags and, for the beat feed, the pushKicks call site in rhythmAnalyzer.ts behind its flag. A unit test scans imports and fails on any other core import of stretch, so core builds and passes with stretch absent."
+          ],
+          "acceptance": [
+            "AC13: Given stretch: a local DJ set in .debug-in and the Python Demucs environment set up from the committed pinned requirements and setup doc, when the developer runs the silver-label command, then it writes a .bass.json with source silver (envelope, notes, kick onsets from a drum-stem onset detector that differs from the shipped stages, absent spans with half-beat guard bands, section spans, model name and version) and an agreement report against that set's tapped excerpt; the set is accepted only at kick F70 at least 0.9 and absent-span IoU at least 0.7, otherwise marked excluded and skipped; silver data confirms but never decides the stage choice; nothing Python runs in CI or npm scripts that CI calls"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S12",
+          "objective": "Stretch: PredictedKick from nextBeatTime: PredictedKick class reading the analyzer's nextBeatTime and tracker kicks, registered through register.ts, filling nextKickDeltaMs and validity; scorecard cells and a live check",
+          "dependencies": [
+            "S8"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/rhythm/bass/stretch/predictedKick.ts",
+            "app/features/rhythm/bass/stretch/register.ts",
+            "scripts/scorecard/"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 BassFrame (hub interface and worklet feature-batch layout): S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation.",
+            "C3 Bass scorecard cells (scorecard schema): Per track and genre, per pipeline (legacy hubKick, hubBassline, bassBump, gateInput, legacyNormalized from S5, tracker from S8): bass.kickF (50 ms generated, 70 ms real), bass.noteF, bass.envCorr, bass.lagMedianMs, bass.lagP95Ms, bass.kickLeakPerBeat, bass.bassLeakPerBeat (beats = absent seconds times bpm/60); stretch adds bass.predKickErrMs, bass.predKickLeakPerBeat, bass.sectionRecall, bass.dropDelayBeats. Columns null until their slice; each adding slice bumps TARGETS_VERSION (from 9) with a deliberate baseline rewrite. Blocking: kickF and both leak cells on generated tracks, predKickLeakPerBeat once shipped; tapped, stems and silver advisory.",
+            "C5 BassSource (hub interface): read(target: BassFrame, audioNow: number): void fills a caller-owned BassFrame in place per animation frame; every field is taken from the frame due at renderTime(audioNow, timing) from app/features/audio/timingModel.ts, through one shared helper, the rule the snapshot uses. Obtained from the hub hook, never constructed by readers. Backed by the legacy adapter or the tracker; the DEV selector chooses per reader until S10. From S8 it also holds the next predicted kick time (frame time plus nextKickDeltaMs) and sets predictedKick for the first animation frame where renderTime reaches it while valid; inert while the slot reads zero.",
+            "C6 Stretch fence (module boundary): Stretch modules live in app/features/rhythm/bass/stretch/ and scripts/bass-labels/. Core exposes an optional BassFrameStage interface on BassTracker (no-op default). The only core-side file allowed to import stretch modules is app/features/rhythm/bass/stretch/register.ts; stretch slices may also change bassConfig.ts flags and, for the beat feed, the pushKicks call site in rhythmAnalyzer.ts behind its flag. A unit test scans imports and fails on any other core import of stretch, so core builds and passes with stretch absent."
+          ],
+          "acceptance": [
+            "AC11: Given stretch: a generated mix whose beat grid is locked and whose detected kicks have matched the tracker's nextBeatTime grid for at least 4 beats, when BassFrame is read, then BassFrame carries the next grid kick as a frame-relative delta in ms (no absolute Float32 time) derived from the analyzer's nextBeatTime (no second grid) with validity, and BassSource fires the predicted kick on the first animation frame where renderTime(audioNow, timing) from timingModel.ts reaches it; in a replay simulating a capture delay, display delay and sync offset, fired kicks have median absolute error to labelled kicks at most 15 ms, under 0.1 predicted kicks per beat on kick-absent spans, stop within 2 beats after the kicks stop and stay silent while unlocked; a manual debug:viz check on a real set shows median live error within 25 ms; visualizers that do not opt in see no change"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S13",
+          "objective": "Stretch: SectionTracker and aurora calm: SectionTracker on BassPresence, the percussive balance and boundary.ts, registered through register.ts, filling the section slots; bass-ink's aurora calm moves onto it with before and after recordings; flash check",
+          "dependencies": [
+            "S8"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/rhythm/bass/stretch/sectionTracker.ts",
+            "app/features/rhythm/bass/stretch/register.ts",
+            "app/features/visualizers/bass-ink/aurora/",
+            "scripts/scorecard/"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 BassFrame (hub interface and worklet feature-batch layout): S1 drafts C1a from a per-reader mapping table (in the report: each reader's legacy value, its hub or analyser source and its BassFrame field): kickOnset (0/1), kickStrength 0..1, bassEnv 0..1 (legacy: hub low-band layer), presence 0..1, lowEnd 0..1 (legacy: hubLowEnd), gateInput 0..1 (legacy: gateBass.pulse). C1a is provisional until S6d exits, then frozen. S8 freezes the full C1 after the stage decision: adds bassNoteOnset, bassPitchHz (0 unvoiced), bassConfidence 0..1, reserved slots nextKickDeltaMs (ms from frame time, 0 none), predictedKickValid (0/1), section (0 groove, 1 breakdown, 2 build, 3 drop), sectionAgeBeats, and two spare generic slots, all zero until filled. Carried under one FEATURE_MESSAGE_VERSION bump (2 to 3) and FRAME_STRIDE change, packed by packFrame, parsed by the hub, round-trip tested; no per-frame allocation.",
+            "C3 Bass scorecard cells (scorecard schema): Per track and genre, per pipeline (legacy hubKick, hubBassline, bassBump, gateInput, legacyNormalized from S5, tracker from S8): bass.kickF (50 ms generated, 70 ms real), bass.noteF, bass.envCorr, bass.lagMedianMs, bass.lagP95Ms, bass.kickLeakPerBeat, bass.bassLeakPerBeat (beats = absent seconds times bpm/60); stretch adds bass.predKickErrMs, bass.predKickLeakPerBeat, bass.sectionRecall, bass.dropDelayBeats. Columns null until their slice; each adding slice bumps TARGETS_VERSION (from 9) with a deliberate baseline rewrite. Blocking: kickF and both leak cells on generated tracks, predKickLeakPerBeat once shipped; tapped, stems and silver advisory.",
+            "C6 Stretch fence (module boundary): Stretch modules live in app/features/rhythm/bass/stretch/ and scripts/bass-labels/. Core exposes an optional BassFrameStage interface on BassTracker (no-op default). The only core-side file allowed to import stretch modules is app/features/rhythm/bass/stretch/register.ts; stretch slices may also change bassConfig.ts flags and, for the beat feed, the pushKicks call site in rhythmAnalyzer.ts behind its flag. A unit test scans imports and fails on any other core import of stretch, so core builds and passes with stretch absent."
+          ],
+          "acceptance": [
+            "AC12: Given stretch: a generated mix with labelled breakdown, build, drop and groove spans, when the section signal is read, then SectionTracker, built on BassPresence, the hub percussive balance and the boundary detector, reaches macro-average per-state recall at least 0.7, reports each labelled drop within 2 beats (median within 1), resets on a song change, reports tapped real sets as advisory (arc-less tracks not applicable); bass-ink's aurora calm then reads the section state instead of its own 2.5 s percussive average, with a before/after debug:viz recording and a look check; section-driven looks are checked by hand not to flash more than 3 times per second"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S14",
+          "objective": "Stretch: flagged kick feed to the beat tracker: Feed tracker kicks through pushKicks behind a flag; compare beat, lock and any shipped stretch cells off and on; ship on only within tolerances; record the result",
+          "dependencies": [
+            "S8"
+          ],
+          "base_revision": "d307f3e042513b4f81688c2b0970f924ac62c243",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/rhythm/rhythmAnalyzer.ts",
+            "app/features/rhythm/bass/bassConfig.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C4 BassStageConfig (config module): app/features/rhythm/bass/bassConfig.ts: named constants for BassPresence and shipped stages, plus stretch flags (predicted kick, section, beat feed default off); lab-only stages keep config in scripts/bass-lab/; overridable with --set in lab and scorecard; read at construction. Provisional until S8.",
+            "C6 Stretch fence (module boundary): Stretch modules live in app/features/rhythm/bass/stretch/ and scripts/bass-labels/. Core exposes an optional BassFrameStage interface on BassTracker (no-op default). The only core-side file allowed to import stretch modules is app/features/rhythm/bass/stretch/register.ts; stretch slices may also change bassConfig.ts flags and, for the beat feed, the pushKicks call site in rhythmAnalyzer.ts behind its flag. A unit test scans imports and fails on any other core import of stretch, so core builds and passes with stretch absent."
+          ],
+          "acceptance": [
+            "AC15: Given stretch: the flag that feeds BassTracker kicks into the analyzer through pushKicks (rhythmAnalyzer.ts L163-169), after any shipped predicted-kick and section cells are baselined, when the scorecard and trace:beats run with the flag off and on, then beat.errorMedianMs, lock times, tempo cells and any shipped AC11 and AC12 cells are reported per track both ways; the flag ships on only if beat error rises at most 2 ms and lock time at most 0.5 s on every track and those cells still pass; otherwise it stays off and the result is in the report"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 2,
+    "lane_changes": []
+  }
+}

@@ -59,3 +59,74 @@ export function featureDelaySeconds(input: FeatureDelayInput): number {
     const batch = input.batchFrames * input.hopSeconds;
     return halfWindow + input.hopSeconds + batch + CAPTURE_DELAY_MS[input.captureKind] / 1000;
 }
+
+// The audio-clock time every field of a BassFrame is read at. The one place BassSource shifts anything: the hub's
+// bands and onsets, the layers and the gate-input ring all take this time, so they cannot drift apart on the display
+// delay or the user's sync offset.
+export function bassReadTime(audioNow: number, settings: TimingSettings): number {
+    return renderTime(audioNow, settings);
+}
+
+// A preallocated ring of (time, value) pairs for a value the hub reads unshifted, read back at a shifted time the way
+// the hub reads its frames: the newest pair at or before the time, the oldest when the time precedes all of them. Times
+// must not go backwards; one that does (a seek, a restarted source) clears the ring, since the old pairs belong to a
+// clock that no longer applies.
+export class TimeRing {
+    private readonly times: Float64Array;
+    private readonly values: Float64Array;
+    private start = 0;
+    private count = 0;
+
+    public constructor(capacity: number) {
+        this.times = new Float64Array(capacity);
+        this.values = new Float64Array(capacity);
+    }
+
+    public get size(): number {
+        return this.count;
+    }
+
+    public clear(): void {
+        this.start = 0;
+        this.count = 0;
+    }
+
+    // Records `value` at `time`. The same time again replaces the newest value, so a second read at one clock time
+    // does not use up a slot.
+    public push(time: number, value: number): void {
+        const capacity = this.times.length;
+        if (this.count > 0) {
+            const newest = (this.start + this.count - 1) % capacity;
+            if (time === this.times[newest]) {
+                this.values[newest] = value;
+                return;
+            }
+            if (time < this.times[newest]) {
+                this.clear();
+            }
+        }
+        let slot: number;
+        if (this.count === capacity) {
+            slot = this.start;
+            this.start = (this.start + 1) % capacity;
+        } else {
+            slot = (this.start + this.count) % capacity;
+            this.count++;
+        }
+        this.times[slot] = time;
+        this.values[slot] = value;
+    }
+
+    // 0 when empty.
+    public readAt(time: number): number {
+        if (this.count === 0) {
+            return 0;
+        }
+        const capacity = this.times.length;
+        let age = this.count - 1;
+        while (age > 0 && this.times[(this.start + age) % capacity] > time) {
+            age--;
+        }
+        return this.values[(this.start + age) % capacity];
+    }
+}
