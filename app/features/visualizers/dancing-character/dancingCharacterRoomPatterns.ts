@@ -42,23 +42,24 @@ export type TubeGroup = typeof TUBE_GROUP_WALL | typeof TUBE_GROUP_CEILING;
 // Preallocated for `capacity` tubes; layoutTubes only writes into it.
 export interface TubeLayout {
     readonly capacity: number;
-    /** 3 per tube: the tube's center, feet at y = 0, floor center at x = z = 0. */
+    // 3 per tube: the tube's center, feet at y = 0, floor center at x = z = 0.
     readonly position: Float32Array;
-    /** 3 per tube: Euler XYZ of a tube whose rest axis is +y. */
+    // 3 per tube: Euler XYZ of a tube whose rest axis is +y.
     readonly rotation: Float32Array;
-    /** 1 per tube, meters. */
+    // 1 per tube, meters.
     readonly length: Float32Array;
-    /** TUBE_GROUP_*. */
+    // TUBE_GROUP_*.
     readonly group: Uint8Array;
-    /** 0..1: place around the walls (walls) or across the ceiling (ceiling), for the patterns. */
+    // 0..1: place around the walls (walls) or across the ceiling (ceiling), for the patterns.
     readonly u: Float32Array;
-    /** 0..1: height up the wall (walls) or depth across the ceiling (ceiling). */
+    // 0..1: height up the wall (walls) or depth across the ceiling (ceiling).
     readonly v: Float32Array;
 }
 
 const TWO_PI = Math.PI * 2;
 const HALF_PI = Math.PI / 2;
 
+// Allocates the layout arrays once for `capacity` tubes, so laying out the room never allocates per frame.
 export function createTubeLayout(capacity: number): TubeLayout {
     return {
         capacity,
@@ -96,6 +97,8 @@ function writeTube(
     out.v[i] = v;
 }
 
+// Fills `out` with the tubes of the room for this detail level (walls first, then the ceiling) and returns how many
+// it wrote. It is pure, so the same detail always gives the same room.
 export function layoutTubes(detail: RoomDetail, out: TubeLayout): number {
     const enhanced = detail === 'enhanced';
     const limit = Math.min(enhanced ? ROOM_TUBES_ENHANCED : ROOM_TUBES_STANDARD, out.capacity);
@@ -177,6 +180,8 @@ function bandAbovePlace(place: number, center: number, width: number): number {
     return Math.max(0, 1 - d / width) - width;
 }
 
+// The steady brightness (0..1) of one tube: a slow idle breath, plus the beat-driven sweep on the walls or chase on
+// the ceiling, plus a lift that follows the bass. Reduced motion swaps the moving band for a gentle fade.
 export function tubeBase(
     u: number,
     v: number,
@@ -209,15 +214,18 @@ export function tubeBase(
     return Math.min(1, Math.max(ROOM_IDLE_MIN, level));
 }
 
+// The hue (0..1) of one tube: it varies with its place in the room and drifts slowly with time.
 export function tubeHue(u: number, v: number, group: TubeGroup, time: number): number {
     const place = group === TUBE_GROUP_WALL ? u * ROOM_HUE_SPREAD + 0.1 * v : 0.5 + (u + v) * 0.5 * ROOM_HUE_SPREAD;
     return fract(place + time * ROOM_HUE_DRIFT);
 }
 
+// Moves `previous` toward `target` by at most `maxStep`; BoilerRoom uses it so the room's mean level cannot jump in a frame.
 export function limitStep(previous: number, target: number, maxStep: number): number {
     return previous + Math.max(-maxStep, Math.min(maxStep, target - previous));
 }
 
+// The final brightness of a tube: its steady level plus the flash, capped at 1.
 export function tubeLevel(base: number, flash: number): number {
     return Math.min(1, base + flash * ROOM_FLASH_GAIN);
 }
