@@ -75,5 +75,8 @@ describe('synthetic scorecard ratchet', () => {
                 ),
         );
         expect(regressions).toEqual([]);
-    }, 60_000);
+        // About 7 s alone, but the full suite also runs the bass corpus specs, which render and replay whole mixes on
+        // every core, and under that load this replay of nine tracks measured past 60 s. The limit is for a hang, not
+        // for speed, so it gets three times that load.
+    }, 180_000);
 });
