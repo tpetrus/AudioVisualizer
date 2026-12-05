@@ -2,7 +2,7 @@
   "name": "audio-visualizer",
   "private": true,
   "type": "module",
-  "version": "0.37.1",
+  "version": "0.38.0",
   "engines": {
     "node": ">=24"
   },
