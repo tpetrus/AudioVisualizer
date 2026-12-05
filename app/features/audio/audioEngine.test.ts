@@ -57,7 +57,10 @@ describe('screen capture', () => {
 
         await engine.startScreenCapture();
 
-        expect(media.getDisplayMedia).toHaveBeenCalledWith({ audio: true, video: true });
+        expect(media.getDisplayMedia).toHaveBeenCalledWith({
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+            video: true,
+        });
         expect(displayStream.getVideoTracks()[0].stop).toHaveBeenCalled();
         expect(displayStream.getAudioTracks()[0].stop).not.toHaveBeenCalled();
         expect(engine.getIsCapturing()).toBe(true);
