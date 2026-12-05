@@ -169,12 +169,9 @@ export const FADE_IN_SECONDS = 0.5;
 
 // ---- The club set (dancingCharacterClub.ts) ----
 
-// Background and fog share one near-black blue, so whatever fades out (the floor's edge, distant tiles) turns into the
-// background exactly, with no visible seam.
+// Background and fog share one near-black blue: it is the room's haze, so whatever fades out (the far walls, distant
+// tiles) turns into the background exactly, with no visible seam. The fog distances are ROOM_FOG_NEAR and ROOM_FOG_FAR.
 export const CLUB_BACKGROUND = '#07080f';
-// Linear fog: clear until the dancer's distance plus some margin, then a light haze toward the background color.
-export const CLUB_FOG_NEAR = 6;
-export const CLUB_FOG_FAR = 24;
 // The LED floor: a square grid of tiles in a raised light frame, like a rented event dance floor. The pitch is the
 // distance between tile centers and the fill is the share of it the lit tile takes, so the gaps read as thin dark seams.
 export const CLUB_TILE_GRID = 10;
@@ -345,3 +342,36 @@ export const ROOM_HUE_DRIFT = 0.02;
 // How much of the flash lifts a tube. With a dancing mean base near 0.3, a full flash lifts the total well over 2x and a
 // reduced-motion flash (CLUB_REDUCED_MOTION_FLASH_STRENGTH, 0.3) over ROOM_REDUCED_MOTION_MIN_RATIO.
 export const ROOM_FLASH_GAIN = 0.7;
+
+// ---- The boiler room's look and build (dancingCharacterRoom.ts) ----
+
+// The concrete shell: dark and rough. The small emissive keeps the walls faintly readable far from the two spill lights,
+// which would otherwise leave them pure black; it stays well under the haze color's brightness so the room stays dark.
+export const ROOM_SHELL_COLOR = '#2b2d31';
+export const ROOM_SHELL_EMISSIVE = '#0d0e12';
+export const ROOM_SHELL_ROUGHNESS = 0.95;
+// Beams and pipes: slightly darker metal, rough, with a touch of emissive for the same reason as the shell.
+export const ROOM_PROPS_COLOR = '#1d1f24';
+export const ROOM_PROPS_EMISSIVE = '#08090c';
+export const ROOM_PROPS_ROUGHNESS = 0.7;
+export const ROOM_PROPS_METALNESS = 0.3;
+// Ceiling beams (round pipes running along x), how many, their diameter and how far below the ceiling their axis hangs,
+// clear of the tubes at ROOM_TUBE_CEILING_INSET.
+export const ROOM_BEAM_COUNT = 5;
+export const ROOM_BEAM_DIAMETER = 0.45;
+export const ROOM_BEAM_DROP = 0.55;
+// Wall pipes: this many standing against each wall, their diameter, and how far their axis is from the wall.
+export const ROOM_PIPES_PER_WALL = 3;
+export const ROOM_PIPE_DIAMETER = 0.25;
+export const ROOM_PIPE_OFFSET = 0.3;
+// Columns in the four corners: diameter and how far in from the walls their axis is.
+export const ROOM_COLUMN_DIAMETER = 0.9;
+export const ROOM_COLUMN_INSET = 0.8;
+// Tube radius for each mode (enhanced tubes are thinner and more numerous) and the sides of the tube cylinder: six is
+// round enough for a thin line and keeps the triangle count small.
+export const ROOM_TUBE_RADIUS_STANDARD = 0.04;
+export const ROOM_TUBE_RADIUS_ENHANCED = 0.028;
+export const ROOM_TUBE_SEGMENTS = 6;
+// The halo: a wider additive cylinder around each tube (radius multiple) at this opacity.
+export const ROOM_HALO_RADIUS_SCALE = 3;
+export const ROOM_HALO_OPACITY = 0.18;
