@@ -20,3 +20,5 @@ docs/plans/**/*.plan.json
 docs/agents/hub-scorecard*.json
 # Tapped beat sidecars: the scorecard baseline stores their SHA-256, so they must never be reformatted.
 .debug-in/
+# Generated bass labels: a spec compares them byte for byte with what the corpus writer produces.
+scripts/ground-truth/bass-sidecars/

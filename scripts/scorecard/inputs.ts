@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BeatSidecar } from '../../app/features/rhythm/eval/evalTypes';
 import { parseBeatSidecar } from '../../app/features/rhythm/eval/sidecar';
+import { parseBassSidecar } from '../ground-truth/bassSidecar';
 import { GROUND_TRUTH_TRACKS, renderGroundTruthTrack } from '../ground-truth/render';
 import { measureSetDirector, type SetDirectorMeasure } from './engine/setDirector';
 import { readWav } from '../rhythm-tools/wav';
@@ -60,6 +61,9 @@ export interface TrackSource {
     bpm?: number;
     // SHA-256 (hex) of the .beats.json this track read.
     sidecarHash?: string;
+    // SHA-256 (hex) of the .bass.json this track read, and whether that label is excluded (hashed, not used).
+    bassSidecarHash?: string;
+    bassExcluded?: boolean;
 }
 
 export interface LoadedTracks {
@@ -104,13 +108,36 @@ export function loadTracks(dir: string): LoadedTracks {
             if (value > 0 && Number.isFinite(value)) bpm = value;
             else warnings.push(`${stem}.bpm does not hold a tempo above 0; ignored`);
         }
+        let bassSidecarHash: string | undefined;
+        let bassExcluded: boolean | undefined;
+        const bassPath = join(dir, `${stem}.bass.json`);
+        if (existsSync(bassPath)) {
+            const text = readFileSync(bassPath, 'utf8');
+            try {
+                bassExcluded = parseBassSidecar(text).excluded === true;
+            } catch (error) {
+                throw new Error(`${stem}.bass.json: ${(error as Error).message}`);
+            }
+            bassSidecarHash = sha256(text);
+            if (bassExcluded) warnings.push(`${stem}.bass.json is excluded; hashed but skipped`);
+        }
         const trackClass = resolveTrack(name, sidecar?.source).class;
         if (trackClass !== 'beatless' && sidecar === undefined && bpm === undefined) {
             warnings.push(`${name} has no tempo truth (no .beats.json or .bpm); not measured`);
             continue;
         }
         const { sampleRate, samples } = readWav(readFileSync(join(dir, name)));
-        sources.push({ name, class: trackClass, pcm: samples, sampleRate, sidecar, bpm, sidecarHash });
+        sources.push({
+            name,
+            class: trackClass,
+            pcm: samples,
+            sampleRate,
+            sidecar,
+            bpm,
+            sidecarHash,
+            bassSidecarHash,
+            bassExcluded,
+        });
     }
 
     // The generated tracks are rendered in memory so the folder does not need them.
@@ -131,10 +158,11 @@ export function loadTracks(dir: string): LoadedTracks {
 export function measureSources(
     sources: readonly TrackSource[],
     onTrack?: (name: string, seconds: number) => void,
-): Pick<ScorecardInput, 'measures' | 'sidecarHashes' | 'available' | 'setDirector'> {
+): Pick<ScorecardInput, 'measures' | 'sidecarHashes' | 'bassSidecarHashes' | 'available' | 'setDirector'> {
     const measures: TrackMeasures[] = [];
     const setDirector: SetDirectorMeasure[] = [];
     const sidecarHashes: Record<string, string> = {};
+    const bassSidecarHashes: Record<string, string> = {};
     const available: ScorecardInput['available'] = [];
     for (const source of sources) {
         const started = Date.now();
@@ -154,9 +182,10 @@ export function measureSources(
         available.push({ track: source.name, hasBeats: source.sidecar !== undefined });
         // Generated tracks have a sidecar too, but it is not a file the user can change, so it is not hashed.
         if (source.sidecarHash !== undefined) sidecarHashes[source.name] = source.sidecarHash;
+        if (source.bassSidecarHash !== undefined) bassSidecarHashes[source.name] = source.bassSidecarHash;
         onTrack?.(source.name, (Date.now() - started) / 1000);
     }
-    return { measures, sidecarHashes, available, setDirector };
+    return { measures, sidecarHashes, bassSidecarHashes, available, setDirector };
 }
 
 // The one-line summary the runner prints; the same counts the markdown report opens with.
