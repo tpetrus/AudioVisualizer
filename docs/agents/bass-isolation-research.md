@@ -182,3 +182,148 @@ the step itself it moves by 46 to 69%, not the 25% the contract asks: the long-t
 step at different speeds. This shortfall is recorded as `it.fails` tests; the tie-break (leakage wins) applies. 6 dB more on
 the non-bass bands alone does not raise it (within 5%) and lowers it by less than 15%; it keeps at least 80% of the bass stem's
 relative dynamic range on both mixes; leakage with AGC on is no worse than with it off.
+
+## Stage lab (S7)
+
+Slice S7 of the bass isolation plan (`docs/plans/bass-isolation-r3/`): prototype the four likely winning stages of D22 in
+`scripts/bass-lab/`, measure each as gain over the BassPresence-normalized legacy pipelines (`legacyNormalized.kick` and
+`legacyNormalized.bassline` of the scorecard), and decide the stage set S8 builds. The lab is dev only: nothing under `app/`
+imports it, and it adds no `package.json` script.
+
+### Running the lab
+
+```
+npm run bass:corpus                       # once: renders .bass-corpus/ (about 45 s)
+npx esbuild scripts/bass-lab/lab.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/bass-lab.mjs
+node node_modules/.cache/bass-lab.mjs --split heldout                 # per genre tables; --split tuning|heldout|all
+node node_modules/.cache/bass-lab.mjs --split heldout --bench         # ns per 10 ms hop per stage set
+node node_modules/.cache/bass-lab.mjs --unlabeled fredagain1.wav,fredagain2.wav --real-dir <.debug-in>   # real sets
+```
+
+`--stages a,b+c,...` picks the sets (`+` runs stages together, in the order written), `--set NAME=VALUE` overrides a constant of
+`scripts/bass-lab/config.ts`, `--dir` is the labeled folder (any folder with `<name>.wav` and `<name>.bass.json`, so tapped
+excerpts in `.debug-in` work as soon as they exist). Every stage is a causal class over a 4th-order 300 Hz low pass decimated to
+about 2 kHz (factor 22 at 44.1 kHz, 24 at 48 kHz), stepped per 10 ms hop and allocation-free; its events are gated by the
+replay's BassPresence the way a tracker would (kicks by the presence, notes and the envelope by its 1 s average, under 0.25 of
+weight dropped). Scoring is the scorecard's own `measureBassPipeline` (tolerance 50 ms on generated labels), on the AGC'd
+audio the engine would see.
+
+### Techniques reviewed
+
+1. **Crossover chain with decimator** (prototyped as `crossover`): an LR4 split at 110 Hz inside the decimated low band gives a
+   kick band and a bass band (110 to 300 Hz), each with a fast and a slow envelope; onsets are the fast envelope passing a
+   multiple of the slow one. Cheapest by far, and the envelopes are what the reactions need.
+2. **Low-band HPSS** (prototyped as `hpss`): the hub's causal median split (`descriptors.ts`: harmonic is the lesser of a bin
+   and its median over the last 170 ms, the rest percussive) on a 128-sample, 64 ms spectrum of the decimated band. Percussive
+   energy is the kick, harmonic energy the bassline; note onsets are a rise of it or its dominant bin moving.
+3. **Kick template matching** (prototyped as `template`): a normalized matched filter of a 50 ms kick shape, seeded by a decaying
+   sweep and pulled toward the first hits and then the confident ones.
+4. **Sub-bass f0 tracking** (prototyped as `f0`): YIN on the decimated band (window 64 ms, 30 to 280 Hz), voicing from the
+   dip depth, note onsets on voicing start, a pitch step held two frames, or a re-strike; masked right after a kick of an earlier stage.
+5. **Spectral flux on the kick band alone** (the band-onset detector `bandOnsets.ts` the hub already uses): not prototyped; it
+   is what the baseline already is, and the crossover stage's envelope rule is the same idea at a lower rate.
+6. **Sidechain pumping / amplitude-modulation detection** (kick from the dip it leaves in the bass): not prototyped; it needs a
+   steady sidechained bass, which the genres here (trap, dubstep) do not have, and it fires late by construction.
+7. **Non-negative matrix factorization of the low band**: not prototyped; it needs iterations per frame or a learned
+   dictionary, which is the cost of ML separation for a gain HPSS already gives on a band this narrow.
+8. **Harmonic comb or sinusoidal tracking of the bass**: not prototyped; the f0 stage covers the pitch, and a comb adds cost
+   for the same fields.
+9. **Grid prediction** (next kick time from the analyzer's beats): not prototyped here; it is a stretch slice (S12) that needs the
+   stage's kick events to be trusted first, and it adds no new evidence about which stage isolates the bass.
+10. **Section detection** (breakdown, build, drop from BassPresence, the percussive balance and boundary.ts): not prototyped; stretch
+    slice S13, a consumer of the stages rather than a stage.
+11. **ML source separation** (Demucs and the like): not prototyped as a stage; it cannot run in the audio worklet or in real
+    time in the browser at this cost. It stays the offline source of silver labels (stretch S11).
+
+### Held-out results (means per genre of the held-out mixes; lags in ms; the full per-genre tables come from the command above)
+
+Baseline is `legacyNormalized` (kick layer for the kick columns, bassline layer for the rest). Tuning was done on the tuning
+split only: the kick and note time shifts (the filters' delay taken back out; kick shifts were picked for the best F, so the
+kick lags below are not true delays), the template seeding, and the slow-follower time constants. Nothing was tuned on held-out.
+
+| Stage set (mean of 4 genres) | kickF | kick leak /beat | noteF | bass leak /beat | envCorr | note lag med | declared latency | ns per hop | vs worklet today |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline (legacyNormalized) | 0.266 | 0.008 | 0.012 | 0.061 | 0.244 | 23 | - | - | - |
+| crossover | 0.610 | 0.003 | 0.234 | 0.038 | 0.696 | 7 | 4 ms | 2 683 | 0.06 |
+| hpss | 0.607 | 0.008 | 0.135 | 0.088 | 0.724 | 4 | 32 ms | 10 035 | 0.24 |
+| template | 0.360 | 0.003 | - | - | - | - | 50 ms | 4 740 | 0.11 |
+| f0 | - | - | 0.342 | 0.101 | 0.733 | 29 | 32 ms | 10 180 | 0.24 |
+| crossover + hpss + f0 | 0.610 | 0.003 | 0.250 | 0.091 | 0.696 | 17 | 32 ms | 18 861 | 0.44 |
+| template + hpss + f0 | 0.360 | 0.003 | 0.188 | 0.086 | 0.724 | 20 | 50 ms | 20 632 | 0.49 |
+| crossover + template + f0 | 0.610 | 0.003 | 0.250 | 0.091 | 0.696 | 17 | 50 ms | 14 829 | 0.35 |
+
+Gain over the baseline: kickF +0.34 (crossover, hpss) and +0.09 (template); noteF +0.22 (crossover), +0.33 (f0); envCorr +0.45 to
++0.49 for all three envelope stages. The baseline's kickF is 0.78 on the tuning split but 0.27 on held-out (the presence tuning
+of S5 was fitted on tuning), which is the K1 overfit seen in the baseline itself. ns per hop is the median of 7 runs over 30 s at
+44.1 kHz in node (front end included in each row; combos share one front end); today's worklet frame analysis
+(`OnsetExtractor` plus `BandOnsets`) is 42 392 ns per hop on the same machine and clip.
+
+Per genre, held-out kickF (baseline / crossover / hpss / template): house-techno 0.123 / 0.667 / 0.683 / 0.436; drum-and-bass
+0.211 / 0.751 / 0.687 / 0.281; dubstep-bass 0.348 / 0.340 / 0.581 / 0.445; hiphop-trap 0.381 / 0.682 / 0.476 / 0.277. The
+overlap case (K2) is as expected: the crossover's kick band also holds the 808 and the sub, so on dubstep it only ties the
+baseline (0.340 against 0.348) where HPSS, which calls a held 808 harmonic, gains 0.23; the template regresses on trap (0.277
+against 0.381) and on drum-and-bass its kickF gain (+0.07) is small. Leaks: the notes of hpss and f0 leak more than the
+baseline in house-techno (0.20 and 0.23 per beat against 0.063) and drum-and-bass (0.11 and 0.14 against 0.038), where the kick
+and the pads put voiced low energy in the spans labeled bass-absent; crossover is below the baseline's leak in three of four genres.
+
+### Real DJ-set transitions (advisory; fredagain1 and fredagain2, 87 s and 100 s, house, no labels)
+
+Events per beat in 30 s windows at the tracker's median tempo (133 and 137 bpm), with the share of intervals under 0.35 beat
+in brackets (a double fire). A house kick is about 1 per beat when the kick plays. Per-frame CSVs of every set are in
+`.debug-out/bass-lab/` (git-ignored): `time,presence,kickOnset,kickStrength,bassEnv,noteOnset,pitchHz,confidence`.
+
+| Window | hub kick today | crossover | hpss | template | f0 notes |
+|---|---|---|---|---|---|
+| fredagain1 0 s | 0.46 (0.17) | 0.22 (0.00) | 0.54 (0.03) | 0.76 (0.06) | 0.96 |
+| fredagain1 30 s | 0.78 (0.25) | 0.00 (0.00) | 0.28 (0.00) | 0.45 (0.07) | 0.66 |
+| fredagain2 0 s | 0.61 (0.29) | 0.00 (0.00) | 0.04 (0.00) | 0.00 (0.00) | 0.32 |
+| fredagain2 30 s | 0.57 (0.29) | 0.09 (0.00) | 0.19 (0.00) | 0.42 (0.21) | 0.48 |
+| fredagain2 60 s | 0.63 (0.17) | 0.07 (0.00) | 0.09 (0.00) | 0.17 (0.00) | 0.19 |
+
+Reading: no stage double-fires except the template in one window; the hub kick today doubles on 17 to 29% of its intervals. All
+three kick stages go quiet in the breakdowns and transitions (fredagain2 at 0 s and 60 s), as they should, but on real house
+the crossover and HPSS are under-sensitive (0.0 to 0.54 per beat where the kick plays), and the template is the closest to one
+per beat once it has learned the kick (0.76). So the generated corpus favors the envelope stages more than this real material
+does: this is the K13 warning, and the real-set check by Trevor (the CSVs) is still needed before S8.
+
+### Decision for S8
+
+Ship `crossover`, `hpss` and `f0` (one front end: 0.44 of today's worklet frame analysis, so a BassTracker costs about 1.44
+times today's worklet per frame, inside the 1.5x budget of K3; measured in node at 10 ms hops, not inside the worklet).
+Reasons: each wins its fields on held-out by a wide margin over BassPresence alone (envelope correlation 0.70 to 0.73 against
+0.24, noteF 0.23 to 0.34 against 0.01, kickF 0.61 against 0.27), they are cheap, and their weaknesses differ (the crossover is
+fast and exact in time but ties the baseline where an 808 overlaps the kick; HPSS separates the held 808; f0 gives the only
+pitch and confidence).
+
+| BassFrame field | fed by |
+|---|---|
+| kick, kickStrength | `hpss` percussive rise first (best on dubstep and trap overlap, quiet in breakdowns), `crossover` kick band as the second opinion (best on house and drum-and-bass); S8 chooses by the tapped excerpts |
+| bassline, bassEnv | `crossover` bass-band envelope (or `hpss` harmonic envelope: both 0.70 to 0.72 envCorr) times the sustained presence weight |
+| bassNoteOnset | `f0` (voicing start, pitch step, re-strike), masked by the kick; fall back to `crossover` note rise where `f0` is unvoiced |
+| bassPitchHz, bassConfidence | `f0` |
+
+Not shipped: the **template** (kickF 0.36 held-out, regresses on trap, and the 50 ms window adds latency); it is cheap, though,
+and the closest to 1 kick per beat on the real house sets, so it is the first candidate for a spare slot after the tapped
+excerpts arrive. The two spare slots are reserved for it (a second kick strength) and for the confidence of a predicted kick
+(S12), not for anything else until the tapped data decides.
+
+The lag figures are not delays: they are measured against labels after the shifts were tuned for F, so the shipped tracker must
+re-derive its group-delay compensation (S8's "frame time is the block end minus the chain's group and decimation delay") from
+the filters, not copy these constants. The note leaks of `hpss` and `f0` in house-techno and drum-and-bass are above the
+baseline's: S8 must not ship the note onsets as blocking until the leak is brought under it (a stricter presence or voicing
+gate is the first thing to try; the stage constants are overridable with `--set` for that).
+
+### K13 exit gate (no shipped stage may regress against BassPresence on tapped excerpts per genre)
+
+**PENDING for every genre**: no `.bass.json` exists in `.debug-in` yet (Trevor taps them later; run the gate with
+`--dir <folder with the tapped WAVs and .bass.json> --split all`). On the generated held-out split the gate would already fail
+in these cells and S8 must resolve or accept them with a reason: `crossover` kickF on dubstep (0.340 against 0.348, flat),
+`template` kickF on trap (0.277 against 0.381), and the note leak of `hpss` and `f0` in house-techno and drum-and-bass.
+
+### D19 TODO for Trevor (needs a browser and a human; no code)
+
+Check once that `getDisplayMedia` does not apply voice processing to the captured audio: open the app in Chrome, pick tab or
+screen audio, and in DevTools run `stream.getAudioTracks()[0].getSettings()` on the stream the engine holds (or log it at
+`audioEngine.ts` where the display stream is opened); `echoCancellation`, `noiseSuppression` and `autoGainControl` should all
+read `false`, or be unsupported on a display track. If any reads `true`, record it here and in S8: the engine must pass those
+constraints explicitly. Record the browser version.
