@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BASS_PRESENCE_FULL } from '~/features/rhythm/bass/bassConfig';
 import { BassPulse } from '~/features/rhythm/bassPulse';
 import {
     BassBump,
@@ -290,8 +291,8 @@ describe('BassBump with a presence', () => {
 
     it('scales the pulse by the weight of the presence, and shows nothing without it', () => {
         const plain = peak(undefined);
-        // 0.4 of a full presence of 0.8 is a weight of 0.5.
-        expect(peak(() => 0.4)).toBeCloseTo(plain * 0.5, 6);
+        // Half of a full presence is a weight of 0.5.
+        expect(peak(() => BASS_PRESENCE_FULL / 2)).toBeCloseTo(plain * 0.5, 6);
         expect(peak(() => 0)).toBe(0);
         expect(peak(() => Number.NaN)).toBe(0);
     });

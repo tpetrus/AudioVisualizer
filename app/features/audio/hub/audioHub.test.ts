@@ -522,7 +522,8 @@ describe('AudioHub', () => {
             expect(hub.snapshot.bassPresence).toBeCloseTo(1, 6);
             // The same read at a later render time sees the later frames, so it follows the sync offset like the bands.
             hub.update(1.45);
-            expect(hub.snapshot.bassPresence).toBe(0);
+            // The low end's follower has fallen to a few thousandths of the share by then.
+            expect(hub.snapshot.bassPresence).toBeLessThan(0.02);
         });
 
         it('falls when the low end is quiet beside loud upper bands', () => {

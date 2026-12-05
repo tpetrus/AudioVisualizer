@@ -11,24 +11,29 @@
 // band (130 to 300 Hz) belongs to the low end because a bass note's first harmonics sit there; the kick's fundamental and
 // the sub are below it. Both sides use their loudest band, as hubLowEnd does, because a kick sits in one band.
 export const BASS_PRESENCE_LOW_BAND_COUNT = 3;
-// Time constant, in seconds, of the low end's follower (fast, so a kick registers within a frame or two), of the upper
-// bands' loudness (slow, so a hit above does not read as the bass falling) and of the reference's fall (long, so the
-// bass of a few seconds ago is still what "full" means while the music changes).
-export const BASS_PRESENCE_LOW_TAU_S = 0.03;
+// Time constant, in seconds, of the low end's follower (short, so a kick registers within a few frames, yet long enough that
+// the gaps between the beats of a sparse bass do not read as the bass leaving), of the upper bands' loudness (slow, so a hit
+// above does not read as the bass falling) and of the reference's fall (long, so the bass of a few seconds ago is still what
+// "full" means while the music changes). Both were tuned on tapped real sets (see "Presence retune on tapped real sets" in
+// docs/agents/bass-isolation-research.md): at 0.03 s a pulsing bass read as leaving between its notes, and with the weight
+// full at 0.5 a 40 s reference keeps the kicks of bassless passages out.
+export const BASS_PRESENCE_LOW_TAU_S = 0.1;
 export const BASS_PRESENCE_UPPER_TAU_S = 5;
-export const BASS_PRESENCE_REFERENCE_TAU_S = 30;
+export const BASS_PRESENCE_REFERENCE_TAU_S = 40;
 // The power of the upper loudness the low end is divided by. Below 1 on purpose: a full power would make the share
 // invariant to every gain (a plus 6 dB on non-bass bands alone would then halve it), a small one keeps most of the low
-// end's own level and removes only part of the gain it shares with the rest.
-export const BASS_PRESENCE_EXPONENT = 0.25;
+// end's own level and removes only part of the gain it shares with the rest. 0.15 rather than 0.25 since the 40 s
+// reference: at 0.25, 6 dB more on the non-bass bands alone lowered the share by over the 15% AC7 allows.
+export const BASS_PRESENCE_EXPONENT = 0.15;
 // Floors that keep silence and a room's hiss from being stretched to 1, in the units of the linear-ish power
 // (expm1(energy) squared; 0.011 is HUB_MIN_PEAK's 0.1) and of the strength. A low end under the first reads 0.
 export const BASS_PRESENCE_SILENCE_POWER = 0.0025;
 export const BASS_PRESENCE_UPPER_FLOOR = 0.011;
 export const BASS_PRESENCE_REFERENCE_FLOOR = 0.01;
 // The presence at which a consumer's weight reaches 1 (below it the weight falls linearly to 0): the share a reaction
-// needs before the bass counts as really there.
-export const BASS_PRESENCE_FULL = 0.8;
+// needs before the bass counts as really there. A real bass is rarely at its own peak: a pulsing or decaying bass sits at
+// about half of its reference for most of the time it is audible.
+export const BASS_PRESENCE_FULL = 0.5;
 // Time constant, in seconds, of the follower the bassline layer weights by: a bass note is held for a good part of a second,
 // a kick is over in about 0.1 s, so the presence averaged over this long stays high under a bassline and low under drums
 // alone, where the fast presence would read the same at both.
