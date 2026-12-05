@@ -18,7 +18,7 @@ describe('useBassSource', () => {
         expect(result.current).toBe(bassSource.reader('cubes'));
     });
 
-    it('acquires the layers and the source with the tracker while mounted, and releases both on unmount', () => {
+    it('acquires the source with the tracker, and not the layers, while mounted, and releases on unmount', () => {
         const fake = new FakeBassSource();
         const layers = new FakeAudioHubLayers();
         const tracker = asTracker(new FakeRhythmTracker());
@@ -38,11 +38,10 @@ describe('useBassSource', () => {
         expect(fake.read).toHaveBeenCalledWith(frame, 1);
         expect(result.current.activeKind).toBe('legacy');
         expect(fake.acquire).toHaveBeenLastCalledWith(tracker);
-        expect(layers.acquire).toHaveBeenCalled();
+        expect(layers.acquire).not.toHaveBeenCalled();
         expect(telemetryProbeCount()).toBeGreaterThan(0);
         unmount();
         expect(fake.release).toHaveBeenCalledTimes(fake.acquire.mock.calls.length);
-        expect(layers.release).toHaveBeenCalledTimes(layers.acquire.mock.calls.length);
         expect(telemetryProbeCount()).toBe(0);
     });
 

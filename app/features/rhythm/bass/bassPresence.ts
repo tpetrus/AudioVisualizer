@@ -13,9 +13,12 @@ import {
 // The frames' band energies are means of log(1 + g * magnitude), which squeeze level differences: a 6 dB louder band
 // reads only a little higher. The share of the bass has to compare levels, so each energy goes back to a linear-ish
 // magnitude (expm1, which is g times the magnitude where the log is the mean of a steady one) and is squared into a power.
+// An energy above MAX_ENERGY is clamped: expm1 of 355 or more squares to Infinity, which would make the followers NaN for
+// good.
+const MAX_ENERGY = 50;
 const power = (energy: number): number => {
     if (!(energy > 0) || !Number.isFinite(energy)) return 0;
-    const magnitude = Math.expm1(energy);
+    const magnitude = Math.expm1(Math.min(energy, MAX_ENERGY));
     return magnitude * magnitude;
 };
 
@@ -77,7 +80,8 @@ export class BassPresence {
             this.reference * Math.exp(-dt / BASS_PRESENCE_REFERENCE_TAU_S),
         );
         // A low end under the silence power is no bass at all, whatever the reference says.
-        this.value = this.low < BASS_PRESENCE_SILENCE_POWER ? 0 : Math.min(1, strength / this.reference);
+        const value = this.low < BASS_PRESENCE_SILENCE_POWER ? 0 : Math.min(1, strength / this.reference);
+        this.value = Number.isFinite(value) ? value : 0;
         return this.value;
     }
 }

@@ -53,6 +53,7 @@ All fields are read at one render time: the audio clock minus the display delay 
 | after | 400.17 kB gzipped | the seam is not imported by any reader yet, so only the tracker accessors ship |
 | after S5 | 400.72 kB gzipped (limit raised to 401 kB) | BassPresence and its config in the hub; D28 allows the core +5 kB |
 | after S6b | 401.92 kB gzipped (limit raised to 402 kB) | cubes is the first reader to bundle BassSource and useBassSource |
+| after the BassSource repair | 402.04 kB gzipped (limit raised to 402.5 kB) | per-view kick onsets and the DEV frame probe; the layer analyser is no longer built for bass-only pages |
 
 ## Legacy baseline
 
@@ -132,6 +133,7 @@ Where it is applied now:
   `useDancingCharacterScene.ts`), which this slice may not edit, so their bump does not use it yet and its effect for them
   waits for S6. The scorecard measures it as `legacyNormalized.bump`. What changes for visualizers now is therefore the
   layers (`HubLayers.kick` and `HubLayers.bassline` readers), not their bump. The dancer's gate input is untouched.
+- **`HubLayers.dominant`** follows the weighted kick and bassline layers (so the dominant accent does not name the bass when the bass is not there); with `normalize` off it follows the legacy ones.
 
 ### Tuning sweep (tuning split only, means over the four genres; each row changes one constant from the defaults)
 
