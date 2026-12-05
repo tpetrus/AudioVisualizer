@@ -15,7 +15,12 @@ import { parseBeatSidecar } from '../../app/features/rhythm/eval/sidecar';
 import { listAudioFiles } from '../debug-visualizer/args';
 import { causeNote, createLineCollector, type LineCollector } from '../debug-visualizer/output';
 import { parseBpmSidecar } from '../debug-visualizer/tempoReport';
-import { parseTapArgs, USAGE } from './args';
+import { parseBassSidecar } from '../ground-truth/bassSidecar';
+import { readWav } from '../rhythm-tools/wav';
+import { parseTapArgs, type TapMode, USAGE } from './args';
+import { bassSidecarName, mergeBassPass, pickBpm, renderBassSidecar } from './bassMerge';
+import { buildPass, type KeyEvent } from './bassPass';
+import { lowBandOnsets, lowPass, LOW_BAND_HZ, snapWindowSeconds } from './lowBand';
 import { calibrate, parseCalibration } from './calibration';
 import { beatsSidecarName, buildTappedSidecar } from './sidecar';
 import { cleanTaps } from './taps';
@@ -28,6 +33,22 @@ const PARTIAL_LINE_CHARS = 500;
 const NOTE_CHARS = 200;
 const SIGNAL_CLEANUP_MS = 5_000;
 const CALIBRATION_FILE = 'tap-calibration.json';
+// Key codes the recorder reports, by the names bassPass.ts expects.
+const KEY_NAMES: Record<string, string> = {
+    Space: 'space',
+    KeyK: 'k',
+    KeyB: 'b',
+    Digit1: '1',
+    Digit2: '2',
+    Digit3: '3',
+    Digit4: '4',
+};
+const BANNERS: Record<TapMode, string> = {
+    beats: 'Tap SPACE on every beat',
+    kick: 'Tap SPACE on every kick',
+    bass: 'Tap SPACE on every bass note',
+    span: 'K: kick-absent on/off, B: bass-absent on/off, 1 groove 2 breakdown 3 build 4 drop',
+};
 
 class UserError extends Error {}
 
@@ -108,8 +129,8 @@ async function waitForPlaybackStart(page: Page): Promise<void> {
 
 // Installed before any page script runs. It reads the playback position at the instant of the key press, in the page,
 // so the polling delay of this process never enters the taps. Auto-repeat is ignored; Enter or Escape ends the run.
-function installTapRecorder(): void {
-    const state = { taps: [] as number[], done: false };
+function installTapRecorder(keyNames: Record<string, string>): void {
+    const state = { taps: [] as number[], events: [] as { key: string; t: number }[], done: false };
     (window as unknown as { __tapAlong: typeof state }).__tapAlong = state;
     window.addEventListener(
         'keydown',
@@ -119,18 +140,23 @@ function installTapRecorder(): void {
                 state.done = true;
                 return;
             }
-            if (event.code !== 'Space') return;
+            const key = keyNames[event.code];
+            if (key === undefined) return;
             // A focused button would otherwise be clicked by the space bar.
             event.preventDefault();
             const playback = window.__vizTelemetry?.playback();
-            if (playback && !playback.ended) state.taps.push(playback.position);
+            if (playback && !playback.ended) {
+                state.events.push({ key, t: playback.position });
+                if (key === 'space') state.taps.push(playback.position);
+            }
         },
         true,
     );
 }
 
 // Plays the track and returns the raw taps (seconds) once it ends or the user presses Enter or Escape.
-async function recordTaps(page: Page): Promise<number[]> {
+async function recordTaps(page: Page): Promise<{ events: KeyEvent[]; duration: number }> {
+    let duration = 0;
     let lastPosition = -1;
     let lastAdvance = Date.now();
     for (;;) {
@@ -138,6 +164,7 @@ async function recordTaps(page: Page): Promise<number[]> {
             playback: window.__vizTelemetry?.playback() ?? null,
             done: (window as unknown as { __tapAlong: { done: boolean } }).__tapAlong.done,
         }));
+        if (state.playback) duration = state.playback.duration;
         if (state.done || !state.playback || state.playback.ended) break;
         if (state.playback.position !== lastPosition) {
             lastPosition = state.playback.position;
@@ -147,7 +174,10 @@ async function recordTaps(page: Page): Promise<number[]> {
         }
         await sleep(POLL_MS);
     }
-    return page.evaluate(() => (window as unknown as { __tapAlong: { taps: number[] } }).__tapAlong.taps);
+    const events = await page.evaluate(
+        () => (window as unknown as { __tapAlong: { events: KeyEvent[] } }).__tapAlong.events,
+    );
+    return { events, duration };
 }
 
 async function main(): Promise<void> {
@@ -156,12 +186,16 @@ async function main(): Promise<void> {
         console.log(
             `${USAGE}\n\nTap Space along to the track. Run once with --calibrate on a click track from\n` +
                 '`npm run ground-truth -- <dir>` (it needs <name>.beats.json beside it) to store your offset and spread in\n' +
-                `<dir>/${CALIBRATION_FILE}; then tap real tracks. Enter or Escape ends a run early.`,
+                `<dir>/${CALIBRATION_FILE}; then tap real tracks. Enter or Escape ends a run early.\n\n` +
+                'Bass labels (--mode): kick taps Space on each kick (--snap moves each tap to the nearest low-band onset);\n' +
+                'bass taps Space on each bass note (pitch is estimated, notes without one are skipped); span uses\n' +
+                'K (kick-absent on/off), B (bass-absent on/off) and 1 groove, 2 breakdown, 3 build, 4 drop. Each run merges\n' +
+                'into <track>.bass.json, replacing only its own labels inside --from..--to; --force starts the file afresh.',
         );
         return;
     }
     if (parsed.kind === 'error') fail(parsed.message);
-    const { dir, track, viz, calibrate: calibrating, force } = parsed.args;
+    const { dir, track, viz, calibrate: calibrating, force, mode, snap } = parsed.args;
 
     // Validate everything that needs no browser first, so a typo costs nothing.
     const dirPath = resolve(dir);
@@ -191,11 +225,47 @@ async function main(): Promise<void> {
         if (!existsSync(calibrationPath)) {
             fail(`No ${CALIBRATION_FILE} in ${dir}. Run with --calibrate on a click track first.`);
         }
-        if (existsSync(sidecarPath) && !force) {
+        if (mode === 'beats' && existsSync(sidecarPath) && !force) {
             fail(`${beatsSidecarName(track)} already exists; pass --force to overwrite it.`);
         }
     }
     const calibration = calibrating ? undefined : parseCalibration(readFileSync(calibrationPath, 'utf8'));
+
+    // Bass labels: everything that can fail without a browser is settled here (an existing file to merge into, the
+    // tempo, the audio for --snap and for pitch), so a typo costs no tapping.
+    const bassPath = join(dirPath, bassSidecarName(track));
+    let existingBass: ReturnType<typeof parseBassSidecar> | undefined;
+    let bassBpm: number | undefined;
+    let wav: ReturnType<typeof readWav> | undefined;
+    if (mode !== 'beats') {
+        if (existsSync(bassPath) && !force) {
+            try {
+                existingBass = parseBassSidecar(readFileSync(bassPath, 'utf8'));
+            } catch (error) {
+                fail(
+                    `${bassSidecarName(track)} is not a valid .bass.json (${(error as Error).message}); fix it or pass --force.`,
+                );
+            }
+        }
+        if (parsed.args.genre === undefined && existingBass === undefined) {
+            fail(`--genre is required for --mode ${mode} (no ${bassSidecarName(track)} to take it from).`);
+        }
+        const stem = beatsSidecarName(track).replace(/\.beats\.json$/, '');
+        const bpmPath = join(dirPath, `${stem}.bpm`);
+        const beatsPath = join(dirPath, beatsSidecarName(track));
+        bassBpm = pickBpm(
+            parsed.args.bpm,
+            existsSync(bpmPath) ? parseBpmSidecar(readFileSync(bpmPath, 'utf8')) : undefined,
+            existsSync(beatsPath) ? parseBeatSidecar(readFileSync(beatsPath, 'utf8')).tempo : undefined,
+            existingBass?.bpm,
+        );
+        if (bassBpm === undefined) fail('No tempo: pass --bpm, or put a .bpm or .beats.json beside the track.');
+        if (snap || mode === 'bass') {
+            if (!track.toLowerCase().endsWith('.wav'))
+                fail(`--snap and bass pitch need a WAV track; "${track}" is not.`);
+            wav = readWav(readFileSync(trackPath));
+        }
+    }
 
     const port = await freePort();
     const origin = `http://localhost:${port}`;
@@ -231,7 +301,7 @@ async function main(): Promise<void> {
         });
     }
 
-    let rawTaps: number[];
+    let recorded: { events: KeyEvent[]; duration: number };
     try {
         // Starting the server and the browser takes several seconds with nothing to see, so say what is happening.
         console.log('Starting the dev server...');
@@ -248,7 +318,7 @@ async function main(): Promise<void> {
         // Always headed: the person taps in this window, so it must have focus.
         browser = await chromium.launch({ headless: false, args: ['--autoplay-policy=no-user-gesture-required'] });
         const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
-        await page.addInitScript(installTapRecorder);
+        await page.addInitScript(installTapRecorder, KEY_NAMES);
         await page.goto(`${origin}/${viz}`);
         console.log('Loading the track...');
         await page.getByLabel('Audio file').setInputFiles(trackPath);
@@ -263,30 +333,60 @@ async function main(): Promise<void> {
             .catch(() => undefined);
         // The person is looking at this window, not the terminal, so the instruction and a running tap count go on
         // the page. A tap that does not raise the count did not reach the recorder.
-        await page.evaluate(() => {
+        await page.evaluate((instruction) => {
             const banner = document.createElement('div');
             banner.style.cssText =
                 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;padding:12px 20px;' +
                 'border-radius:8px;background:rgba(0,0,0,0.8);color:#fff;font:600 18px system-ui,sans-serif;' +
                 'pointer-events:none';
-            const state = (window as unknown as { __tapAlong: { taps: number[] } }).__tapAlong;
+            const state = (window as unknown as { __tapAlong: { events: unknown[] } }).__tapAlong;
             const show = () => {
-                banner.textContent = `Tap SPACE on every beat (${state.taps.length} taps). Enter or Esc to finish.`;
+                banner.textContent = `${instruction} (${state.events.length} keys). Enter or Esc to finish.`;
             };
             show();
             document.body.append(banner);
             window.addEventListener('keydown', () => setTimeout(show, 0), true);
-        });
-        console.log('Playing. Tap Space on every beat; Enter or Escape ends the run early.');
-        rawTaps = await recordTaps(page);
+        }, BANNERS[mode]);
+        console.log(`Playing. ${BANNERS[mode]}; Enter or Escape ends the run early.`);
+        recorded = await recordTaps(page);
     } finally {
         await cleanup();
     }
 
+    const rawTaps = recorded.events.filter((event) => event.key === 'space').map((event) => event.t);
     const taps = cleanTaps(rawTaps);
     console.log(`Recorded ${rawTaps.length} taps, kept ${taps.length} after clean-up.`);
     try {
-        if (calibrating) {
+        if (mode !== 'beats' && calibration && bassBpm !== undefined) {
+            // Labels outside the excerpt are dropped, never invented; the end defaults to where playback ended.
+            const range = { from: parsed.args.from ?? 0, to: parsed.args.to ?? recorded.duration };
+            const low = wav && mode === 'bass' ? lowPass(wav.samples, wav.sampleRate, LOW_BAND_HZ * 2) : undefined;
+            const result = buildPass({
+                mode,
+                events: recorded.events,
+                offsetMs: calibration.offsetMs,
+                range,
+                snap:
+                    snap && wav
+                        ? {
+                              onsets: lowBandOnsets(wav.samples, wav.sampleRate),
+                              windowSeconds: snapWindowSeconds(calibration.noiseFloorMs),
+                          }
+                        : undefined,
+                pitch: low && wav ? { low, sampleRate: wav.sampleRate } : undefined,
+            });
+            const merged = mergeBassPass({
+                existing: existingBass,
+                pass: result.pass,
+                range,
+                genre: parsed.args.genre,
+                bpm: bassBpm,
+            });
+            writeFileSync(bassPath, renderBassSidecar(merged));
+            console.log(`Wrote ${bassPath} (${mode} pass over ${range.from.toFixed(1)}-${range.to.toFixed(1)} s).`);
+            for (const message of result.messages) console.log(message);
+            console.log(`Offset removed: ${calibration.offsetMs.toFixed(1)} ms.`);
+        } else if (calibrating) {
             const result = calibrate(taps, trueBeats, track);
             writeFileSync(calibrationPath, `${JSON.stringify(result, null, 2)}\n`);
             console.log(`Offset: ${result.offsetMs.toFixed(1)} ms (negative means you tap early).`);
