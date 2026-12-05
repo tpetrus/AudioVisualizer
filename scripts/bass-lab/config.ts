@@ -9,6 +9,11 @@ export const LAB_DEFAULTS = {
     // Presence gating, as a shipped tracker would apply it: events and envelope are weighed by presenceWeight(presence)
     // and an event is dropped under PRESENCE_GATE_MIN.
     PRESENCE_GATE_MIN: 0.25,
+    // How long after raising an event the gate waits to read the presence (the event is delayed by that much when it passes).
+    // 0 reads the presence at the moment of the event, as a live gate without a hold would; a stage whose event comes
+    // before the presence has risen to the kick needs a hold, which costs that much latency (see the research doc). 0.03 is
+    // the presence's own low-band time constant (BASS_PRESENCE_LOW_TAU_S), chosen by reasoning, not tuned; 0.06 gives the same.
+    PRESENCE_GATE_DELAY_S: 0.03,
 
     // ---- crossover chain ----
     // Split between the kick band (below) and the bass band (above, up to LOW_BAND_HZ).
@@ -24,9 +29,7 @@ export const LAB_DEFAULTS = {
     XO_NOTE_RATIO: 1.5,
     XO_NOTE_FLOOR: 0.1,
     XO_NOTE_REFRACTORY_S: 0.12,
-    // Added to an event's time to take the filters' delay back out (seconds); tuned from the lags on the tuning split.
-    XO_KICK_SHIFT_S: 0.03,
-    XO_NOTE_SHIFT_S: -0.02,
+    // Event times are compensated by each stage's own group delay (derived in stages.ts), not by tuned constants.
     // The slow followers the kick and note detectors compare against: short, so a sustained 808 does not hide the next kick.
     XO_KICK_SLOW_S: 0.04,
     XO_NOTE_SLOW_S: 0.08,
@@ -46,8 +49,6 @@ export const LAB_DEFAULTS = {
     HPSS_NOTE_RATIO: 1.4,
     HPSS_NOTE_FLOOR: 0.1,
     HPSS_NOTE_REFRACTORY_S: 0.12,
-    HPSS_KICK_SHIFT_S: 0,
-    HPSS_NOTE_SHIFT_S: -0.04,
 
     // ---- kick template matching ----
     TEMPLATE_LENGTH_S: 0.05,
@@ -61,7 +62,6 @@ export const LAB_DEFAULTS = {
     TEMPLATE_REFRACTORY_S: 0.08,
     // A window quieter than this share of the running RMS peak is not a kick.
     TEMPLATE_LEVEL_FLOOR: 0.1,
-    TEMPLATE_SHIFT_S: 0.06,
 
     // ---- sub-bass f0 (YIN) ----
     F0_WINDOW: 128,
@@ -76,8 +76,6 @@ export const LAB_DEFAULTS = {
     F0_KICK_MASK_S: 0.06,
     F0_RESTRIKE_RATIO: 1.6,
     F0_REFRACTORY_S: 0.1,
-    F0_STEP_SHIFT_S: -0.035,
-    F0_RESTRIKE_SHIFT_S: 0,
 } as const;
 
 export type LabConfigName = keyof typeof LAB_DEFAULTS;

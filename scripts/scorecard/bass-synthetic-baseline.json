@@ -9,7 +9,7 @@
     "metric": "bass.kickLeakPerBeat",
     "track": "bass-house-heldout-short.wav",
     "visualizer": "bass:hubKick",
-    "value": 1.6481466124885977
+    "value": 1.679243718384609
   },
   {
     "metric": "bass.bassLeakPerBeat",
@@ -63,13 +63,13 @@
     "metric": "bass.kickF",
     "track": "bass-house-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
-    "value": 0.2
+    "value": 0.2222222222222222
   },
   {
     "metric": "bass.kickLeakPerBeat",
     "track": "bass-house-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
-    "value": 0.1554855294800564
+    "value": 0
   },
   {
     "metric": "bass.kickF",
@@ -87,31 +87,31 @@
     "metric": "bass.bassLeakPerBeat",
     "track": "bass-dnb-heldout-short.wav",
     "visualizer": "bass:hubBassline",
-    "value": 0.0961952473726611
+    "value": 0.08245306917656665
   },
   {
     "metric": "bass.kickF",
     "track": "bass-dnb-heldout-short.wav",
     "visualizer": "bass:bassBump",
-    "value": 0.23076923076923078
+    "value": 0.23529411764705882
   },
   {
     "metric": "bass.kickLeakPerBeat",
     "track": "bass-dnb-heldout-short.wav",
     "visualizer": "bass:bassBump",
-    "value": 0.13585198303857718
+    "value": 0.116444556890209
   },
   {
     "metric": "bass.kickF",
     "track": "bass-dnb-heldout-short.wav",
     "visualizer": "bass:gateInput",
-    "value": 0.7164179104477612
+    "value": 0.7272727272727273
   },
   {
     "metric": "bass.kickLeakPerBeat",
     "track": "bass-dnb-heldout-short.wav",
     "visualizer": "bass:gateInput",
-    "value": 0.07762970459347267
+    "value": 0.0582222784451045
   },
   {
     "metric": "bass.kickF",
@@ -135,13 +135,13 @@
     "metric": "bass.kickF",
     "track": "bass-dnb-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
-    "value": 0.2857142857142857
+    "value": 0.3018867924528302
   },
   {
     "metric": "bass.kickLeakPerBeat",
     "track": "bass-dnb-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
-    "value": 0.09703713074184084
+    "value": 0.038814852296736334
   },
   {
     "metric": "bass.kickF",
@@ -177,13 +177,13 @@
     "metric": "bass.kickF",
     "track": "bass-dubstep-heldout-short.wav",
     "visualizer": "bass:gateInput",
-    "value": 0.1875
+    "value": 0.26666666666666666
   },
   {
     "metric": "bass.kickLeakPerBeat",
     "track": "bass-dubstep-heldout-short.wav",
     "visualizer": "bass:gateInput",
-    "value": 0.12391061914006032
+    "value": 0.03097765478501508
   },
   {
     "metric": "bass.kickF",
@@ -207,19 +207,19 @@
     "metric": "bass.kickF",
     "track": "bass-dubstep-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
-    "value": 0.3125
+    "value": 0.3225806451612903
   },
   {
     "metric": "bass.kickLeakPerBeat",
     "track": "bass-dubstep-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
-    "value": 0.06195530957003016
+    "value": 0.03097765478501508
   },
   {
     "metric": "bass.kickF",
     "track": "bass-trap-heldout-short.wav",
     "visualizer": "bass:hubKick",
-    "value": 0.22535211267605634
+    "value": 0.19718309859154928
   },
   {
     "metric": "bass.kickLeakPerBeat",
@@ -249,13 +249,13 @@
     "metric": "bass.kickF",
     "track": "bass-trap-heldout-short.wav",
     "visualizer": "bass:gateInput",
-    "value": 0.6666666666666666
+    "value": 0.7333333333333333
   },
   {
     "metric": "bass.kickLeakPerBeat",
     "track": "bass-trap-heldout-short.wav",
     "visualizer": "bass:gateInput",
-    "value": 0.11749730735337316
+    "value": 0.05874865367668658
   },
   {
     "metric": "bass.kickF",
@@ -279,12 +279,12 @@
     "metric": "bass.kickF",
     "track": "bass-trap-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
-    "value": 0.375
+    "value": 0.3333333333333333
   },
   {
     "metric": "bass.kickLeakPerBeat",
     "track": "bass-trap-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
-    "value": 0.11749730735337316
+    "value": 0.05874865367668658
   }
 ]

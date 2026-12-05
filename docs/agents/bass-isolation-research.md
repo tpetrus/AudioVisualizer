@@ -330,6 +330,79 @@ screen audio, and in DevTools run `stream.getAudioTracks()[0].getSettings()` on 
 read `false`, or be unsupported on a display track. If any reads `true`, record it here and in S8: the engine must pass those
 constraints explicitly. Record the browser version.
 
+## Measurement timing fix
+
+Repair R2 (follow-ups FU2 and FU4 of the independent review). What changed:
+
+- **Hub kick events are stamped at the render tick that reveals them**, one event per counted kick, as every envelope pipeline
+  is (`replay.ts`). Before, the kick carried its analysis time, so a lag compared two different quantities.
+- **`envelopeEvents`** compares each tick with the peak of the previous `ENVELOPE_PEAK_WINDOW_S` excluding the current tick and
+  requires the value to exceed `ENVELOPE_MIN_EVENT` (0.02), so the first tick after a silent stretch no longer fires.
+- **Replay latency is optimistic by about `FFT_SIZE / 2` samples (512, 11.6 ms at 44.1 kHz) compared with live**: the replay
+  delivers a batch at its last frame's centre time, live the batch exists only at its end sample. Delivering at the end sample
+  was tried and moved five blocking `beat.errorMedianMs` cells through the replay's beat derivation, so it was left (a replay
+  restructure); every replayed bass lag is that much better than a live one.
+- **The lab's tuned time shifts are gone** (`XO_*_SHIFT_S`, `HPSS_*_SHIFT_S`, `TEMPLATE_SHIFT_S`, `F0_*_SHIFT_S`). The cause of
+  FU2 was not the measure (`bassMeasures.test.ts` now proves that a constant delay comes out as that lag and that F is
+  unchanged by any shift under the 50 ms tolerance) but the lab's presence gate: it read the presence at the event's
+  compensated time, so a later shift read a risen presence and kept more kicks, and F followed the shift (crossover: 0.08 at 0,
+  0.61 at +30 ms, 0.01 at +50 ms) while the lag of the few matched events stayed near zero. The gate now reads the presence
+  at the time the stage raised the event plus `PRESENCE_GATE_DELAY_S` (0.03, the presence's own low-band time constant; 0.06
+  gives the same table, and 0 is the unheld gate), and each event is stamped with the stage's group delay taken out. The delays
+  (each filter's delay at DC, flat within a few percent below its corner): a front end LR4 at 300 Hz is 1.50 ms, the
+  crossover's LR4 at 110 Hz 4.10 ms (kick: 5.6 ms; notes: 1.50 ms, the bass band being the front end minus the kick band),
+  HPSS 1.50 ms plus half its 64 ms window (33.5 ms), the template 1.50 ms plus one low-rate sample (2.0 ms; the window start is
+  taken out where the time is made), f0 1.50 ms plus half its 64 ms window for steps (33.5 ms) and 1.50 ms for re-strikes.
+  The followers' time constants are not group delay and stay in the measured lag.
+
+### Held-out before and after (mean of the 16 held-out mixes)
+
+| Pipeline and measure | before | after |
+|---|---|---|
+| legacy kick (`hubKick`), kickF | 0.148 | 0.146 |
+| legacy kick, lag median ms | 5.3 | 35.4 |
+| legacy kick, kick leak per beat | 1.206 | 1.209 |
+| legacyNormalized kick, kickF | 0.266 | 0.266 |
+| legacyNormalized kick, kick leak per beat | 0.008 | 0.006 |
+| legacyNormalized kick, lag median ms | 35.8 | 35.8 |
+| legacy bassline (`hubBassline`), bass leak per beat | 0.134 | 0.130 |
+| legacyNormalized bassline, noteF / bass leak / envCorr | 0.012 / 0.061 / 0.244 | 0.014 / 0.057 / 0.244 |
+| gate input, kickF / kick leak | 0.609 / 0.104 | 0.623 / 0.072 |
+
+The one large move is the legacy kick's lag: 5 ms was the analysis time, 35 ms is when the render tick sees the event.
+
+### The lab's held-out table after the fix (mean over genres; lags are now true residual delays; kick lag p95 in brackets)
+
+| Stage set | kickF | kick leak | kick lag med (p95) | noteF | bass leak | envCorr | note lag med (p95) |
+|---|---|---|---|---|---|---|---|
+| baseline (legacyNormalized) | 0.266 | 0.006 | 36 (45) | 0.014 | 0.057 | 0.244 | 22 (23) |
+| crossover | 0.615 | 0.013 | 0 (2) | 0.210 | 0.043 | 0.696 | 24 (28) |
+| hpss | 0.710 | 0.029 | -8 (6) | 0.136 | 0.099 | 0.724 | 11 (22) |
+| template | 0.524 | 0.024 | -42 (-24) | - | - | - | - |
+| f0 | - | - | - | 0.342 | 0.109 | 0.733 | 30 (46) |
+| crossover + hpss + f0 | 0.615 | 0.013 | 0 (2) | 0.260 | 0.097 | 0.696 | 14 (37) |
+| template + hpss + f0 | 0.524 | 0.024 | -42 (-24) | 0.339 | 0.109 | 0.724 | 30 (46) |
+
+Without the 0.03 s hold (`--set PRESENCE_GATE_DELAY_S=0`) the crossover's kickF is 0.244 and the template's 0.321: their events come
+before the presence has risen to the kick and the gate throws them away, so these two stages need the hold (30 ms of
+latency on every gated kick) to win. HPSS reports 32 ms later and holds 0.608 without it. The template's -42 ms is a real
+residual: its seeded shape is not aligned to the kick onset, so its stamp is early (not tuned away).
+
+Real set advisory (`fredagain1.wav`, `fredagain2.wav`, house, 30 s windows, kicks per beat; the hub kick today is 0.46 to 0.78):
+crossover 0.00 to 0.07 (it was 0.00 to 0.22), hpss 0.04 to 0.54, template 0.00 to 0.73, f0 kicks none (it has none), no
+double fires except the template in one window (0.24). The corrected gate leaves the real-set picture of S7 unchanged for HPSS and
+the template and worse for the crossover, which is nearly silent on real house.
+
+### Does the S7 recommendation still hold?
+
+Partly. Shipping `crossover`, `hpss` and `f0` still wins on the generated held-out split over BassPresence alone (envCorr 0.70 to
+0.73 against 0.24; noteF 0.21 to 0.34 against 0.01; kickF 0.62 and 0.71 against 0.27), and the stages stay cheap. What changes:
+(1) the crossover's kick needs the presence hold (a 30 ms latency) or it ties the baseline (0.244 against 0.266), so the kick
+leads with `hpss` (0.71 held-out, 0.61 without the hold) and the crossover is the second opinion only with the hold; (2) the
+template, at 0.52 with the hold, is no longer clearly out and stays the spare-slot candidate with an alignment fix; (3) the crossover
+is nearly silent on the real house sets, so the K13 gate on tapped excerpts is more necessary, not less; (4) S8 must derive its
+delay compensation from the filters as listed above, and then measure the residual lag, rather than tune it for F.
+
 ## Migration onto BassSource (S6a-d)
 
 Every reader that qualified now reads its bass through `useBassSource(<reader>)`, legacy-backed. At sync offset 0 each

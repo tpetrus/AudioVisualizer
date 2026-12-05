@@ -4,7 +4,7 @@
 // frame. Dev only: nothing under app/ imports this folder; what wins moves into app/features/rhythm/bass/ in S8.
 
 import type { LabConfig } from './config';
-import { Follower, LowBandFront, LowPass4, PeakFollower, RiseDetector } from './dsp';
+import { Follower, LowBandFront, LowPass4, PeakFollower, RiseDetector, lowPass4DelayS } from './dsp';
 
 // What one hop produced. Events carry their own (shifted) time; strength is the event's, 0 on a hop without one.
 export interface StageFrame {
@@ -88,8 +88,13 @@ export class CrossoverStage implements BassStage {
         this.peakBass = new PeakFollower(config.PEAK_TAU_S, lowRate);
         this.kickRise = new RiseDetector(config.XO_KICK_RATIO, config.XO_KICK_FLOOR, config.XO_KICK_REFRACTORY_S);
         this.noteRise = new RiseDetector(config.XO_NOTE_RATIO, config.XO_NOTE_FLOOR, config.XO_NOTE_REFRACTORY_S);
-        this.kickShift = config.XO_KICK_SHIFT_S;
-        this.noteShift = config.XO_NOTE_SHIFT_S;
+        // Group delay compensation (each term is the filter's delay at DC, see lowPass4DelayS): both bands went through the
+        // 300 Hz front end; the kick band also through the 110 Hz split. The bass band is the front end's output minus the
+        // kick band, so its own extra delay is taken as zero. The envelope followers' time constants are not group delay and
+        // stay in the measured lag.
+        const front = lowPass4DelayS(config.LOW_BAND_HZ);
+        this.kickShift = -(front + lowPass4DelayS(config.XO_SPLIT_HZ));
+        this.noteShift = -front;
     }
 
     public reset(): void {
@@ -191,8 +196,11 @@ export class HpssStage implements BassStage {
         this.noteRise = new RiseDetector(config.HPSS_NOTE_RATIO, config.HPSS_NOTE_FLOOR, config.HPSS_NOTE_REFRACTORY_S);
         this.noteRefractory = config.HPSS_NOTE_REFRACTORY_S;
         this.noteFloor = config.HPSS_NOTE_FLOOR;
-        this.kickShift = config.HPSS_KICK_SHIFT_S;
-        this.noteShift = config.HPSS_NOTE_SHIFT_S;
+        // Group delay compensation: the front end's, plus the Hann window's: its weight is centered half a window before the
+        // frame's end, so what the spectrum shows happened that long ago on average.
+        const delay = lowPass4DelayS(config.LOW_BAND_HZ) + this.size / 2 / lowRate;
+        this.kickShift = -delay;
+        this.noteShift = -delay;
     }
 
     public reset(): void {
@@ -351,7 +359,9 @@ export class KickTemplateStage implements BassStage {
         this.seedRate = config.TEMPLATE_SEED_RATE;
         this.refractory = config.TEMPLATE_REFRACTORY_S;
         this.levelFloor = config.TEMPLATE_LEVEL_FLOOR;
-        this.shift = config.TEMPLATE_SHIFT_S;
+        // Group delay compensation: the front end's, and one low-rate sample because the maximum is only known a sample
+        // later. The window start (one template length back) is already taken out where the time is made.
+        this.shift = -(lowPass4DelayS(config.LOW_BAND_HZ) + 1 / lowRate);
         this.reset();
     }
 
@@ -572,13 +582,15 @@ export class F0Stage implements BassStage {
 
         const masked = endTime - context.lastKickTime < this.config.F0_KICK_MASK_S;
         let noteShift = 0;
+        const front = lowPass4DelayS(this.config.LOW_BAND_HZ);
+        const pitchDelay = front + this.config.F0_WINDOW / 2 / this.lowRate;
         let note = false;
         if (voiced) {
             const wasUnvoiced = this.unvoiced >= 3;
             this.unvoiced = 0;
             if (this.lastPitch <= 0 || wasUnvoiced) {
                 note = true;
-                noteShift = this.config.F0_STEP_SHIFT_S;
+                noteShift = -pitchDelay;
                 this.lastPitch = pitch;
                 this.stepFrames = 0;
             } else {
@@ -586,7 +598,7 @@ export class F0Stage implements BassStage {
                 if (semitones >= this.config.F0_STEP_SEMITONES) {
                     if (++this.stepFrames >= 2) {
                         note = true;
-                        noteShift = this.config.F0_STEP_SHIFT_S;
+                        noteShift = -pitchDelay;
                         this.lastPitch = pitch;
                         this.stepFrames = 0;
                     }
@@ -597,7 +609,7 @@ export class F0Stage implements BassStage {
             }
             if (!note && this.restrike.step(fast, slow, peak, endTime)) {
                 note = true;
-                noteShift = this.config.F0_RESTRIKE_SHIFT_S;
+                noteShift = -front;
             }
         } else {
             this.unvoiced++;
