@@ -175,27 +175,6 @@ sizes and the sha256 values below).
 - Size: 5206683 bytes
 - sha256: `135c58c25481d661a58cb4330da46f4e9d64c3af0249c621571419cafa32164f`
 
-## qwantani_night_puresky_4k.jpg
-
-- Source: https://polyhaven.com/a/qwantani_night_puresky (original file `qwantani_night_puresky_4k.hdr`, the 4K HDR,
-  21221482 bytes, md5 `acd645e92308841aa0c82eada9830f2d`, sha256
-  `7f064792a1b9108f4aacd004e8ee86364e98faf2e0a0ee5dfb33a9593da28db3`, not committed)
-- Authors: Greg Zaal (photography), Jarod Guest (processing)
-- License: CC0 1.0 (the converted image is a derivative of a CC0 work)
-- Use: the sky dome's equirectangular texture (sRGB)
-- Changes: converted by `scripts/dancing-character-enhanced/convert-sky.ts` from the 4K HDR to a 4096x2048 sRGB JPG:
-  linear radiance times an exposure of 0.1, Reinhard tone map (x / (1 + x)), sRGB encode, JPEG quality 85 with 4:4:4
-  chroma (the 4K HDR is already 4096x2048, so there is no resize). The exposure makes it read as a dark night sky; the
-  scene darkens it further. The HDR is parsed with three's `HDRLoader`. Regenerate (from the repository root,
-  `<dir>` holds the downloaded HDR):
-  `npx esbuild scripts/dancing-character-enhanced/convert-sky.ts --bundle --platform=node --format=esm --packages=external
-  --log-level=warning --outfile=node_modules/.cache/convert-sky.mjs
-  && node node_modules/.cache/convert-sky.mjs <dir>/qwantani_night_puresky_4k.hdr
-  --out app/features/visualizers/dancing-character/assets/enhanced/qwantani_night_puresky_4k.jpg --exposure 0.1`
-  (no arguments prints usage; the output is byte-identical with the same sharp/libvips build)
-- Size: 346675 bytes
-- sha256: `6743c88916921295d751de70bc15d4fe4fc22590d696cee3f641866fb50fb789`
-
 ## concrete_floor_worn_001_diff_2k.jpg
 
 - Source: https://polyhaven.com/a/concrete_floor_worn_001 (original file `concrete_floor_worn_001_diff_2k.jpg`, the
