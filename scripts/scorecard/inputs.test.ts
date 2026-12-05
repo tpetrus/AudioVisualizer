@@ -23,7 +23,13 @@ import type { Scorecard, ScorecardCell } from './types';
 
 describe('parseRunArgs', () => {
     it('has defaults', () => {
-        expect(parseRunArgs([])).toEqual({ dir: DEFAULT_DIR, out: DEFAULT_OUT, writeBaseline: false, help: false });
+        expect(parseRunArgs([])).toEqual({
+            dir: DEFAULT_DIR,
+            out: DEFAULT_OUT,
+            bassDir: '.bass-corpus',
+            writeBaseline: false,
+            help: false,
+        });
         // docs/agents/hub-scorecard.md is the findings doc, so the generated report must not take its name.
         expect(`${DEFAULT_OUT}.md`).not.toBe('docs/agents/hub-scorecard.md');
     });
@@ -32,6 +38,7 @@ describe('parseRunArgs', () => {
         expect(parseRunArgs(['--dir', 'd', '--out', 'o', '--write-baseline', '--help'])).toEqual({
             dir: 'd',
             out: 'o',
+            bassDir: '.bass-corpus',
             writeBaseline: true,
             help: true,
         });
