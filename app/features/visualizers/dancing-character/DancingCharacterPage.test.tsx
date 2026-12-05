@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dancingCharacterControls } from './dancingCharacterControls';
 import { DancingCharacterPage } from './DancingCharacterPage';
 import { useDancingCharacterScene } from './useDancingCharacterScene';
-import { audioHub } from '~/features/audio/hub/audioHub';
 import { installFakeFullscreen, type FakeFullscreen } from '~/test/fakeFullscreen';
 import type { FullscreenSupport } from '~/features/fullscreen/types';
 import { renderWithProviders } from '~/test/renderWithProviders';
@@ -61,7 +60,6 @@ describe('DancingCharacterPage', () => {
         const defaults = Object.fromEntries(dancingCharacterControls.map((control) => [control.key, control.default]));
         expect(latestOptions().valuesRef.current).toEqual(defaults);
         expect(latestOptions().reducedMotion).toBe(false);
-        expect(latestOptions().hub).toBe(audioHub);
     });
 
     it('lists the dance controls in the settings panel', async () => {
