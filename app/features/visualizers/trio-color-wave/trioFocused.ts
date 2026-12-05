@@ -1,3 +1,4 @@
+import type { BassFrame } from '~/features/audio/hub/bassTypes';
 import type { HubLayers } from '~/features/audio/hub/layers/types';
 
 // The focused trio: each sheet keeps the shape of its slice of the spectrum, but how tall it stands follows the hub's
@@ -21,15 +22,17 @@ function clamp01(value: number): number {
 }
 
 // Writes each sheet's gate (0..1) in BANDS order (highs, mids, bass). The bass sheet follows the bassline, the kick or
-// the low band, whichever stands out most, so the bass of a DJ set always moves it; the mids follow the mid band, the
+// the low band, whichever stands out most (the bassline and the kick come from the bass frame, so they describe the
+// render time; the low band still comes from the layers), so the bass of a DJ set always moves it; the mids follow the mid band, the
 // snare and a little of the lead; the highs the high band and the hats. Every layer at 0 gives all 0.
 export function stepTrioGates(
-    layers: Pick<HubLayers, 'bassline' | 'kick' | 'low' | 'mid' | 'snare' | 'lead' | 'high' | 'hats'>,
+    layers: Pick<HubLayers, 'low' | 'mid' | 'snare' | 'lead' | 'high' | 'hats'>,
+    bass: Readonly<Pick<BassFrame, 'bassEnv' | 'kickStrength'>>,
     out: Float32Array,
 ): void {
     out[0] = Math.max(clamp01(layers.high), clamp01(layers.hats));
     out[1] = Math.max(clamp01(layers.mid), clamp01(layers.snare), clamp01(layers.lead) * LEAD_SHARE);
-    out[2] = Math.max(clamp01(layers.bassline), clamp01(layers.kick), clamp01(layers.low));
+    out[2] = Math.max(clamp01(bass.bassEnv), clamp01(bass.kickStrength), clamp01(layers.low));
 }
 
 // Eases the bars' tip tint toward the sound's brightness and returns it. The brightness is a descriptor, so it only
