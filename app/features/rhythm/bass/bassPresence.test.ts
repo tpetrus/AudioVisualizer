@@ -124,3 +124,21 @@ describe('BassPresence', () => {
         expect(presence.step(energy(0.05), energy(0.01), DT)).toBeGreaterThan(0.9);
     });
 });
+
+describe('BassPresence robustness', () => {
+    it('stays finite and recovers after an energy far beyond what a frame carries', () => {
+        const presence = new BassPresence();
+        const normal = drums();
+        run(presence, 2, normal);
+        expect(Number.isFinite(presence.step(800, 800, DT))).toBe(true);
+        expect(Number.isFinite(presence.step(Infinity, 1e9, DT))).toBe(true);
+        let last = 0;
+        for (let i = 0; i < 3000; i++) {
+            const [low, upper] = normal(i * DT);
+            last = presence.step(low, upper, DT);
+            expect(Number.isFinite(last)).toBe(true);
+        }
+        expect(last).toBeGreaterThan(0);
+        expect(presence.value).toBe(last);
+    });
+});
