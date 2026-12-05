@@ -1,4 +1,6 @@
 import { registerTelemetryProbe } from '~/features/audio/devTelemetry';
+import { presenceWeight } from '~/features/rhythm/bass/bassPresence';
+import { BASS_PRESENCE_SUSTAIN_TAU_S } from '~/features/rhythm/bass/bassConfig';
 import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
 import { audioHub } from '../audioHub';
 import type { AudioHubReader, HubOnset } from '../types';
@@ -52,7 +54,14 @@ export interface LayerReaderOptions {
     spectrum?: LayerSpectrumSource;
     // Builds the live spectrum source for the tracker's analyser; a spec injects a fake here.
     createSpectrumSource?: (analyser: AnalyserNode) => LayerSpectrumSource;
+    // Weights the kick and bassline layers' inputs by the hub's bass presence (default true; S5): a kick or a bass note
+    // only stands out when the bass is really there, not when a loud non-bass passage makes the bands move. False is the
+    // layers as they were, for the scorecard's legacy baseline.
+    normalize?: boolean;
 }
+
+// A NaN or infinite presence counts as none.
+const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
 
 // The hub's strength of the newest onset of one kind, decayed by its age.
 function decayedOnset(onset: Readonly<HubOnset>): number {
@@ -70,6 +79,7 @@ export class LayerReader implements AudioHubLayersReader {
     private readonly hub: AudioHubReader;
     private readonly fixedSpectrum: LayerSpectrumSource | undefined;
     private readonly createSpectrumSource: (analyser: AnalyserNode) => LayerSpectrumSource;
+    private readonly normalize: boolean;
     private readonly gates: Record<SnapshotGatedLayer, SalienceGate>;
     private readonly gateList: SalienceGate[];
     private readonly dominant = new DominantLayer();
@@ -102,10 +112,13 @@ export class LayerReader implements AudioHubLayersReader {
     private unregisterProbe: (() => void) | undefined;
     // The hub time of the last step; undefined after a restart, so the next step only learns the inputs.
     private lastTime: number | undefined;
+    // The hub's bass presence averaged over BASS_PRESENCE_SUSTAIN_TAU_S: what the bassline layer is weighted by.
+    private sustainedPresence = 0;
 
     constructor(options: LayerReaderOptions = {}) {
         this.hub = options.hub ?? audioHub;
         this.fixedSpectrum = options.spectrum;
+        this.normalize = options.normalize ?? true;
         this.createSpectrumSource =
             options.createSpectrumSource ?? ((analyser) => new AnalyserSpectrumSource(analyser));
         this.gates = {
@@ -272,6 +285,7 @@ export class LayerReader implements AudioHubLayersReader {
     // Every layer back to 0 with the gates forgetting their history: the next step learns the inputs and outputs 0.
     private restart(): void {
         this.lastTime = undefined;
+        this.sustainedPresence = 0;
         for (const gate of this.gateList) {
             gate.reset();
         }
@@ -361,8 +375,19 @@ export class LayerReader implements AudioHubLayersReader {
         const gates = this.gates;
         const layers = this.layers;
         // The bassline is the sub and bass bands, not the unshifted `gateBass.pulse`, so it lines up with the other layers.
-        layers.bassline = gates.bassline.step(Math.max(bands[SUB], bands[BASS]), dt);
-        layers.kick = gates.kick.step(decayedOnset(onsets.kick), dt);
+        // The weight is the hub's bass presence at this render time; the hub's own bands and onsets stay as they are for the
+        // tracker and the other layers.
+        // A kick is weighted by the presence now; a bass note by the presence averaged over a good part of a second, so the
+        // low end of drums alone (short bursts) weighs less than a held bass.
+        const presence = finiteOrZero(snapshot.bassPresence);
+        this.sustainedPresence = first
+            ? presence
+            : this.sustainedPresence +
+              (presence - this.sustainedPresence) * (1 - Math.exp(-dt / BASS_PRESENCE_SUSTAIN_TAU_S));
+        const kickWeight = this.normalize ? presenceWeight(presence) : 1;
+        const basslineWeight = this.normalize ? presenceWeight(this.sustainedPresence) : 1;
+        layers.bassline = gates.bassline.step(Math.max(bands[SUB], bands[BASS]) * basslineWeight, dt);
+        layers.kick = gates.kick.step(decayedOnset(onsets.kick) * kickWeight, dt);
         layers.snare = gates.snare.step(decayedOnset(onsets.snare), dt);
         layers.hats = gates.hats.step(decayedOnset(onsets.highs), dt);
         layers.low = gates.low.step(Math.max(bands[SUB], bands[KICK], bands[BASS]), dt);

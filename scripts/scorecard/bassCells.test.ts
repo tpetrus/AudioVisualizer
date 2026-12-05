@@ -14,6 +14,9 @@ const measure = (over: Partial<BassTrackMeasure> = {}): BassTrackMeasure => ({
         hubBassline: { 'bass.noteF': 0.9, 'bass.bassLeakPerBeat': 0.05, 'bass.envCorr': null },
         bassBump: { 'bass.kickF': 0.4 },
         gateInput: {},
+        'legacyNormalized.kick': { 'bass.kickF': 0.92, 'bass.kickLeakPerBeat': 0.04 },
+        'legacyNormalized.bassline': { 'bass.noteF': 0.1, 'bass.bassLeakPerBeat': 0.03, 'bass.envCorr': 0.5 },
+        'legacyNormalized.bump': { 'bass.kickF': 0.5 },
     },
     ...over,
 });
@@ -23,7 +26,7 @@ const find = (cells: ReturnType<typeof bassCells>, metric: string, track: string
 
 describe('bassCells', () => {
     it('bumps the targets version and knows the bass metrics', () => {
-        expect(TARGETS_VERSION).toBe(10);
+        expect(TARGETS_VERSION).toBe(11);
         expect(directionOf('bass.kickF')).toBe('higher');
         expect(unitOf('bass.lagMedianMs')).toBe('ms');
     });
@@ -32,6 +35,19 @@ describe('bassCells', () => {
         const cells = bassCells([measure()]);
         const kickF = find(cells, 'bass.kickF', 'mix.wav', 'hubKick');
         expect(kickF).toMatchObject({ class: 'synthetic', blocking: true, status: 'pass', value: 0.95, floor: 0.9 });
+        // The normalized pipelines have cells of their own, judged by the rules of their kind.
+        expect(find(cells, 'bass.kickLeakPerBeat', 'mix.wav', 'legacyNormalized.kick')).toMatchObject({
+            blocking: true,
+            status: 'pass',
+        });
+        expect(find(cells, 'bass.noteF', 'mix.wav', 'legacyNormalized.bassline')).toMatchObject({
+            blocking: false,
+            status: 'fail',
+        });
+        expect(find(cells, 'bass.kickF', 'mix.wav', 'legacyNormalized.bump')).toMatchObject({
+            blocking: true,
+            status: 'fail',
+        });
         expect(find(cells, 'bass.kickLeakPerBeat', 'mix.wav', 'hubKick')).toMatchObject({
             blocking: true,
             status: 'fail',
