@@ -57,6 +57,17 @@ export class LowPass4 {
     }
 }
 
+// Group delay at DC of one RBJ low pass at Q 1/sqrt(2) (a 2nd-order Butterworth): sqrt(2) / (2 pi hz) seconds. Below the
+// corner, which is where kick and bass energy sits, it is flat to within a few percent.
+export function butterworth2DelayS(hz: number): number {
+    return Math.SQRT2 / (2 * Math.PI * hz);
+}
+
+// The same for LowPass4 (two of them in a row, so twice the delay).
+export function lowPass4DelayS(hz: number): number {
+    return 2 * butterworth2DelayS(hz);
+}
+
 // The low band at a low rate: a 4th-order low pass at `bandHz` over the full-rate audio, then every `factor`-th sample.
 // The count of a hop varies by one when the hop is not a multiple of the factor; the phase carries over between calls.
 export class LowBandFront {

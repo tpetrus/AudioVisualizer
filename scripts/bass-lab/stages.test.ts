@@ -165,8 +165,10 @@ describe('lab run helpers', () => {
         const run = {
             hz: 100,
             kickTimes: [0.5, 1.5],
+            kickReports: [0.52, 1.52],
             kickStrengths: [1, 1],
             noteTimes: [0.5, 1.5],
+            noteReports: [0.52, 1.52],
             env: new Float32Array(200).fill(1),
             pitch: new Float32Array(200),
             confidence: new Float32Array(200),
