@@ -54,9 +54,11 @@ export function stepFocusedRipple(swell: number, seconds: number, out: Float32Ar
 
 // The orbit's band levels from the layers: bass from the bassline and the low band, mids from the mid band (and a
 // little of the lead and snare), highs from the high band and the hats, each 0..1; combined is their mean, like
-// readBandLevels'. A layer is 0 at rest, so a quiet bar lets the camera settle to its floor speed.
-export function stepFocusedBands(layers: HubLayers, out: BandLevels): void {
-    out.bass = Math.max(clamp01(layers.bassline), clamp01(layers.low));
+// readBandLevels'. A layer is 0 at rest, so a quiet bar lets the camera settle to its floor speed. The bassline is the
+// bass source's `bassEnv` (the scene passes it; it defaults to the layer's own for callers with no source), the low band
+// stays the layers' own.
+export function stepFocusedBands(layers: HubLayers, out: BandLevels, bassline: number = layers.bassline): void {
+    out.bass = Math.max(clamp01(bassline), clamp01(layers.low));
     out.mids = Math.max(clamp01(layers.mid), clamp01(layers.snare), clamp01(layers.lead) * LEAD_ORBIT_SHARE);
     out.highs = Math.max(clamp01(layers.high), clamp01(layers.hats));
     out.combined = (out.bass + out.mids + out.highs) / 3;
