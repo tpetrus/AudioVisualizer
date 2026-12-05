@@ -6,7 +6,7 @@ import { createFakeStream, type FakeMediaStream } from './fakeWebAudio';
 //
 //   const media = installFakeMediaDevices({ permission: 'denied' });
 //   await engine.startScreenCapture();
-//   expect(media.getDisplayMedia).toHaveBeenCalledWith({ audio: true, video: true });
+//   expect(media.getDisplayMedia).toHaveBeenCalledWith({ audio: expect.anything(), video: true });
 //
 // Any stream option may be an `Error`, which makes that call reject (e.g. the user cancelling the share dialog).
 
