@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { ClubSet } from '../dancingCharacterClub';
-import { CLUB_BACKGROUND, CLUB_FLOOR_HALF } from '../dancingCharacterConfig';
+import { CLUB_FLOOR_HALF } from '../dancingCharacterConfig';
 import { createEnhancedLook, type EnhancedStatus } from './dancingCharacterEnhanced';
 import {
     ENHANCED_CATCHER_LIFT,
@@ -243,18 +243,12 @@ describe('apply', () => {
         expect(target.height).toBe(Math.round(800 * ENHANCED_GLASS_RESOLUTION_FACTOR));
         expect((catcher.geometry.parameters.width as number) / 2).toBe(CLUB_FLOOR_HALF);
 
-        const dome = scene.children.find(
-            (child) => child instanceof THREE.Mesh && child.geometry instanceof THREE.SphereGeometry,
-        ) as THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-        expect(dome.material.fog).toBe(false);
-        expect(dome.material.depthWrite).toBe(false);
-        expect(dome.material.side).toBe(THREE.BackSide);
-        expect(dome.renderOrder).toBeLessThan(0);
-        // Plain fog color until the sky loads.
-        expect(dome.material.uniforms.skyMix.value).toBe(0);
-        expect((dome.material.uniforms.fogColor.value as THREE.Color).getHex()).toBe(
-            new THREE.Color(CLUB_BACKGROUND).getHex(),
-        );
+        // The boiler room replaced the sky: no dome and no shader mesh is added.
+        expect(
+            scene.children.some(
+                (child) => child instanceof THREE.Mesh && child.geometry instanceof THREE.SphereGeometry,
+            ),
+        ).toBe(false);
         look.dispose();
     });
 
@@ -273,7 +267,7 @@ describe('apply', () => {
         const { fetchMock, look } = setup();
         look.apply();
         look.apply();
-        expect(fetchMock).toHaveBeenCalledTimes(5);
+        expect(fetchMock).toHaveBeenCalledTimes(4);
         look.dispose();
     });
 
@@ -283,6 +277,35 @@ describe('apply', () => {
         look.apply();
         expect(fetchMock).not.toHaveBeenCalled();
         expect(renderer.toneMapping).toBe(THREE.NoToneMapping);
+    });
+});
+
+describe('boiler room', () => {
+    it('sets the room to the enhanced detail and leaves its tubes (and halo) untoned', () => {
+        const { club, look } = setup();
+        club.room.setGlow('halo');
+        expect(club.room.detail).toBe('standard');
+        expect(club.room.materials.tube.toneMapped).toBe(true);
+        look.apply();
+        expect(club.room.detail).toBe('enhanced');
+        expect(club.room.materials.tube.toneMapped).toBe(false);
+        expect(club.room.materials.halo?.toneMapped).toBe(false);
+        look.dispose();
+    });
+
+    it('puts the room back to the standard detail without a halo on dispose', () => {
+        const { club, look } = setup();
+        look.apply();
+        club.room.setGlow('halo');
+        look.dispose();
+        expect(club.room.detail).toBe('standard');
+        expect(club.room.glow).toBe('none');
+    });
+
+    it('does not touch the room before apply', () => {
+        const { club, look } = setup();
+        expect(club.room.detail).toBe('standard');
+        look.dispose();
     });
 });
 
@@ -299,12 +322,13 @@ describe('asset loading', () => {
         expect(urls).toEqual(
             expect.arrayContaining([
                 ENHANCED_ASSET_URLS.environmentHdr,
-                ENHANCED_ASSET_URLS.skyTexture,
                 ENHANCED_ASSET_URLS.frame.map,
                 ENHANCED_ASSET_URLS.frame.normalMap,
                 ENHANCED_ASSET_URLS.frame.roughnessMap,
             ]),
         );
+        expect(urls).toHaveLength(4);
+        expect(urls.some((url) => /qwantani|sky/i.test(String(url)))).toBe(false);
         for (const [, init] of fetchMock.mock.calls) expect(init?.signal).toBeInstanceOf(AbortSignal);
 
         // The HDR environment replaced the room's, which was freed.
@@ -314,13 +338,7 @@ describe('asset loading', () => {
         expect(scene.environmentIntensity).toBe(ENHANCED_HDR_ENVIRONMENT_INTENSITY);
         expect(generator.targets[0].dispose).toHaveBeenCalledTimes(1);
 
-        // The sky is on the dome and the concrete is on the frame.
-        const dome = scene.children.find(
-            (child) => child instanceof THREE.Mesh && child.geometry instanceof THREE.SphereGeometry,
-        ) as THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-        const sky = dome.material.uniforms.skyMap.value as THREE.Texture;
-        expect(sky.colorSpace).toBe(THREE.SRGBColorSpace);
-        expect(dome.material.uniforms.skyMix.value).toBe(1);
+        // The concrete is on the frame.
         const { frame } = club.materials;
         expect(frame.map?.colorSpace).toBe(THREE.SRGBColorSpace);
         expect(frame.normalMap?.colorSpace).toBe(THREE.NoColorSpace);
@@ -335,7 +353,7 @@ describe('asset loading', () => {
         look.apply();
         await flush();
         const calls = vi.mocked(createImageBitmap).mock.calls;
-        expect(calls).toHaveLength(4);
+        expect(calls).toHaveLength(3);
         for (const [, options] of calls) {
             expect(options).toEqual({
                 imageOrientation: 'flipY',
@@ -359,31 +377,26 @@ describe('asset loading', () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const { deferreds, club, statuses, scene, look } = setup([
             ENHANCED_ASSET_URLS.environmentHdr,
-            ENHANCED_ASSET_URLS.skyTexture,
+            ENHANCED_ASSET_URLS.frame.map,
         ]);
         look.apply();
         deferreds.get(ENHANCED_ASSET_URLS.environmentHdr)?.reject(new Error('network down'));
-        deferreds.get(ENHANCED_ASSET_URLS.skyTexture)?.resolve({ ok: false, status: 404 } as Response);
+        deferreds.get(ENHANCED_ASSET_URLS.frame.map)?.resolve({ ok: false, status: 404 } as Response);
         await flush();
         expect(warn).toHaveBeenCalledTimes(1);
         expect(statuses).toEqual(['loading', 'error']);
         // The assets that did load stay, and the room environment stays.
-        expect(club.materials.frame.map).not.toBeNull();
+        expect(club.materials.frame.normalMap).not.toBeNull();
         expect(scene.environmentIntensity).toBe(ENHANCED_ROOM_ENVIRONMENT_INTENSITY);
         look.dispose();
     });
 
     it('does not warn or report an error when aborted mid-load', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const { deferreds, controller, statuses, look } = setup([
-            ENHANCED_ASSET_URLS.environmentHdr,
-            ENHANCED_ASSET_URLS.skyTexture,
-        ]);
+        const { deferreds, controller, statuses, look } = setup([ENHANCED_ASSET_URLS.environmentHdr]);
         look.apply();
         controller.abort();
-        const abort = new DOMException('aborted', 'AbortError');
-        deferreds.get(ENHANCED_ASSET_URLS.environmentHdr)?.reject(abort);
-        deferreds.get(ENHANCED_ASSET_URLS.skyTexture)?.reject(abort);
+        deferreds.get(ENHANCED_ASSET_URLS.environmentHdr)?.reject(new DOMException('aborted', 'AbortError'));
         await flush();
         look.dispose();
         expect(warn).not.toHaveBeenCalled();
@@ -392,9 +405,9 @@ describe('asset loading', () => {
 
     it('treats a bare AbortError as an abort even before the signal fires', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const { deferreds, statuses, look } = setup([ENHANCED_ASSET_URLS.skyTexture]);
+        const { deferreds, statuses, look } = setup([ENHANCED_ASSET_URLS.environmentHdr]);
         look.apply();
-        deferreds.get(ENHANCED_ASSET_URLS.skyTexture)?.reject(new DOMException('aborted', 'AbortError'));
+        deferreds.get(ENHANCED_ASSET_URLS.environmentHdr)?.reject(new DOMException('aborted', 'AbortError'));
         await flush();
         expect(warn).not.toHaveBeenCalled();
         expect(statuses).not.toContain('error');
@@ -404,11 +417,7 @@ describe('asset loading', () => {
     it('disposes the HDR and textures that resolve after the signal aborted', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const dispose = vi.spyOn(THREE.Texture.prototype, 'dispose');
-        const held = [
-            ENHANCED_ASSET_URLS.environmentHdr,
-            ENHANCED_ASSET_URLS.skyTexture,
-            ENHANCED_ASSET_URLS.frame.map,
-        ];
+        const held = [ENHANCED_ASSET_URLS.environmentHdr, ENHANCED_ASSET_URLS.frame.map];
         const { deferreds, controller, scene, statuses, look } = setup(held);
         look.apply();
         await flush();
@@ -419,12 +428,12 @@ describe('asset loading', () => {
         for (const url of held) deferreds.get(url)?.resolve();
         await flush();
 
-        // Three late results: the HDR source, the sky and the frame map. The generator was already disposed and is
-        // never asked for the late environment. All four bitmaps are released: the two late ones when they arrive, the two
+        // Two late results: the HDR source and the frame map. The generator was already disposed and is
+        // never asked for the late environment. All three bitmaps are released: the late one when it arrives, the two
         // that had already loaded by dispose().
-        expect(dispose).toHaveBeenCalledTimes(3);
+        expect(dispose).toHaveBeenCalledTimes(2);
         expect(generators()[0].fromEquirectangular).not.toHaveBeenCalled();
-        expect(bitmaps.filter((bitmap) => bitmap.close.mock.calls.length > 0)).toHaveLength(4);
+        expect(bitmaps.filter((bitmap) => bitmap.close.mock.calls.length > 0)).toHaveLength(3);
         expect(scene.environment).toBeNull();
         expect(warn).not.toHaveBeenCalled();
         expect(statuses).toEqual(['loading']);
@@ -539,28 +548,18 @@ describe('dispose', () => {
         const before = scene.children.length;
         look.apply();
         await flush();
-        expect(scene.children.length).toBe(before + 3);
+        expect(scene.children.length).toBe(before + 2);
 
         const catcher = scene.children.find(
             (child) => child instanceof THREE.Mesh && child.material instanceof THREE.ShadowMaterial,
         ) as THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowMaterial>;
         const reflector = scene.children.find((child) => child instanceof Reflector) as Reflector;
-        const dome = scene.children.find(
-            (child) => child instanceof THREE.Mesh && child.geometry instanceof THREE.SphereGeometry,
-        ) as THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
         const frame = club.materials.frame;
-        const loaded = [
-            frame.map,
-            frame.normalMap,
-            frame.roughnessMap,
-            dome.material.uniforms.skyMap.value as THREE.Texture,
-        ];
+        const loaded = [frame.map, frame.normalMap, frame.roughnessMap];
         const spies = [
             vi.spyOn(catcher.material, 'dispose'),
             vi.spyOn(catcher.geometry, 'dispose'),
             vi.spyOn(reflector, 'dispose'),
-            vi.spyOn(dome.geometry, 'dispose'),
-            vi.spyOn(dome.material, 'dispose'),
         ];
         const [generator] = generators();
         textureDispose.mockClear();
@@ -570,8 +569,8 @@ describe('dispose', () => {
 
         for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
         expect(scene.children.length).toBe(before);
-        // The four loaded textures were freed, and the frame no longer points at them.
-        expect(textureDispose).toHaveBeenCalledTimes(4);
+        // The three loaded textures were freed, and the frame no longer points at them.
+        expect(textureDispose).toHaveBeenCalledTimes(3);
         for (const texture of loaded) expect(texture).toBeTruthy();
         expect(frame.map).toBeNull();
         expect(frame.normalMap).toBeNull();
@@ -586,7 +585,7 @@ describe('dispose', () => {
         const { look } = setup();
         look.apply();
         await flush();
-        expect(bitmaps).toHaveLength(4);
+        expect(bitmaps).toHaveLength(3);
         for (const bitmap of bitmaps) expect(bitmap.close).not.toHaveBeenCalled();
         look.dispose();
         for (const bitmap of bitmaps) expect(bitmap.close).toHaveBeenCalledTimes(1);

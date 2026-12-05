@@ -66,26 +66,6 @@ export const ENHANCED_GLASS_CLIP_BIAS = 0.003;
 // Tint multiplied over the reflection (a cool gray, so the mirror image is not brighter than the room).
 export const ENHANCED_GLASS_COLOR = '#9aa3b8';
 
-// ---- The sky dome ----
-
-// Radius of the dome. Inside the camera's far plane (200) with room to spare, and far beyond the fog's end (24), so it
-// reads as the sky at any camera distance.
-export const ENHANCED_SKY_RADIUS = 150;
-// Segments of the dome sphere; the sky texture is smooth, so a coarse sphere is enough.
-export const ENHANCED_SKY_WIDTH_SEGMENTS = 32;
-export const ENHANCED_SKY_HEIGHT_SEGMENTS = 16;
-// The sky texture's brightness: the club is a dark room and the sky is only a backdrop, so it is dimmed a lot.
-export const ENHANCED_SKY_DARKEN = 0.6;
-// The sky fades into the fog color between these elevations (sine of the angle above the horizon, 0 at the horizon and
-// 1 straight up). The converted sky has a bright glow band right at the horizon; the gradient hides it and makes the
-// horizon match the club's fog color exactly, so there is no seam where the floor's fog meets the sky.
-export const ENHANCED_SKY_HORIZON_START = 0.03;
-export const ENHANCED_SKY_HORIZON_END = 0.3;
-// The shape of the gradient: higher keeps the sky dark and fog-like for longer before it shows.
-export const ENHANCED_SKY_HORIZON_POWER = 1.2;
-// Draw order of the dome: before everything else.
-export const ENHANCED_SKY_RENDER_ORDER = -1000;
-
 // ---- Environment lighting ----
 
 // Intensity of the environment (scene.environmentIntensity). Low, so the dark club mood stays and the environment only

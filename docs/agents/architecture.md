@@ -344,7 +344,7 @@ overlay `components/RhythmStats/RhythmStats.tsx` (checkbox "Show rhythm stats" i
   "Workers Builds" check run on `main`).
 
 ## 8. Enhanced graphics preference: `app/features/settings/`
-An opt-in richer look for the dancing character (reflective floor, sky dome, image-based lighting), the cubes (bloom,
+An opt-in richer look for the dancing character (reflective floor, image-based lighting and a more detailed boiler room around the floor), the cubes (bloom,
 backdrop and fog, GPU grid waves and shatter, particles, beat motion) and the trio color wave (bloom, denser bars,
 backdrop, dust, a backlight that follows the spectrum). It is off by default. The dancer rebuilds its scene on a toggle; the cubes and the trio
 swap their look in place (see "Swap in place (cubes)" and "Trio: no rebuild" below).
@@ -367,7 +367,7 @@ swap their look in place (see "Swap in place (cubes)" and "Trio: no rebuild" bel
   fakes a capable probe.
 - **Lazy look:** `dancing-character/enhanced/dancingCharacterEnhanced.ts` (`createEnhancedLook`) is loaded with a dynamic
   `import()` only when the preference is on, so the Reflector, `HDRLoader` and shaders stay out of the standard bundle. Its
-  assets are `?url` imports in `enhancedAssetUrls.ts` (`ferndale_studio_02_2k.hdr`, `qwantani_night_puresky_4k.jpg`, the
+  assets are `?url` imports in `enhancedAssetUrls.ts` (`ferndale_studio_02_2k.hdr` and the
   `concrete_floor_worn_001_*` maps); the build hashes them under `/assets/`, and only that chunk references them. In
   standard mode none of them is requested (`e2e/enhanced-graphics.spec.ts` checks this).
 - **Rebuild on toggle:** antialiasing is fixed when the renderer is created, so `useDancingCharacterScene` passes
