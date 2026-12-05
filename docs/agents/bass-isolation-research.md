@@ -36,7 +36,7 @@ bass band moves.
 | `kickOnset` | the hub `kick` onset count advanced since the previous distinct render time |
 | `kickStrength` | `HubLayers.kick` |
 | `bassEnv` | `HubLayers.bassline` |
-| `presence` | `HubLayers.low` |
+| `presence` | `snapshot.bassPresence` (BassPresence, from S5; `HubLayers.low` before) |
 | `lowEnd` | `hubLowEnd(snapshot.bands)` |
 | `gateInput` | `snapshot.gateBass.pulse`, shifted to the render time through a ring of (audio time, level) pairs |
 
@@ -51,6 +51,7 @@ All fields are read at one render time: the audio clock minus the display delay 
 |---|---|---|
 | before | 400.13 kB gzipped (limit 400.5 kB) | |
 | after | 400.17 kB gzipped | the seam is not imported by any reader yet, so only the tracker accessors ship |
+| after S5 | 400.72 kB gzipped (limit raised to 401 kB) | BassPresence and its config in the hub; D28 allows the core +5 kB |
 
 ## Legacy baseline
 
