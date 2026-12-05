@@ -45,7 +45,9 @@ describe('a short mix', () => {
         const recipe = recipeNamed('bass-house-heldout-short');
         mix = renderBassMix(recipe);
         again = renderBassMix(recipe);
-    });
+        // Two renders take about a second alone, but far longer when the whole suite shares the CPU, so the hook gets
+        // the same 60 s the unit tests get rather than vitest's 10 s hook default.
+    }, 60_000);
 
     it('is deterministic: the audio, the labels and the beat sidecar repeat exactly', () => {
         expect(Buffer.from(again.pcm!.buffer).equals(Buffer.from(mix.pcm!.buffer))).toBe(true);
