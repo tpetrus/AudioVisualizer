@@ -115,16 +115,29 @@ export class RhythmTracker {
         };
     }
 
+    // The bound context's audio clock, or undefined with no bound context. BassSource reads it, with `fillTiming`, so
+    // it shifts by the same rule as `renderTimeNow`.
+    public audioNow(): number | undefined {
+        return this.boundAnalyser?.context.currentTime;
+    }
+
+    // Copies the current timing settings into `out` (display delay and the engine's sync offset), allocating nothing.
+    public fillTiming(out: TimingSettings): void {
+        this.timing.userSyncOffsetMs = this.engine?.getSyncOffsetMs() ?? 0;
+        out.displayDelayMs = this.timing.displayDelayMs;
+        out.userSyncOffsetMs = this.timing.userSyncOffsetMs;
+    }
+
     // The audio clock shifted by the timing settings, or undefined with no bound context. It fills the same settings
     // object every call, because this runs every animation frame and must not allocate. Public so the audio hub reads
     // the same render time as the tracker.
     public renderTimeNow(): number | undefined {
-        const context = this.boundAnalyser?.context;
-        if (!context) {
+        const now = this.audioNow();
+        if (now === undefined) {
             return undefined;
         }
-        this.timing.userSyncOffsetMs = this.engine?.getSyncOffsetMs() ?? 0;
-        return renderTime(context.currentTime, this.timing);
+        this.fillTiming(this.timing);
+        return renderTime(now, this.timing);
     }
 
     // Follows the engine's analyser. A different analyser is a new source, so the old analysis is thrown away; no

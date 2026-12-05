@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    bassReadTime,
     CAPTURE_DELAY_MS,
     clampSyncOffsetMs,
     DEFAULT_SYNC_OFFSET_MS,
@@ -8,6 +9,7 @@ import {
     renderTime,
     SYNC_OFFSET_MAX_MS,
     SYNC_OFFSET_MIN_MS,
+    TimeRing,
 } from './timingModel';
 
 describe('renderTime', () => {
@@ -69,5 +71,55 @@ describe('featureDelaySeconds', () => {
             featureDelaySeconds({ ...base, captureKind: 'file' }) + 0.005,
             12,
         );
+    });
+});
+
+describe('bassReadTime', () => {
+    it('is renderTime', () => {
+        const settings = { displayDelayMs: 30, userSyncOffsetMs: 50 };
+        expect(bassReadTime(2, settings)).toBe(renderTime(2, settings));
+        expect(bassReadTime(2, settings)).toBeCloseTo(1.92, 9);
+    });
+});
+
+describe('TimeRing', () => {
+    it('reads 0 when empty and the oldest value before every pair', () => {
+        const ring = new TimeRing(3);
+        expect(ring.readAt(1)).toBe(0);
+        ring.push(1, 10);
+        ring.push(2, 20);
+        expect(ring.readAt(0)).toBe(10);
+    });
+
+    it('reads the newest pair at or before the time', () => {
+        const ring = new TimeRing(3);
+        ring.push(1, 10);
+        ring.push(2, 20);
+        ring.push(3, 30);
+        expect(ring.readAt(2)).toBe(20);
+        expect(ring.readAt(2.9)).toBe(20);
+        expect(ring.readAt(99)).toBe(30);
+    });
+
+    it('replaces the newest value at the same time and drops the oldest when full', () => {
+        const ring = new TimeRing(2);
+        ring.push(1, 10);
+        ring.push(1, 11);
+        expect(ring.size).toBe(1);
+        ring.push(2, 20);
+        ring.push(3, 30);
+        expect(ring.size).toBe(2);
+        expect(ring.readAt(0)).toBe(20);
+    });
+
+    it('clears when time goes backwards, and on request', () => {
+        const ring = new TimeRing(4);
+        ring.push(5, 50);
+        ring.push(6, 60);
+        ring.push(1, 10);
+        expect(ring.size).toBe(1);
+        expect(ring.readAt(9)).toBe(10);
+        ring.clear();
+        expect(ring.size).toBe(0);
     });
 });
