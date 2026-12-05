@@ -1,10 +1,18 @@
 // Contract C3 of docs/plans/bass-isolation-r3: the targets of the bass cells, in one table like targets.ts's METRICS. The
-// signals are the replay's legacy bass pipelines, named as the `bass:<pipeline>` of a cell's `visualizer` field; later
-// slices add legacyNormalized and tracker. Not part of the app bundle.
+// signals are the replay's bass pipelines, named as the `bass:<pipeline>` of a cell's `visualizer` field: the legacy ones,
+// then (S5) the same three shared signals normalized by BassPresence; a later slice adds tracker. Not part of the app bundle.
 
 import type { MetricDirection, MetricUnit } from './targets';
 
-export const BASS_PIPELINES = ['hubKick', 'hubBassline', 'bassBump', 'gateInput'] as const;
+export const BASS_PIPELINES = [
+    'hubKick',
+    'hubBassline',
+    'bassBump',
+    'gateInput',
+    'legacyNormalized.kick',
+    'legacyNormalized.bassline',
+    'legacyNormalized.bump',
+] as const;
 export type BassPipeline = (typeof BASS_PIPELINES)[number];
 
 // Which label a pipeline is measured against, which decides the metrics that apply to it (a combination that is not
@@ -18,6 +26,11 @@ export const BASS_PIPELINE_ROLE: Readonly<Record<BassPipeline, BassRole>> = {
     hubBassline: 'bassline',
     bassBump: 'kick',
     gateInput: 'kick',
+    // The kick layer, the bassline layer and the bump envelope with the bass presence weighting their inputs (S5), judged
+    // by the same rules as the legacy pipeline of their kind.
+    'legacyNormalized.kick': 'kick',
+    'legacyNormalized.bassline': 'bassline',
+    'legacyNormalized.bump': 'kick',
 };
 
 // How far from a label an event may be to count as its match, in ms: exact generated labels, then tapped ones, which

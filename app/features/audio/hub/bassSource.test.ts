@@ -38,7 +38,9 @@ function setup(selection?: BassSourceSelection) {
     layers.update.mockImplementation((now?: number) => {
         updates.push(now as number);
         const t = now as number;
-        layers.set({ kick: t * 0.01, bassline: t * 0.02, low: t * 0.03 });
+        layers.set({ kick: t * 0.01, bassline: t * 0.02, low: 0.5 });
+        // The presence is the hub's own (S5), not the layers' low band.
+        hub.setBassPresence(t * 0.03);
         const bands = new Array<number>(HUB_BANDS.length).fill(0);
         bands[SUB] = t * 0.004;
         bands[KICK] = t * 0.005;

@@ -129,8 +129,8 @@ silence and with no source. Latency is on top of the hub's own (a few tens of mi
 
 | Layer | Reacts to | From | Added latency |
 |---|---|---|---|
-| `bassline` | a new or louder bass note; a held one fades out of it after a few seconds | hub bands `sub`, `bass` | attack 12 ms, release 0.3 s |
-| `kick` / `snare` / `hats` | a drum hit that stands out from that kind's recent hits | hub onsets `kick`, `snare`, `highs`, decayed by age (0.12 s) | attack 8 ms, release 0.16 s |
+| `bassline` | a new or louder bass note; a held one fades out of it after a few seconds. Its input is weighted by `snapshot.bassPresence` averaged over 1 s (S5), so a loud non-bass passage does not read as bass | hub bands `sub`, `bass` | attack 12 ms, release 0.3 s |
+| `kick` / `snare` / `hats` | a drum hit that stands out from that kind's recent hits; the kick's input is weighted by `snapshot.bassPresence` (S5), so a kick needs the bass's share of the music to be really there (`snare` and `hats` are not weighted) | hub onsets `kick`, `snare`, `highs`, decayed by age (0.12 s) | attack 8 ms, release 0.16 s |
 | `low` / `mid` / `high` | a rise in that range: `sub`+`kick`+`bass`, `lowMid`+`mid`, `highs` | hub bands | attack 12 ms, release 0.3 s |
 | `lead` | heuristic lead or vocal presence: harmonic, not flat, 300 Hz-4 kHz, held. Pads and guitars can raise it | layer analyser | a hop (21 ms) plus rise 0.1 s, fall 0.4 s |
 | `percussive` | percussive against harmonic energy (1 drums, 0 sustained tones), a causal median split over 200 ms of hops; the hub's onsets over its bands until 3 hops are held | layer analyser | a hop plus rise 30 ms, fall 0.15 s |
@@ -313,7 +313,7 @@ folder, never from another visualizer's folder:
 - **`BassPulse`** (`bassPulse.ts`) taps the source analyser through its own low-pass chain and returns a 0..1 bass
   envelope from `update()`, once per frame. It owns Web Audio nodes, so it is not one of the pure modules: create it when
   the analyser binds, and `dispose()` it on rebind and on teardown. Its rates are per frame, so it reacts faster at a
-  higher frame rate; `BassBump` (`app/features/audio/hub/bassBump.ts`) is its time-based replacement on the hub, fed by
+  higher frame rate; `BassBump` (`app/features/audio/hub/bassBump.ts`, with an optional `presence` weight from S5 that the visualizers do not pass yet) is its time-based replacement on the hub, fed by
   the hub's `gateBass.pulse` (BassPulse's feature, tapped in the worklet). Bass-ink does not use `BassPulse` itself.
 - **`stepBassGate`** (`bassGate.ts`) turns that envelope plus `tracker.state` into a steady pulse on the beat, once the
   kicks repeat from bar to bar more often than chance would explain. It is pure and allocation-free: keep one `createBassGateState()` per scene

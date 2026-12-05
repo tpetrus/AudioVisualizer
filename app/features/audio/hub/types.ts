@@ -82,6 +82,13 @@ export interface AudioHubSnapshot {
     section: HubSection;
     // Written in place each update, never replaced.
     gateBass: Readonly<HubGateBass>;
+    // Bass isolation r3, S5 (the one field it adds, additive): 0..1, how much of the music the bass is, from BassPresence
+    // (the loudest low band over a partial power of the loudness above it, over its own long-term peak), computed per frame
+    // from the frame's unscaled band energies and read at the render time like `bands` and `lowEnd`, so it follows the
+    // sync offset. It exists because `bands` are each scaled by their own running peak: a quiet bass fills its range and a
+    // loud pad moves it as much as a kick does, so a reaction that needs the bass to be really there reads this. 0 before
+    // the first frame, after a reset and with no source; a non-finite band counts as silence.
+    bassPresence: number;
 }
 
 // The hub as visualizers see it.
