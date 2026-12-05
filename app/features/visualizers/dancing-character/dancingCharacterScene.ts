@@ -175,7 +175,7 @@ export class DancingCharacterScene {
             this.club.setFlashStrength(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
             this.club.setReducedMotion(true);
         }
-        // The room's LED tubes render on their own layer, which the floor mirror's camera leaves out.
+        // The room's LED tubes render on their own layer, so the camera must enable it to see them.
         camera.layers.enable(ROOM_TUBE_LAYER);
 
         // Dim, so the room reads as dark; the key light does the work on the dancer.
