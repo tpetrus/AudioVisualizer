@@ -317,12 +317,45 @@ gate is the first thing to try; the stage constants are overridable with `--set`
 
 ### K13 exit gate (no shipped stage may regress against BassPresence on tapped excerpts per genre)
 
-**PENDING for every genre**: no `.bass.json` exists in `.debug-in` yet (Trevor taps them later; run the gate with
+**PENDING for drum-and-bass, dubstep-bass and hiphop-trap** (no tapped set yet; house-techno is below) (Trevor taps them later; run the gate with
 `--dir <folder with the tapped WAVs and .bass.json> --split all`). On the generated held-out split the gate would already fail
 in these cells and S8 must resolve or accept them with a reason: `crossover` kickF on dubstep (0.340 against 0.348, flat),
 `template` kickF on trap (0.277 against 0.381), and the note leak of `hpss` and `f0` in house-techno and drum-and-bass.
 
-### D19 TODO for Trevor (needs a browser and a human; no code)
+**house-techno, run on tapped `fredagain1` and `fredagain2`** (kicks and spans, no notes; `node bass-lab.mjs --dir .debug-in
+--split all`, after the presence retune of FU10, so the baseline is the retuned BassPresence):
+
+| stage | kickF | kick leak per beat | kick lag med / p95 ms | bass leak per beat |
+|---|---|---|---|---|
+| baseline (legacyNormalized) | 0.547 | 0.045 | 10 / 58 | 0.021 |
+| crossover | **0.370 (fails)** | 0.019 | -33 / 23 | 0.071 |
+| hpss | 0.636 | 0.064 | -30 / 47 | 0.041 |
+| template | **0.707** | 0.057 | -30 / 43 | 0.000 |
+| f0 | - | - | - | **0.201 (fails)** |
+
+- **The crossover fails K13 on real house** (kickF 0.37 against 0.55): its kick is nearly silent on these sets, as the S7
+  advisory warned. It must not be the kick of S8.
+- **The template wins the kick on real house** (0.71), reversing the generated held-out order (where it was 0.52 and HPSS
+  0.71); HPSS also beats the baseline (0.64). Both leak a little more kick into kick-absent spans (0.06 against 0.045).
+- **Every stage leaks more bass into tapped bass-absent spans than BassPresence**: f0 reports 0.20 notes per beat where
+  there is no bass (ten times the baseline), HPSS 0.04, the crossover 0.07. S8's bass events must be gated by presence
+  (or by a stage's own absence test) to pass.
+- **Lag**: the stages fire about 30 ms before the tapped kicks (median), the baseline 10 ms after. The taps were snapped to
+  low-band onsets, so this is the stages' group-delay compensation overshooting on real material; S8 must re-measure it.
+- Notes and envelope cells stay unavailable: no bass notes were tapped (optional in C2).
+
+**Revised decision for S8 (supersedes "Decision for S8" above for the kick):** kick from `template` with `hpss` as the
+second opinion, drop the crossover's kick (keep the crossover only as the shared front end), and gate `f0` notes by
+presence. The other three genres stay PENDING until tapped sets exist; S8 may ship on house-techno evidence only with that
+gap stated.
+
+### D19 result (Trevor, Chrome 158.0.8127.108 and DuckDuckGo 0.183.3)
+
+A display-capture audio track reported `echoCancellation`, `noiseSuppression` and `autoGainControl` all **true**: the engine
+asked only for `{ audio: true, video: true }` and got Chrome's voice-call defaults. #209 asks for all three off, as device
+capture already does; rerun the check on the live site after it merges to confirm the browser honors it for display audio.
+
+### D19 check (needs a browser and a human; no code)
 
 Check once that `getDisplayMedia` does not apply voice processing to the captured audio: open the app in Chrome, pick tab or
 screen audio, and in DevTools run `stream.getAudioTracks()[0].getSettings()` on the stream the engine holds (or log it at
