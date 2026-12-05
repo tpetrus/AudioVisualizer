@@ -11,6 +11,7 @@ import {
     type BassSourceSelection,
     type BassTracker,
 } from './bassSource';
+import { telemetryProbeCount } from '~/features/audio/devTelemetry';
 import { createBassFrame } from './bassTypes';
 
 const SUB = HUB_BANDS.indexOf('sub');
@@ -234,5 +235,70 @@ describe('the DEV switch', () => {
     it('applies a selection to activeKind', () => {
         const { source } = setup({ cubes: 'legacy' });
         expect(source.reader('cubes').activeKind).toBe('legacy');
+    });
+});
+
+describe('BassSource holders and views', () => {
+    it('does not clear the gate-input ring when a second reader mounts mid-play', () => {
+        const { tracker, source } = setup();
+        tracker.timing = { displayDelayMs: 0, userSyncOffsetMs: 100 };
+        const reader = source.reader('cubes');
+        const frame = createBassFrame();
+        for (const now of [10, 10.1, 10.2, 10.3, 10.4]) {
+            tracker.now = now;
+            reader.read(frame);
+        }
+        const second = source.acquire(tracker);
+        tracker.now = 10.5;
+        reader.read(frame);
+        // The pair recorded at 10.4 is still there: a cleared ring would only hold the 10.5 pair.
+        expect(frame.gateInput).toBeCloseTo(10.4 * 0.1, 6);
+        second();
+    });
+
+    it('gives each view one kick onset per kick, whatever time each reads at', () => {
+        const { hub, source } = setup();
+        const a = source.reader('cubes');
+        const b = source.reader('bass-ink');
+        const frame = createBassFrame();
+        a.read(frame, 1);
+        b.read(frame, 1.5);
+        hub.fireOnset('kick');
+        a.read(frame, 2);
+        expect(frame.kickOnset).toBe(1);
+        b.read(frame, 2.5);
+        expect(frame.kickOnset).toBe(1);
+        a.read(frame, 3);
+        expect(frame.kickOnset).toBe(0);
+        b.read(frame, 3.5);
+        expect(frame.kickOnset).toBe(0);
+    });
+
+    it('does not repeat a kick onset on a stalled clock', () => {
+        const { hub, source } = setup();
+        const reader = source.reader('cubes');
+        const frame = createBassFrame();
+        reader.read(frame, 1);
+        hub.fireOnset('kick');
+        reader.read(frame, 1.016);
+        expect(frame.kickOnset).toBe(1);
+        reader.read(frame, 1.016);
+        expect(frame.kickOnset).toBe(1);
+        reader.read(frame, 1.033);
+        expect(frame.kickOnset).toBe(0);
+        reader.read(frame, 1.033);
+        expect(frame.kickOnset).toBe(0);
+    });
+
+    it('registers one probe while held and removes it on the last release', () => {
+        const before = telemetryProbeCount();
+        const { source, release } = setup();
+        expect(telemetryProbeCount()).toBe(before + 1);
+        const second = source.acquire();
+        expect(telemetryProbeCount()).toBe(before + 1);
+        release();
+        expect(telemetryProbeCount()).toBe(before + 1);
+        second();
+        expect(telemetryProbeCount()).toBe(before);
     });
 });
