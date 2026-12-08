@@ -403,6 +403,37 @@ template, at 0.52 with the hold, is no longer clearly out and stays the spare-sl
 is nearly silent on the real house sets, so the K13 gate on tapped excerpts is more necessary, not less; (4) S8 must derive its
 delay compensation from the filters as listed above, and then measure the residual lag, rather than tune it for F.
 
+## Presence retune on tapped real sets
+
+Follow-up FU10. Trevor's look check after S6 found Focused cubes, bass-ink and trio barely reacting to the bass on real
+music, and his tapped labels (`fredagain1.bass.json`, `fredagain2.bass.json`, house-techno, split real) showed why:
+BassPresence muted the bass where it was playing as well as where it was not. Measured with
+`scripts/bass-lab/presence.ts`: the share of tapped bass-present time at weight >= 0.8 and of bass-absent time at weight
+< 0.2, after a 3 s warm-up.
+
+| Constants | fredagain1 present / absent | fredagain2 present / absent | held-out kick leak per beat | held-out envCorr |
+|---|---|---|---|---|
+| S5 (`LOW_TAU_S` 0.03, `REFERENCE_TAU_S` 30, `FULL` 0.8) | 29.2% / 97.6% | 12.6% / 90.0% | 0.006 | 0.244 |
+| `FULL` 0.5 only (orchestrator sweep, lab CSVs) | 78% / 98% | 32% / 87% | - | - |
+| `LOW_TAU_S` 0.1, `FULL` 0.5, `REFERENCE_TAU_S` 30 | 82.8% / 97.7% | 53.3% / 85.4% | 0.052 | 0.251 |
+| `LOW_TAU_S` 0.1, `FULL` 0.5, `REFERENCE_TAU_S` 40 | 82.5% / 97.7% | 52.6% / 85.8% | 0.023 | 0.254 |
+| **chosen: as above with `EXPONENT` 0.25 -> 0.15** | **82.5% / 97.7%** | **53.1% / 85.9%** | **0.022** | **0.264** |
+
+- **fredagain2 at 86 to 96 s** (tapped bass-present, presence near 0): the bass there pulses, and a 0.03 s low-end follower
+  fell between its notes, so the share read as the bass leaving. At 0.1 s the follower bridges the gaps; a kick still
+  registers within a few frames. This one constant takes fredagain2's present share from 23% to 53% at `FULL` 0.5.
+- **`FULL` 0.8 -> 0.5**: a real bass is rarely at its own peak; a pulsing or decaying bass sits near half its reference
+  for most of the time it is audible.
+- **`REFERENCE_TAU_S` 30 -> 40**: it does not move the real sets, but with the weight full at 0.5 it is what keeps the
+  generated held-out kick leak at 0.023 (0.052 at 30 s, over the 0.05 bound).
+- **`EXPONENT` 0.25 -> 0.15**: it barely moves the real sets or the leak, but with the slower reference AC7 needs it: 6 dB
+  more on the non-bass bands alone lowered trap's presence by 21% at 0.25 (bound 15%); a smaller power of the upper
+  loudness takes less of that gain into the share.
+- The absent side stays above the 85% bound on both sets; the present side of fredagain2 reaches 53%, above the 50% bound
+  but well short of fredagain1, since most of fredagain2 is breakdown and build (23 s of tapped bass in 100 s).
+
+Real-split bass cells for house-techno now come from these labels (71 new cells); no non-bass cell changed status.
+
 ## Migration onto BassSource (S6a-d)
 
 Every reader that qualified now reads its bass through `useBassSource(<reader>)`, legacy-backed. At sync offset 0 each
