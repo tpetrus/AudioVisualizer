@@ -8,10 +8,10 @@ import { createRandom } from '../../app/features/rhythm/testSignals';
 export const GROUND_TRUTH_SAMPLE_RATE = 44100;
 
 // Seconds of silence before the first beat, so the tracker's first frames see a clean start.
-const FIRST_BEAT_SECONDS = 0.5;
+export const FIRST_BEAT_SECONDS = 0.5;
 // Beats and onsets this close to the end are left out of the truth: a hit cut off by the end of the audio is not
 // something a detector can be asked to find.
-const END_MARGIN_SECONDS = 0.3;
+export const END_MARGIN_SECONDS = 0.3;
 // Times in the sidecar are rounded to microseconds so the committed files do not depend on floating point noise.
 const TIME_DECIMALS = 1e6;
 
@@ -186,7 +186,7 @@ function renderSustained(
 }
 
 // One hit as its own short buffer, starting at its first sample. Level is applied by the caller.
-function renderVoice(
+export function renderVoice(
     voice: Voice,
     sampleRate: number,
     random: () => number,

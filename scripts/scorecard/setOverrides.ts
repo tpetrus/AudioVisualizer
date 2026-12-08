@@ -2,7 +2,7 @@
 // refusing the combinations that could damage the committed files, and recording the overrides in the output. The
 // bundling and the child process that apply them live in run.ts. Not part of the app bundle.
 
-import { parseOverride, type Override } from '../rhythm-tools/ablate';
+import { exportedConstants, parseOverride, type Override } from '../rhythm-tools/ablate';
 import type { Scorecard } from './types';
 
 // How the parent run hands the overrides to the bundled child, so the child can record them in the header.
@@ -39,6 +39,37 @@ export function splitSetArgs(argv: readonly string[]): SplitArgs {
         overrides.push(override);
     }
     return { overrides, rest };
+}
+
+// The config files `--set` can target, each with its source text, from which the exported constants are read.
+export interface ConfigSource {
+    // The file name as the override plugin matches it, e.g. rhythmConfig.ts.
+    target: string;
+    source: string;
+}
+
+export interface ConfigOverrides {
+    target: string;
+    overrides: Override[];
+}
+
+// Sends each override to the config that exports its name, so one `--set NAME=VALUE` works for a constant of either file
+// (rhythmConfig.ts, then bassConfig.ts from S5). A name that no config exports is an error that lists what each one does.
+export function partitionOverrides(
+    overrides: readonly Override[],
+    configs: readonly ConfigSource[],
+): ConfigOverrides[] {
+    const groups: ConfigOverrides[] = configs.map(({ target }) => ({ target, overrides: [] }));
+    const names = configs.map(({ source }) => new Set(exportedConstants(source)));
+    for (const override of overrides) {
+        const at = names.findIndex((known) => known.has(override.name));
+        if (at < 0) {
+            const listing = configs.map(({ target }, i) => `${target} exports: ${[...names[i]].join(', ')}`).join('. ');
+            throw new Error(`Unknown constant ${override.name}. ${listing}`);
+        }
+        groups[at].overrides.push(override);
+    }
+    return groups.filter((group) => group.overrides.length > 0);
 }
 
 // A run with overridden constants is an experiment: it must not become the baseline, and it must not overwrite the

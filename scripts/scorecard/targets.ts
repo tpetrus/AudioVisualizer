@@ -6,9 +6,16 @@
 
 import type { OnsetBand } from '../../app/features/rhythm/eval/evalTypes';
 import { TEMPO_UPDATE_SECONDS } from '../../app/features/rhythm/rhythmConfig';
+import { BASS_METRICS } from './bassTargets';
 import type { ScenarioMeasures, TrackClass, TrackMeasures } from './types';
 
-export const TARGETS_VERSION = 9;
+// Version 10 (S4 of the bass isolation plan): adds the bass.* cells (BASS_METRICS) that measure the legacy bass signals on
+// the DJ-mix bass corpus and on tapped real sets with a .bass.json. No existing cell changed.
+// Version 11 (S5): adds the legacyNormalized pipelines of the bass cells (the kick layer, the bassline layer and the bump
+// weighted by the bass presence). No existing cell changed.
+// Version 12 (R2): the bass cells stamp the hub kick events at the render tick, compare envelope events with the previous
+// window's peak, and the bass lab no longer tunes time shifts. No floor changed.
+export const TARGETS_VERSION = 12;
 
 // The hit share cells' relative tolerance (version 9): a live or offline share may be at most this share of its pre-hub
 // value below it, and never more than its absolute 0.05.
@@ -503,6 +510,8 @@ export function directionOf(metricId: string): MetricDirection | null {
     if (metric) return metric.direction;
     const live = LIVE_METRICS.find((candidate) => candidate.id === metricId);
     if (live) return live.direction;
+    const bass = BASS_METRICS.find((candidate) => candidate.id === metricId);
+    if (bass) return bass.direction;
     return SCENARIO_TARGETS.find((candidate) => candidate.id === metricId)?.direction ?? null;
 }
 
@@ -528,5 +537,7 @@ export function unitOf(metricId: string): MetricUnit {
     if (metric) return metric.unit;
     const live = LIVE_METRICS.find((candidate) => candidate.id === metricId);
     if (live) return live.unit;
+    const bass = BASS_METRICS.find((candidate) => candidate.id === metricId);
+    if (bass) return bass.unit;
     return SCENARIO_TARGETS.find((candidate) => candidate.id === metricId)?.unit ?? 'fraction';
 }

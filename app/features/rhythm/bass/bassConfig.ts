@@ -1,0 +1,42 @@
+// Contract C4 of docs/plans/bass-isolation-r3: the constants of the bass analysis. Provisional until S8. Every constant
+// is declared on one line so `--set NAME=VALUE` can override it in the scorecard (scripts/scorecard/setOverrides.ts
+// bundles this file with the override applied, as it does rhythmConfig.ts).
+
+// ---- BassPresence (S5) ----
+// How much of the music the bass is, 0..1: the low end's level over a partial power of the loudness above it, mapped by a
+// long-term reference. The hub's bands are each scaled by their own running peak, so a quiet bass fills its range and a
+// loud pad or riser moves it just as much; this share does not depend on those scalings.
+
+// The first this many of HUB_BANDS are the low end (sub, kick and bass: 20 to 300 Hz), the rest the upper bands. The bass
+// band (130 to 300 Hz) belongs to the low end because a bass note's first harmonics sit there; the kick's fundamental and
+// the sub are below it. Both sides use their loudest band, as hubLowEnd does, because a kick sits in one band.
+export const BASS_PRESENCE_LOW_BAND_COUNT = 3;
+// Time constant, in seconds, of the low end's follower (fast, so a kick registers within a frame or two), of the upper
+// bands' loudness (slow, so a hit above does not read as the bass falling) and of the reference's fall (long, so the
+// bass of a few seconds ago is still what "full" means while the music changes).
+export const BASS_PRESENCE_LOW_TAU_S = 0.03;
+export const BASS_PRESENCE_UPPER_TAU_S = 5;
+export const BASS_PRESENCE_REFERENCE_TAU_S = 30;
+// The power of the upper loudness the low end is divided by. Below 1 on purpose: a full power would make the share
+// invariant to every gain (a plus 6 dB on non-bass bands alone would then halve it), a small one keeps most of the low
+// end's own level and removes only part of the gain it shares with the rest.
+export const BASS_PRESENCE_EXPONENT = 0.25;
+// Floors that keep silence and a room's hiss from being stretched to 1, in the units of the linear-ish power
+// (expm1(energy) squared; 0.011 is HUB_MIN_PEAK's 0.1) and of the strength. A low end under the first reads 0.
+export const BASS_PRESENCE_SILENCE_POWER = 0.0025;
+export const BASS_PRESENCE_UPPER_FLOOR = 0.011;
+export const BASS_PRESENCE_REFERENCE_FLOOR = 0.01;
+// The presence at which a consumer's weight reaches 1 (below it the weight falls linearly to 0): the share a reaction
+// needs before the bass counts as really there.
+export const BASS_PRESENCE_FULL = 0.8;
+// Time constant, in seconds, of the follower the bassline layer weights by: a bass note is held for a good part of a second,
+// a kick is over in about 0.1 s, so the presence averaged over this long stays high under a bassline and low under drums
+// alone, where the fast presence would read the same at both.
+export const BASS_PRESENCE_SUSTAIN_TAU_S = 1;
+// The largest step, in seconds, the followers integrate; a longer one is a stall or a seek.
+export const BASS_PRESENCE_MAX_STEP_S = 0.25;
+
+// ---- Stretch flags (all off; the stretch modules live in stretch/ and are not part of the core) ----
+export const PREDICTED_KICK_ENABLED = false;
+export const SECTION_ENABLED = false;
+export const BEAT_FEED_ENABLED = false;

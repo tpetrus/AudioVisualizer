@@ -507,6 +507,65 @@ describe('AudioHub', () => {
         });
     });
 
+    describe('bass presence', () => {
+        const bed = (low: number, upper = 0): number[] => [low, low, low, upper, upper, upper];
+        // 100 frames a second from t0 for `seconds`.
+        const frames = (t0: number, seconds: number, energy: number[]): FrameSpec[] =>
+            Array.from({ length: Math.round(seconds * 100) }, (_, i) => ({ time: t0 + i / 100, energy }));
+
+        it('reads 0 before the first frame, then the share of the frame at the render time', () => {
+            hub.update(0.4);
+            expect(hub.snapshot.bassPresence).toBe(0);
+            feed([...frames(0, 1, bed(1)), ...frames(1, 0.5, bed(0))]);
+            // A render time already read is not read again, so this is a later time.
+            hub.update(0.5);
+            expect(hub.snapshot.bassPresence).toBeCloseTo(1, 6);
+            // The same read at a later render time sees the later frames, so it follows the sync offset like the bands.
+            hub.update(1.45);
+            expect(hub.snapshot.bassPresence).toBe(0);
+        });
+
+        it('falls when the low end is quiet beside loud upper bands', () => {
+            // The frame ring holds 256 frames (2.56 s), so each stretch is fed and read before the next.
+            feed(frames(0, 2.5, bed(1, 0.2)));
+            hub.update(2.4);
+            const before = hub.snapshot.bassPresence;
+            feed(frames(2.5, 2.5, bed(0.3, 2)));
+            hub.update(4.9);
+            expect(before).toBeGreaterThan(0.9);
+            expect(hub.snapshot.bassPresence).toBeLessThan(0.5);
+        });
+
+        it('counts a non-finite energy as silence and keeps the value finite', () => {
+            feed(frames(0, 0.5, bed(1)));
+            feed([{ time: 0.5, energy: [Number.NaN, Infinity, -1, Number.NaN, Infinity, 0] }]);
+            hub.update(0.5);
+            expect(Number.isFinite(hub.snapshot.bassPresence)).toBe(true);
+            expect(hub.snapshot.bassPresence).toBeGreaterThanOrEqual(0);
+        });
+
+        it('survives a frame stamped earlier than the newest', () => {
+            feed([...frames(1, 0.5, bed(1)), { time: 0.2, energy: bed(1) }]);
+            hub.update(1.3);
+            expect(hub.snapshot.bassPresence).toBeGreaterThan(0);
+        });
+
+        it('returns to 0 on a reset and with no source', () => {
+            feed(frames(0, 1, bed(1)));
+            hub.update(0.9);
+            expect(hub.snapshot.bassPresence).toBeGreaterThan(0.9);
+            hub.onReset();
+            expect(hub.snapshot.bassPresence).toBe(0);
+            feed(frames(0, 1, bed(1)));
+            hub.update(0.9);
+            expect(hub.snapshot.bassPresence).toBeGreaterThan(0.9);
+            tracker.now = undefined;
+            tracker.source = undefined;
+            hub.update();
+            expect(hub.snapshot.bassPresence).toBe(0);
+        });
+    });
+
     describe('onsets', () => {
         it('starts with nothing seen', () => {
             hub.update(1);

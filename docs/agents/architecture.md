@@ -129,8 +129,8 @@ silence and with no source. Latency is on top of the hub's own (a few tens of mi
 
 | Layer | Reacts to | From | Added latency |
 |---|---|---|---|
-| `bassline` | a new or louder bass note; a held one fades out of it after a few seconds | hub bands `sub`, `bass` | attack 12 ms, release 0.3 s |
-| `kick` / `snare` / `hats` | a drum hit that stands out from that kind's recent hits | hub onsets `kick`, `snare`, `highs`, decayed by age (0.12 s) | attack 8 ms, release 0.16 s |
+| `bassline` | a new or louder bass note; a held one fades out of it after a few seconds. Its input is weighted by `snapshot.bassPresence` averaged over 1 s (S5), so a loud non-bass passage does not read as bass | hub bands `sub`, `bass` | attack 12 ms, release 0.3 s |
+| `kick` / `snare` / `hats` | a drum hit that stands out from that kind's recent hits; the kick's input is weighted by `snapshot.bassPresence` (S5), so a kick needs the bass's share of the music to be really there (`snare` and `hats` are not weighted) | hub onsets `kick`, `snare`, `highs`, decayed by age (0.12 s) | attack 8 ms, release 0.16 s |
 | `low` / `mid` / `high` | a rise in that range: `sub`+`kick`+`bass`, `lowMid`+`mid`, `highs` | hub bands | attack 12 ms, release 0.3 s |
 | `lead` | heuristic lead or vocal presence: harmonic, not flat, 300 Hz-4 kHz, held. Pads and guitars can raise it | layer analyser | a hop (21 ms) plus rise 0.1 s, fall 0.4 s |
 | `percussive` | percussive against harmonic energy (1 drums, 0 sustained tones), a causal median split over 200 ms of hops; the hub's onsets over its bands until 3 hops are held | layer analyser | a hop plus rise 30 ms, fall 0.15 s |
@@ -306,18 +306,26 @@ METER_VISUAL_CONFIDENCE` before treating a downbeat as real.
 
 ### Shared bass surface
 New visualizers read the bass and the beat from the audio hub (section 1, "Audio hub"); cubes does. Bass-ink and
-dancing-character still use the two modules below until they move onto the hub (S8 of the audio alignment plan). Bass
-and beat code a visualizer needs comes from the hub or this folder, never from another visualizer's folder:
+dancing-character read the hub's `gateBass.pulse` through `BassBump` (`app/features/audio/hub/bassBump.ts`), and
+dancing-character also reads `hubLowEnd` there. Bass and beat code a visualizer needs comes from the hub or this
+folder, never from another visualizer's folder:
 
 - **`BassPulse`** (`bassPulse.ts`) taps the source analyser through its own low-pass chain and returns a 0..1 bass
   envelope from `update()`, once per frame. It owns Web Audio nodes, so it is not one of the pure modules: create it when
   the analyser binds, and `dispose()` it on rebind and on teardown. Its rates are per frame, so it reacts faster at a
-  higher frame rate; cubes' replacement on the hub (`cubes/bassBump.ts`) is time-based.
+  higher frame rate; `BassBump` (`app/features/audio/hub/bassBump.ts`, with an optional `presence` weight from S5 that the visualizers do not pass yet) is its time-based replacement on the hub, fed by
+  the hub's `gateBass.pulse` (BassPulse's feature, tapped in the worklet). Bass-ink does not use `BassPulse` itself.
 - **`stepBassGate`** (`bassGate.ts`) turns that envelope plus `tracker.state` into a steady pulse on the beat, once the
   kicks repeat from bar to bar more often than chance would explain. It is pure and allocation-free: keep one `createBassGateState()` per scene
   and call `forgetBassline` when the scene's character or song context is replaced. `dancingCharacterScene.ts` shows the
   pattern. Its tuning lives in `bassGateConfig.ts` rather than `rhythmConfig.ts`, because `rhythmConfig` is in the bundle
   every page loads on first paint and only the visualizers that use the gate should pay for these constants.
+- **`BassSource`** (`app/features/audio/hub/bassSource.ts`, hook `useBassSource(readerId)`) is the one seam for bass
+  readers (contract C5). It fills a caller-owned `BassFrame` once per frame, with every field read at the same render
+  time (one shift helper in `timingModel.ts`, so the display delay and the sync offset apply to all of them). Today it
+  is backed by the legacy hub signals; no reader has moved onto it yet. A DEV-only switch (`?bass=` or the
+  `av.dev.bassSource` local-storage key) picks the backing per reader; the keys are absent from the production build.
+  See `docs/agents/bass-isolation-research.md` for what each reader reads today.
 
 ### How a visualizer consumes it
 Through the audio hub: `useAudioHub()` in the page, `hub.update()` in `update()`, then `hub.snapshot.beat` and its

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    partitionOverrides,
     checkSetRun,
     OVERRIDES_ENV,
     overridesFromEnv,
@@ -73,5 +74,35 @@ describe('setBundlePath', () => {
     it('is distinct per process and under node_modules/.cache', () => {
         expect(setBundlePath(1)).not.toBe(setBundlePath(2));
         expect(setBundlePath(7)).toBe('node_modules/.cache/scorecard-set-7.mjs');
+    });
+});
+
+describe('partitionOverrides', () => {
+    const configs = [
+        { target: 'rhythmConfig.ts', source: 'export const A = 1;\nexport const B = 2;\n' },
+        { target: 'bassConfig.ts', source: 'export const C = 3;\n' },
+    ];
+
+    it('sends each override to the config that exports its name and drops the configs with none', () => {
+        const all = partitionOverrides(
+            [
+                { name: 'C', value: '4' },
+                { name: 'A', value: '5' },
+            ],
+            configs,
+        );
+        expect(all).toEqual([
+            { target: 'rhythmConfig.ts', overrides: [{ name: 'A', value: '5' }] },
+            { target: 'bassConfig.ts', overrides: [{ name: 'C', value: '4' }] },
+        ]);
+        expect(partitionOverrides([{ name: 'C', value: '4' }], configs)).toEqual([
+            { target: 'bassConfig.ts', overrides: [{ name: 'C', value: '4' }] },
+        ]);
+    });
+
+    it('names every config in the error for an unknown constant', () => {
+        expect(() => partitionOverrides([{ name: 'Z', value: '1' }], configs)).toThrow(
+            /Unknown constant Z\. rhythmConfig\.ts exports: A, B\. bassConfig\.ts exports: C/,
+        );
     });
 });

@@ -33,7 +33,7 @@ describe('bass ink analysis', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('reads the gate bass from the hub in the scene hook', () => {
-        expect(readFileSync(join(folder, 'useBassInkScene.ts'), 'utf8')).toContain('gateBass');
+    it('reads the gate bass from the bass source in the scene hook', () => {
+        expect(readFileSync(join(folder, 'useBassInkScene.ts'), 'utf8')).toContain('bassFrame.gateInput');
     });
 });

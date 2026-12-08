@@ -5,6 +5,8 @@ import {
     HUB_BAND_COUNT,
     METER_VISUAL_CONFIDENCE,
 } from '~/features/rhythm/rhythmConfig';
+import { BASS_PRESENCE_LOW_BAND_COUNT } from '~/features/rhythm/bass/bassConfig';
+import { BassPresence } from '~/features/rhythm/bass/bassPresence';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import { FEATURE_MESSAGE_VERSION, type FeatureBatch, type FeatureListener } from '~/features/rhythm/types';
 import { GateBassTap, type GateBassLevel } from './gateBassTap';
@@ -50,6 +52,11 @@ export class AudioHub implements AudioHubReader, FeatureListener {
     private readonly frameValues = new Float32Array(HUB_FRAME_CAPACITY * HUB_BAND_COUNT);
     // The unscaled low end of each held frame (contract C1's lowEnd).
     private readonly frameLowEnd = new Float32Array(HUB_FRAME_CAPACITY);
+    // The bass's share of the music (BassPresence) of each held frame, from the frame's unscaled band energies.
+    private readonly framePresence = new Float32Array(HUB_FRAME_CAPACITY);
+    private readonly presence = new BassPresence();
+    // The time of the newest frame the presence followed; only a forward step moves it, like the peaks' clock.
+    private presenceTime = -Infinity;
     private frameStart = 0;
     private frameCount = 0;
     // Running peak per band, in the frames' energy units, and the frame time it was last decayed to.
@@ -100,6 +107,7 @@ export class AudioHub implements AudioHubReader, FeatureListener {
             },
             section: { changeCount: 0, lastChangeTime: -Infinity },
             gateBass: { pulse: 0, lowEnd: 0 },
+            bassPresence: 0,
         };
     }
 
@@ -191,8 +199,11 @@ export class AudioHub implements AudioHubReader, FeatureListener {
         this.frameCount = 0;
         this.peaks.fill(0);
         this.peakTime = -Infinity;
+        this.presence.reset();
+        this.presenceTime = -Infinity;
         this.pendingCount = 0;
         this.snapshot.bands.fill(0);
+        this.snapshot.bassPresence = 0;
         const gateBass = this.snapshot.gateBass as HubGateBass;
         gateBass.pulse = 0;
         gateBass.lowEnd = 0;
@@ -213,6 +224,7 @@ export class AudioHub implements AudioHubReader, FeatureListener {
     // event times stay, because consumers detect events by comparing counts with the ones they saw last.
     private rest(): void {
         this.snapshot.bands.fill(0);
+        this.snapshot.bassPresence = 0;
         const gateBass = this.snapshot.gateBass as HubGateBass;
         gateBass.pulse = 0;
         gateBass.lowEnd = 0;
@@ -256,6 +268,7 @@ export class AudioHub implements AudioHubReader, FeatureListener {
             finiteOrZero(energy[offset + SUB_BAND]),
             finiteOrZero(energy[offset + KICK_BAND]),
         );
+        this.framePresence[slot] = this.stepPresence(time, energy, offset);
         const base = slot * HUB_BAND_COUNT;
         for (let b = 0; b < HUB_BAND_COUNT; b++) {
             // A NaN or infinite energy would stick in the peak (Math.max with NaN stays NaN) and silence the band
@@ -269,6 +282,26 @@ export class AudioHub implements AudioHubReader, FeatureListener {
             const scaled = value / Math.max(peak, HUB_MIN_PEAK);
             this.frameValues[base + b] = scaled > 1 ? 1 : scaled > 0 ? scaled : 0;
         }
+    }
+
+    // The bass's share of the music at this frame: the loudest low band over the loudest upper band, before the hub scales
+    // any of them (a scaled band would hide exactly the level difference the share is made of).
+    private stepPresence(time: number, energy: Float32Array, offset: number): number {
+        let low = 0;
+        let upper = 0;
+        for (let b = 0; b < HUB_BAND_COUNT; b++) {
+            const value = finiteOrZero(energy[offset + b]);
+            if (b < BASS_PRESENCE_LOW_BAND_COUNT) {
+                if (value > low) low = value;
+            } else if (value > upper) {
+                upper = value;
+            }
+        }
+        const dt = time - this.presenceTime;
+        if (time > this.presenceTime) {
+            this.presenceTime = time;
+        }
+        return this.presence.step(low, upper, dt > 0 && dt < Infinity ? dt : 0);
     }
 
     private pushOnset(kind: number, time: number, strength: number): void {
@@ -288,13 +321,14 @@ export class AudioHub implements AudioHubReader, FeatureListener {
         this.pendingStrengths[slot] = strength;
     }
 
-    // Copies the newest held frame at or before `time`, or the oldest one when `time` precedes all of them: its bands
-    // and its low end.
+    // Copies the newest held frame at or before `time`, or the oldest one when `time` precedes all of them: its bands,
+    // its low end and its bass presence.
     private readBands(time: number): void {
         const bands = this.snapshot.bands;
         if (this.frameCount === 0) {
             bands.fill(0);
             (this.snapshot.gateBass as HubGateBass).lowEnd = 0;
+            this.snapshot.bassPresence = 0;
             return;
         }
         let age = this.frameCount - 1;
@@ -307,6 +341,7 @@ export class AudioHub implements AudioHubReader, FeatureListener {
             bands[b] = this.frameValues[base + b];
         }
         (this.snapshot.gateBass as HubGateBass).lowEnd = this.frameLowEnd[slot];
+        this.snapshot.bassPresence = this.framePresence[slot];
     }
 
     // The gate-input bass level now (the newest audio, not shifted by the sync offset), 0 with no source. A new source

@@ -1536,3 +1536,33 @@ check passes against it. The offline cells do not change: 446 applicable, 401 pa
 The open follow-ups no longer live in this file. `docs/plans/hub-followups/ledger.md` has one row for every `FU-` id of
 the hub-regressions plan with its description, the slice that owns it, its outcome and the commit or reason. Add and
 close follow-ups there.
+
+## Bass cells (`bass.*`, targets version 10)
+
+`npm run scorecard` also measures the bass of the app on the DJ-mix bass corpus (`npm run bass:corpus` writes it to
+`.bass-corpus`; `--bass-dir` points elsewhere, a missing folder only warns and leaves its cells unavailable) and on any
+track in `--dir` that has a `.bass.json` beside it (the tapped real sets; none exist yet, so the `real` cells are
+unavailable until they do). The replay (`scripts/scorecard/engine/replay.ts`) records four legacy pipelines per render
+tick, and each cell's `visualizer` names one as `bass:<pipeline>`:
+
+| Pipeline | Signal | Scored against |
+|---|---|---|
+| `hubKick` | the hub's `kick` onset events (count advances, with their times) | the kicks |
+| `hubBassline` | `HubLayers.bassline`, as an envelope | the bass notes and the bass stem envelope |
+| `bassBump` | `BassBump(GATE_BASS_BUMP)` over the hub's gate-input bass, as the cubes and bass-ink run it | the kicks |
+| `gateInput` | the hub's gate-input bass pulse itself | the kicks |
+
+An envelope becomes events by one rule (`engine/bassMeasures.ts`): a rise through 0.5 of its running 3 s peak, re-armed
+below 0.3 of it, a peak under 0.001 counts as silence. Metrics: `bass.kickF`, `bass.noteF` (greedy one-to-one matching,
+50 ms on generated labels, 70 ms on tapped), `bass.envCorr` (Pearson at the label hop), `bass.lagMedianMs` and
+`bass.lagP95Ms` (matched event minus label time, signed, so the p95 is the late tail), and `bass.kickLeakPerBeat` and
+`bass.bassLeakPerBeat` (events inside the absent spans over absent seconds times bpm / 60). The kick-role pipelines get
+`kickF`, the lags and `kickLeakPerBeat`; the bassline gets `noteF`, `envCorr`, the lags and `bassLeakPerBeat`; the other
+combinations have no cell. Floors: kickF 0.9, noteF 0.85, envCorr 0.8, both leaks 0.1 per beat, lags report-only.
+
+Per-track cells use the mix file name; `genre:<genre>:<split>` rows are the mean of that split's tracks and are always
+advisory. `kickF` and both leak cells block on generated mixes only; tapped, stems and silver labels are advisory. Legacy
+fails most floors on purpose: it is the baseline the later bass slices must beat (numbers in
+`docs/agents/bass-isolation-research.md`, "Legacy baseline"). `scripts/scorecard/bassSynthetic.test.ts` is the CI subset:
+it renders the four short held-out mixes in memory and holds their blocking cells to `bass-synthetic-baseline.json`
+(values, not a pass list, because most legacy cells fail); regenerate with `UPDATE_BASS_BASELINE=1`.

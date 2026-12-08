@@ -1,0 +1,425 @@
+# Bass isolation: what each reader reads today
+
+Purpose: one place that lists every bass input in the app before readers move onto `BassSource` (contract C5, slice S1
+of the bass isolation plan). Each row names the legacy value, where it is read, the `BassFrame` field that replaces it
+and the parity class that decides how the move is checked (AC19). Line numbers are from the S1 commit and drift; the
+file and the name are the stable part.
+
+Parity classes: **hub-signal** means the old input was a hub signal, so the move is checked by trigger counts (within 5
+percent) and reaction F (within 0.01). **own-analyser** means the old input was the reader's own analyser bins, so the
+move is checked by leakage (no worse) and reaction F (at most 0.02 below).
+
+## Per-reader mapping
+
+| Reader | Legacy value | Source (file) | BassFrame field | AC19 class |
+|---|---|---|---|---|
+| bass-ink | bass level of its own analyser's byte spectrum (`bassLevel(spectrum, bassBins)`), drives the set director's energy | `bass-ink/useBassInkScene.ts` (`source.getByteFrequencyData`, `lastLevel`) | `bassEnv` (or `lowEnd`; decided in S6) | own-analyser |
+| bass-ink | band levels from the same spectrum (`readBandLevels`, not focused) | `bass-ink/useBassInkScene.ts`, `visualizers/shared/bandLevels.ts` | `lowEnd` for the bass band only | own-analyser |
+| bass-ink | `BassBump(GATE_BASS_BUMP)` stepped on `hub.snapshot.gateBass.pulse` (`lastGateRaw`) | `bass-ink/useBassInkScene.ts`, `bass-ink/bassInkBass.ts` | `gateInput` | hub-signal |
+| bass-ink (Focused, `inkFocused`) | `layers.kick` into the kick ripples (`layerKicks.step`); `max(layers.bassline, layers.low)` as bass in `inkFocused.ts` | `bass-ink/useBassInkScene.ts`, `bass-ink/inkFocused.ts` | `kickStrength`; `max(bassEnv, presence)` | hub-signal |
+| cubes | bass energy of its own analyser spectrum (`getByteFrequencyData`) | `cubes/useCubesScene.ts` | `lowEnd` | own-analyser |
+| cubes (`cubesBass`) | `BassBump` on `snapshot.gateBass.pulse`, drives the backdrop flash | `cubes/cubesBass.ts`, `cubes/useCubesScene.ts` | `gateInput` | hub-signal |
+| cubes (`cubesFocused`) | `layers.kick` into the ripples, `layers.bassline` as the bass swell | `cubes/cubesFocused.ts` | `kickStrength`, `bassEnv` | hub-signal |
+| dancing-character | `hubLowEnd(hub.snapshot.bands)` | `dancing-character/useDancingCharacterScene.ts`, `hub/bassBump.ts` | `lowEnd` | hub-signal |
+| dancing-character | `BassBump(DANCER_BUMP)` on `gateBass.pulse`, input of the bass gate | `dancing-character/useDancingCharacterScene.ts`, `dancingCharacterConfig.ts` | `gateInput` | hub-signal |
+| trio-color-wave | bass bars from its own analyser (`createAnalyser` in the sheet) | `trio-color-wave/trioColorWaveSheet.ts` | `lowEnd` | own-analyser |
+| trio-color-wave (`trioFocused`) | `max(layers.bassline, layers.kick, layers.low)` as the bass bar | `trio-color-wave/trioFocused.ts` | `max(bassEnv, kickStrength, presence)` | hub-signal |
+| RhythmStats, bass-ink set director, trio enhanced look | `tracker.state.bandOnsets[0]` (kick band onset level) | `components/RhythmStats/RhythmStats.tsx`, `bass-ink/setDirector.ts`, `trio-color-wave/enhanced/trioEnhancedLook.ts` | `kickStrength` | hub-signal |
+
+`readBandLevels` (`visualizers/shared/bandLevels.ts`) is shared by bass-ink and keeps its displayed behavior when the
+bass band moves.
+
+## Legacy backing of BassSource
+
+| BassFrame field | Legacy signal |
+|---|---|
+| `kickOnset` | the hub `kick` onset count advanced since the previous distinct render time |
+| `kickStrength` | `HubLayers.kick` |
+| `bassEnv` | `HubLayers.bassline` |
+| `presence` | `snapshot.bassPresence` (BassPresence, from S5; `HubLayers.low` before) |
+| `lowEnd` | `hubLowEnd(snapshot.bands)` |
+| `gateInput` | `snapshot.gateBass.pulse`, shifted to the render time through a ring of (audio time, level) pairs |
+
+All fields are read at one render time: the audio clock minus the display delay and the user sync offset
+(`bassReadTime` in `app/features/audio/timingModel.ts`).
+
+## Bundle size
+
+`npm run size` after a build. Before (main at the S1 base) and after the S1 change:
+
+| | Total JS | Notes |
+|---|---|---|
+| before | 400.13 kB gzipped (limit 400.5 kB) | |
+| after | 400.17 kB gzipped | the seam is not imported by any reader yet, so only the tracker accessors ship |
+| after S5 | 400.72 kB gzipped (limit raised to 401 kB) | BassPresence and its config in the hub; D28 allows the core +5 kB |
+| after S6b | 401.92 kB gzipped (limit raised to 402 kB) | cubes is the first reader to bundle BassSource and useBassSource |
+| after the BassSource repair | 402.04 kB gzipped (limit raised to 402.5 kB) | per-view kick onsets and the DEV frame probe; the layer analyser is no longer built for bass-only pages |
+
+## Legacy baseline
+
+Measured by `npm run scorecard` (targets version 10) on the 20 generated corpus mixes, offline, with the 60 Hz render
+clock of the replay. Values are the mean of the genre's mixes in the split (tuning has the mix and its +6 dB variant;
+held-out the same, plus the short mix). Kick-role pipelines (`hubKick`, `bassBump`, `gateInput`) are scored against the
+kicks, `hubBassline` against the notes and the bass envelope. Lags are ms, matched event minus label, median / p95; `-`
+means no event matched. Leaks are events per beat on the absent spans (floor 0.1). Floors: kickF 0.9, noteF 0.85,
+envCorr 0.8. Only 24 of the 140 blocking bass cells pass; the legacy pipelines fail the floors almost everywhere, as the
+plan expected.
+
+| Genre | Split | Pipeline | kickF | noteF | envCorr | lagMedianMs | lagP95Ms | kickLeakPerBeat | bassLeakPerBeat |
+|---|---|---|---|---|---|---|---|---|---|
+| drum-and-bass | heldout | bassBump | 0.194 | n/a | n/a | 34.0 | 49.7 | 0.124 | n/a |
+| drum-and-bass | heldout | gateInput | 0.762 | n/a | n/a | 23.8 | 32.4 | 0.105 | n/a |
+| drum-and-bass | heldout | hubBassline | n/a | 0.000 | -0.117 | - | - | n/a | 0.101 |
+| drum-and-bass | heldout | hubKick | 0.113 | n/a | n/a | 2.6 | 7.8 | 0.842 | n/a |
+| drum-and-bass | tuning | bassBump | 0.218 | n/a | n/a | 26.1 | 48.9 | 0.085 | n/a |
+| drum-and-bass | tuning | gateInput | 0.736 | n/a | n/a | 22.8 | 31.0 | 0.117 | n/a |
+| drum-and-bass | tuning | hubBassline | n/a | 0.000 | -0.149 | - | - | n/a | 0.094 |
+| drum-and-bass | tuning | hubKick | 0.621 | n/a | n/a | 4.3 | 8.6 | 0.983 | n/a |
+| dubstep-bass | heldout | bassBump | 0.282 | n/a | n/a | 34.1 | 43.3 | 0.078 | n/a |
+| dubstep-bass | heldout | gateInput | 0.240 | n/a | n/a | 21.6 | 31.1 | 0.135 | n/a |
+| dubstep-bass | heldout | hubBassline | n/a | 0.017 | -0.118 | 16.2 | 16.2 | n/a | 0.100 |
+| dubstep-bass | heldout | hubKick | 0.146 | n/a | n/a | 6.1 | 12.3 | 1.268 | n/a |
+| dubstep-bass | tuning | bassBump | 0.419 | n/a | n/a | 26.2 | 47.6 | 0.079 | n/a |
+| dubstep-bass | tuning | gateInput | 0.257 | n/a | n/a | 21.4 | 26.2 | 0.123 | n/a |
+| dubstep-bass | tuning | hubBassline | n/a | 0.025 | -0.173 | 14.3 | 14.3 | n/a | 0.142 |
+| dubstep-bass | tuning | hubKick | 0.549 | n/a | n/a | 5.5 | 12.0 | 0.535 | n/a |
+| hiphop-trap | heldout | bassBump | 0.443 | n/a | n/a | 34.5 | 46.0 | 0.200 | n/a |
+| hiphop-trap | heldout | gateInput | 0.725 | n/a | n/a | 21.4 | 31.0 | 0.100 | n/a |
+| hiphop-trap | heldout | hubBassline | n/a | 0.246 | -0.129 | 15.9 | 30.2 | n/a | 0.174 |
+| hiphop-trap | heldout | hubKick | 0.242 | n/a | n/a | 7.0 | 13.2 | 1.215 | n/a |
+| hiphop-trap | tuning | bassBump | 0.334 | n/a | n/a | 40.5 | 48.8 | 0.114 | n/a |
+| hiphop-trap | tuning | gateInput | 0.773 | n/a | n/a | 22.6 | 38.1 | 0.076 | n/a |
+| hiphop-trap | tuning | hubBassline | n/a | 0.162 | -0.249 | 10.7 | 31.0 | n/a | 0.115 |
+| hiphop-trap | tuning | hubKick | 0.763 | n/a | n/a | 4.1 | 9.1 | 0.400 | n/a |
+| house-techno | heldout | bassBump | 0.219 | n/a | n/a | 39.3 | 46.6 | 0.130 | n/a |
+| house-techno | heldout | gateInput | 0.709 | n/a | n/a | 26.6 | 34.4 | 0.078 | n/a |
+| house-techno | heldout | hubBassline | n/a | 0.000 | -0.104 | - | - | n/a | 0.161 |
+| house-techno | heldout | hubKick | 0.092 | n/a | n/a | 5.3 | 12.3 | 1.500 | n/a |
+| house-techno | tuning | bassBump | 0.305 | n/a | n/a | 32.7 | 48.8 | 0.106 | n/a |
+| house-techno | tuning | gateInput | 0.630 | n/a | n/a | 22.6 | 33.3 | 0.088 | n/a |
+| house-techno | tuning | hubBassline | n/a | 0.000 | -0.117 | - | - | n/a | 0.111 |
+| house-techno | tuning | hubKick | 0.796 | n/a | n/a | 4.3 | 9.1 | 0.229 | n/a |
+
+AC6 reference: the legacy kick lag, the `hubKick` median on the generated mixes, is 2.6 to 7.0 ms (p95 7.8 to 13.2 ms)
+and the cubes and bass-ink bump (`bassBump`) is 26 to 40 ms (p95 43 to 50 ms); the dancer's gate input is 21 to 27 ms.
+The bump's lag is probably mostly the envelope rule (the rise through half the running peak happens after the onset), so a later
+slice compares like with like by running the same rule on its own envelope.
+
+Reading it: `hubKick` finds the kicks on the tuning mixes (kickF 0.55 to 0.80) but not on the held-out ones (0.09 to
+0.24) and leaks heavily (0.23 to 1.5 events per beat of kick-free time), so it fires on the bassline; `hubBassline` has
+almost no recall of the notes (noteF 0 to 0.25) and a negative envelope correlation, so it does not follow the bass
+stem; `bassBump` and `gateInput` are late by one envelope rise and miss many kicks, with leaks near the 0.1 floor. The
+held-out gap says the legacy detectors are tuned to material like the tuning mixes.
+
+## Early win (S5): the bass's share of the music (BassPresence)
+
+The hub scales every band by its own running peak and the input runs through AGC, so a quiet bass fills its range and a
+loud non-bass passage moves the bass signals as much as the bass does. `BassPresence`
+(`app/features/rhythm/bass/bassPresence.ts`, constants in `bassConfig.ts`) measures how much of the music the bass is: the
+fast follower (30 ms) of the loudest low band (`sub`, `kick`, `bass`, 20 to 300 Hz) over the 0.25 power of the slow (5 s)
+loudness of the loudest upper band, each as a linear power (`expm1(energy)` squared, because the frames carry log-squeezed
+energies), divided by its own decaying peak (30 s) to land in 0..1. It is computed per frame in `AudioHub.pushFrame` from the
+unscaled band energies and exposed as `snapshot.bassPresence` (the one additive hub field; read at render time, so it follows
+the sync offset). `presence` of `BassSource` now maps to it.
+
+Where it is applied now:
+- **The kick and bassline layers** (`HubLayers.kick`, `HubLayers.bassline`, read by cubes, bass-ink, trio-color-wave and
+  the dominant-layer logic): the kick layer's input is weighted by `presenceWeight(presence)` (0 at no presence, linear to 1
+  at 0.8); the bassline layer's by the presence averaged over 1 s, because a bass note is held and a kick is over in 0.1 s.
+  `HubLayers.percussive` and everything the aurora reads are not weighted and stay bit-identical. The raw hub onsets
+  (`snapshot.onsets`) are unchanged, so the tracker and RhythmStats see what they saw.
+- **`BassBump`** has an optional `presence` option that weights its target by the same weight. Cubes, bass-ink and
+  the dancing character construct `BassBump` in their own folders (`cubesBass.ts`, `useBassInkScene.ts`,
+  `useDancingCharacterScene.ts`), which this slice may not edit, so their bump does not use it yet and its effect for them
+  waits for S6. The scorecard measures it as `legacyNormalized.bump`. What changes for visualizers now is therefore the
+  layers (`HubLayers.kick` and `HubLayers.bassline` readers), not their bump. The dancer's gate input is untouched.
+- **`HubLayers.dominant`** follows the weighted kick and bassline layers (so the dominant accent does not name the bass when the bass is not there); with `normalize` off it follows the legacy ones.
+
+### Tuning sweep (tuning split only, means over the four genres; each row changes one constant from the defaults)
+
+| Setting | kick leak /beat | kickF | bassline leak /beat | noteF | envCorr | bump leak /beat |
+|---|---|---|---|---|---|---|
+| legacy (no presence) | 0.537 | 0.682 | 0.116 | 0.047 | -0.172 | 0.096 |
+| first defaults (exp 0.25, upper 2 s, reference 12 s) | 0.041 | 0.772 | 0.030 | 0.032 | 0.217 | 0.102 |
+| exponent 0.5 | 0.030 | 0.765 | 0.039 | 0.031 | 0.211 | 0.089 |
+| exponent 0.1 | 0.053 | 0.766 | 0.028 | 0.030 | 0.214 | 0.106 |
+| full weight at 0.95 | 0.038 | 0.760 | 0.008 | 0.036 | 0.209 | 0.099 |
+| full weight at 0.6 | 0.048 | 0.779 | 0.083 | 0.026 | 0.216 | 0.102 |
+| upper 0.7 s | 0.044 | 0.767 | 0.041 | 0.027 | 0.200 | 0.104 |
+| upper 5 s | 0.040 | 0.773 | 0.020 | 0.030 | 0.224 | 0.104 |
+| reference 30 s | 0.010 | 0.774 | 0.021 | 0.033 | 0.218 | 0.087 |
+| low 0.1 s | 0.045 | 0.768 | 0.079 | 0.035 | 0.227 | 0.099 |
+| **upper 5 s and reference 30 s (chosen)** | 0.009 | 0.778 | 0.013 | 0.037 | 0.223 | 0.091 |
+| chosen and full at 0.95 | 0.002 | 0.757 | 0.008 | 0.013 | 0.211 | 0.091 |
+| chosen and exponent 0.5 | 0.000 | 0.771 | 0.020 | 0.017 | 0.198 | 0.087 |
+
+Chosen: `BASS_PRESENCE_EXPONENT` 0.25, `BASS_PRESENCE_LOW_TAU_S` 0.03, `BASS_PRESENCE_UPPER_TAU_S` 5,
+`BASS_PRESENCE_REFERENCE_TAU_S` 30, `BASS_PRESENCE_FULL` 0.8, `BASS_PRESENCE_SUSTAIN_TAU_S` 1 (floors in `bassConfig.ts`). The
+chosen row keeps the full weight at 0.8 because 0.95 and exponent 0.5 buy a little leakage at the price of recall.
+
+### Held-out before and after (mean of the genre's held-out mixes: legacy > normalized)
+
+| Pipeline and measure | drum-and-bass | dubstep-bass | hiphop-trap | house-techno | mean |
+|---|---|---|---|---|---|
+| kick layer, kickF | 0.113 > 0.211 | 0.146 > 0.348 | 0.242 > 0.381 | 0.092 > 0.123 | 0.148 > 0.266 |
+| kick layer, kick leak per beat | 0.842 > 0.005 | 1.268 > 0.000 | 1.215 > 0.010 | 1.500 > 0.016 | 1.206 > 0.008 |
+| bassline layer, noteF | 0.000 > 0.009 | 0.017 > 0.018 | 0.246 > 0.000 | 0.000 > 0.022 | 0.066 > 0.012 |
+| bassline layer, bass leak per beat | 0.101 > 0.038 | 0.100 > 0.076 | 0.174 > 0.066 | 0.161 > 0.063 | 0.134 > 0.061 |
+| bassline layer, envCorr | -0.117 > 0.172 | -0.118 > 0.359 | -0.129 > 0.287 | -0.104 > 0.158 | -0.117 > 0.244 |
+| bump, kickF | 0.194 > 0.222 | 0.282 > 0.331 | 0.443 > 0.440 | 0.219 > 0.238 | 0.285 > 0.308 |
+| bump, kick leak per beat | 0.124 > 0.097 | 0.078 > 0.073 | 0.200 > 0.201 | 0.130 > 0.151 | 0.133 > 0.130 |
+
+AC10 gate on the held-out split (tapped excerpts are absent for now): the kick layer's leak is 150 times lower and its kickF is
+0.12 higher (the gate allows 0.02 lower); the bassline layer's leak is 2.2 times lower (gate: 2). Shortfall: the bump's
+leak is not lower (1.02 times), because the bump's leak already sits near the 0.1 floor that the gate input sets; its
+presence weighting acts only once the visualizers pass it (S6). The bassline's noteF is still near 0 (the layer is not a
+note detector; the later tracker slices own that) and its envCorr turned positive (0.24) but is far from the 0.8 floor: the
+floors of S8 are not met by this early win and are not meant to be.
+
+### AC7 (tests in `bassPresence.test.ts` and `scripts/scorecard/bassPresence.replay.test.ts`)
+
+With a 6 dB step on the whole input before analysis (AGC on) on a bass-dominant dubstep and a trap mix, measured against the
+same mix replayed without the step: the share is within 10% from 3 s after the step (passes, both directions). In the 3 s of
+the step itself it moves by 46 to 69%, not the 25% the contract asks: the long-term reference and the gain control follow a
+step at different speeds. This shortfall is recorded as `it.fails` tests; the tie-break (leakage wins) applies. 6 dB more on
+the non-bass bands alone does not raise it (within 5%) and lowers it by less than 15%; it keeps at least 80% of the bass stem's
+relative dynamic range on both mixes; leakage with AGC on is no worse than with it off.
+
+## Stage lab (S7)
+
+Slice S7 of the bass isolation plan (`docs/plans/bass-isolation-r3/`): prototype the four likely winning stages of D22 in
+`scripts/bass-lab/`, measure each as gain over the BassPresence-normalized legacy pipelines (`legacyNormalized.kick` and
+`legacyNormalized.bassline` of the scorecard), and decide the stage set S8 builds. The lab is dev only: nothing under `app/`
+imports it, and it adds no `package.json` script.
+
+### Running the lab
+
+```
+npm run bass:corpus                       # once: renders .bass-corpus/ (about 45 s)
+npx esbuild scripts/bass-lab/lab.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/bass-lab.mjs
+node node_modules/.cache/bass-lab.mjs --split heldout                 # per genre tables; --split tuning|heldout|all
+node node_modules/.cache/bass-lab.mjs --split heldout --bench         # ns per 10 ms hop per stage set
+node node_modules/.cache/bass-lab.mjs --unlabeled fredagain1.wav,fredagain2.wav --real-dir <.debug-in>   # real sets
+```
+
+`--stages a,b+c,...` picks the sets (`+` runs stages together, in the order written), `--set NAME=VALUE` overrides a constant of
+`scripts/bass-lab/config.ts`, `--dir` is the labeled folder (any folder with `<name>.wav` and `<name>.bass.json`, so tapped
+excerpts in `.debug-in` work as soon as they exist). Every stage is a causal class over a 4th-order 300 Hz low pass decimated to
+about 2 kHz (factor 22 at 44.1 kHz, 24 at 48 kHz), stepped per 10 ms hop and allocation-free; its events are gated by the
+replay's BassPresence the way a tracker would (kicks by the presence, notes and the envelope by its 1 s average, under 0.25 of
+weight dropped). Scoring is the scorecard's own `measureBassPipeline` (tolerance 50 ms on generated labels), on the AGC'd
+audio the engine would see.
+
+### Techniques reviewed
+
+1. **Crossover chain with decimator** (prototyped as `crossover`): an LR4 split at 110 Hz inside the decimated low band gives a
+   kick band and a bass band (110 to 300 Hz), each with a fast and a slow envelope; onsets are the fast envelope passing a
+   multiple of the slow one. Cheapest by far, and the envelopes are what the reactions need.
+2. **Low-band HPSS** (prototyped as `hpss`): the hub's causal median split (`descriptors.ts`: harmonic is the lesser of a bin
+   and its median over the last 170 ms, the rest percussive) on a 128-sample, 64 ms spectrum of the decimated band. Percussive
+   energy is the kick, harmonic energy the bassline; note onsets are a rise of it or its dominant bin moving.
+3. **Kick template matching** (prototyped as `template`): a normalized matched filter of a 50 ms kick shape, seeded by a decaying
+   sweep and pulled toward the first hits and then the confident ones.
+4. **Sub-bass f0 tracking** (prototyped as `f0`): YIN on the decimated band (window 64 ms, 30 to 280 Hz), voicing from the
+   dip depth, note onsets on voicing start, a pitch step held two frames, or a re-strike; masked right after a kick of an earlier stage.
+5. **Spectral flux on the kick band alone** (the band-onset detector `bandOnsets.ts` the hub already uses): not prototyped; it
+   is what the baseline already is, and the crossover stage's envelope rule is the same idea at a lower rate.
+6. **Sidechain pumping / amplitude-modulation detection** (kick from the dip it leaves in the bass): not prototyped; it needs a
+   steady sidechained bass, which the genres here (trap, dubstep) do not have, and it fires late by construction.
+7. **Non-negative matrix factorization of the low band**: not prototyped; it needs iterations per frame or a learned
+   dictionary, which is the cost of ML separation for a gain HPSS already gives on a band this narrow.
+8. **Harmonic comb or sinusoidal tracking of the bass**: not prototyped; the f0 stage covers the pitch, and a comb adds cost
+   for the same fields.
+9. **Grid prediction** (next kick time from the analyzer's beats): not prototyped here; it is a stretch slice (S12) that needs the
+   stage's kick events to be trusted first, and it adds no new evidence about which stage isolates the bass.
+10. **Section detection** (breakdown, build, drop from BassPresence, the percussive balance and boundary.ts): not prototyped; stretch
+    slice S13, a consumer of the stages rather than a stage.
+11. **ML source separation** (Demucs and the like): not prototyped as a stage; it cannot run in the audio worklet or in real
+    time in the browser at this cost. It stays the offline source of silver labels (stretch S11).
+
+### Held-out results (means per genre of the held-out mixes; lags in ms; the full per-genre tables come from the command above)
+
+Baseline is `legacyNormalized` (kick layer for the kick columns, bassline layer for the rest). Tuning was done on the tuning
+split only: the kick and note time shifts (the filters' delay taken back out; kick shifts were picked for the best F, so the
+kick lags below are not true delays), the template seeding, and the slow-follower time constants. Nothing was tuned on held-out.
+
+| Stage set (mean of 4 genres) | kickF | kick leak /beat | noteF | bass leak /beat | envCorr | note lag med | declared latency | ns per hop | vs worklet today |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline (legacyNormalized) | 0.266 | 0.008 | 0.012 | 0.061 | 0.244 | 23 | - | - | - |
+| crossover | 0.610 | 0.003 | 0.234 | 0.038 | 0.696 | 7 | 4 ms | 2 683 | 0.06 |
+| hpss | 0.607 | 0.008 | 0.135 | 0.088 | 0.724 | 4 | 32 ms | 10 035 | 0.24 |
+| template | 0.360 | 0.003 | - | - | - | - | 50 ms | 4 740 | 0.11 |
+| f0 | - | - | 0.342 | 0.101 | 0.733 | 29 | 32 ms | 10 180 | 0.24 |
+| crossover + hpss + f0 | 0.610 | 0.003 | 0.250 | 0.091 | 0.696 | 17 | 32 ms | 18 861 | 0.44 |
+| template + hpss + f0 | 0.360 | 0.003 | 0.188 | 0.086 | 0.724 | 20 | 50 ms | 20 632 | 0.49 |
+| crossover + template + f0 | 0.610 | 0.003 | 0.250 | 0.091 | 0.696 | 17 | 50 ms | 14 829 | 0.35 |
+
+Gain over the baseline: kickF +0.34 (crossover, hpss) and +0.09 (template); noteF +0.22 (crossover), +0.33 (f0); envCorr +0.45 to
++0.49 for all three envelope stages. The baseline's kickF is 0.78 on the tuning split but 0.27 on held-out (the presence tuning
+of S5 was fitted on tuning), which is the K1 overfit seen in the baseline itself. ns per hop is the median of 7 runs over 30 s at
+44.1 kHz in node (front end included in each row; combos share one front end); today's worklet frame analysis
+(`OnsetExtractor` plus `BandOnsets`) is 42 392 ns per hop on the same machine and clip.
+
+Per genre, held-out kickF (baseline / crossover / hpss / template): house-techno 0.123 / 0.667 / 0.683 / 0.436; drum-and-bass
+0.211 / 0.751 / 0.687 / 0.281; dubstep-bass 0.348 / 0.340 / 0.581 / 0.445; hiphop-trap 0.381 / 0.682 / 0.476 / 0.277. The
+overlap case (K2) is as expected: the crossover's kick band also holds the 808 and the sub, so on dubstep it only ties the
+baseline (0.340 against 0.348) where HPSS, which calls a held 808 harmonic, gains 0.23; the template regresses on trap (0.277
+against 0.381) and on drum-and-bass its kickF gain (+0.07) is small. Leaks: the notes of hpss and f0 leak more than the
+baseline in house-techno (0.20 and 0.23 per beat against 0.063) and drum-and-bass (0.11 and 0.14 against 0.038), where the kick
+and the pads put voiced low energy in the spans labeled bass-absent; crossover is below the baseline's leak in three of four genres.
+
+### Real DJ-set transitions (advisory; fredagain1 and fredagain2, 87 s and 100 s, house, no labels)
+
+Events per beat in 30 s windows at the tracker's median tempo (133 and 137 bpm), with the share of intervals under 0.35 beat
+in brackets (a double fire). A house kick is about 1 per beat when the kick plays. Per-frame CSVs of every set are in
+`.debug-out/bass-lab/` (git-ignored): `time,presence,kickOnset,kickStrength,bassEnv,noteOnset,pitchHz,confidence`.
+
+| Window | hub kick today | crossover | hpss | template | f0 notes |
+|---|---|---|---|---|---|
+| fredagain1 0 s | 0.46 (0.17) | 0.22 (0.00) | 0.54 (0.03) | 0.76 (0.06) | 0.96 |
+| fredagain1 30 s | 0.78 (0.25) | 0.00 (0.00) | 0.28 (0.00) | 0.45 (0.07) | 0.66 |
+| fredagain2 0 s | 0.61 (0.29) | 0.00 (0.00) | 0.04 (0.00) | 0.00 (0.00) | 0.32 |
+| fredagain2 30 s | 0.57 (0.29) | 0.09 (0.00) | 0.19 (0.00) | 0.42 (0.21) | 0.48 |
+| fredagain2 60 s | 0.63 (0.17) | 0.07 (0.00) | 0.09 (0.00) | 0.17 (0.00) | 0.19 |
+
+Reading: no stage double-fires except the template in one window; the hub kick today doubles on 17 to 29% of its intervals. All
+three kick stages go quiet in the breakdowns and transitions (fredagain2 at 0 s and 60 s), as they should, but on real house
+the crossover and HPSS are under-sensitive (0.0 to 0.54 per beat where the kick plays), and the template is the closest to one
+per beat once it has learned the kick (0.76). So the generated corpus favors the envelope stages more than this real material
+does: this is the K13 warning, and the real-set check by Trevor (the CSVs) is still needed before S8.
+
+### Decision for S8
+
+Ship `crossover`, `hpss` and `f0` (one front end: 0.44 of today's worklet frame analysis, so a BassTracker costs about 1.44
+times today's worklet per frame, inside the 1.5x budget of K3; measured in node at 10 ms hops, not inside the worklet).
+Reasons: each wins its fields on held-out by a wide margin over BassPresence alone (envelope correlation 0.70 to 0.73 against
+0.24, noteF 0.23 to 0.34 against 0.01, kickF 0.61 against 0.27), they are cheap, and their weaknesses differ (the crossover is
+fast and exact in time but ties the baseline where an 808 overlaps the kick; HPSS separates the held 808; f0 gives the only
+pitch and confidence).
+
+| BassFrame field | fed by |
+|---|---|
+| kick, kickStrength | `hpss` percussive rise first (best on dubstep and trap overlap, quiet in breakdowns), `crossover` kick band as the second opinion (best on house and drum-and-bass); S8 chooses by the tapped excerpts |
+| bassline, bassEnv | `crossover` bass-band envelope (or `hpss` harmonic envelope: both 0.70 to 0.72 envCorr) times the sustained presence weight |
+| bassNoteOnset | `f0` (voicing start, pitch step, re-strike), masked by the kick; fall back to `crossover` note rise where `f0` is unvoiced |
+| bassPitchHz, bassConfidence | `f0` |
+
+Not shipped: the **template** (kickF 0.36 held-out, regresses on trap, and the 50 ms window adds latency); it is cheap, though,
+and the closest to 1 kick per beat on the real house sets, so it is the first candidate for a spare slot after the tapped
+excerpts arrive. The two spare slots are reserved for it (a second kick strength) and for the confidence of a predicted kick
+(S12), not for anything else until the tapped data decides.
+
+The lag figures are not delays: they are measured against labels after the shifts were tuned for F, so the shipped tracker must
+re-derive its group-delay compensation (S8's "frame time is the block end minus the chain's group and decimation delay") from
+the filters, not copy these constants. The note leaks of `hpss` and `f0` in house-techno and drum-and-bass are above the
+baseline's: S8 must not ship the note onsets as blocking until the leak is brought under it (a stricter presence or voicing
+gate is the first thing to try; the stage constants are overridable with `--set` for that).
+
+### K13 exit gate (no shipped stage may regress against BassPresence on tapped excerpts per genre)
+
+**PENDING for every genre**: no `.bass.json` exists in `.debug-in` yet (Trevor taps them later; run the gate with
+`--dir <folder with the tapped WAVs and .bass.json> --split all`). On the generated held-out split the gate would already fail
+in these cells and S8 must resolve or accept them with a reason: `crossover` kickF on dubstep (0.340 against 0.348, flat),
+`template` kickF on trap (0.277 against 0.381), and the note leak of `hpss` and `f0` in house-techno and drum-and-bass.
+
+### D19 TODO for Trevor (needs a browser and a human; no code)
+
+Check once that `getDisplayMedia` does not apply voice processing to the captured audio: open the app in Chrome, pick tab or
+screen audio, and in DevTools run `stream.getAudioTracks()[0].getSettings()` on the stream the engine holds (or log it at
+`audioEngine.ts` where the display stream is opened); `echoCancellation`, `noiseSuppression` and `autoGainControl` should all
+read `false`, or be unsupported on a display track. If any reads `true`, record it here and in S8: the engine must pass those
+constraints explicitly. Record the browser version.
+
+## Measurement timing fix
+
+Repair R2 (follow-ups FU2 and FU4 of the independent review). What changed:
+
+- **Hub kick events are stamped at the render tick that reveals them**, one event per counted kick, as every envelope pipeline
+  is (`replay.ts`). Before, the kick carried its analysis time, so a lag compared two different quantities.
+- **`envelopeEvents`** compares each tick with the peak of the previous `ENVELOPE_PEAK_WINDOW_S` excluding the current tick and
+  requires the value to exceed `ENVELOPE_MIN_EVENT` (0.02), so the first tick after a silent stretch no longer fires.
+- **Replay latency is optimistic by about `FFT_SIZE / 2` samples (512, 11.6 ms at 44.1 kHz) compared with live**: the replay
+  delivers a batch at its last frame's centre time, live the batch exists only at its end sample. Delivering at the end sample
+  was tried and moved five blocking `beat.errorMedianMs` cells through the replay's beat derivation, so it was left (a replay
+  restructure); every replayed bass lag is that much better than a live one.
+- **The lab's tuned time shifts are gone** (`XO_*_SHIFT_S`, `HPSS_*_SHIFT_S`, `TEMPLATE_SHIFT_S`, `F0_*_SHIFT_S`). The cause of
+  FU2 was not the measure (`bassMeasures.test.ts` now proves that a constant delay comes out as that lag and that F is
+  unchanged by any shift under the 50 ms tolerance) but the lab's presence gate: it read the presence at the event's
+  compensated time, so a later shift read a risen presence and kept more kicks, and F followed the shift (crossover: 0.08 at 0,
+  0.61 at +30 ms, 0.01 at +50 ms) while the lag of the few matched events stayed near zero. The gate now reads the presence
+  at the time the stage raised the event plus `PRESENCE_GATE_DELAY_S` (0.03, the presence's own low-band time constant; 0.06
+  gives the same table, and 0 is the unheld gate), and each event is stamped with the stage's group delay taken out. The delays
+  (each filter's delay at DC, flat within a few percent below its corner): a front end LR4 at 300 Hz is 1.50 ms, the
+  crossover's LR4 at 110 Hz 4.10 ms (kick: 5.6 ms; notes: 1.50 ms, the bass band being the front end minus the kick band),
+  HPSS 1.50 ms plus half its 64 ms window (33.5 ms), the template 1.50 ms plus one low-rate sample (2.0 ms; the window start is
+  taken out where the time is made), f0 1.50 ms plus half its 64 ms window for steps (33.5 ms) and 1.50 ms for re-strikes.
+  The followers' time constants are not group delay and stay in the measured lag.
+
+### Held-out before and after (mean of the 16 held-out mixes)
+
+| Pipeline and measure | before | after |
+|---|---|---|
+| legacy kick (`hubKick`), kickF | 0.148 | 0.146 |
+| legacy kick, lag median ms | 5.3 | 35.4 |
+| legacy kick, kick leak per beat | 1.206 | 1.209 |
+| legacyNormalized kick, kickF | 0.266 | 0.266 |
+| legacyNormalized kick, kick leak per beat | 0.008 | 0.006 |
+| legacyNormalized kick, lag median ms | 35.8 | 35.8 |
+| legacy bassline (`hubBassline`), bass leak per beat | 0.134 | 0.130 |
+| legacyNormalized bassline, noteF / bass leak / envCorr | 0.012 / 0.061 / 0.244 | 0.014 / 0.057 / 0.244 |
+| gate input, kickF / kick leak | 0.609 / 0.104 | 0.623 / 0.072 |
+
+The one large move is the legacy kick's lag: 5 ms was the analysis time, 35 ms is when the render tick sees the event.
+
+### The lab's held-out table after the fix (mean over genres; lags are now true residual delays; kick lag p95 in brackets)
+
+| Stage set | kickF | kick leak | kick lag med (p95) | noteF | bass leak | envCorr | note lag med (p95) |
+|---|---|---|---|---|---|---|---|
+| baseline (legacyNormalized) | 0.266 | 0.006 | 36 (45) | 0.014 | 0.057 | 0.244 | 22 (23) |
+| crossover | 0.615 | 0.013 | 0 (2) | 0.210 | 0.043 | 0.696 | 24 (28) |
+| hpss | 0.710 | 0.029 | -8 (6) | 0.136 | 0.099 | 0.724 | 11 (22) |
+| template | 0.524 | 0.024 | -42 (-24) | - | - | - | - |
+| f0 | - | - | - | 0.342 | 0.109 | 0.733 | 30 (46) |
+| crossover + hpss + f0 | 0.615 | 0.013 | 0 (2) | 0.260 | 0.097 | 0.696 | 14 (37) |
+| template + hpss + f0 | 0.524 | 0.024 | -42 (-24) | 0.339 | 0.109 | 0.724 | 30 (46) |
+
+Without the 0.03 s hold (`--set PRESENCE_GATE_DELAY_S=0`) the crossover's kickF is 0.244 and the template's 0.321: their events come
+before the presence has risen to the kick and the gate throws them away, so these two stages need the hold (30 ms of
+latency on every gated kick) to win. HPSS reports 32 ms later and holds 0.608 without it. The template's -42 ms is a real
+residual: its seeded shape is not aligned to the kick onset, so its stamp is early (not tuned away).
+
+Real set advisory (`fredagain1.wav`, `fredagain2.wav`, house, 30 s windows, kicks per beat; the hub kick today is 0.46 to 0.78):
+crossover 0.00 to 0.07 (it was 0.00 to 0.22), hpss 0.04 to 0.54, template 0.00 to 0.73, f0 kicks none (it has none), no
+double fires except the template in one window (0.24). The corrected gate leaves the real-set picture of S7 unchanged for HPSS and
+the template and worse for the crossover, which is nearly silent on real house.
+
+### Does the S7 recommendation still hold?
+
+Partly. Shipping `crossover`, `hpss` and `f0` still wins on the generated held-out split over BassPresence alone (envCorr 0.70 to
+0.73 against 0.24; noteF 0.21 to 0.34 against 0.01; kickF 0.62 and 0.71 against 0.27), and the stages stay cheap. What changes:
+(1) the crossover's kick needs the presence hold (a 30 ms latency) or it ties the baseline (0.244 against 0.266), so the kick
+leads with `hpss` (0.71 held-out, 0.61 without the hold) and the crossover is the second opinion only with the hold; (2) the
+template, at 0.52 with the hold, is no longer clearly out and stays the spare-slot candidate with an alignment fix; (3) the crossover
+is nearly silent on the real house sets, so the K13 gate on tapped excerpts is more necessary, not less; (4) S8 must derive its
+delay compensation from the filters as listed above, and then measure the residual lag, rather than tune it for F.
+
+## Migration onto BassSource (S6a-d)
+
+Every reader that qualified now reads its bass through `useBassSource(<reader>)`, legacy-backed. At sync offset 0 each
+moved input is equal frame for frame to what the reader read before (an equivalence spec per reader drives the old and
+the new computation from the same fake hub and layers); with a sync offset the gate input now follows the render time
+like the rest (AC17, D24). The one intended change is the S5 presence weight on the bumps of cubes and bass-ink (D12),
+each behind a named constant (`CUBES_BASS_PRESENCE`, `BASS_INK_BASS_PRESENCE`).
+
+| Reader | Moved | Stays on the old path until the tracker flip (AC19) |
+|---|---|---|
+| cubes (S6b) | gate bump (`gateInput`, presence-weighted), Focused kick (`kickStrength`) and bassline (`bassEnv`) | the analyser's full-spectrum columns: per-bin band levels, not one bass value |
+| dancing-character (S6c) | `lowEnd`, `gateInput` (DANCER_BUMP not presence-weighted, K5); the scene no longer updates the hub itself | none |
+| bass-ink (S6a) | gate bump (`gateInput`, presence-weighted), Focused kick (`kickStrength`), Focused bass `max(bassEnv, layers.low)` | the private analyser's bass level and the `readBandLevels` bass band (not measured); the aurora is untouched |
+| trio-color-wave (S6d) | Focused bass sheet `max(bassEnv, kickStrength, layers.low)` | the sheet's own analyser bass bars (not measured) |
+| bandLevels (S6d) | none | the shared multi-band reader (own analyser, shared with bass-ink; not measured) |
+| RhythmStats (S6d) | none | it reads the tracker's kick band onset level, not `HubLayers.kick`, so hub-signal parity cannot hold |
+
+The own-analyser inputs were not compared offline in these slices; they move at the tracker flip (S9), where AC8's
+recordings measure them. C1a is frozen as of S6d (`docs/plans/bass-isolation-r3/contracts.md`).
+
