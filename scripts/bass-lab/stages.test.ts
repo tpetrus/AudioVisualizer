@@ -182,8 +182,9 @@ describe('lab run helpers', () => {
         expect(gated.kickTimes).toEqual([0.5]);
         expect(gated.noteTimes).toContain(0.5);
         expect(gated.env[10]).toBeCloseTo(1, 5);
-        // The notes go by the presence averaged over a second, so the envelope has only fallen below half a second after the drop.
-        expect(gated.env[199]).toBeLessThan(0.5);
+        // The notes go by the presence averaged over a second, so the envelope has only fallen a second after the drop.
+        // The average is 0.37 of the presence then, a weight of 0.74 at BASS_PRESENCE_FULL 0.5.
+        expect(gated.env[199]).toBeLessThan(0.8);
         expect(gateByPresence(run, new Float32Array(0), config).kickTimes).toHaveLength(2);
     });
 

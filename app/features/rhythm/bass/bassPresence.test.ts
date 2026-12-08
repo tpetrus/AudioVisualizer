@@ -34,6 +34,10 @@ const drums =
     (gain = 1, upperGain = 1) =>
     (t: number): [number, number] => [energy((t % 0.5 < 0.08 ? 0.05 : 0.01) * gain), energy(0.01 * gain * upperGain)];
 
+// Where the music starts: a frame off a burst, so the first (seeding) frame is the bed and not a burst the follower, slower
+// than the burst is short, would never reach again.
+const START = 0.1;
+
 describe('presenceWeight', () => {
     it('rises linearly from 0 to 1 at BASS_PRESENCE_FULL and stays there', () => {
         expect(presenceWeight(0)).toBe(0);
@@ -74,7 +78,8 @@ describe('BassPresence', () => {
     it('falls to 0 when the low end is gone and under the silence power', () => {
         const presence = new BassPresence();
         run(presence, 2, () => [energy(0.05), energy(0.01)]);
-        expect(run(presence, 1, () => [0, energy(0.01)], 0.5, 2)).toBe(0);
+        // The low end's follower takes a few time constants to fall under the silence power.
+        expect(run(presence, 3, () => [0, energy(0.01)], 2, 2)).toBe(0);
     });
 
     it('reads lower when the low end is quiet beside what plays above it', () => {
@@ -88,18 +93,18 @@ describe('BassPresence', () => {
 
     it('keeps the share of a bass line when only the upper bands get 6 dB louder: it does not rise and falls a little', () => {
         const presence = new BassPresence();
-        const before = run(presence, 8, drums(), 4);
-        const after = run(presence, 8, drums(1, 2), 3, 8);
+        const before = run(presence, 8, drums(), 4, START);
+        const after = run(presence, 8, drums(1, 2), 3, 8 + START);
         expect(after).toBeLessThanOrEqual(before * 1.02);
         expect(after).toBeGreaterThanOrEqual(before * 0.85);
     });
 
     it('is the same share at once and later when every band gets 6 dB louder', () => {
         const presence = new BassPresence();
-        const before = run(presence, 8, drums(), 4);
+        const before = run(presence, 8, drums(), 4, START);
         // The reference follows a louder strength at once, so the share of the same music is the same within a few percent.
-        const during = run(presence, 3, drums(2), 0, 8);
-        const after = run(presence, 5, drums(2), 0, 11);
+        const during = run(presence, 3, drums(2), 0, 8 + START);
+        const after = run(presence, 5, drums(2), 0, 11 + START);
         expect(Math.abs(during - before) / before).toBeLessThan(0.1);
         expect(Math.abs(after - before) / before).toBeLessThan(0.1);
     });

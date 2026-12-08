@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TimingSettings } from '~/features/audio/timingModel';
+import { BASS_PRESENCE_FULL } from '~/features/rhythm/bass/bassConfig';
 import { presenceWeight } from '~/features/rhythm/bass/bassPresence';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import { HUB_BAND_COUNT } from '~/features/rhythm/rhythmConfig';
@@ -57,24 +58,27 @@ function rig(presence: number, normalize = true) {
     return { hub, reader: new LayerReader({ hub, normalize }) };
 }
 
+// Half of a full presence, a weight of 0.5.
+const MID = BASS_PRESENCE_FULL / 2;
+
 describe('BassSource, the hub and the layers together', () => {
     it('feeds the kick layer the onset weighted by presenceWeight of a mid presence', () => {
-        const { hub, reader } = rig(0.4);
+        const { hub, reader } = rig(MID);
         const reference = new SalienceGate(LAYER_GATES.kick);
         let peak = 0;
         for (let i = 0; i < FRAMES; i++) {
             reader.update(frameTime(i));
             const kick = hub.snapshot.onsets.kick;
-            const input = kick.strength * Math.exp(-kick.sinceSeconds / ONSET_DECAY_TAU) * presenceWeight(0.4);
+            const input = kick.strength * Math.exp(-kick.sinceSeconds / ONSET_DECAY_TAU) * presenceWeight(MID);
             expect(reader.layers.kick).toBeCloseTo(reference.step(input, i === 0 ? 0 : 1 / FPS), 9);
             peak = Math.max(peak, reader.layers.kick);
         }
-        expect(presenceWeight(0.4)).toBeCloseTo(0.5, 6);
+        expect(presenceWeight(MID)).toBeCloseTo(0.5, 6);
         expect(peak).toBeGreaterThan(0);
     });
 
     it('reads the same weighted layers through BassSource', () => {
-        const { hub, reader } = rig(0.4);
+        const { hub, reader } = rig(MID);
         const bass = new BassSource(hub, reader, undefined);
         const tracker: BassTracker = {
             audioNow: () => 1,
@@ -91,7 +95,7 @@ describe('BassSource, the hub and the layers together', () => {
             bass.reader('cubes').read(frame, frameTime(i));
             expect(frame.kickStrength).toBe(reader.layers.kick);
             expect(frame.bassEnv).toBe(reader.layers.bassline);
-            expect(frame.presence).toBe(0.4);
+            expect(frame.presence).toBe(MID);
             onsets += frame.kickOnset;
         }
         expect(onsets).toBeGreaterThan(0);
