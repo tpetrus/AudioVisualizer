@@ -22,7 +22,6 @@ import {
     ROOM_TEXTURE_TILE,
     ROOM_TRUSS_COUNT,
     ROOM_TRUSS_PANELS,
-    ROOM_TUBE_LAYER,
     ROOM_TUBES_ENHANCED,
     ROOM_TUBES_STANDARD,
 } from './dancingCharacterConfig';
@@ -118,14 +117,14 @@ describe('BoilerRoom build', () => {
         expect(room.tubes).not.toBe(tubes);
     });
 
-    it('puts the tubes on the tube layer only, with their own unlit fog-free material', () => {
+    it('draws the tubes and halo on the default layer, with their own unlit fog-free material', () => {
         const { scene, room } = setup();
         room.setGlow('halo');
         const tubeMeshes = [room.tubes, ...meshes(scene).filter(isHalo)];
         expect(tubeMeshes).toHaveLength(2);
         for (const mesh of tubeMeshes) {
-            expect(mesh.layers.isEnabled(ROOM_TUBE_LAYER)).toBe(true);
-            expect(mesh.layers.isEnabled(0)).toBe(false);
+            // The camera only draws layer 0, so anywhere else they would be invisible.
+            expect(mesh.layers.isEnabled(0)).toBe(true);
         }
         expect(room.materials.tube.fog).toBe(false);
         expect(room.materials.halo?.fog).toBe(false);

@@ -101,8 +101,7 @@ export class BoilerRoom {
 
 - Draw calls added by the room: at most 6 in standard mode and at most 10 in enhanced mode (halo included).
   Planned: walls and ceiling shell (1), beams and pipes as one InstancedMesh (1), tubes (1), halo (1).
-- Tubes and halo are on ROOM_TUBE_LAYER only (`layers.set`). `DancingCharacterScene` enables that layer on the
-  camera; three's Reflector renders with its own camera on layer 0, so the mirror skips the tubes.
+- Tubes and halo are on the default layer, so the enhanced floor's mirror shows them (see the C2 revision below).
 - No room object casts shadows. Room objects take the scene fog except the tubes and halo (`fog: false`), so the far
   tubes stay colored in the haze.
 
@@ -138,8 +137,7 @@ class ClubSet {
 - `ClubSet` constructs, owns, updates (`setFloorY` and `update` forward) and disposes the BoilerRoom.
 - Background and fog become the room's haze: `CLUB_BACKGROUND` stays the haze color, the fog uses ROOM_FOG_NEAR and
   ROOM_FOG_FAR (CLUB_FOG_NEAR and CLUB_FOG_FAR are removed).
-- `DancingCharacterScene` calls `club.setReducedMotion(true)` next to `setFlashStrength` when `options.reducedMotion`,
-  and `camera.layers.enable(ROOM_TUBE_LAYER)` in its constructor.
+- `DancingCharacterScene` calls `club.setReducedMotion(true)` next to `setFlashStrength` when `options.reducedMotion`.
 - AC4's metric: the combined luminance is the instance-count-weighted mean of the Rec.709 luma
   (0.2126 r + 0.7152 g + 0.0722 b) of every floor tile and room tube instance color, ripple included. A large jump is a
   rise of more than FLASH_JUMP_THRESHOLD within one frame; at most CLUB_MAX_FLASHES_PER_SECOND in any 1 s window.
@@ -179,8 +177,8 @@ becomes a check that the halo does not visibly widen the flashing area.
 Measured while checking the halo: three r186's Reflector makes its camera with `camera.clone()`, which copies the main
 camera's layers, so ROOM_TUBE_LAYER does not keep the tubes out of the enhanced floor's reflection. The reflection of
 the LED walls on the glass floor reads as a real club, and the enhanced look stays at 49 to 50 draws per frame (limit
-56), so the tubes stay in the mirror. The "Reflector excludes the tube layer" clause of AC6 and C2 is withdrawn. A
-follow-up decides whether to drop the now unneeded layer.
+56), so the tubes stay in the mirror. The "Reflector excludes the tube layer" clause of AC6 and C2 is withdrawn. The
+layer did nothing, so ROOM_TUBE_LAYER was removed on 2026-12-08.
 
 ## D15 (2026-12-04, user feedback on the screenshots): sparser tubes, a warehouse, a textured floor
 
