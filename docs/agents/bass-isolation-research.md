@@ -521,3 +521,41 @@ each behind a named constant (`CUBES_BASS_PRESENCE`, `BASS_INK_BASS_PRESENCE`).
 The own-analyser inputs were not compared offline in these slices; they move at the tracker flip (S9), where AC8's
 recordings measure them. C1a is frozen as of S6d (`docs/plans/bass-isolation-r3/contracts.md`).
 
+## BassTracker live (S8b)
+
+The rhythm worklet now runs the `BassTracker` (S8a) on every mono block, before the extractor, and steps it once per
+extractor frame after the band detector. Its frame rides in the packed frame after the chroma: `FRAME_BASS_COUNT` 12 slots
+at `FRAME_BASS_OFFSET` (kick onset, kick strength, bass level, then 0; contract C1), and `FEATURE_MESSAGE_VERSION` is 3.
+The beat tracker never reads those slots (it reads each feature by its own offset), so its results are unchanged. The hub
+parses them into rings beside the band values and reveals them at the render time like the bands; the kick is counted when
+the frame arrives and the ring holds a cumulative count, so a render tick that skips frames (30 fps reveals three or four) still
+steps the count once per kick. `BassSource` has a `tracker` backing: `kickOnset` from that count (per view), `kickStrength`
+and `bassEnv` from the slots at the revealed frame (a kick's strength decays with a 0.12 s time constant, so the value at the
+revealed frame still holds most of the peak), and `presence`, `lowEnd` and `gateInput` as legacy. `gateInput` stays legacy in
+this slice by decision. Legacy is still the default for every reader and in production.
+
+How to switch (DEV build only): `?bass=tracker` for every reader, `?bass=cubes:tracker` or a comma list such as
+`?bass=cubes:tracker,bass-ink:tracker`, or the local-storage key `av.dev.bassSource`. `debug:viz` records each reader's
+backing in its `bassSource.<reader>` column and the tracker's `trackerKicks` and `trackerKickStrength` in the `bass` probe.
+
+What changes under `tracker`, from what each reader reads:
+
+| Reader | Reads | Changes under the switch |
+|---|---|---|
+| cubes | Focused: `bassEnv`, `kickStrength`; standard: `gateInput`, `presence` | Focused on: the bassline and kick inputs of the bars come from the tracker. Focused off: nothing |
+| bass-ink | Focused: `bassEnv`, `kickStrength`; standard: `gateInput`, `presence` | Focused on: the focused band levels and the layer kicks. Focused off: nothing |
+| trio-color-wave | Focused: `max(bassEnv, kickStrength, layers.low)` | Focused on: the bass sheet. Focused off: nothing |
+| dancing-character | `lowEnd`, `gateInput` | Nothing (the gate input stays legacy by decision) |
+
+Measured live (`debug:viz`, cubes, 60 fps, kicks within -70 to +130 ms of the taps; one recording per clip):
+
+| | fredagain1 recall / precision, median lag | fredagain2 |
+|---|---|---|
+| today's `kickStrength` | 37% / 92%, 15 ms | 65% / 67%, 39 ms |
+| tracker's kick count | 88% / 93%, 35 ms | 94% / 65%, 37 ms |
+
+Total JS goes from 402.1 to 404.6 kB (limit 405): the worklet bundles the tracker. D28 allows up to 405.5 for the core.
+
+No reader reads `kickOnset`, so the tracker's kick count is visible only in the telemetry for now. The standard-mode bumps use
+`gateInput` and so are expected not to change. The replay and the scorecard feed zeros in the bass slots, so their values do not
+change.

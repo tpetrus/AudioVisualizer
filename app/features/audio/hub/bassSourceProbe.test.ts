@@ -30,13 +30,23 @@ describe('BassSource telemetry probe', () => {
         expect(probe.register).toHaveBeenCalledTimes(1);
         const [name, columns, read] = probe.register.mock.calls[0];
         expect(name).toBe('bass');
-        expect(columns).toEqual(['presence', 'gateInput', 'kickStrength', 'bassEnv', 'lowEnd']);
+        expect(columns).toEqual([
+            'presence',
+            'gateInput',
+            'kickStrength',
+            'bassEnv',
+            'lowEnd',
+            'trackerKicks',
+            'trackerKickStrength',
+        ]);
         source.reader('cubes').read(createBassFrame());
-        const out = new Float32Array(5);
+        const out = new Float32Array(7);
         read(out);
         expect(out[0]).toBeCloseTo(0.6, 6);
         expect(out[2]).toBeCloseTo(0.3, 6);
         expect(out[3]).toBeCloseTo(0.4, 6);
+        expect(out[5]).toBe(0);
+        expect(out[6]).toBe(0);
         release();
         expect(probe.unregister).not.toHaveBeenCalled();
         second();

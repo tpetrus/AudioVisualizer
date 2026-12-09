@@ -6,6 +6,8 @@ import {
     MAGNITUDE_LOG_GAIN,
     MID_MAX_HZ,
     CHROMA_BINS,
+    FRAME_BASS_COUNT,
+    FRAME_BASS_OFFSET,
     FRAME_CHROMA_OFFSET,
     FRAME_ENERGY_OFFSET,
     FRAME_FLUX_OFFSET,
@@ -227,7 +229,9 @@ describe('OnsetExtractor logMagnitude', () => {
 
 describe('packFrame', () => {
     it('writes flux, energy, rms and chroma at the documented offsets', () => {
-        expect(FRAME_STRIDE).toBe(19);
+        expect(FRAME_STRIDE).toBe(31);
+        expect(FRAME_BASS_OFFSET).toBe(19);
+        expect(FRAME_BASS_COUNT).toBe(12);
         const frame: OnsetFrame = {
             flux: Float32Array.from([1, 2, 3]),
             energy: Float32Array.from([4, 5, 6]),

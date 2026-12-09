@@ -32,9 +32,6 @@ export interface BassSourceProvider {
 // 0.2 s of sync offset at up to 240 fps is 48 pairs; the rest is slack for a slow frame and a display delay.
 export const BASS_GATE_RING_CAPACITY = 128;
 
-// The backing 'tracker' asks for exists from S8; until then a request for it is served by the legacy backing.
-const TRACKER_AVAILABLE = false;
-
 // A selection of the DEV switch: one kind for every reader, or a kind per reader.
 export type BassSourceSelection = BassSourceKind | Readonly<Partial<Record<BassReaderId, BassSourceKind>>>;
 
@@ -105,8 +102,11 @@ function copyFrame(from: BassFrame, to: BassFrame): void {
     to.gateInput = from.gateInput;
 }
 
-// One reader's view. The kick onset is per view: each keeps the hub kick count it last saw, so a reader that skips frames
-// or reads at its own time still sees one onset per kick.
+// One reader's view. The kick onset is per view: each keeps the kick count it last saw (the hub's onset count for the legacy
+// backing, the BassTracker's cumulative count for the tracker backing), so a reader that skips frames or reads at its own
+// time still sees one onset per kick. With the tracker backing the view also takes the kick strength and the bass level from
+// the tracker; presence, low end and gate input stay the legacy values (S8b). Views of different kinds share one source and
+// each reads its own backing from the same computed frame.
 class BassSourceView implements BassSourceReader {
     private epoch = -1;
     private seq = -1;
@@ -132,12 +132,18 @@ class BassSourceView implements BassSourceReader {
             this.seq = -1;
         }
         if (this.seq !== source.frameSeq) {
-            const count = source.kickCount;
+            const count = this.activeKind === 'tracker' ? source.trackerKickCount : source.kickCount;
             this.onset = this.lastCount !== undefined && count > this.lastCount ? 1 : 0;
             this.lastCount = count;
             this.seq = source.frameSeq;
         }
         target.kickOnset = this.onset;
+        if (this.activeKind === 'tracker') {
+            // The value at the revealed frame is enough: it decays with a 0.12 s time constant, so a render tick that skipped
+            // frames still sees most of a kick's peak.
+            target.kickStrength = source.trackerKickStrength;
+            target.bassEnv = source.trackerBassEnv;
+        }
     }
 }
 
@@ -161,6 +167,10 @@ export class BassSource implements BassSourceProvider {
     public frameSeq = 0;
     public epoch = 0;
     public kickCount = 0;
+    // The BassTracker's values at the render time of the held frame (the hub's `trackerBass`).
+    public trackerKickCount = 0;
+    public trackerKickStrength = 0;
+    public trackerBassEnv = 0;
 
     public constructor(
         private readonly hub: AudioHubReader = audioHub,
@@ -172,7 +182,7 @@ export class BassSource implements BassSourceProvider {
         let view = this.views.get(id);
         if (!view) {
             const wanted = requestedKind(this.selection, id);
-            view = new BassSourceView(this, wanted === 'tracker' && !TRACKER_AVAILABLE ? 'legacy' : wanted);
+            view = new BassSourceView(this, wanted);
             this.views.set(id, view);
         }
         return view;
@@ -207,7 +217,7 @@ export class BassSource implements BassSourceProvider {
         if (!import.meta.env.DEV) return;
         this.unregisterProbe = registerTelemetryProbe(
             'bass',
-            ['presence', 'gateInput', 'kickStrength', 'bassEnv', 'lowEnd'],
+            ['presence', 'gateInput', 'kickStrength', 'bassEnv', 'lowEnd', 'trackerKicks', 'trackerKickStrength'],
             (out) => {
                 const frame = this.frame;
                 out[0] = frame.presence;
@@ -215,6 +225,8 @@ export class BassSource implements BassSourceProvider {
                 out[2] = frame.kickStrength;
                 out[3] = frame.bassEnv;
                 out[4] = frame.lowEnd;
+                out[5] = this.trackerKickCount;
+                out[6] = this.trackerKickStrength;
             },
         );
     }
@@ -256,6 +268,8 @@ export class BassSource implements BassSourceProvider {
         this.epoch++;
         this.boundSource = undefined;
         setRest(this.frame);
+        this.trackerKickStrength = 0;
+        this.trackerBassEnv = 0;
     }
 
     private compute(audioNow: number, time: number): void {
@@ -267,6 +281,9 @@ export class BassSource implements BassSourceProvider {
         const frame = this.frame;
 
         this.kickCount = snapshot.onsets.kick.count;
+        this.trackerKickCount = snapshot.trackerBass.kickCount;
+        this.trackerKickStrength = snapshot.trackerBass.kickStrength;
+        this.trackerBassEnv = snapshot.trackerBass.bassEnv;
         this.frameSeq++;
         frame.kickOnset = 0;
 

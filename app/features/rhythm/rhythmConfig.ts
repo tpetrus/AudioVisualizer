@@ -38,7 +38,17 @@ export const FRAME_FLUX_OFFSET = 0;
 export const FRAME_ENERGY_OFFSET = FRAME_FLUX_OFFSET + BAND_COUNT;
 export const FRAME_RMS_OFFSET = FRAME_ENERGY_OFFSET + BAND_COUNT;
 export const FRAME_CHROMA_OFFSET = FRAME_RMS_OFFSET + 1;
-export const FRAME_STRIDE = FRAME_CHROMA_OFFSET + CHROMA_BINS;
+export const FRAME_BASS_OFFSET = FRAME_CHROMA_OFFSET + CHROMA_BINS;
+// The bass part of the packed frame (contract C1 (full) of docs/plans/bass-isolation-r3): the BassTracker's slots, after the
+// chroma so every offset above is unchanged. The beat tracker reads the features by their own offsets and never these.
+export const FRAME_BASS_COUNT = 12;
+export const FRAME_STRIDE = FRAME_BASS_OFFSET + FRAME_BASS_COUNT;
+// The slots the tracker fills, as offsets inside the bass part. Slots 3 to 5 (note onset, pitch, confidence) stay 0: the
+// pitch tracker tried in S8a reported more notes where there was no bass than its bound allows and broke the CPU budget,
+// and no reader uses them (docs/agents/bass-isolation-research.md). 6 to 9 are reserved for the stretch work, 10 and 11 are spare.
+export const BASS_SLOT_KICK_ONSET = 0;
+export const BASS_SLOT_KICK_STRENGTH = 1;
+export const BASS_SLOT_ENV = 2;
 
 // ---- Hub bands and per-band onsets (contract C3, added beside the packed frame; the tracker does not read them) ----
 
