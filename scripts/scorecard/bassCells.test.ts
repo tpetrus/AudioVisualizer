@@ -17,6 +17,8 @@ const measure = (over: Partial<BassTrackMeasure> = {}): BassTrackMeasure => ({
         'legacyNormalized.kick': { 'bass.kickF': 0.92, 'bass.kickLeakPerBeat': 0.04 },
         'legacyNormalized.bassline': { 'bass.noteF': 0.1, 'bass.bassLeakPerBeat': 0.03, 'bass.envCorr': 0.5 },
         'legacyNormalized.bump': { 'bass.kickF': 0.5 },
+        'tracker.kick': { 'bass.kickF': 0.7, 'bass.kickLeakPerBeat': 0.02, 'bass.lagMedianMs': 30 },
+        'tracker.bassline': { 'bass.noteF': 0.6, 'bass.bassLeakPerBeat': 0.01, 'bass.envCorr': 0.4 },
     },
     ...over,
 });
@@ -26,9 +28,20 @@ const find = (cells: ReturnType<typeof bassCells>, metric: string, track: string
 
 describe('bassCells', () => {
     it('bumps the targets version and knows the bass metrics', () => {
-        expect(TARGETS_VERSION).toBe(13);
+        expect(TARGETS_VERSION).toBe(14);
         expect(directionOf('bass.kickF')).toBe('higher');
         expect(unitOf('bass.lagMedianMs')).toBe('ms');
+    });
+
+    it('scores the tracker pipelines by their roles', () => {
+        const cells = bassCells([measure()]);
+        expect(find(cells, 'bass.kickF', 'mix.wav', 'tracker.kick')).toMatchObject({
+            blocking: true,
+            status: 'fail',
+            value: 0.7,
+        });
+        expect(find(cells, 'bass.envCorr', 'mix.wav', 'tracker.bassline')).toMatchObject({ value: 0.4 });
+        expect(find(cells, 'bass.kickF', 'mix.wav', 'tracker.bassline')).toBeUndefined();
     });
 
     it('scores a generated track: blocking kick and leak cells, advisory the rest', () => {

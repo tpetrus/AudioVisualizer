@@ -73,6 +73,24 @@
   },
   {
     "metric": "bass.kickF",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:tracker.kick",
+    "value": 0.7142857142857143
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:tracker.kick",
+    "value": 0
+  },
+  {
+    "metric": "bass.bassLeakPerBeat",
+    "track": "bass-house-heldout-short.wav",
+    "visualizer": "bass:tracker.bassline",
+    "value": 0.11594352262186955
+  },
+  {
+    "metric": "bass.kickF",
     "track": "bass-dnb-heldout-short.wav",
     "visualizer": "bass:hubKick",
     "value": 0.06451612903225806
@@ -142,6 +160,24 @@
     "track": "bass-dnb-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
     "value": 0.038814852296736334
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:tracker.kick",
+    "value": 0.5542168674698795
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:tracker.kick",
+    "value": 0.019407426148368167
+  },
+  {
+    "metric": "bass.bassLeakPerBeat",
+    "track": "bass-dnb-heldout-short.wav",
+    "visualizer": "bass:tracker.bassline",
+    "value": 0.06871089098047221
   },
   {
     "metric": "bass.kickF",
@@ -217,6 +253,24 @@
   },
   {
     "metric": "bass.kickF",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:tracker.kick",
+    "value": 0.5245901639344263
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:tracker.kick",
+    "value": 0
+  },
+  {
+    "metric": "bass.bassLeakPerBeat",
+    "track": "bass-dubstep-heldout-short.wav",
+    "visualizer": "bass:tracker.bassline",
+    "value": 0.13105930870583304
+  },
+  {
+    "metric": "bass.kickF",
     "track": "bass-trap-heldout-short.wav",
     "visualizer": "bass:hubKick",
     "value": 0.19718309859154928
@@ -286,5 +340,23 @@
     "track": "bass-trap-heldout-short.wav",
     "visualizer": "bass:legacyNormalized.bump",
     "value": 0.05874865367668658
+  },
+  {
+    "metric": "bass.kickF",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:tracker.kick",
+    "value": 0.3793103448275862
+  },
+  {
+    "metric": "bass.kickLeakPerBeat",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:tracker.kick",
+    "value": 0
+  },
+  {
+    "metric": "bass.bassLeakPerBeat",
+    "track": "bass-trap-heldout-short.wav",
+    "visualizer": "bass:tracker.bassline",
+    "value": 0.1927246446639364
   }
 ]

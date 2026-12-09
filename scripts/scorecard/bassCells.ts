@@ -65,6 +65,13 @@ export function measureBassTrack(track: string, label: BassSidecar, recording: B
             envelope: recording.normalized.bump,
             hz: RENDER_HZ,
         },
+        // The tracker's events are stamped at the frame that reports them, never back-dated (contract C1).
+        'tracker.kick': { events: recording.tracker.kickReports, hz: recording.tracker.hz },
+        'tracker.bassline': {
+            events: envelopeEvents(recording.tracker.env, recording.tracker.hz),
+            envelope: recording.tracker.env,
+            hz: recording.tracker.hz,
+        },
     };
     const figures = {} as Record<BassPipeline, BassFigures>;
     for (const pipeline of BASS_PIPELINES) figures[pipeline] = measureBassPipeline(pipeline, signals[pipeline], label);

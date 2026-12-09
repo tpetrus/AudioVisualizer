@@ -11,7 +11,14 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { BandOnsets } from '../app/features/rhythm/bandOnsets';
 import { OnsetExtractor, packFrame } from '../app/features/rhythm/onsetExtractor';
-import { BATCH_FRAMES, FEATURE_ONSET_BAND_COUNT, FFT_SIZE, FRAME_STRIDE } from '../app/features/rhythm/rhythmConfig';
+import { BassTracker } from '../app/features/rhythm/bass/bassTracker';
+import {
+    BATCH_FRAMES,
+    FEATURE_ONSET_BAND_COUNT,
+    FFT_SIZE,
+    FRAME_STRIDE,
+    HUB_BAND_COUNT,
+} from '../app/features/rhythm/rhythmConfig';
 import { loadWithOverrides } from './rhythm-tools/ablatePlugin';
 import {
     BENCH_USAGE,
@@ -212,6 +219,7 @@ async function main(): Promise<void> {
             }
             output.push(...formatBench(summarizeBench(results), options.base, options.runs, mode.label), '');
         }
+        output.push(...benchBassTracker(dir, options.tracks, options.runs));
         output.push(kickNote(typeof new base.RhythmAnalyzer(100).pushKicks === 'function'));
         console.log(output.join('\n'));
         rmSync(baseDirectory, { recursive: true, force: true });
@@ -219,6 +227,59 @@ async function main(): Promise<void> {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
     }
+}
+
+// The BassTracker's cost against today's worklet frame analysis (slice S8a): per extractor frame, the extractor and the band
+// detector (what the worklet runs per block today) against the same plus the tracker's `push` per block and `step` per
+// frame. The budget is 1.5x in total. The median of `runs` timed passes per track, warm, interleaved.
+function benchBassTracker(dir: string, names: readonly string[], runs: number): string[] {
+    const lines = ['BassTracker cost per extractor frame (ns), today = extractor + band detector', ''];
+    lines.push('| track | today | today + tracker | ratio |', '| --- | --- | --- | --- |');
+    const ratios: number[] = [];
+    for (const name of names) {
+        const wav = readWav(readFileSync(join(dir, name)));
+        const audio = applyAgc(wav.samples, wav.sampleRate);
+        const pass = (withTracker: boolean): number => {
+            const extractor = new OnsetExtractor(wav.sampleRate);
+            const bandOnsets = new BandOnsets(wav.sampleRate, extractor.frameRate);
+            const tracker = new BassTracker(wav.sampleRate, extractor.frameRate, {}, 128);
+            let frames = 0;
+            const started = process.hrtime.bigint();
+            for (let offset = 0; offset < audio.length; offset += 128) {
+                const block = audio.subarray(offset, Math.min(audio.length, offset + 128));
+                if (withTracker) tracker.push(block);
+                extractor.push(block, (frame) => {
+                    frames++;
+                    bandOnsets.push(frame, (frame.endSample - FFT_SIZE / 2) / wav.sampleRate, () => {});
+                    if (withTracker) tracker.step(bandOnsets.energy, 0, HUB_BAND_COUNT, frames / extractor.frameRate);
+                });
+            }
+            return nsPerFrame(Number(process.hrtime.bigint() - started), frames);
+        };
+        pass(false);
+        pass(true);
+        const today: number[] = [];
+        const both: number[] = [];
+        for (let run = 0; run < runs; run++) {
+            if (run % 2 === 0) {
+                today.push(pass(false));
+                both.push(pass(true));
+            } else {
+                both.push(pass(true));
+                today.push(pass(false));
+            }
+        }
+        const mid = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
+        const ratio = mid(both) / mid(today);
+        ratios.push(ratio);
+        lines.push(`| ${name} | ${mid(today).toFixed(0)} | ${mid(both).toFixed(0)} | ${ratio.toFixed(2)} |`);
+    }
+    lines.push(
+        '',
+        `Median ratio ${[...ratios].sort((a, b) => a - b)[ratios.length >> 1].toFixed(2)} (budget 1.5).`,
+        '',
+    );
+    return lines;
 }
 
 void main();
