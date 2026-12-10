@@ -1,5 +1,6 @@
 import {
     BASS_PRESENCE_EXPONENT,
+    BASS_PRESENCE_LOW_BAND_COUNT,
     BASS_PRESENCE_FULL,
     BASS_PRESENCE_LOW_TAU_S,
     BASS_PRESENCE_MAX_STEP_S,
@@ -83,5 +84,40 @@ export class BassPresence {
         const value = this.low < BASS_PRESENCE_SILENCE_POWER ? 0 : Math.min(1, strength / this.reference);
         this.value = Number.isFinite(value) ? value : 0;
         return this.value;
+    }
+}
+
+const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
+
+// BassPresence stepped from a frame's band energies: the loudest of the first BASS_PRESENCE_LOW_BAND_COUNT bands against
+// the loudest of the rest, with the time step taken from the frame times. The hub and the BassTracker share it, so the
+// two read one presence from the same frames.
+export class BandPresence {
+    public readonly presence = new BassPresence();
+    // The step, in seconds, the last `step` integrated (0 for the first frame or one that is not newer).
+    public lastDt = 0;
+    private lastTime = -Infinity;
+
+    public reset(): void {
+        this.presence.reset();
+        this.lastTime = -Infinity;
+        this.lastDt = 0;
+    }
+
+    public step(energy: ArrayLike<number>, offset: number, bandCount: number, time: number): number {
+        let low = 0;
+        let upper = 0;
+        for (let b = 0; b < bandCount; b++) {
+            const value = finiteOrZero(energy[offset + b]);
+            if (b < BASS_PRESENCE_LOW_BAND_COUNT) {
+                if (value > low) low = value;
+            } else if (value > upper) {
+                upper = value;
+            }
+        }
+        const dt = time - this.lastTime;
+        if (time > this.lastTime) this.lastTime = time;
+        this.lastDt = dt > 0 && dt < Infinity ? dt : 0;
+        return this.presence.step(low, upper, this.lastDt);
     }
 }

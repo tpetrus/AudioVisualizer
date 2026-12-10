@@ -5,8 +5,7 @@ import {
     HUB_BAND_COUNT,
     METER_VISUAL_CONFIDENCE,
 } from '~/features/rhythm/rhythmConfig';
-import { BASS_PRESENCE_LOW_BAND_COUNT } from '~/features/rhythm/bass/bassConfig';
-import { BassPresence } from '~/features/rhythm/bass/bassPresence';
+import { BandPresence } from '~/features/rhythm/bass/bassPresence';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import { FEATURE_MESSAGE_VERSION, type FeatureBatch, type FeatureListener } from '~/features/rhythm/types';
 import { GateBassTap, type GateBassLevel } from './gateBassTap';
@@ -54,9 +53,8 @@ export class AudioHub implements AudioHubReader, FeatureListener {
     private readonly frameLowEnd = new Float32Array(HUB_FRAME_CAPACITY);
     // The bass's share of the music (BassPresence) of each held frame, from the frame's unscaled band energies.
     private readonly framePresence = new Float32Array(HUB_FRAME_CAPACITY);
-    private readonly presence = new BassPresence();
+    private readonly presence = new BandPresence();
     // The time of the newest frame the presence followed; only a forward step moves it, like the peaks' clock.
-    private presenceTime = -Infinity;
     private frameStart = 0;
     private frameCount = 0;
     // Running peak per band, in the frames' energy units, and the frame time it was last decayed to.
@@ -200,7 +198,6 @@ export class AudioHub implements AudioHubReader, FeatureListener {
         this.peaks.fill(0);
         this.peakTime = -Infinity;
         this.presence.reset();
-        this.presenceTime = -Infinity;
         this.pendingCount = 0;
         this.snapshot.bands.fill(0);
         this.snapshot.bassPresence = 0;
@@ -287,21 +284,7 @@ export class AudioHub implements AudioHubReader, FeatureListener {
     // The bass's share of the music at this frame: the loudest low band over the loudest upper band, before the hub scales
     // any of them (a scaled band would hide exactly the level difference the share is made of).
     private stepPresence(time: number, energy: Float32Array, offset: number): number {
-        let low = 0;
-        let upper = 0;
-        for (let b = 0; b < HUB_BAND_COUNT; b++) {
-            const value = finiteOrZero(energy[offset + b]);
-            if (b < BASS_PRESENCE_LOW_BAND_COUNT) {
-                if (value > low) low = value;
-            } else if (value > upper) {
-                upper = value;
-            }
-        }
-        const dt = time - this.presenceTime;
-        if (time > this.presenceTime) {
-            this.presenceTime = time;
-        }
-        return this.presence.step(low, upper, dt > 0 && dt < Infinity ? dt : 0);
+        return this.presence.step(energy, offset, HUB_BAND_COUNT, time);
     }
 
     private pushOnset(kind: number, time: number, strength: number): void {
