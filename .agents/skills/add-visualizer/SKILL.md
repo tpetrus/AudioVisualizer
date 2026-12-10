@@ -46,6 +46,10 @@ public/visualization-images/<kebab-name>.png   landing thumbnail source, plus it
    for it with `useAnalyser(settings)` (see `cubes/cubesAnalyser.ts`) and use it for that only. Leave out `analyser`
    below if the hub is all you need. `cubes/` is the reference: its columns read its own analyser and its bass flash
    and downbeat accent read the hub (`bassBump.ts` turns the hub's low end into a time-based pulse).
+   For the kick and the bassline, call `useBassSource('<reader id>')` (add the id to `BASS_READERS` in
+   `app/features/audio/hub/bassTypes.ts`) and `read` a preallocated `BassFrame` once per frame: `kickOnset`, `kickStrength`
+   and `bassEnv` come from the BassTracker, `presence`, `lowEnd` and `gateInput` from the hub, all at the render time
+   (`cubes/useCubesScene.ts` shows the pattern).
 
 3. **Scene content**: put maths in pure functions that write into `out` buffers, and anything creating geometry,
    materials or audio nodes in a class with `update(...)` and `dispose()`. Preallocate everything `update` touches.

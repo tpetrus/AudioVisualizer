@@ -626,3 +626,37 @@ plan's "F at most 0.02 below" is met only within that spread; the kick-absent fi
 (cubes, house). On fredagain1 the one kick-absent span holds the same single fire for every run. These are the kicks
 the visuals react to, not a measure of how they look; the review above is that.
 
+## Results and what is next (S10)
+
+S10 retired the legacy kick and bassline backing: `BassSource` reads the kick, its strength and the bass level only from
+the BassTracker, and its DEV switch (`?bass=`, `av.dev.bassSource`), the per-reader `bassSource.<reader>` telemetry column,
+`debug:viz --bass` and the e2e check that the switch did not ship are gone. Not moved to `scripts/`, by decision: the hub
+layers' `kick` and `bassline` still feed the layers' other readers (`dominant`, the Focused snare and hats), and
+presence, low end and the gate input (`BassPulse`) are hub signals the readers still use, not the retired detectors. The
+scorecard's `hubKick` and `hubBassline` pipelines keep measuring them offline as the reference.
+
+**Before and after, per genre** (generated held-out mixes, offline scorecard at the live report time; kickF within 50 ms,
+leak per beat on the absent spans, bound 0.1; envCorr against the generated bass envelope):
+
+| Genre | kickF legacy / tracker | kick leak legacy / tracker | bass leak legacy / tracker | envCorr legacy / tracker |
+|---|---|---|---|---|
+| drum-and-bass | 0.07 / **0.58** | 0.84 / **0** | 0.099 / **0.054** | -0.17 / **0.80** |
+| dubstep | 0.13 / **0.54** | 1.15 / **0.016** | 0.085 / 0.097 | -0.15 / **0.83** |
+| house | 0.07 / **0.76** | 1.45 / **0** | 0.183 / **0.055** | -0.12 / **0.63** |
+| trap | 0.26 / **0.53** | 1.06 / **0** | 0.226 / **0.082** | -0.16 / **0.84** |
+
+On Trevor's tapped sets, live: 88% and 94% of the kicks against 37% and 65% (S8b). Trevor preferred the tracker side by
+side (S9). Every bass leak cell is under its bound; dubstep's rose from 0.085 to 0.097, still under it.
+
+**Stretch slices: not started.** Kick prediction (C1 slots 6 and 7), sections (8 and 9) and bass pitch (3 to 5) stay 0; the
+plan's goal is met without them.
+
+**Next work, in order of value:**
+- Kick precision: about a third of the tracker's kicks on fredagain2 and the generated drum-and-bass, dubstep and trap
+  mixes are not labelled kicks (precision 50 to 65%).
+- The kick hold delays a bass note that starts on a kick (dubstep and trap held-out lag 90 to 180 ms and 70 to 160 ms);
+  check on real 808-heavy sets.
+- More tapped real clips, so a choice can be checked on material nothing was tuned on.
+- The dancer's gate input on the tracker (needs a `sweep:gate` retune; today it is the hub's `BassPulse`).
+- Bundle headroom: 404.8 of 405 kB.
+

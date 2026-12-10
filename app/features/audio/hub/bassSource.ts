@@ -3,21 +3,14 @@ import { bassReadTime, TimeRing, type TimingSettings } from '~/features/audio/ti
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import { audioHub } from './audioHub';
 import { hubLowEnd } from './bassBump';
-import {
-    BASS_READERS,
-    createBassFrame,
-    type BassFrame,
-    type BassReaderId,
-    type BassSourceKind,
-    type BassSourceReader,
-} from './bassTypes';
+import { createBassFrame, type BassFrame, type BassReaderId, type BassSourceReader } from './bassTypes';
 import { audioHubLayers } from './layers/layerReader';
 import type { AudioHubLayersReader } from './layers/types';
 import type { AudioHubReader } from './types';
 
-// Contract C5 over the legacy signals only (slice S1): the hub's kick onsets, the layers' kick and bassline, the hub's
-// bass presence (S5; it was the layers' low until then), the hub's sub and kick bands and the gate-input bass. No reader uses it yet; it exists so readers can move to one seam
-// before any new analysis is built behind it.
+// Contract C5: the one seam for bass readers. The kick, its strength and the bass level come from the BassTracker the
+// worklet runs (S8, the default since S9; the legacy kick and bassline backing was retired in S10); presence, low end and
+// the gate input from the hub's own signals (its bass presence, its sub and kick bands and the gate-input bass).
 
 // The part of the rhythm tracker BassSource needs.
 export type BassTracker = Pick<RhythmTracker, 'audioNow' | 'fillTiming' | 'getSource'>;
@@ -31,62 +24,6 @@ export interface BassSourceProvider {
 
 // 0.2 s of sync offset at up to 240 fps is 48 pairs; the rest is slack for a slow frame and a display delay.
 export const BASS_GATE_RING_CAPACITY = 128;
-
-// A selection of the DEV switch: one kind for every reader, or a kind per reader.
-export type BassSourceSelection = BassSourceKind | Readonly<Partial<Record<BassReaderId, BassSourceKind>>>;
-
-const isKind = (value: string): value is BassSourceKind => value === 'legacy' || value === 'tracker';
-const isReader = (value: string): value is BassReaderId => (BASS_READERS as readonly string[]).includes(value);
-
-// `legacy` or `tracker` for every reader, or a comma list of `<reader>:<kind>` pairs. Anything not understood is left
-// out, so a typo in a DEV switch never breaks the page.
-export function parseBassSelection(text: string | null | undefined): BassSourceSelection | undefined {
-    const value = text?.trim();
-    if (!value) {
-        return undefined;
-    }
-    if (isKind(value)) {
-        return value;
-    }
-    const picked: Partial<Record<BassReaderId, BassSourceKind>> = {};
-    let any = false;
-    for (const pair of value.split(',')) {
-        const [reader, kind] = pair.split(':').map((part) => part.trim());
-        if (reader && kind && isReader(reader) && isKind(kind)) {
-            picked[reader] = kind;
-            any = true;
-        }
-    }
-    return any ? picked : undefined;
-}
-
-// What every reader reads when the DEV switch says nothing, and in production (S9 of docs/plans/bass-isolation-r3): the
-// BassTracker, which Trevor preferred side by side on real sets. `?bass=legacy` brings the legacy signals back in DEV
-// until S10 retires them. The tracker backing still serves presence, low end and gate input from the legacy signals.
-export const DEFAULT_BASS_SOURCE_KIND: BassSourceKind = 'tracker';
-
-// The kind asked for `id` by the selection, DEFAULT_BASS_SOURCE_KIND when it says nothing.
-export function requestedKind(selection: BassSourceSelection | undefined, id: BassReaderId): BassSourceKind {
-    if (selection === undefined) {
-        return DEFAULT_BASS_SOURCE_KIND;
-    }
-    return typeof selection === 'string' ? selection : (selection[id] ?? DEFAULT_BASS_SOURCE_KIND);
-}
-
-// The DEV switch (D16): the `bass` query parameter, else the local-storage key. The key strings live only inside the
-// DEV branch, so the production build drops them with it (an e2e check reads the built files).
-export function readDevBassSelection(): BassSourceSelection | undefined {
-    if (import.meta.env.DEV) {
-        try {
-            const fromQuery = new URLSearchParams(window.location.search).get('bass');
-            return parseBassSelection(fromQuery ?? window.localStorage.getItem('av.dev.bassSource'));
-        } catch {
-            // Storage can be blocked; the switch is a convenience, not a requirement.
-            return undefined;
-        }
-    }
-    return undefined;
-}
 
 // The BassFrame a reader sees with no source.
 function setRest(frame: BassFrame): void {
@@ -107,21 +44,15 @@ function copyFrame(from: BassFrame, to: BassFrame): void {
     to.gateInput = from.gateInput;
 }
 
-// One reader's view. The kick onset is per view: each keeps the kick count it last saw (the hub's onset count for the legacy
-// backing, the BassTracker's cumulative count for the tracker backing), so a reader that skips frames or reads at its own
-// time still sees one onset per kick. With the tracker backing the view also takes the kick strength and the bass level from
-// the tracker; presence, low end and gate input stay the legacy values (S8b). Views of different kinds share one source and
-// each reads its own backing from the same computed frame.
+// One reader's view. The kick onset is per view: each keeps the tracker's cumulative kick count it last saw, so a reader
+// that skips frames or reads at its own time still sees one onset per kick.
 class BassSourceView implements BassSourceReader {
     private epoch = -1;
     private seq = -1;
     private lastCount: number | undefined;
     private onset = 0;
 
-    public constructor(
-        private readonly source: BassSource,
-        public readonly activeKind: BassSourceKind,
-    ) {}
+    public constructor(private readonly source: BassSource) {}
 
     public read(target: BassFrame, audioNow?: number): void {
         const source = this.source;
@@ -137,7 +68,7 @@ class BassSourceView implements BassSourceReader {
             this.seq = -1;
         }
         if (this.seq !== source.frameSeq) {
-            const count = this.activeKind === 'tracker' ? source.trackerKickCount : source.kickCount;
+            const count = source.kickCount;
             this.onset = this.lastCount !== undefined && count > this.lastCount ? 1 : 0;
             // The count the view keeps never goes down: when the render time steps back over a kick (a larger sync offset)
             // the revealed count drops, and taking it would report that kick again once the time moves on.
@@ -145,16 +76,10 @@ class BassSourceView implements BassSourceReader {
             this.seq = source.frameSeq;
         }
         target.kickOnset = this.onset;
-        if (this.activeKind === 'tracker') {
-            // The value at the revealed frame is enough: it decays with a 0.12 s time constant, so a render tick that skipped
-            // frames still sees most of a kick's peak.
-            target.kickStrength = source.trackerKickStrength;
-            target.bassEnv = source.trackerBassEnv;
-        }
     }
 }
 
-// The one shared bass source. It computes the legacy frame once per render time and hands copies to its readers, so
+// The one shared bass source. It computes the frame once per render time and hands copies to its readers, so
 // any number of readers may read each frame and all see the same values.
 export class BassSource implements BassSourceProvider {
     private readonly frame = createBassFrame();
@@ -169,27 +94,21 @@ export class BassSource implements BassSourceProvider {
     // The audio time and render time the held frame was computed at; NaN before the first and after a reset.
     private frameAudioNow = Number.NaN;
     private frameRenderTime = Number.NaN;
-    // What the views compare: which computed frame this is, which run since a reset, and the hub's kick count then. A
-    // view's first read after a reset reports no onset for the kicks that came before it.
+    // What the views compare: which computed frame this is, which run since a reset, and the BassTracker's cumulative kick
+    // count then (the hub's `trackerBass`). A view's first read after a reset reports no onset for the kicks before it.
     public frameSeq = 0;
     public epoch = 0;
     public kickCount = 0;
-    // The BassTracker's values at the render time of the held frame (the hub's `trackerBass`).
-    public trackerKickCount = 0;
-    public trackerKickStrength = 0;
-    public trackerBassEnv = 0;
 
     public constructor(
         private readonly hub: AudioHubReader = audioHub,
         private readonly layerReader: AudioHubLayersReader = audioHubLayers,
-        private readonly selection: BassSourceSelection | undefined = readDevBassSelection(),
     ) {}
 
     public reader(id: BassReaderId): BassSourceReader {
         let view = this.views.get(id);
         if (!view) {
-            const wanted = requestedKind(this.selection, id);
-            view = new BassSourceView(this, wanted);
+            view = new BassSourceView(this);
             this.views.set(id, view);
         }
         return view;
@@ -218,13 +137,12 @@ export class BassSource implements BassSourceProvider {
         };
     }
 
-    // DEV: one row of the held frame for debug:viz, while anyone holds the source (the per-reader 'bassSource' probe says
-    // which backing each reader uses).
+    // DEV: one row of the held frame for debug:viz, while anyone holds the source.
     private registerProbe(): void {
         if (!import.meta.env.DEV) return;
         this.unregisterProbe = registerTelemetryProbe(
             'bass',
-            ['presence', 'gateInput', 'kickStrength', 'bassEnv', 'lowEnd', 'trackerKicks', 'trackerKickStrength'],
+            ['presence', 'gateInput', 'kickStrength', 'bassEnv', 'lowEnd', 'kicks'],
             (out) => {
                 const frame = this.frame;
                 out[0] = frame.presence;
@@ -232,8 +150,7 @@ export class BassSource implements BassSourceProvider {
                 out[2] = frame.kickStrength;
                 out[3] = frame.bassEnv;
                 out[4] = frame.lowEnd;
-                out[5] = this.trackerKickCount;
-                out[6] = this.trackerKickStrength;
+                out[5] = this.kickCount;
             },
         );
     }
@@ -275,27 +192,23 @@ export class BassSource implements BassSourceProvider {
         this.epoch++;
         this.boundSource = undefined;
         setRest(this.frame);
-        this.trackerKickStrength = 0;
-        this.trackerBassEnv = 0;
     }
 
     private compute(audioNow: number, time: number): void {
-        // The layers update the hub at the render time first, so the snapshot, the layers and the onset counts all
-        // describe `time`.
+        // The layers update the hub at the render time first (other readers of the layers share that update), so the
+        // snapshot describes `time`.
         this.layerReader.update(time);
         const snapshot = this.hub.snapshot;
-        const layers = this.layerReader.layers;
         const frame = this.frame;
 
-        this.kickCount = snapshot.onsets.kick.count;
-        this.trackerKickCount = snapshot.trackerBass.kickCount;
-        this.trackerKickStrength = snapshot.trackerBass.kickStrength;
-        this.trackerBassEnv = snapshot.trackerBass.bassEnv;
+        this.kickCount = snapshot.trackerBass.kickCount;
         this.frameSeq++;
         frame.kickOnset = 0;
 
-        frame.kickStrength = layers.kick;
-        frame.bassEnv = layers.bassline;
+        // The value at the revealed frame is enough: a kick's strength decays with a 0.12 s time constant, so a render tick
+        // that skipped frames still sees most of its peak.
+        frame.kickStrength = snapshot.trackerBass.kickStrength;
+        frame.bassEnv = snapshot.trackerBass.bassEnv;
         frame.presence = snapshot.bassPresence;
         frame.lowEnd = hubLowEnd(snapshot.bands);
 
