@@ -12,6 +12,9 @@ export const BASS_PIPELINES = [
     'legacyNormalized.kick',
     'legacyNormalized.bassline',
     'legacyNormalized.bump',
+    // The BassTracker (S8a): its kick events and its bass notes and envelope, each at the frame that reports it.
+    'tracker.kick',
+    'tracker.bassline',
 ] as const;
 export type BassPipeline = (typeof BASS_PIPELINES)[number];
 
@@ -31,6 +34,8 @@ export const BASS_PIPELINE_ROLE: Readonly<Record<BassPipeline, BassRole>> = {
     'legacyNormalized.kick': 'kick',
     'legacyNormalized.bassline': 'bassline',
     'legacyNormalized.bump': 'kick',
+    'tracker.kick': 'kick',
+    'tracker.bassline': 'bassline',
 };
 
 // How far from a label an event may be to count as its match, in ms: exact generated labels, then tapped ones, which

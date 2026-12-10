@@ -33,6 +33,29 @@ The types and their comments are in `app/features/audio/hub/bassTypes.ts`; that 
   `bassNoteOnset`, `bassPitchHz`, `bassConfidence`, reserved `nextKickDeltaMs`, `predictedKickValid`, `section`,
   `sectionAgeBeats` and two spare slots, all 0 until filled, under one `FEATURE_MESSAGE_VERSION` 2 to 3 bump.
 
+## C1 (full): the bass part of the packed frame
+
+**Status: frozen before S8.** Appended to the packed frame after the chroma, so every existing offset is unchanged.
+`FRAME_BASS_OFFSET = FRAME_CHROMA_OFFSET + CHROMA_BINS`, `FRAME_BASS_COUNT = 12`,
+`FRAME_STRIDE = FRAME_BASS_OFFSET + FRAME_BASS_COUNT`, `FEATURE_MESSAGE_VERSION` 2 to 3. Slots, in order:
+
+| Slot | Field | Meaning |
+|---|---|---|
+| 0 | `kickOnset` | 1 on the frame where the tracker reports a kick, else 0 |
+| 1 | `kickStrength` | 0..1, set by a kick and decaying |
+| 2 | `bassEnv` | 0..1, the bassline level |
+| 3 | `bassNoteOnset` | 1 on the frame of a bass note, else 0 |
+| 4 | `bassPitchHz` | 0 when unvoiced |
+| 5 | `bassConfidence` | 0..1 |
+| 6 to 9 | `nextKickDeltaMs`, `predictedKickValid`, `section`, `sectionAgeBeats` | reserved for stretch, 0 |
+| 10, 11 | `spare0`, `spare1` | 0 |
+
+- `presence`, `lowEnd` and `gateInput` stay hub-side, as in C1a; the worklet does not send them.
+- An event is visible on the frame that reports it, never back-dated: live, a reader cannot see it sooner. Lag is
+  measured on that report time, not on a delay-compensated stamp.
+- S8 lands as two PRs: S8a (`BassTracker`, the scorecard's `tracker` pipeline, the bench; no layout change) and S8b (this
+  layout, the worklet, the hub parser, the tracker-backed `BassSource`; `legacy` stays the default until S9).
+
 ## C2 `.bass.json`
 
 The shape is `scripts/ground-truth/bassSidecarTypes.ts`. The writer (S2) is byte-stable: keys in the order of the
