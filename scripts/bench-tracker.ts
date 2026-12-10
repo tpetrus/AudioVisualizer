@@ -125,17 +125,36 @@ function extractFrames(name: string, path: string): TrackFrames {
     return { name, frames, count: chunks.length, frameRate: extractor.frameRate, batches };
 }
 
+// The track's frames laid out at `stride` values per frame; the feature part is a prefix of the working tree's frame.
+const repacked = new Map<string, Float32Array>();
+function framesAtStride(track: TrackFrames, stride: number): Float32Array {
+    if (stride === FRAME_STRIDE) return track.frames;
+    const key = `${track.name}:${String(stride)}`;
+    let frames = repacked.get(key);
+    if (!frames) {
+        frames = new Float32Array(track.count * stride);
+        for (let i = 0; i < track.count; i++) {
+            frames.set(track.frames.subarray(i * FRAME_STRIDE, i * FRAME_STRIDE + stride), i * stride);
+        }
+        repacked.set(key, frames);
+    }
+    return frames;
+}
+
 // One timed pass over a track's frames with a fresh tracker. With `kicks` every batch's events go in before its frames
 // when the tracker takes them (a base ref from before the kick input has no pushKicks); the loop covers the whole
 // batches only then, and the result is per frame of those.
 function timeRun(module: TrackerModule, track: TrackFrames, kicks: boolean): number {
+    // The base ref may pack fewer values per frame (the bass slots came after it); its analyzer reads the same features.
+    const stride = module.FRAME_STRIDE;
+    const frames = framesAtStride(track, stride);
     const tracker = new module.RhythmAnalyzer(track.frameRate);
     const pushKicks = kicks ? tracker.pushKicks : undefined;
     const started = process.hrtime.bigint();
     if (!kicks) {
         for (let i = 0; i < track.count; i++) {
             const time = i / track.frameRate;
-            tracker.pushFrame(time, track.frames, i * FRAME_STRIDE);
+            tracker.pushFrame(time, frames, i * stride);
             tracker.updatePhase(time);
         }
         return nsPerFrame(Number(process.hrtime.bigint() - started), track.count);
@@ -147,7 +166,7 @@ function timeRun(module: TrackerModule, track: TrackFrames, kicks: boolean): num
         for (let j = 0; j < BATCH_FRAMES; j++) {
             const i = b * BATCH_FRAMES + j;
             const time = i / track.frameRate;
-            tracker.pushFrame(time, track.frames, i * FRAME_STRIDE);
+            tracker.pushFrame(time, frames, i * stride);
             tracker.updatePhase(time);
         }
     }
@@ -179,7 +198,7 @@ async function main(): Promise<void> {
         const baseDirectory = extractBase(options.base);
         const base = await load(baseDirectory);
         const branch = await load(resolve('.'));
-        if (base.FRAME_STRIDE !== branch.FRAME_STRIDE || base.FRAME_STRIDE !== FRAME_STRIDE) {
+        if (branch.FRAME_STRIDE !== FRAME_STRIDE || base.FRAME_STRIDE > FRAME_STRIDE) {
             throw new Error(
                 `The frame layout of ${options.base} differs from the working tree's, so shared frames do not fit`,
             );

@@ -73,8 +73,9 @@ export interface FrameBatch {
 }
 
 // Version of the message the worklet posts. Version 1 was a bare FrameBatch; version 2 adds the fields of
-// FeatureBatch beside the packed frames, which are unchanged.
-export const FEATURE_MESSAGE_VERSION = 2;
+// FeatureBatch beside the packed frames, which are unchanged; version 3 appends the bass slots (FRAME_BASS_COUNT) to
+// every packed frame, so the stride grows and the earlier offsets stay.
+export const FEATURE_MESSAGE_VERSION = 3;
 
 // Contract C3: the message the worklet posts. The packed frames are exactly a FrameBatch, so the tracker can keep
 // reading `time0`, `count` and `frames` as before; the rest is for the analysis hub and the offline evaluation. All

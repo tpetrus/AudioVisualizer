@@ -86,6 +86,12 @@ export class KickMatcher {
         this.ring[this.writeAt + length] = x;
         this.writeAt = (this.writeAt + 1) % length;
         this.energy = Math.max(0, this.energy + x * x - old * old);
+        if (this.writeAt === 0) {
+            // Once per pass of the ring the running sum is summed afresh, so rounding cannot build up over hours.
+            let energy = 0;
+            for (let n = 0; n < length; n++) energy += this.ring[n] * this.ring[n];
+            this.energy = energy;
+        }
         this.samples++;
         const rms = Math.sqrt(this.energy / length);
         const peak = this.peak.step(rms);
