@@ -1,6 +1,7 @@
 import {
     BASS_ENV_ATTACK_S,
     BASS_ENV_RELEASE_S,
+    BASS_ENV_WARMUP_S,
     BASS_HPSS_MEDIAN_FRAMES,
     BASS_HPSS_MIN_FRAMES,
     BASS_HPSS_WINDOW,
@@ -26,6 +27,7 @@ export class HarmonicEnvelope {
     private readonly depth = BASS_HPSS_MEDIAN_FRAMES;
     private readonly follower: Follower;
     private readonly peak: PeakFollower;
+    private readonly warmupFrames: number;
     private slot = 0;
     private frames = 0;
 
@@ -46,6 +48,7 @@ export class HarmonicEnvelope {
         this.power = new Float32Array(this.bins);
         this.follower = new Follower(BASS_ENV_ATTACK_S, BASS_ENV_RELEASE_S, frameRate);
         this.peak = new PeakFollower(BASS_PEAK_TAU_S, frameRate);
+        this.warmupFrames = Math.max(1, Math.round(BASS_ENV_WARMUP_S * frameRate));
     }
 
     public reset(): void {
@@ -98,7 +101,10 @@ export class HarmonicEnvelope {
         this.frames++;
         const fast = this.follower.step(Math.sqrt(harmonic));
         const peak = this.peak.step(fast);
-        this.level = peak > 0 ? fast / peak : 0;
+        // The peak knows nothing yet right after a start or a reset, when the level would read full whatever the bass, so the
+        // level eases in over BASS_ENV_WARMUP_S.
+        const warm = Math.min(1, this.frames / this.warmupFrames);
+        this.level = peak > 0 ? (warm * fast) / peak : 0;
         return this.level;
     }
 }

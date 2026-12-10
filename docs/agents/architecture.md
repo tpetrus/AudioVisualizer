@@ -67,7 +67,7 @@ at one render time. The analysis behind it runs once for every reader, in the rh
 recomputed per visualizer.
 
 ```
-rhythm worklet ─ FeatureBatch (band energy per frame, onset events stamped with audio time) ─▶ RhythmTracker
+rhythm worklet ─ FeatureBatch v3 (band energy and the BassTracker's slots per frame, onset events stamped with audio time) ─▶ RhythmTracker
                                                          addFeatureListener: onBatch / onReset ─▶ AudioHub
 visualizer render loop: hub.update() ─▶ hub.snapshot (one preallocated object, updated in place)
 ```
@@ -322,8 +322,10 @@ folder, never from another visualizer's folder:
   every page loads on first paint and only the visualizers that use the gate should pay for these constants.
 - **`BassSource`** (`app/features/audio/hub/bassSource.ts`, hook `useBassSource(readerId)`) is the one seam for bass
   readers (contract C5). It fills a caller-owned `BassFrame` once per frame, with every field read at the same render
-  time (one shift helper in `timingModel.ts`, so the display delay and the sync offset apply to all of them). Today it
-  is backed by the legacy hub signals; no reader has moved onto it yet. A DEV-only switch (`?bass=` or the
+  time (one shift helper in `timingModel.ts`, so the display delay and the sync offset apply to all of them). Its default
+  backing is the legacy hub signals; a `tracker` backing (S8b) takes the kick, its strength and the bass level from the
+  BassTracker that the worklet runs, whose 12 slots follow the chroma in each packed frame (`FRAME_BASS_OFFSET`,
+  contract C1). A DEV-only switch (`?bass=` or the
   `av.dev.bassSource` local-storage key) picks the backing per reader; the keys are absent from the production build.
   See `docs/agents/bass-isolation-research.md` for what each reader reads today.
 

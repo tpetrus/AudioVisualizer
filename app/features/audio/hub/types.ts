@@ -64,6 +64,19 @@ export interface HubGateBass {
     lowEnd: number;
 }
 
+// Bass isolation r3, S8b: the BassTracker's slots of the newest frame at or before the snapshot's time, as the worklet
+// packs them (contract C1 full). Read at the render time like `bands`, so they follow the sync offset. 0 before the first
+// frame, after a reset and with no source, except `kickCount`, which only ever increases like the onset counters.
+export interface HubTrackerBass {
+    // Kicks the tracker reported on the frames up to the revealed one, cumulative: a reader that skipped several frames still
+    // sees one step per kick. Counted by the hub, not read from a slot, so a render tick that skips frames cannot miss one.
+    kickCount: number;
+    // 0..1, set by a kick and decaying (the tracker's own decay), as of the revealed frame.
+    kickStrength: number;
+    // 0..1, the bassline's level.
+    bassEnv: number;
+}
+
 // One preallocated object per hub, updated in place by `update`. Hold on to it; never copy it into React state.
 export interface AudioHubSnapshot {
     // Render time (AudioContext seconds) this snapshot describes; 0 before the first update.
@@ -89,6 +102,8 @@ export interface AudioHubSnapshot {
     // loud pad moves it as much as a kick does, so a reaction that needs the bass to be really there reads this. 0 before
     // the first frame, after a reset and with no source; a non-finite band counts as silence.
     bassPresence: number;
+    // The BassTracker's values (S8b), written in place each update, never replaced.
+    trackerBass: Readonly<HubTrackerBass>;
 }
 
 // The hub as visualizers see it.

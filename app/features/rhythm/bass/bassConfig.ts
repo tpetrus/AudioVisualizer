@@ -81,3 +81,5 @@ export const BASS_HPSS_MEDIAN_FRAMES = 17;
 export const BASS_HPSS_MIN_FRAMES = 5;
 export const BASS_ENV_ATTACK_S = 0.02;
 export const BASS_ENV_RELEASE_S = 0.06;
+// After a start or a reset the bass level eases in over this long, while its running peak learns how loud the bass is.
+export const BASS_ENV_WARMUP_S = 0.5;

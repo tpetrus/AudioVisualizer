@@ -75,19 +75,21 @@ const tuning = names.filter((n) => n.includes('tuning')).map((n) => load(corpus,
 const heldout = names.filter((n) => n.includes('heldout')).map((n) => load(corpus, corpus, n));
 const real = ['fredagain1', 'fredagain2'].map((n) => load(realWav, realLabels, n));
 
-const header = `columns: tuning mean of ${tuning.length} | fredagain1 | fredagain2 | held-out mean of ${heldout.length}`;
+const mode = arg('--mode', 'grid');
+// The grid is where settings get chosen, so it never shows the held-out mixes: a column in view while choosing is tuned on.
+const showHeldout = mode !== 'grid';
+const header = `columns: tuning mean of ${tuning.length} | fredagain1 | fredagain2${showHeldout ? ` | held-out mean of ${heldout.length}` : ''}`;
 function line(label: string, options: BassTrackerOptions): void {
     const cells = [
         fmt(mean(tuning.map((t) => measure(t, options)))),
         fmt(measure(real[0], options)),
         fmt(measure(real[1], options)),
-        fmt(mean(heldout.map((t) => measure(t, options)))),
     ];
+    if (showHeldout) cells.push(fmt(mean(heldout.map((t) => measure(t, options)))));
     console.log(`${label.padEnd(30)} ${cells.join(' | ')}`);
 }
 
 console.log(header);
-const mode = arg('--mode', 'grid');
 if (mode === 'grid') {
     for (const lengthS of [0.03, 0.035, 0.04, 0.045, 0.05]) {
         for (const threshold of [0.45, 0.5, 0.55, 0.6, 0.65]) {
