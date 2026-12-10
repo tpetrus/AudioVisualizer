@@ -28,7 +28,7 @@ function setup() {
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
     const tracker = new FakeTracker();
-    const source = new BassSource(hub, layers, 'legacy');
+    const source = new BassSource(hub, layers);
     source.acquire(tracker);
     return { hub, layers, tracker, reader: source.reader('bass-ink') };
 }
@@ -50,6 +50,8 @@ describe('bass ink on BassSource', () => {
         levels().forEach((pulse, i) => {
             hub.setGateBass(pulse);
             layers.set({ kick: i % 10 === 0 ? 1 : pulse, bassline: pulse * 2, low: pulse });
+            // The tracker's slots carry the same kick and bassline, so the old computation is the reference.
+            hub.setTrackerBass(0, layers.layers.kick, layers.layers.bassline);
             tracker.now += DT;
             reader.read(frame);
 

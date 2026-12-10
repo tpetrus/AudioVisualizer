@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { TimingSettings } from '~/features/audio/timingModel';
 import { BASS_PRESENCE_FULL } from '~/features/rhythm/bass/bassConfig';
 import { presenceWeight } from '~/features/rhythm/bass/bassPresence';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import { HUB_BAND_COUNT } from '~/features/rhythm/rhythmConfig';
 import { createRhythmState, FEATURE_MESSAGE_VERSION, type FeatureBatch } from '~/features/rhythm/types';
 import { AudioHub } from './audioHub';
-import { BassSource, type BassTracker } from './bassSource';
-import { createBassFrame } from './bassTypes';
 import { LAYER_GATES, ONSET_DECAY_TAU } from './layers/layerConfig';
 import { LayerReader } from './layers/layerReader';
 import { SalienceGate } from './layers/salienceGate';
@@ -23,7 +20,6 @@ class PinnedHub extends AudioHub {
     }
 }
 
-const SOURCE = {} as AnalyserNode;
 const FPS = 60;
 const FRAMES = 180;
 const frameTime = (i: number): number => 1 + i / FPS;
@@ -75,31 +71,6 @@ describe('BassSource, the hub and the layers together', () => {
         }
         expect(presenceWeight(MID)).toBeCloseTo(0.5, 6);
         expect(peak).toBeGreaterThan(0);
-    });
-
-    it('reads the same weighted layers through BassSource', () => {
-        const { hub, reader } = rig(MID);
-        const bass = new BassSource(hub, reader, 'legacy');
-        const tracker: BassTracker = {
-            audioNow: () => 1,
-            getSource: () => SOURCE,
-            fillTiming: (out: TimingSettings) => {
-                out.displayDelayMs = 0;
-                out.userSyncOffsetMs = 0;
-            },
-        };
-        const release = bass.acquire(tracker);
-        const frame = createBassFrame();
-        let onsets = 0;
-        for (let i = 0; i < FRAMES; i++) {
-            bass.reader('cubes').read(frame, frameTime(i));
-            expect(frame.kickStrength).toBe(reader.layers.kick);
-            expect(frame.bassEnv).toBe(reader.layers.bassline);
-            expect(frame.presence).toBe(MID);
-            onsets += frame.kickOnset;
-        }
-        expect(onsets).toBeGreaterThan(0);
-        release();
     });
 
     it('lets the dominant layer follow the weighted kick: no drums without presence, drums with normalize off', () => {

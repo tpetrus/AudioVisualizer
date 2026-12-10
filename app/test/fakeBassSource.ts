@@ -4,7 +4,6 @@ import {
     createBassFrame,
     type BassFrame,
     type BassReaderId,
-    type BassSourceKind,
     type BassSourceReader,
 } from '~/features/audio/hub/bassTypes';
 
@@ -19,8 +18,6 @@ export class FakeBassSource implements BassSourceProvider {
     readonly frame: BassFrame = createBassFrame();
     readonly release = vi.fn();
     readonly acquire = vi.fn(() => this.release);
-    // The kind every reader reports; set it to test a reader's handling of a backing.
-    activeKind: BassSourceKind = 'legacy';
     readonly read = vi.fn((target: BassFrame, audioNow?: number) => {
         void audioNow;
         Object.assign(target, this.frame);
@@ -31,13 +28,9 @@ export class FakeBassSource implements BassSourceProvider {
         let reader = this.readers.get(id);
         if (!reader) {
             const read = this.read;
-            const kind = () => this.activeKind;
             reader = {
                 read: (target, audioNow) => {
                     read(target, audioNow);
-                },
-                get activeKind() {
-                    return kind();
                 },
             };
             this.readers.set(id, reader);

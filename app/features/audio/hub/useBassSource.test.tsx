@@ -36,10 +36,10 @@ describe('useBassSource', () => {
         result.current.read(frame, 1);
         expect(frame.bassEnv).toBe(0.5);
         expect(fake.read).toHaveBeenCalledWith(frame, 1);
-        expect(result.current.activeKind).toBe('legacy');
         expect(fake.acquire).toHaveBeenLastCalledWith(tracker);
         expect(layers.acquire).not.toHaveBeenCalled();
-        expect(telemetryProbeCount()).toBeGreaterThan(0);
+        // The hook registers no probe of its own; the source records the frame.
+        expect(telemetryProbeCount()).toBe(0);
         unmount();
         expect(fake.release).toHaveBeenCalledTimes(fake.acquire.mock.calls.length);
         expect(telemetryProbeCount()).toBe(0);
@@ -47,7 +47,6 @@ describe('useBassSource', () => {
 
     it('balances every acquire and probe under StrictMode, without a tracker', () => {
         const fake = new FakeBassSource();
-        fake.activeKind = 'tracker';
         const { result, unmount } = renderHook(() => useBassSource('cubes'), {
             wrapper: ({ children }) => (
                 <StrictMode>
@@ -57,7 +56,7 @@ describe('useBassSource', () => {
                 </StrictMode>
             ),
         });
-        expect(result.current.activeKind).toBe('tracker');
+        expect(typeof result.current.read).toBe('function');
         expect(fake.acquire).toHaveBeenLastCalledWith(undefined);
         unmount();
         expect(fake.release).toHaveBeenCalledTimes(fake.acquire.mock.calls.length);

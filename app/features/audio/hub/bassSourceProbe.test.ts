@@ -17,9 +17,9 @@ describe('BassSource telemetry probe', () => {
     it('writes the held frame in its column order, registers on the first holder and unregisters on the last', () => {
         const hub = new FakeAudioHub();
         const layers = new FakeAudioHubLayers(hub);
-        layers.set({ kick: 0.3, bassline: 0.4 });
+        hub.setTrackerBass(2, 0.3, 0.4);
         hub.setBassPresence(0.6);
-        const source = new BassSource(hub, layers, undefined);
+        const source = new BassSource(hub, layers);
         const tracker = {
             audioNow: () => 2,
             getSource: () => ({}) as AnalyserNode,
@@ -30,23 +30,14 @@ describe('BassSource telemetry probe', () => {
         expect(probe.register).toHaveBeenCalledTimes(1);
         const [name, columns, read] = probe.register.mock.calls[0];
         expect(name).toBe('bass');
-        expect(columns).toEqual([
-            'presence',
-            'gateInput',
-            'kickStrength',
-            'bassEnv',
-            'lowEnd',
-            'trackerKicks',
-            'trackerKickStrength',
-        ]);
+        expect(columns).toEqual(['presence', 'gateInput', 'kickStrength', 'bassEnv', 'lowEnd', 'kicks']);
         source.reader('cubes').read(createBassFrame());
-        const out = new Float32Array(7);
+        const out = new Float32Array(6);
         read(out);
         expect(out[0]).toBeCloseTo(0.6, 6);
         expect(out[2]).toBeCloseTo(0.3, 6);
         expect(out[3]).toBeCloseTo(0.4, 6);
-        expect(out[5]).toBe(0);
-        expect(out[6]).toBe(0);
+        expect(out[5]).toBe(2);
         release();
         expect(probe.unregister).not.toHaveBeenCalled();
         second();
