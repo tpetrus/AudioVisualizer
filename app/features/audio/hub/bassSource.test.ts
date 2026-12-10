@@ -183,10 +183,114 @@ describe('BassSource', () => {
         expect(frame).toEqual(createBassFrame());
     });
 
-    it('serves a request for the tracker backing with the legacy one until S8', () => {
+    it('serves a request for the tracker backing with the tracker (no fallback)', () => {
         const { source } = setup('tracker');
-        expect(source.reader('cubes').activeKind).toBe('legacy');
+        expect(source.reader('cubes').activeKind).toBe('tracker');
         expect(source.reader('cubes')).toBe(source.reader('cubes'));
+    });
+
+    it('takes kick onset, strength and bass level from the tracker and the rest from the legacy values', () => {
+        const { hub, tracker, source } = setup('tracker');
+        const reader = source.reader('cubes');
+        const frame = createBassFrame();
+        reader.read(frame);
+        // The first read after a start reports no onset for kicks that came before it.
+        hub.setTrackerBass(3, 0.4, 0.5);
+        tracker.now = 10.1;
+        reader.read(frame);
+        expect(frame.kickOnset).toBe(1);
+        expect(frame.kickStrength).toBeCloseTo(0.4, 6);
+        expect(frame.bassEnv).toBeCloseTo(0.5, 6);
+        // The legacy values (here a pure function of the render time) stay for the other fields.
+        expect(frame.presence).toBeCloseTo(10.1 * 0.03, 6);
+        expect(frame.gateInput).toBeCloseTo(10.1 * 0.1, 6);
+        // Same render time: same values, no second onset.
+        reader.read(frame);
+        expect(frame.kickOnset).toBe(1);
+        tracker.now = 10.2;
+        reader.read(frame);
+        expect(frame.kickOnset).toBe(0);
+    });
+
+    it('counts a tracker kick once when a render tick skips frames, and keeps most of its strength at 30 fps', () => {
+        const { hub, tracker, source } = setup('tracker');
+        const reader = source.reader('cubes');
+        const frame = createBassFrame();
+        reader.read(frame);
+        let onsets = 0;
+        let kicksSeen = 0;
+        // Frames come every 10 ms and a kick falls on every 50th; the render ticks are 33 ms apart (30 fps), so each reveals
+        // about three frames at once. The hub's value for a tick is that of the newest revealed frame: the cumulative kick
+        // count and the strength, which decays with the tracker's 0.12 s time constant.
+        const kickFrames = (k: number): number => Math.floor(k / 50);
+        for (let tick = 1; tick <= 90; tick++) {
+            const k = Math.floor((tick / 30) * 100 + 1e-6);
+            const count = kickFrames(k);
+            const sinceKick = (k - count * 50) * 0.01;
+            const strength = count > 0 ? Math.exp(-sinceKick / 0.12) : 0;
+            hub.setTrackerBass(count, strength);
+            tracker.now = 10 + tick / 30;
+            reader.read(frame);
+            onsets += frame.kickOnset;
+            kicksSeen = count;
+            // Whatever frames were skipped, a kick's strength is at least what two skipped frames leave of it.
+            if (frame.kickOnset === 1) expect(frame.kickStrength).toBeGreaterThan(Math.exp(-0.03 / 0.12) - 1e-9);
+        }
+        expect(kicksSeen).toBeGreaterThan(5);
+        expect(onsets).toBe(kicksSeen);
+    });
+
+    it('reports a tracker kick once when the render time steps back over it and moves on again', () => {
+        const { hub, tracker, source } = setup('tracker');
+        const reader = source.reader('cubes');
+        const frame = createBassFrame();
+        const onsets: number[] = [];
+        // Each step is one render time and the cumulative count the hub reveals at it. The sync offset grows at the third,
+        // so the time goes back before the kick and the count drops to 0 for a moment.
+        const steps: [number, number][] = [
+            [10, 0],
+            [10.02, 1],
+            [10.01, 0],
+            [10.03, 1],
+            [10.05, 1],
+            [10.07, 2],
+        ];
+        for (const [now, count] of steps) {
+            hub.setTrackerBass(count, 0.5);
+            tracker.now = now;
+            reader.read(frame);
+            onsets.push(frame.kickOnset);
+        }
+        expect(onsets).toEqual([0, 1, 0, 0, 0, 1]);
+    });
+
+    it('lets views of different kinds share one source without cross-talk', () => {
+        const { hub, tracker, source, layers } = setup({ cubes: 'tracker', 'bass-ink': 'legacy' });
+        layers.update.mockImplementation((now?: number) => {
+            layers.set({ kick: 0.9, bassline: 0.8, low: 0.5 });
+            hub.setGateBass((now as number) * 0.1);
+            hub.fireOnset('kick', { time: now as number });
+        });
+        const cubes = createBassFrame();
+        const ink = createBassFrame();
+        source.reader('cubes').read(cubes);
+        source.reader('bass-ink').read(ink);
+        hub.setTrackerBass(1, 0.3, 0.2);
+        tracker.now = 10.1;
+        source.reader('cubes').read(cubes);
+        source.reader('bass-ink').read(ink);
+        expect(cubes.kickStrength).toBeCloseTo(0.3, 6);
+        expect(cubes.bassEnv).toBeCloseTo(0.2, 6);
+        expect(ink.kickStrength).toBeCloseTo(0.9, 6);
+        expect(ink.bassEnv).toBeCloseTo(0.8, 6);
+        // Each view counts its own backing: the tracker's one kick and the hub's one onset both show once.
+        expect(cubes.kickOnset).toBe(1);
+        expect(ink.kickOnset).toBe(1);
+        // Legacy views never read the tracker's values.
+        hub.setTrackerBass(1, 0.7, 0.7);
+        tracker.now = 10.2;
+        source.reader('bass-ink').read(ink);
+        expect(ink.kickStrength).toBeCloseTo(0.9, 6);
     });
 });
 

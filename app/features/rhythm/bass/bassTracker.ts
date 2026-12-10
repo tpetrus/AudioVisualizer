@@ -10,17 +10,12 @@ import {
 import { LowBandFront } from './bassDsp';
 import { HarmonicEnvelope } from './bassHarmonic';
 import { KickMatcher, type KickMatcherOptions } from './bassKick';
+import { BASS_SLOT_ENV, BASS_SLOT_KICK_ONSET, BASS_SLOT_KICK_STRENGTH, FRAME_BASS_COUNT } from '../rhythmConfig';
 import { BandPresence, presenceWeight } from './bassPresence';
 
-// The bass part of the packed frame (contract C1 (full) of docs/plans/bass-isolation-r3): the slots the tracker fills. The
-// others, up to BASS_FRAME_COUNT, stay 0 (reserved for the stretch work and spare). The worklet layout of S8b names the same
-// offsets.
-export const BASS_FRAME_COUNT = 12;
-export const BASS_SLOT_KICK_ONSET = 0;
-export const BASS_SLOT_KICK_STRENGTH = 1;
-export const BASS_SLOT_ENV = 2;
-// Slots 3 to 5 (note onset, pitch, confidence) stay 0: the pitch tracker tried in S8a reported more notes where there was no
-// bass than its bound allows and broke the CPU budget, and no reader uses them (docs/agents/bass-isolation-research.md).
+// The slots live in rhythmConfig.ts (the one source of truth for the packed frame); re-exported under the tracker's names.
+export const BASS_FRAME_COUNT = FRAME_BASS_COUNT;
+export { BASS_SLOT_ENV, BASS_SLOT_KICK_ONSET, BASS_SLOT_KICK_STRENGTH };
 
 // Contract C6: an optional stage that may rewrite the frame after the tracker has filled it (the stretch modules register
 // themselves this way). The tracker does nothing with it by default.
