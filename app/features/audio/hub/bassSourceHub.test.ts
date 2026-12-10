@@ -79,7 +79,7 @@ describe('BassSource, the hub and the layers together', () => {
 
     it('reads the same weighted layers through BassSource', () => {
         const { hub, reader } = rig(MID);
-        const bass = new BassSource(hub, reader, undefined);
+        const bass = new BassSource(hub, reader, 'legacy');
         const tracker: BassTracker = {
             audioNow: () => 1,
             getSource: () => SOURCE,

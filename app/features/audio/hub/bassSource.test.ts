@@ -31,7 +31,8 @@ class FakeTracker implements BassTracker {
 }
 
 // A hub whose values are a pure function of the render time it is updated at, so a field read at the wrong time shows.
-function setup(selection?: BassSourceSelection) {
+// The legacy backing unless a spec asks for another: most specs here pin the legacy signals' behavior.
+function setup(selection: BassSourceSelection = 'legacy') {
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
     const tracker = new FakeTracker();
@@ -308,10 +309,11 @@ describe('the DEV switch', () => {
     });
 
     it('resolves the requested kind per reader', () => {
-        expect(requestedKind(undefined, 'cubes')).toBe('legacy');
-        expect(requestedKind('tracker', 'cubes')).toBe('tracker');
-        expect(requestedKind({ cubes: 'tracker' }, 'cubes')).toBe('tracker');
-        expect(requestedKind({ cubes: 'tracker' }, 'bass-ink')).toBe('legacy');
+        // With nothing asked for, every reader reads the tracker (S9).
+        expect(requestedKind(undefined, 'cubes')).toBe('tracker');
+        expect(requestedKind('legacy', 'cubes')).toBe('legacy');
+        expect(requestedKind({ cubes: 'legacy' }, 'cubes')).toBe('legacy');
+        expect(requestedKind({ cubes: 'legacy' }, 'bass-ink')).toBe('tracker');
     });
 
     it('reads the query parameter first, then the storage key', () => {
