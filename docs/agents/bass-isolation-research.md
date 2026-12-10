@@ -500,7 +500,7 @@ analysis.
 **Missed:**
 - **AC5, bass**: the bass level's events on bass-absent spans are 0.09 (drum-and-bass), 0.14 (dubstep), 0.15 (house) and 0.17
   (trap) per beat on held-out; the bound is 0.1. Both tapped clips are under 0.03. A faster presence average made it worse.
-  Kicks bleeding into the level are the suspect, not yet tested. To resolve before S9 makes the tracker the default.
+  Kicks bleeding into the level were the cause; fixed by the kick hold ("Bass leak: the kick hold" below).
 - **Precision** under 70% on fredagain2 and the generated drum-and-bass, dubstep and trap mixes: extra kicks, cause
   not yet investigated.
 
@@ -566,3 +566,33 @@ Total JS goes from 402.1 to 404.6 kB (limit 405): the worklet bundles the tracke
 No reader reads `kickOnset`, so the tracker's kick count is visible only in the telemetry for now. The standard-mode bumps use
 `gateInput` and so are expected not to change. The replay and the scorecard feed zeros in the bass slots, so their values do not
 change.
+
+## Bass leak: the kick hold (FU12)
+
+**Cause, tested.** Of the bass level's events on bass-absent spans of the held-out mixes, 10 of 11 (drum-and-bass), 10 of
+12 (dubstep) and 18 of 19 (house) land within 80 ms of a kick; trap 3 of 8. Almost all come from the kick-only intros,
+not from the long breaks: there the generated kicks ring like 808s (decay 0.13 s, driven), and the ringing lasts longer
+than the harmonic split's median looks back (17 frames), so it passes as harmonic about 0.1 to 0.16 s after each kick and
+the level rises with every kick. A fixed hold after the kick at the level before it did not help (the ringing arrives
+after the hold's reference is taken), nor did an early release on any rise (the late ringing is itself a rise).
+
+**Fix.** `KickHold` (`app/features/rhythm/bass/bassKickHold.ts`): after every kick the matcher finds, the bass level is
+capped at what was heard between kicks (a follower released over 0.6 s) for up to 0.45 s. The cap ends early when the
+harmonic level shows a note: it holds within 95% of its peak for 0.1 s, or it rises by 0.05 after falling. A ringing kick
+only falls. Chosen on the tuning mixes only (hold 0, 0.3, 0.45, 0.6 s by rise 0.05, 0.1 by sustain 0.03 to 0.15 s by share
+0.9 to 0.98); 0.45 s is the only hold that puts every tuning genre under the bound. The held-out mixes were looked at
+while finding the cause (above), not while choosing the values; they are not unseen.
+
+| Bass leak per beat (bound 0.1), bass level correlation, bass level lag | before | after |
+|---|---|---|
+| tuning dnb / dubstep / house / trap | 0.090 / 0.162 / 0.192 / 0.154 | 0.033 / 0.081 / 0.061 / 0.092 |
+| held-out dnb / dubstep / house / trap | 0.099 / 0.146 / 0.174 / 0.165 | 0.054 / 0.097 / 0.055 / 0.082 |
+| held-out correlation | 0.83 / 0.86 / 0.59 / 0.91 | 0.79 / 0.83 / 0.63 / 0.84 |
+| held-out lag (best-correlation shift) | 30 / 90 / 40 / 70 ms | 30 / 180 / 40 / 160 ms |
+| fredagain1 / fredagain2 leak | 0.029 / 0.025 | 0.029 / 0.025 |
+
+**Cost.** A bass note that starts with a kick rises later, by its peak plus 0.1 s: on the dubstep and trap held-out mixes,
+whose 808 notes start on kicks, the level's lag goes from 90 to 180 ms and from 70 to 160 ms. Kicks are unchanged (the hold
+only touches the bass level). The tapped clips have no bass-level labels, so whether the later rise shows on real sets is
+for the side-by-side review of S9.
+
