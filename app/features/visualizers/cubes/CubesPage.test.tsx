@@ -46,7 +46,7 @@ describe('CubesPage', () => {
         const { engine } = renderWithProviders(<CubesPage />);
         expect(latestOptions().analyser).toBeUndefined();
         expect(latestOptions().hub).toBe(audioHub);
-        expect(latestOptions().bassSource.activeKind).toBe('legacy');
+        expect(latestOptions().bassSource.activeKind).toBe('tracker');
 
         const analyser = asWebAudio<AnalyserNode>({});
         act(() => engine.setAnalyser(analyser));

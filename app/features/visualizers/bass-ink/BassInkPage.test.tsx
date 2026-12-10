@@ -44,7 +44,7 @@ describe('BassInkPage', () => {
         expect(latestOptions().analyser).toBeUndefined();
         expect(latestOptions().hub).toBe(audioHub);
         expect(latestOptions().layers).toBe(audioHubLayers);
-        expect(latestOptions().bassSource.activeKind).toBe('legacy');
+        expect(latestOptions().bassSource.activeKind).toBe('tracker');
         expect(latestOptions().rhythm).toBe(tracker);
 
         const analyser = asWebAudio<AnalyserNode>({});
