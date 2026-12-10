@@ -193,14 +193,22 @@ function replayEvents(dir: string, replayFile: string, force: boolean): void {
     }
     const bassPath = join(dirPath, bassSidecarName(record.track));
     let existing: ReturnType<typeof parseBassSidecar> | undefined;
-    if (existsSync(bassPath) && !force) {
+    // Read rather than check first: a check then a read leaves a window in which the file can change between them.
+    if (!force) {
+        let text: string | undefined;
         try {
-            existing = parseBassSidecar(readFileSync(bassPath, 'utf8'));
+            text = readFileSync(bassPath, 'utf8');
         } catch (error) {
-            fail(
-                `${bassSidecarName(record.track)} is not a valid .bass.json (${(error as Error).message}); fix it or pass --force.`,
-            );
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
         }
+        if (text !== undefined)
+            try {
+                existing = parseBassSidecar(text);
+            } catch (error) {
+                fail(
+                    `${bassSidecarName(record.track)} is not a valid .bass.json (${(error as Error).message}); fix it or pass --force.`,
+                );
+            }
     }
     const trackPath = join(dirPath, record.track);
     if ((record.snap || record.mode === 'bass') && !existsSync(trackPath)) {
