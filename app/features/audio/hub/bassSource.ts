@@ -60,12 +60,17 @@ export function parseBassSelection(text: string | null | undefined): BassSourceS
     return any ? picked : undefined;
 }
 
-// The kind asked for `id` by the selection, 'legacy' when it says nothing.
+// What every reader reads when the DEV switch says nothing, and in production (S9 of docs/plans/bass-isolation-r3): the
+// BassTracker, which Trevor preferred side by side on real sets. `?bass=legacy` brings the legacy signals back in DEV
+// until S10 retires them. The tracker backing still serves presence, low end and gate input from the legacy signals.
+export const DEFAULT_BASS_SOURCE_KIND: BassSourceKind = 'tracker';
+
+// The kind asked for `id` by the selection, DEFAULT_BASS_SOURCE_KIND when it says nothing.
 export function requestedKind(selection: BassSourceSelection | undefined, id: BassReaderId): BassSourceKind {
     if (selection === undefined) {
-        return 'legacy';
+        return DEFAULT_BASS_SOURCE_KIND;
     }
-    return typeof selection === 'string' ? selection : (selection[id] ?? 'legacy');
+    return typeof selection === 'string' ? selection : (selection[id] ?? DEFAULT_BASS_SOURCE_KIND);
 }
 
 // The DEV switch (D16): the `bass` query parameter, else the local-storage key. The key strings live only inside the
