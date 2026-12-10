@@ -351,7 +351,7 @@ export function attachTelemetry(engine: AudioEngine, onsets?: { bandOnsets: Arra
     after balancing), `focused` (1 or 0) and `shown` (`out` after the focused gate, the reaction column).
   - `dancing-character`: `in` (bass input to the gate), `out` (gate output), `gateOpen`, `gateScore`, `gateWeight`,
     `tempoLocked` (booleans as 0/1), then the tempo columns of C5.
-  - `bass` (DEV, one probe while any reader holds the bass source; the frame all readers share at their render time): `presence`, `gateInput`, `kickStrength`, `bassEnv`, `lowEnd`, then (S8b) `trackerKicks` (the BassTracker's cumulative kick count at the render time) and `trackerKickStrength` (its kick strength then), recorded whichever backing the readers use. It has no `in`/`out` columns. `bassSource.<reader>` is the per-reader 0/1 backing column. Probe columns come after the base columns, so `syncOffsetMs` stays the last base column.
+  - `bass` (DEV, one probe while any reader holds the bass source; the frame all readers share at their render time): `presence`, `gateInput`, `kickStrength`, `bassEnv`, `lowEnd` and `kicks` (the BassTracker's cumulative kick count at the render time; `kickStrength` and `bassEnv` are the tracker's too). It has no `in`/`out` columns. Recordings from before S10 have `trackerKicks`, `trackerKickStrength` and a per-reader `bassSource.<reader>` backing column instead. Probe columns come after the base columns, so `syncOffsetMs` stays the last base column.
 
 ### C3 Window telemetry hook (DEV only)
 Installed by `attachTelemetry`, removed on detach:
