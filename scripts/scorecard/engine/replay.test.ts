@@ -31,6 +31,17 @@ describe('replayPcm', () => {
         expect(replay.gate.openShare).toBeGreaterThan(0.9);
     });
 
+    it('delays only the shipped gate input by the sync offset and leaves offset 0 alone', () => {
+        const base = replayPcm(click, TEST_SAMPLE_RATE);
+        const zero = replayPcm(click, TEST_SAMPLE_RATE, { syncOffsetMs: 0 });
+        const late = replayPcm(click, TEST_SAMPLE_RATE, { syncOffsetMs: 200 });
+        expect(zero.gate).toEqual(base.gate);
+        expect(late.dancerLockSeconds).toBe(base.dancerLockSeconds);
+        expect(late.prehubGate).toEqual(base.prehubGate);
+        expect(late.gate.firstOpenSeconds).not.toBeNull();
+        expect(late.gate.firstOpenSeconds).not.toBe(base.gate.firstOpenSeconds);
+    });
+
     it('reads the soft boundary of a real tempo change and the time of its song change from the analyzer', () => {
         // 100 to 170 bpm is neither an octave nor a dotted ratio, so the tracker raises one soft boundary, some time
         // after the change at 24 s.
