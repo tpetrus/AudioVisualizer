@@ -83,3 +83,11 @@ export const BASS_ENV_ATTACK_S = 0.02;
 export const BASS_ENV_RELEASE_S = 0.06;
 // After a start or a reset the bass level eases in over this long, while its running peak learns how loud the bass is.
 export const BASS_ENV_WARMUP_S = 0.5;
+// The kick hold (bassKickHold.ts), chosen on the tuning mixes: how long after a kick the bass level may not rise above what
+// was heard between kicks, the release of that between-kicks level, the rise after falling that is a new note, and how long
+// the level must hold at what share of its peak to be a held note.
+export const BASS_ENV_KICK_HOLD_S = 0.45;
+export const BASS_ENV_BETWEEN_RELEASE_S = 0.6;
+export const BASS_ENV_NOTE_RISE = 0.05;
+export const BASS_ENV_SUSTAIN_S = 0.1;
+export const BASS_ENV_SUSTAIN_SHARE = 0.95;
