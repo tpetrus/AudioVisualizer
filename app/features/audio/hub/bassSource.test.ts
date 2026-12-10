@@ -1,16 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { renderTime, type TimingSettings } from '~/features/audio/timingModel';
 import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
-import {
-    BassSource,
-    parseBassSelection,
-    readDevBassSelection,
-    requestedKind,
-    type BassSourceSelection,
-    type BassTracker,
-} from './bassSource';
+import { BassSource, type BassTracker } from './bassSource';
 import { telemetryProbeCount } from '~/features/audio/devTelemetry';
 import { createBassFrame } from './bassTypes';
 
@@ -31,8 +24,9 @@ class FakeTracker implements BassTracker {
 }
 
 // A hub whose values are a pure function of the render time it is updated at, so a field read at the wrong time shows.
-// The legacy backing unless a spec asks for another: most specs here pin the legacy signals' behavior.
-function setup(selection: BassSourceSelection = 'legacy') {
+// With `timed` the tracker's slots are too, and its kick count follows the hub's kick onsets (`fireOnset('kick')`);
+// without it a spec sets them with `setTrackerBass`.
+function setup(timed = true) {
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
     const tracker = new FakeTracker();
@@ -40,7 +34,8 @@ function setup(selection: BassSourceSelection = 'legacy') {
     layers.update.mockImplementation((now?: number) => {
         updates.push(now as number);
         const t = now as number;
-        layers.set({ kick: t * 0.01, bassline: t * 0.02, low: 0.5 });
+        layers.set({ low: 0.5 });
+        if (timed) hub.setTrackerBass(hub.snapshot.onsets.kick.count, t * 0.01, t * 0.02);
         // The presence is the hub's own (S5), not the layers' low band.
         hub.setBassPresence(t * 0.03);
         const bands = new Array<number>(HUB_BANDS.length).fill(0);
@@ -50,7 +45,7 @@ function setup(selection: BassSourceSelection = 'legacy') {
         // The pulse is the audio of the moment of the update: the audio time, not the render time.
         hub.setGateBass((tracker.now as number) * 0.1);
     });
-    const source = new BassSource(hub, layers, selection);
+    const source = new BassSource(hub, layers);
     const release = source.acquire(tracker);
     return { hub, layers, tracker, updates, source, release };
 }
@@ -184,14 +179,8 @@ describe('BassSource', () => {
         expect(frame).toEqual(createBassFrame());
     });
 
-    it('serves a request for the tracker backing with the tracker (no fallback)', () => {
-        const { source } = setup('tracker');
-        expect(source.reader('cubes').activeKind).toBe('tracker');
-        expect(source.reader('cubes')).toBe(source.reader('cubes'));
-    });
-
-    it('takes kick onset, strength and bass level from the tracker and the rest from the legacy values', () => {
-        const { hub, tracker, source } = setup('tracker');
+    it('takes kick onset, strength and bass level from the tracker and the rest from the hub', () => {
+        const { hub, tracker, source } = setup(false);
         const reader = source.reader('cubes');
         const frame = createBassFrame();
         reader.read(frame);
@@ -202,7 +191,7 @@ describe('BassSource', () => {
         expect(frame.kickOnset).toBe(1);
         expect(frame.kickStrength).toBeCloseTo(0.4, 6);
         expect(frame.bassEnv).toBeCloseTo(0.5, 6);
-        // The legacy values (here a pure function of the render time) stay for the other fields.
+        // The hub's own values (here a pure function of the render time) fill the other fields.
         expect(frame.presence).toBeCloseTo(10.1 * 0.03, 6);
         expect(frame.gateInput).toBeCloseTo(10.1 * 0.1, 6);
         // Same render time: same values, no second onset.
@@ -214,7 +203,7 @@ describe('BassSource', () => {
     });
 
     it('counts a tracker kick once when a render tick skips frames, and keeps most of its strength at 30 fps', () => {
-        const { hub, tracker, source } = setup('tracker');
+        const { hub, tracker, source } = setup(false);
         const reader = source.reader('cubes');
         const frame = createBassFrame();
         reader.read(frame);
@@ -242,7 +231,7 @@ describe('BassSource', () => {
     });
 
     it('reports a tracker kick once when the render time steps back over it and moves on again', () => {
-        const { hub, tracker, source } = setup('tracker');
+        const { hub, tracker, source } = setup(false);
         const reader = source.reader('cubes');
         const frame = createBassFrame();
         const onsets: number[] = [];
@@ -263,84 +252,6 @@ describe('BassSource', () => {
             onsets.push(frame.kickOnset);
         }
         expect(onsets).toEqual([0, 1, 0, 0, 0, 1]);
-    });
-
-    it('lets views of different kinds share one source without cross-talk', () => {
-        const { hub, tracker, source, layers } = setup({ cubes: 'tracker', 'bass-ink': 'legacy' });
-        layers.update.mockImplementation((now?: number) => {
-            layers.set({ kick: 0.9, bassline: 0.8, low: 0.5 });
-            hub.setGateBass((now as number) * 0.1);
-            hub.fireOnset('kick', { time: now as number });
-        });
-        const cubes = createBassFrame();
-        const ink = createBassFrame();
-        source.reader('cubes').read(cubes);
-        source.reader('bass-ink').read(ink);
-        hub.setTrackerBass(1, 0.3, 0.2);
-        tracker.now = 10.1;
-        source.reader('cubes').read(cubes);
-        source.reader('bass-ink').read(ink);
-        expect(cubes.kickStrength).toBeCloseTo(0.3, 6);
-        expect(cubes.bassEnv).toBeCloseTo(0.2, 6);
-        expect(ink.kickStrength).toBeCloseTo(0.9, 6);
-        expect(ink.bassEnv).toBeCloseTo(0.8, 6);
-        // Each view counts its own backing: the tracker's one kick and the hub's one onset both show once.
-        expect(cubes.kickOnset).toBe(1);
-        expect(ink.kickOnset).toBe(1);
-        // Legacy views never read the tracker's values.
-        hub.setTrackerBass(1, 0.7, 0.7);
-        tracker.now = 10.2;
-        source.reader('bass-ink').read(ink);
-        expect(ink.kickStrength).toBeCloseTo(0.9, 6);
-    });
-});
-
-describe('the DEV switch', () => {
-    it('parses one kind for all readers or a list of reader:kind pairs, ignoring what it does not know', () => {
-        expect(parseBassSelection('legacy')).toBe('legacy');
-        expect(parseBassSelection(' tracker ')).toBe('tracker');
-        expect(parseBassSelection('cubes:tracker, bass-ink:legacy,nope:tracker,cubes:wrong')).toEqual({
-            cubes: 'tracker',
-            'bass-ink': 'legacy',
-        });
-        expect(parseBassSelection('nope')).toBeUndefined();
-        expect(parseBassSelection('')).toBeUndefined();
-        expect(parseBassSelection(null)).toBeUndefined();
-    });
-
-    it('resolves the requested kind per reader', () => {
-        // With nothing asked for, every reader reads the tracker (S9).
-        expect(requestedKind(undefined, 'cubes')).toBe('tracker');
-        expect(requestedKind('legacy', 'cubes')).toBe('legacy');
-        expect(requestedKind({ cubes: 'legacy' }, 'cubes')).toBe('legacy');
-        expect(requestedKind({ cubes: 'legacy' }, 'bass-ink')).toBe('tracker');
-    });
-
-    it('reads the query parameter first, then the storage key', () => {
-        // This file runs in node, so stand in for the two globals.
-        const store = new Map<string, string>([['av.dev.bassSource', 'cubes:tracker']]);
-        vi.stubGlobal('window', {
-            location: { search: '' },
-            localStorage: { getItem: (key: string) => store.get(key) ?? null },
-        });
-        expect(readDevBassSelection()).toEqual({ cubes: 'tracker' });
-        vi.stubGlobal('window', { location: { search: '?bass=tracker' }, localStorage: { getItem: () => 'legacy' } });
-        expect(readDevBassSelection()).toBe('tracker');
-        vi.stubGlobal('window', {
-            location: { search: '' },
-            localStorage: {
-                getItem: () => {
-                    throw new Error('blocked');
-                },
-            },
-        });
-        expect(readDevBassSelection()).toBeUndefined();
-        vi.unstubAllGlobals();
-    });
-
-    it('applies a selection to activeKind', () => {
-        const { source } = setup({ cubes: 'legacy' });
-        expect(source.reader('cubes').activeKind).toBe('legacy');
     });
 });
 

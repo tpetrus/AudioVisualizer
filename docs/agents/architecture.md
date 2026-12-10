@@ -322,12 +322,11 @@ folder, never from another visualizer's folder:
   every page loads on first paint and only the visualizers that use the gate should pay for these constants.
 - **`BassSource`** (`app/features/audio/hub/bassSource.ts`, hook `useBassSource(readerId)`) is the one seam for bass
   readers (contract C5). It fills a caller-owned `BassFrame` once per frame, with every field read at the same render
-  time (one shift helper in `timingModel.ts`, so the display delay and the sync offset apply to all of them). Its default
-  backing (`DEFAULT_BASS_SOURCE_KIND`, S9) is the `tracker`: the kick, its strength and the bass level come from the
-  BassTracker that the worklet runs, whose 12 slots follow the chroma in each packed frame (`FRAME_BASS_OFFSET`,
-  contract C1), and presence, low end and gate input from the legacy hub signals. The `legacy` backing takes every field
-  from the legacy signals until S10 retires it. A DEV-only switch (`?bass=` or the
-  `av.dev.bassSource` local-storage key) picks the backing per reader; the keys are absent from the production build.
+  time (one shift helper in `timingModel.ts`, so the display delay and the sync offset apply to all of them). The kick, its
+  strength and the bass level come from the BassTracker that the worklet runs, whose 12 slots follow the chroma in each
+  packed frame (`FRAME_BASS_OFFSET`, contract C1); presence, low end and the dancer's gate input come from the hub's own
+  signals (its bass presence, its sub and kick bands, the gate-input bass). The legacy kick and bassline backing and its
+  DEV switch were retired in S10; the layers' own `kick` and `bassline` remain for the layers' other readers.
   See `docs/agents/bass-isolation-research.md` for what each reader reads today.
 
 ### How a visualizer consumes it

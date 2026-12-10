@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASS_READERS, BASS_SOURCE_KINDS, createBassFrame } from './bassTypes';
+import { BASS_READERS, createBassFrame } from './bassTypes';
 
 describe('createBassFrame', () => {
     it('returns a frame at rest, a new object each time', () => {
@@ -17,8 +17,7 @@ describe('createBassFrame', () => {
 });
 
 describe('the contract lists', () => {
-    it('name the kinds and the readers of the plan', () => {
-        expect(BASS_SOURCE_KINDS).toEqual(['legacy', 'tracker']);
+    it('name the readers of the plan', () => {
         expect(BASS_READERS).toHaveLength(6);
     });
 });

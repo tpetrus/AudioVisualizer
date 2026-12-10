@@ -127,8 +127,6 @@ interface PlayOptions {
     settle: number;
     // The settings-panel checkboxes clicked on this visualizer before the recording (--toggle).
     toggles: readonly string[];
-    // The DEV bass source selection the page started with (--bass), or undefined for the app's default.
-    bass: string | undefined;
 }
 
 // Opens another visualizer without reloading the page: to the landing page, then the visualizer's own card, as a
@@ -257,7 +255,6 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
         then,
         settle,
         toggles,
-        bass,
     } = options;
     await closeSourceDialog(page);
 
@@ -293,7 +290,6 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
             ...(after === undefined ? {} : { after }),
             ...(settle > 0 ? { settle } : {}),
             ...(toggles.length > 0 ? { toggles } : {}),
-            ...(bass === undefined ? {} : { bass }),
         }) + '\n',
     );
     // The same for ground-truth beats, so debug:summary can print the alignment report.
@@ -376,7 +372,6 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
     console.log(`Run: viz=${viz} track=${track}${playNote} from=${num(from)} s seconds=${num(seconds)}${clampNote}`);
     if (noNormalize) console.log('Options: volume normalization off (--no-normalize)');
     if (toggles.length > 0) console.log(`Options: toggled ${toggles.join(', ')} (--toggle)`);
-    if (bass !== undefined) console.log(`Options: bass source ${bass} (--bass)`);
     console.log(`Rows: ${rowCount}, measured mean fps: ${num(fps)}`);
     if (snapshot.overflowed)
         console.log('Warning: the recorder filled up and stopped; the tail of the run is missing from the CSV.');
@@ -409,7 +404,6 @@ async function main(): Promise<void> {
         headless,
         noNormalize,
         toggles,
-        bass,
     } = parsed.args;
 
     // Validate everything that needs no browser first, so a typo costs nothing.
@@ -499,11 +493,6 @@ async function main(): Promise<void> {
             args: ['--autoplay-policy=no-user-gesture-required'],
         });
         const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
-        // The bass source selection is read from local storage when the first reader takes the source, so it is set
-        // before any of the app's scripts run.
-        if (bass !== undefined) {
-            await page.addInitScript((selection) => window.localStorage.setItem('av.dev.bassSource', selection), bass);
-        }
         await page.goto(`${origin}/${viz}`);
         // The context is new, so its storage starts empty and the engine's saved setting dies with it: nothing of the
         // developer's own browser profile is touched. The hook exists once the recorder has attached.
@@ -547,7 +536,6 @@ async function main(): Promise<void> {
                 then: play === 1 ? then : undefined,
                 settle: play === 2 && then !== undefined ? settle : 0,
                 toggles,
-                bass,
             });
         }
     } finally {
