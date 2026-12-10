@@ -79,6 +79,42 @@ describe('BassTracker', () => {
         expect(result.strengthMin).toBeGreaterThanOrEqual(0.6);
     });
 
+    it('keeps the bass level from pumping with the kicks when no bassline plays', () => {
+        const run808 = (holdS: number): number[] => {
+            const tracker = new BassTracker(SAMPLE_RATE, FRAME_RATE, { envKickHoldS: holdS });
+            const audio = new Float32Array(6 * SAMPLE_RATE);
+            // A long-ringing kick every 0.5 s and nothing else.
+            for (let t = 0.5; t < 5.7; t += 0.5) {
+                const start = Math.round(t * SAMPLE_RATE);
+                let phase = 0;
+                for (let n = 0; n < 0.45 * SAMPLE_RATE && start + n < audio.length; n++) {
+                    const time = n / SAMPLE_RATE;
+                    phase += (2 * Math.PI * (55 + 65 * Math.exp(-time / 0.03))) / SAMPLE_RATE;
+                    audio[start + n] += 0.8 * Math.sin(phase) * Math.exp(-time / 0.13);
+                }
+            }
+            const levels: number[] = [];
+            const energy = new Float32Array(HUB_BAND_COUNT).fill(0.3);
+            for (let b = 0; b < 3; b++) energy[b] = 3;
+            let frames = 0;
+            for (let offset = 0; offset < audio.length; offset += 128) {
+                const end = Math.min(audio.length, offset + 128);
+                tracker.push(audio, offset, end - offset);
+                while ((frames + 1) * HOP <= end) {
+                    levels.push(
+                        tracker.step(energy, 0, HUB_BAND_COUNT, ((frames + 0.5) * HOP) / SAMPLE_RATE)[BASS_SLOT_ENV],
+                    );
+                    frames++;
+                }
+            }
+            return levels.slice(2 * FRAME_RATE);
+        };
+        const swing = (levels: number[]): number => Math.max(...levels) - Math.min(...levels);
+        // Without the hold the level swings with every kick; with it, it stays near what is heard between kicks.
+        expect(swing(run808(0))).toBeGreaterThan(0.3);
+        expect(swing(run808(0.45))).toBeLessThan(0.15);
+    });
+
     it('drops kicks while the presence is nil', () => {
         const result = run(new BassTracker(SAMPLE_RATE, FRAME_RATE), kickTrack(), 0, 3);
         expect(result.kicks).toHaveLength(0);

@@ -11,6 +11,7 @@ import { LowBandFront } from './bassDsp';
 import { HarmonicEnvelope } from './bassHarmonic';
 import { KickMatcher, type KickMatcherOptions } from './bassKick';
 import { BASS_SLOT_ENV, BASS_SLOT_KICK_ONSET, BASS_SLOT_KICK_STRENGTH, FRAME_BASS_COUNT } from '../rhythmConfig';
+import { KickHold, type KickHoldOptions } from './bassKickHold';
 import { BandPresence, presenceWeight } from './bassPresence';
 
 // The slots live in rhythmConfig.ts (the one source of truth for the packed frame); re-exported under the tracker's names.
@@ -23,7 +24,7 @@ export interface BassFrameStage {
     process(frame: Float32Array, time: number): void;
 }
 
-export interface BassTrackerOptions extends KickMatcherOptions {
+export interface BassTrackerOptions extends KickMatcherOptions, KickHoldOptions {
     // Applied to every frame after the tracker filled it; absent by default.
     stage?: BassFrameStage;
     // The presence weight under which a kick is dropped.
@@ -52,6 +53,7 @@ export class BassTracker {
     private readonly ringSize: number;
     private readonly kick: KickMatcher;
     private readonly harmonic: HarmonicEnvelope;
+    private readonly kickHold: KickHold;
     private readonly bandPresence = new BandPresence();
     private readonly gateMin: number;
     private readonly stage: BassFrameStage | undefined;
@@ -78,6 +80,7 @@ export class BassTracker {
         this.harmonic = new HarmonicEnvelope(lowRate, frameRate);
         this.gateMin = options.gateMinWeight ?? BASS_GATE_MIN_WEIGHT;
         this.stage = options.stage;
+        this.kickHold = new KickHold(options);
     }
 
     public reset(): void {
@@ -85,6 +88,7 @@ export class BassTracker {
         this.ring.fill(0);
         this.kick.reset();
         this.harmonic.reset();
+        this.kickHold.reset();
         this.bandPresence.reset();
         this.frame.fill(0);
         this.presence = 0;
@@ -143,18 +147,21 @@ export class BassTracker {
 
         this.strength *= Math.exp(-dt / BASS_KICK_STRENGTH_TAU_S);
         let kickOnset = 0;
+        // Every kick the matcher found holds the bass level, reported or not: a kick dropped by the gate still rings.
+        const kicked = this.pendingStrength > 0;
         if (this.pendingStrength > 0 && kickWeight >= this.gateMin) {
             kickOnset = 1;
             this.strength = Math.max(BASS_KICK_STRENGTH_FLOOR, Math.min(1, this.pendingStrength));
         }
         this.pendingStrength = 0;
 
-        const env = this.harmonic.step(this.ring, this.writeAt);
+        const level = this.harmonic.step(this.ring, this.writeAt);
+        const env = this.kickHold.step(dt, kicked, level, level * bassWeight);
 
         frame.fill(0);
         frame[BASS_SLOT_KICK_ONSET] = kickOnset;
         frame[BASS_SLOT_KICK_STRENGTH] = this.strength;
-        frame[BASS_SLOT_ENV] = Math.min(1, env * bassWeight);
+        frame[BASS_SLOT_ENV] = Math.min(1, env);
         this.stage?.process(frame, time);
         return frame;
     }
