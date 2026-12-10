@@ -194,6 +194,29 @@ describe('rhythm processor worklet', () => {
         expect(batches[1].message.time0).toBeCloseTo((resumeAt + FIRST_FRAME_END - FFT_SIZE / 2) / SAMPLE_RATE, 10);
     });
 
+    it('starts the bass tracker over when blocks were skipped', async () => {
+        const bassSlots = (batches: { message: { count: number; frames: Float32Array } }[]): number[][] =>
+            batches.flatMap(({ message }) =>
+                Array.from({ length: message.count }, (_, f) =>
+                    Array.from(message.frames.subarray(f * FRAME_STRIDE + FRAME_BASS_OFFSET, (f + 1) * FRAME_STRIDE)),
+                ),
+            );
+        const fresh = await loadProcessor();
+        play(fresh, [kickTrain()]);
+        const want = bassSlots(fresh.posted());
+
+        const harness = await loadProcessor();
+        play(harness, [kickTrain()]);
+        const before = harness.posted().length;
+        harness.state.currentFrame += 50_000;
+        play(harness, [kickTrain()]);
+        const after = harness.posted().slice(before);
+        // The batch flushed at the gap (if any) holds frames from before it; the rest match a processor that is new.
+        const got = bassSlots(after).slice(-want.length);
+        expect(want.some((slot) => slot[0] === 1)).toBe(true);
+        expect(got).toEqual(want);
+    });
+
     it('has nothing to flush when blocks are skipped before any frame was produced', async () => {
         const harness = await loadProcessor();
         harness.processor.process([[new Float32Array(128)]]);

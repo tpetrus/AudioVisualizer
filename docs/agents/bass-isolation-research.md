@@ -489,7 +489,10 @@ detector shows as lag and not as a miss (`scripts/bass-lab/trackerSweep.ts`; the
 | **BassTracker** | **89% / 92%** | **88% / 64%** | **70% / 52%** |
 | BassTracker median lag, kick leak per beat | 20 ms, 0.029 | 27 ms, 0.075 | 30 ms, 0.004 |
 
-Both tapped clips informed the choice of detector, so neither is an independent check; the held-out mixes are. **Stability**:
+None of these columns is an independent check. Both tapped clips informed the choice of detector, and the sweep that chose
+the kick length and threshold printed the held-out mean beside them, so the held-out mixes were in view too (since S8b the
+grid no longer prints it). The held-out kicks are also the same family of synthetic kick the template was drawn from. Expect
+less on new material; a newly tapped clip is the next fair test. **Stability**:
 over threshold +-10% and length 30 to 40 ms, recall stays within 76 to 92% (fredagain1), 88 to 94% (fredagain2) and at 70%
 (held-out). Bass level correlation on held-out: 0.59 to 0.89 by genre (0.17 to 0.36 today). Cost: 1.33x today's frame
 analysis.
@@ -532,7 +535,11 @@ the frame arrives and the ring holds a cumulative count, so a render tick that s
 steps the count once per kick. `BassSource` has a `tracker` backing: `kickOnset` from that count (per view), `kickStrength`
 and `bassEnv` from the slots at the revealed frame (a kick's strength decays with a 0.12 s time constant, so the value at the
 revealed frame still holds most of the peak), and `presence`, `lowEnd` and `gateInput` as legacy. `gateInput` stays legacy in
-this slice by decision. Legacy is still the default for every reader and in production.
+this slice by decision.
+
+After the review of S8b: a view's kick count never goes down (a render time that steps back over a kick, when the sync
+offset grows, no longer reports it twice), the bass level eases in over 0.5 s after a start or a reset instead of reading
+full while its running peak is empty, and the kick matcher sums its window energy afresh once per pass of its ring. Legacy is still the default for every reader and in production.
 
 How to switch (DEV build only): `?bass=tracker` for every reader, `?bass=cubes:tracker` or a comma list such as
 `?bass=cubes:tracker,bass-ink:tracker`, or the local-storage key `av.dev.bassSource`. `debug:viz` records each reader's

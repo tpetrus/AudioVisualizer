@@ -134,7 +134,9 @@ class BassSourceView implements BassSourceReader {
         if (this.seq !== source.frameSeq) {
             const count = this.activeKind === 'tracker' ? source.trackerKickCount : source.kickCount;
             this.onset = this.lastCount !== undefined && count > this.lastCount ? 1 : 0;
-            this.lastCount = count;
+            // The count the view keeps never goes down: when the render time steps back over a kick (a larger sync offset)
+            // the revealed count drops, and taking it would report that kick again once the time moves on.
+            if (this.lastCount === undefined || count > this.lastCount) this.lastCount = count;
             this.seq = source.frameSeq;
         }
         target.kickOnset = this.onset;

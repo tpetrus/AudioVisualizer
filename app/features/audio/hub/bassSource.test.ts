@@ -240,6 +240,30 @@ describe('BassSource', () => {
         expect(onsets).toBe(kicksSeen);
     });
 
+    it('reports a tracker kick once when the render time steps back over it and moves on again', () => {
+        const { hub, tracker, source } = setup('tracker');
+        const reader = source.reader('cubes');
+        const frame = createBassFrame();
+        const onsets: number[] = [];
+        // Each step is one render time and the cumulative count the hub reveals at it. The sync offset grows at the third,
+        // so the time goes back before the kick and the count drops to 0 for a moment.
+        const steps: [number, number][] = [
+            [10, 0],
+            [10.02, 1],
+            [10.01, 0],
+            [10.03, 1],
+            [10.05, 1],
+            [10.07, 2],
+        ];
+        for (const [now, count] of steps) {
+            hub.setTrackerBass(count, 0.5);
+            tracker.now = now;
+            reader.read(frame);
+            onsets.push(frame.kickOnset);
+        }
+        expect(onsets).toEqual([0, 1, 0, 0, 0, 1]);
+    });
+
     it('lets views of different kinds share one source without cross-talk', () => {
         const { hub, tracker, source, layers } = setup({ cubes: 'tracker', 'bass-ink': 'legacy' });
         layers.update.mockImplementation((now?: number) => {
