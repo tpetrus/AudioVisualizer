@@ -45,3 +45,39 @@ export const BASS_PRESENCE_MAX_STEP_S = 0.25;
 export const PREDICTED_KICK_ENABLED = false;
 export const SECTION_ENABLED = false;
 export const BEAT_FEED_ENABLED = false;
+
+// ---- BassTracker (S8a) ----
+// The tracker's own analysis of the low band, from the audio itself rather than from the hub's 10 ms band frames. Every
+// constant is on one line so `--set NAME=VALUE` can override it in the scorecard.
+
+// The low band: a 4th-order low pass at BASS_LOW_BAND_HZ over the audio, decimated to about BASS_LOW_RATE_HZ.
+export const BASS_LOW_BAND_HZ = 300;
+export const BASS_LOW_RATE_HZ = 2000;
+// Kick: a normalized matched filter of a fixed kick shape (a sine sweeping from BASS_KICK_SWEEP_FROM_HZ to the _TO_ value
+// under the two decays), one correlation per low-rate sample. The shape is fixed on purpose: a template that learned the
+// track's own kick swung from 13% to 88% recall on one clip for a 0.05 change of its threshold (see "BassTracker (S8a)" in
+// docs/agents/bass-isolation-research.md). A local maximum of the correlation at or above the threshold, with enough level
+// against the running peak, is a kick.
+export const BASS_KICK_LENGTH_S = 0.035;
+export const BASS_KICK_THRESHOLD = 0.55;
+export const BASS_KICK_SWEEP_FROM_HZ = 120;
+export const BASS_KICK_SWEEP_TO_HZ = 55;
+export const BASS_KICK_SWEEP_TAU_S = 0.02;
+export const BASS_KICK_DECAY_TAU_S = 0.035;
+export const BASS_KICK_REFRACTORY_S = 0.1;
+// A window quieter than this share of the running RMS peak (which falls back with BASS_PEAK_TAU_S) is not a kick.
+export const BASS_KICK_LEVEL_FLOOR = 0.1;
+export const BASS_PEAK_TAU_S = 8;
+// A kick is dropped when the presence's weight (presenceWeight) at the moment it is reported is under this.
+export const BASS_GATE_MIN_WEIGHT = 0.25;
+// kickStrength jumps to at least BASS_KICK_STRENGTH_FLOOR on a kick (so every detected kick is visible to a reader) and
+// falls back with this time constant.
+export const BASS_KICK_STRENGTH_FLOOR = 0.6;
+export const BASS_KICK_STRENGTH_TAU_S = 0.12;
+// Bass envelope: the harmonic part of the low band's short spectrum (the hub's causal median split on a Hann-windowed
+// window of this many low-rate samples, a median over this many frames), followed fast and read against its running peak.
+export const BASS_HPSS_WINDOW = 128;
+export const BASS_HPSS_MEDIAN_FRAMES = 17;
+export const BASS_HPSS_MIN_FRAMES = 5;
+export const BASS_ENV_ATTACK_S = 0.02;
+export const BASS_ENV_RELEASE_S = 0.06;
