@@ -20,12 +20,13 @@ import { resolveTrack } from './tracks';
 // within them (the S4 amendment of the hub-regressions plan).
 const FALSE_OPEN_BOUNDS: Readonly<Record<number, number>> = { 120: 6, 400: 16 };
 
-const USAGE = `Usage: npm run probe:gate-inputs -- [--patterns N] [--beats 120,400] [--dir <folder>]
+const USAGE = `Usage: npm run probe:gate-inputs -- [--patterns N] [--beats 120,400] [--dir <folder>] [--sync-offset-ms N]
 
 Random bass: for N seeded patterns (default 300) of two random bass notes per beat at 120 bpm, over each number of beats
 (default 120 and 400), counts the patterns that open the dancer's bass gate for each input, with the beat clock locked.
 Kick tracks: for every kick track in <folder> (default ${DEFAULT_DIR}), prints the seconds from the dancer's lock to each
 input's first opening (the rest of the track if it never opens) and the sum per input.
+With --sync-offset-ms N the kick-track table is printed for the shipped gateBass input at offset 0 and at N ms (the user's\nsync offset delaying the gate's input as BassSource does) instead of the input comparison; the tempo lock does not move.
 Inputs: gateBass (the hub's gate-input bass, shipped since S4), hubLowEnd (the hub's normalized low end, from the hub
 until S4), frameTimed (BassPulse's pre-hub chain read at the newest delivered worklet frame), prehub (BassPulse at the
 render time, before the hub), twoGates (hubLowEnd and gateBass, open when either is), and layerBassline and layerKick
@@ -36,6 +37,7 @@ interface ProbeArgs {
     beats: number[];
     dir: string;
     help: boolean;
+    syncOffsetMs?: number;
 }
 
 function parseProbeArgs(argv: readonly string[]): ProbeArgs {
@@ -50,6 +52,10 @@ function parseProbeArgs(argv: readonly string[]): ProbeArgs {
             i++;
         } else if (flag === '--beats' && value !== undefined) {
             args.beats = value.split(',').map((part) => positiveInteger(flag, part));
+            i++;
+        } else if (flag === '--sync-offset-ms' && value !== undefined) {
+            args.syncOffsetMs = Number(value);
+            if (!Number.isFinite(args.syncOffsetMs)) throw new Error(`${flag} needs a number, got ${value}`);
             i++;
         } else if (flag === '--dir' && value !== undefined) {
             args.dir = value;
@@ -127,10 +133,47 @@ function printKickTracks(dir: string): void {
     );
 }
 
+// The shipped gate's lock-to-first-open on every kick track at offset 0 and at `offsetMs`.
+function printSyncOffset(dir: string, offsetMs: number): void {
+    const { sources, warnings } = loadTracks(resolve(dir));
+    for (const warning of warnings) console.warn(`warning: ${warning}`);
+    console.log(`Shipped gate: seconds from the dancer lock to the first opening, sync offset 0 and ${offsetMs} ms`);
+    console.log(
+        ['track', 'lock', 'offset 0', `offset ${offsetMs}`].map((t, i) => (i ? pad(t, 14) : t.padEnd(24))).join(''),
+    );
+    let sum0 = 0;
+    let sumN = 0;
+    for (const source of sources.filter((s) => resolveTrack(s.name).kick)) {
+        const base = replayPcm(source.pcm, source.sampleRate);
+        const shifted = replayPcm(source.pcm, source.sampleRate, { syncOffsetMs: offsetMs });
+        const a = secondsAfterLock(base);
+        const b = secondsAfterLock(shifted);
+        if (a === undefined || b === undefined) {
+            console.log(`${source.name.padEnd(24)}${pad('never', 14)}`);
+            continue;
+        }
+        sum0 += a.gateBass;
+        sumN += b.gateBass;
+        console.log(
+            [
+                source.name.padEnd(24),
+                pad(base.dancerLockSeconds!.toFixed(2), 14),
+                pad(a.gateBass.toFixed(2), 14),
+                pad(b.gateBass.toFixed(2), 14),
+            ].join(''),
+        );
+    }
+    console.log(['sum'.padEnd(24), pad('', 14), pad(sum0.toFixed(1), 14), pad(sumN.toFixed(1), 14)].join(''));
+}
+
 function main(): void {
     const args = parseProbeArgs(process.argv.slice(2));
     if (args.help) {
         console.log(USAGE);
+        return;
+    }
+    if (args.syncOffsetMs !== undefined) {
+        printSyncOffset(args.dir, args.syncOffsetMs);
         return;
     }
     const started = Date.now();

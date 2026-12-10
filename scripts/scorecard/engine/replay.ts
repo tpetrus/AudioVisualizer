@@ -4,6 +4,8 @@ import { LayerReader } from '../../../app/features/audio/hub/layers/layerReader'
 import type { LayerSpectrumSource } from '../../../app/features/audio/hub/layers/types';
 import type { TempoSample } from '../../../app/features/rhythm/eval/metrics';
 import { BandOnsets } from '../../../app/features/rhythm/bandOnsets';
+import { BASS_GATE_RING_CAPACITY } from '../../../app/features/audio/hub/bassSource';
+import { bassReadTime, TimeRing } from '../../../app/features/audio/timingModel';
 import { createBassGateState, stepBassGate } from '../../../app/features/rhythm/bassGate';
 import { OnsetExtractor, packFrame, type FrameSink } from '../../../app/features/rhythm/onsetExtractor';
 import { RhythmAnalyzer } from '../../../app/features/rhythm/rhythmAnalyzer';
@@ -175,11 +177,15 @@ export interface ReplayOptions {
     // Receives, at every render tick, what the shipped gateBass gate was stepped with (see gateTrace.ts). It only
     // observes: the replay and its result are the same with or without it.
     gateTrace?: GateTraceSink;
+    // The user's sync offset in ms (default 0). The shipped gate's input is delayed the way BassSource delays it: the pulse
+    // is recorded at the audio time and read back at the render time, audio time minus the offset. Only that input moves;
+    // the tracker, the dancer's lock and the comparison gates do not, and at 0 nothing changes.
+    syncOffsetMs?: number;
 }
 
 export function replayPcm(pcm: Float32Array, sampleRate: number, options: ReplayOptions = {}): ReplayResult {
     const audio = options.agc === false ? pcm : applyAgc(pcm, sampleRate);
-    return run(audio, sampleRate, options.lockedTempo, options.gateTrace);
+    return run(audio, sampleRate, options.lockedTempo, options.gateTrace, options.syncOffsetMs ?? 0);
 }
 
 // Gives the analyzer one batch the way RhythmTracker.onMessage does: the batch's kick events first, then its frames in
@@ -224,7 +230,13 @@ class GateTally {
 // rest) move. The gate candidates read only those.
 const NO_HOPS: LayerSpectrumSource = { binCount: 1, binHz: 1, poll: () => undefined, dispose: () => {} };
 
-function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTrace?: GateTraceSink): ReplayResult {
+function run(
+    pcm: Float32Array,
+    sampleRate: number,
+    lockedTempo?: number,
+    gateTrace?: GateTraceSink,
+    syncOffsetMs = 0,
+): ReplayResult {
     const seconds = pcm.length / sampleRate;
     const blockSize = 128;
     const extractor = new OnsetExtractor(sampleRate);
@@ -336,6 +348,8 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
     const ticks = bassRecording.hubBassline.length;
     const cubesPulse = new Float32Array(ticks);
     const prehubCubesPulse = new Float32Array(ticks);
+    // The ring BassSource keeps for the shipped gate's input (used only with a sync offset).
+    const gateRing = new TimeRing(BASS_GATE_RING_CAPACITY);
     // The locked clock of `lockedTempo`, written in place each tick.
     const lockedRhythm = createRhythmState();
 
@@ -365,7 +379,12 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
             everReportedLock = true;
             tempoLocked = true;
         }
-        const bass = bump.step(hub.snapshot.gateBass.pulse, RENDER_DT);
+        let gatePulse = hub.snapshot.gateBass.pulse;
+        if (syncOffsetMs !== 0) {
+            gateRing.push(time, gatePulse);
+            gatePulse = gateRing.readAt(bassReadTime(time, { displayDelayMs: 0, userSyncOffsetMs: syncOffsetMs }));
+        }
+        const bass = bump.step(gatePulse, RENDER_DT);
         gateTrace?.tick(bass, rhythm.beatPhase, rhythm.beatCount, rhythm.songChangeCount, tempoLocked, rhythm.bpm);
         stepBassGate(bass, rhythm, tempoLocked, gate, RENDER_DT);
         hubTally.tick(gate.open, time);
