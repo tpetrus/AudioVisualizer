@@ -340,8 +340,11 @@ in these cells and S8 must resolve or accept them with a reason: `crossover` kic
 - **Every stage leaks more bass into tapped bass-absent spans than BassPresence**: f0 reports 0.20 notes per beat where
   there is no bass (ten times the baseline), HPSS 0.04, the crossover 0.07. S8's bass events must be gated by presence
   (or by a stage's own absence test) to pass.
-- **Lag**: the stages fire about 30 ms before the tapped kicks (median), the baseline 10 ms after. The taps were snapped to
-  low-band onsets, so this is the stages' group-delay compensation overshooting on real material; S8 must re-measure it.
+- **Lag**: the stages' compensated stamps are about 30 ms before the tapped kicks (median), the baseline 10 ms after. The cause
+  is not established: the best shift is +50 ms on fredagain1 and 0 on fredagain2, so an offset of fredagain1's labels is as
+  likely as the stages' delay compensation. S8 scores report times instead, which need no compensation.
+- **The template here learned each track's kick, and that was unstable** (40 ms window: fredagain2 recall 13% at threshold
+  0.60, 88% at 0.65), so the shipped one does not learn. See "BassTracker (S8a)".
 - Notes and envelope cells stay unavailable: no bass notes were tapped (optional in C2).
 
 **Revised decision for S8 (supersedes "Decision for S8" above for the kick):** kick from `template` with `hpss` as the
@@ -466,6 +469,37 @@ BassPresence muted the bass where it was playing as well as where it was not. Me
   but well short of fredagain1, since most of fredagain2 is breakdown and build (23 s of tapped bass in 100 s).
 
 Real-split bass cells for house-techno now come from these labels (71 new cells); no non-bass cell changed status.
+
+## BassTracker (S8a)
+
+`app/features/rhythm/bass/bassTracker.ts`: the kick and the bassline level from the audio itself, run offline by the
+scorecard (`bass:tracker.kick`, `bass:tracker.bassline`). Nothing live reads it until S8b.
+
+- **Kick**: a fixed kick shape (35 ms, threshold 0.55) matched against the low band, gated by the presence. No learning.
+- **Bass level**: the harmonic part of the low band, weighted by the sustained presence.
+- **No pitch or notes**, unlike the S7 decision: f0 put 0.16 to 0.29 notes per beat where there was no bass (bound 0.1), its
+  noteF was 0.04 to 0.30, it took the CPU to 1.54x (budget 1.5) and no reader uses it. C1 slots 3 to 5 stay 0.
+
+Kicks at the report time, the moment a reader can see them. An event counts within -70 to +130 ms of a kick, so a late
+detector shows as lag and not as a miss (`scripts/bass-lab/trackerSweep.ts`; the scorecard's kickF keeps its tighter bound):
+
+| | fredagain1 recall / precision | fredagain2 | generated held-out (8 mixes) |
+|---|---|---|---|
+| today's kick layer | 36% / 92% | 65% / 72% | 17% / 42% |
+| **BassTracker** | **89% / 92%** | **88% / 64%** | **70% / 52%** |
+| BassTracker median lag, kick leak per beat | 20 ms, 0.029 | 27 ms, 0.075 | 30 ms, 0.004 |
+
+Both tapped clips informed the choice of detector, so neither is an independent check; the held-out mixes are. **Stability**:
+over threshold +-10% and length 30 to 40 ms, recall stays within 76 to 92% (fredagain1), 88 to 94% (fredagain2) and at 70%
+(held-out). Bass level correlation on held-out: 0.59 to 0.89 by genre (0.17 to 0.36 today). Cost: 1.33x today's frame
+analysis.
+
+**Missed:**
+- **AC5, bass**: the bass level's events on bass-absent spans are 0.09 (drum-and-bass), 0.14 (dubstep), 0.15 (house) and 0.17
+  (trap) per beat on held-out; the bound is 0.1. Both tapped clips are under 0.03. A faster presence average made it worse.
+  Kicks bleeding into the level are the suspect, not yet tested. To resolve before S9 makes the tracker the default.
+- **Precision** under 70% on fredagain2 and the generated drum-and-bass, dubstep and trap mixes: extra kicks, cause
+  not yet investigated.
 
 ## Migration onto BassSource (S6a-d)
 

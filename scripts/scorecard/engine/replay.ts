@@ -27,6 +27,7 @@ import { applyAgc } from './agc';
 import type { SongChangeEvent } from './songChanges';
 import type { GateTraceSink } from './gateTrace';
 import { PrehubBass } from './prehubBass';
+import { createBandTrace, recordFrame, runTracker, type TrackerRun } from './trackerRun';
 
 // The offline replay: the app's own pipeline over decoded PCM, with no browser. Nothing here is DSP of its own. It wires
 // the same classes the worklet, the tracker, the hub and the dancing character wire, in the same order, so a number
@@ -151,6 +152,9 @@ export interface BassRecording {
     kickLayer: Float32Array;
     // The hub's bass presence per render tick.
     presence: Float32Array;
+    // The BassTracker (S8a) over the same post-gain audio and the same frames' band energies, its events at the frame that
+    // reports them (see trackerRun.ts).
+    tracker: TrackerRun;
 }
 
 export interface GateSummary {
@@ -305,7 +309,10 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
     // The legacy bass pipelines of contract C3: the hub kick onsets, the layer bassline and the bump envelope of the cubes
     // and bass-ink, each sampled once per render tick.
     const bassBump = new BassBump(GATE_BASS_BUMP);
+    const bandTrace = createBandTrace(sampleRate, extractor.frameRate);
     const bassRecording: BassRecording = {
+        // Filled after the audio has been walked (the tracker runs over the recorded frames).
+        tracker: undefined as unknown as TrackerRun,
         hubKick: [],
         hubBassline: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
         bassBump: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
@@ -465,12 +472,14 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         batch.frameTimes[batch.count] = time;
         bandOnsets.push(frame, time, onOnset);
         batch.bandEnergy.set(bandOnsets.energy, batch.count * HUB_BAND_COUNT);
+        recordFrame(bandTrace, frame.endSample, time, bandOnsets.energy);
         if (++batch.count === BATCH_FRAMES) deliver(time);
     };
 
     for (let offset = 0; offset < pcm.length; offset += blockSize) {
         extractor.push(pcm.subarray(offset, Math.min(pcm.length, offset + blockSize)), onFrame);
     }
+    bassRecording.tracker = runTracker(pcm, bandTrace);
     // The render clock keeps running to the end of the audio.
     while (tick * RENDER_DT <= seconds) renderTick();
 
