@@ -15,7 +15,9 @@ import type { ScenarioMeasures, TrackClass, TrackMeasures } from './types';
 // weighted by the bass presence). No existing cell changed.
 // Version 12 (R2): the bass cells stamp the hub kick events at the render tick, compare envelope events with the previous
 // window's peak, and the bass lab no longer tunes time shifts. No floor changed.
-export const TARGETS_VERSION = 13;
+// Version 14 (S8a): the BassTracker's two pipelines (`bass:tracker.kick`, `bass:tracker.bassline`), events at report time. No
+// existing cell changed.
+export const TARGETS_VERSION = 14;
 
 // The hit share cells' relative tolerance (version 9): a live or offline share may be at most this share of its pre-hub
 // value below it, and never more than its absolute 0.05.
