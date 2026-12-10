@@ -13,7 +13,7 @@ export const MAX_SETTLE = 10;
 export const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.flac', '.ogg', '.m4a'];
 
 export const USAGE =
-    'Usage: npm run debug:viz -- --dir <folder> --track <file> --viz <name> [--seconds N] [--from T] [--shots t1,t2] [--reselect N] [--then <viz> [--settle S]] [--toggle <label>]... [--no-normalize] [--headless]';
+    'Usage: npm run debug:viz -- --dir <folder> --track <file> --viz <name> [--seconds N] [--from T] [--shots t1,t2] [--reselect N] [--then <viz> [--settle S]] [--toggle <label>]... [--bass <selection>] [--no-normalize] [--headless]';
 
 export const SUMMARY_USAGE =
     'Usage: npm run debug:summary -- <telemetry.csv> [--bpm N] [--window S] [--reaction <column>]';
@@ -38,9 +38,16 @@ export interface RunArgs {
     // Accessible names of settings-panel checkboxes to click once each visualizer is playing, in order: `Focused`
     // records the full-spectrum mode of cubes and bass-ink.
     toggles: string[];
+    // The DEV bass source selection (`legacy`, `tracker` or `<reader>:<kind>` pairs) the page starts with, or undefined
+    // for the app's default.
+    bass: string | undefined;
 }
 
 export type ParsedArgs = { kind: 'help' } | { kind: 'run'; args: RunArgs } | { kind: 'error'; message: string };
+
+// What the app's DEV bass switch reads (parseBassSelection in app/features/audio/hub/bassSource.ts): one kind, or a comma
+// list of `<reader>:<kind>` pairs. Checked here by shape only; the app module reads `import.meta.env` and cannot load in node.
+const BASS_SELECTION = /^(legacy|tracker|[a-z-]+:(legacy|tracker)(\s*,\s*[a-z-]+:(legacy|tracker))*)$/;
 
 // Reads a non-negative number option, or returns an error message.
 function readNumber(name: string, text: string | undefined): number | string {
@@ -79,6 +86,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
                 '--reselect',
                 '--then',
                 '--settle',
+                '--bass',
             ].includes(arg)
         ) {
             const value = argv[i + 1];
@@ -146,6 +154,10 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         settle = parsed;
     }
 
+    const bass = values.get('bass');
+    if (bass !== undefined && !BASS_SELECTION.test(bass.trim())) {
+        return { kind: 'error', message: `--bass needs legacy, tracker or <reader>:<kind> pairs, got "${bass}".` };
+    }
     return {
         kind: 'run',
         args: {
@@ -161,6 +173,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
             headless,
             noNormalize,
             toggles,
+            bass,
         },
     };
 }

@@ -539,7 +539,7 @@ this slice by decision.
 
 After the review of S8b: a view's kick count never goes down (a render time that steps back over a kick, when the sync
 offset grows, no longer reports it twice), the bass level eases in over 0.5 s after a start or a reset instead of reading
-full while its running peak is empty, and the kick matcher sums its window energy afresh once per pass of its ring. Legacy is still the default for every reader and in production.
+full while its running peak is empty, and the kick matcher sums its window energy afresh once per pass of its ring. Legacy was the default for every reader and in production until S9 (below).
 
 How to switch (DEV build only): `?bass=tracker` for every reader, `?bass=cubes:tracker` or a comma list such as
 `?bass=cubes:tracker,bass-ink:tracker`, or the local-storage key `av.dev.bassSource`. `debug:viz` records each reader's
@@ -595,4 +595,34 @@ while finding the cause (above), not while choosing the values; they are not uns
 whose 808 notes start on kicks, the level's lag goes from 90 to 180 ms and from 70 to 160 ms. Kicks are unchanged (the hold
 only touches the bass level). The tapped clips have no bass-level labels, so whether the later rise shows on real sets is
 for the side-by-side review of S9.
+
+## The tracker becomes the default (S9)
+
+`DEFAULT_BASS_SOURCE_KIND` is `tracker` (`app/features/audio/hub/bassSource.ts`), in production too. Every reader takes
+the kick, its strength and the bass level from the BassTracker, and presence, low end and gate input from the legacy
+signals, as the tracker backing always did. `?bass=legacy` (DEV) brings the legacy signals back until S10.
+
+**What changes.** Cubes, bass-ink and trio with Focused on (their default). Focused off and the dancer read only
+`presence`, `lowEnd` and `gateInput`, which are legacy under both backings, so they cannot change; `sweep:gate` and
+`replay:gate` replay the gate's inputs, which are identical, so they were not re-run. All three visualizers move in one
+change rather than one per PR: they share the one source, and Trevor reviewed them together.
+
+**AC18 review.** 2026-12-10, Trevor, with the DEV switch on his own sets (cubes, bass-ink and trio, Focused on): the
+tracker preferred ("the new tracker looks good"). Before it, the legacy detector "only catches maybe 50% of the beats".
+
+**AC8 recordings** (`debug:viz --bass legacy|tracker`, headless, Focused on, fredagain1 0 to 86 s and the generated house
+held-out mix 0 to 75 s; reactions scored by the live scorecard's `hitShare` and `falseFireShare` against the labelled
+kicks, F from the two; fires per beat inside the kick-absent spans; mean of the runs n):
+
+| | n | fredagain1 F legacy / tracker | kick-absent fires | house F legacy / tracker | kick-absent fires |
+|---|---|---|---|---|---|
+| bass-ink (`bass-ink.kicks`) | 1 | 0.27 / **0.53** | 0.029 / 0.029 | 0.02 / **0.50** | 0 / 0 |
+| cubes (`cubes.out`) | 3 | 0.21 / 0.20 | 0.029 / 0.029 | 0.21 / 0.22 | 0.005 / 0.010 |
+| trio (`trio-color-wave.out`) | 1 | 0.11 / 0.11 | 1.26 / 1.17 | 0.58 / 0.61 | 0.17 / 0.19 |
+
+Bass-ink's kick flashes follow the kicks far better. Cubes and trio are level within the run-to-run spread (one cubes run
+on house gave 0.29, its repeats 0.19 and 0.15). Their `out` columns follow the whole picture, not the bass alone, so the
+plan's "F at most 0.02 below" is met only within that spread; the kick-absent fires differ by one fire over three runs
+(cubes, house). On fredagain1 the one kick-absent span holds the same single fire for every run. These are the kicks
+the visuals react to, not a measure of how they look; the review above is that.
 

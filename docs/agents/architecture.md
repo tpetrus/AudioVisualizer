@@ -323,9 +323,10 @@ folder, never from another visualizer's folder:
 - **`BassSource`** (`app/features/audio/hub/bassSource.ts`, hook `useBassSource(readerId)`) is the one seam for bass
   readers (contract C5). It fills a caller-owned `BassFrame` once per frame, with every field read at the same render
   time (one shift helper in `timingModel.ts`, so the display delay and the sync offset apply to all of them). Its default
-  backing is the legacy hub signals; a `tracker` backing (S8b) takes the kick, its strength and the bass level from the
+  backing (`DEFAULT_BASS_SOURCE_KIND`, S9) is the `tracker`: the kick, its strength and the bass level come from the
   BassTracker that the worklet runs, whose 12 slots follow the chroma in each packed frame (`FRAME_BASS_OFFSET`,
-  contract C1). A DEV-only switch (`?bass=` or the
+  contract C1), and presence, low end and gate input from the legacy hub signals. The `legacy` backing takes every field
+  from the legacy signals until S10 retires it. A DEV-only switch (`?bass=` or the
   `av.dev.bassSource` local-storage key) picks the backing per reader; the keys are absent from the production build.
   See `docs/agents/bass-isolation-research.md` for what each reader reads today.
 
