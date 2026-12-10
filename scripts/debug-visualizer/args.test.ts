@@ -33,14 +33,6 @@ describe('parseArgs', () => {
         expect(parseArgs([...base, '--help'])).toEqual({ kind: 'help' });
     });
 
-    it('takes a bass source selection and refuses one it cannot read', () => {
-        expect(run(['--bass', 'tracker']).bass).toBe('tracker');
-        expect(run(['--bass', 'cubes:legacy,bass-ink:tracker']).bass).toBe('cubes:legacy,bass-ink:tracker');
-        const bad = parseArgs([...base, '--bass', 'loud']);
-        expect(bad.kind).toBe('error');
-        expect(bad.kind === 'error' && bad.message).toContain('--bass');
-    });
-
     it('applies defaults', () => {
         expect(run()).toEqual({
             dir: 'music',
@@ -55,7 +47,6 @@ describe('parseArgs', () => {
             headless: false,
             noNormalize: false,
             toggles: [],
-            bass: undefined,
         });
     });
 

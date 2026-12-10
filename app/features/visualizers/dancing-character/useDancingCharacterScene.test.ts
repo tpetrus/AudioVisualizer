@@ -191,7 +191,7 @@ function mountScene(initial: Partial<Props> = {}, { real }: MountOptions = {}) {
     const tracker = new FakeRhythmTracker();
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
-    const bass = real ? new BassSource(hub, layers, 'legacy') : new HubBackedBassSource(hub);
+    const bass = real ? new BassSource(hub, layers) : new HubBackedBassSource(hub);
     const trackerValue = real ? (real as unknown as RhythmTracker) : null;
     const wrapper = ({ children }: { children: ReactNode }) =>
         createElement(
@@ -1103,8 +1103,8 @@ describe('useDancingCharacterScene', () => {
 
             unmount();
 
-            // The scene's probe and the bass source's (registered by useBassSource).
-            expect(telemetry.unregister).toHaveBeenCalledTimes(2);
+            // The scene's probe (useBassSource registers none since S10 retired the per-reader backing column).
+            expect(telemetry.unregister).toHaveBeenCalledTimes(1);
         });
     });
 

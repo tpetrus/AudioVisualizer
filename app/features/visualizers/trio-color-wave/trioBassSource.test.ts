@@ -26,14 +26,14 @@ function setup() {
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
     const tracker = new FakeTracker();
-    const source = new BassSource(hub, layers, 'legacy');
+    const source = new BassSource(hub, layers);
     source.acquire(tracker);
     return { hub, layers, tracker, reader: source.reader('trio-color-wave') };
 }
 
 describe('the trio on BassSource', () => {
     it('opens the gates exactly as the layers did, frame for frame at sync offset 0', () => {
-        const { layers, tracker, reader } = setup();
+        const { hub, layers, tracker, reader } = setup();
         const frame = createBassFrame();
         const before = new Float32Array(BANDS.length);
         const after = new Float32Array(BANDS.length);
@@ -49,6 +49,8 @@ describe('the trio on BassSource', () => {
                 high: 0.1,
                 hats: 0.3,
             });
+            // The tracker's slots carry the same kick and bassline, so the old computation is the reference.
+            hub.setTrackerBass(0, layers.layers.kick, layers.layers.bassline);
             tracker.now += DT;
             reader.read(frame);
 
@@ -61,18 +63,18 @@ describe('the trio on BassSource', () => {
         expect(peak).toBeGreaterThan(0);
     });
 
-    it('reads the bassline and the kick at the render time, with a sync offset set, like the layers do', () => {
-        // The layers are updated at the render time by the source, so both fields describe it; the trio reads no
-        // gate input, so the offset moves nothing the trio shows beyond what the layers already did.
-        const { layers, tracker, reader } = setup();
+    it('reads the bassline and the kick the hub reveals at the render time, with a sync offset set', () => {
+        // The hub reveals the tracker's slots at the render time the source updates it to, so both fields describe it;
+        // the trio reads no gate input, so the offset moves nothing else the trio shows.
+        const { hub, tracker, reader } = setup();
         tracker.timing = { displayDelayMs: 0, userSyncOffsetMs: 100 };
         const frame = createBassFrame();
         for (let i = 0; i < 20; i++) {
-            layers.set({ bassline: (i + 1) / 20, kick: i / 20 });
+            hub.setTrackerBass(0, i / 20, (i + 1) / 20);
             tracker.now = 10 + i * 0.05;
             reader.read(frame);
-            expect(frame.bassEnv).toBe(layers.layers.bassline);
-            expect(frame.kickStrength).toBe(layers.layers.kick);
+            expect(frame.bassEnv).toBeCloseTo((i + 1) / 20, 6);
+            expect(frame.kickStrength).toBeCloseTo(i / 20, 6);
         }
     });
 });

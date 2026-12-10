@@ -43,6 +43,9 @@ the hit (p95 80 to 95 ms) in all eight recordings. That misses the target by 2 t
    `BassBump`.
    (S5: `BassBump` takes an optional `presence` weight, `snapshot.bassPresence`, which none of them passes yet; the hub's kick
    and bassline layers they read already carry that weight, see "Early win (S5)" in `bass-isolation-research.md`.)
+   (Bass isolation r3, S10: cubes, bass-ink and trio with Focused on now take the kick and the bassline from the BassTracker
+   through `BassSource`, not from these layers; see "The tracker becomes the default (S9)" in `bass-isolation-research.md`.
+   The gate input, presence and low end are still the hub's.)
 8. **The gate envelope reads bumps for the first seconds of a source** (found in bass-ink-refine S3, not a fault).
    `GATE_BASS_BUMP` is unseeded on purpose (see `bassBump.ts`), so its slow follower climbs from 0 and the ratio reads
    as bumps meanwhile; in a unit test a steady bass needed about 480 frames (8 s at 60 fps) to stop reading as bumps.
