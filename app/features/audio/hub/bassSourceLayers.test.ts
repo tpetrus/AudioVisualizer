@@ -37,7 +37,7 @@ describe('BassSource without and with the layers', () => {
         const { source, createAnalyser } = countingSource();
         const hub = new FakeAudioHub();
         const layerReader = new LayerReader({ hub });
-        const bass = new BassSource(hub, layerReader, undefined);
+        const bass = new BassSource(hub, layerReader, 'legacy');
         const release = bass.acquire(bassTracker(source));
         const frame = createBassFrame();
         for (let i = 0; i < 30; i++) {
@@ -54,7 +54,7 @@ describe('BassSource without and with the layers', () => {
         const hub = new FakeAudioHub();
         const layerReader = new LayerReader({ hub });
         const releaseLayers = layerReader.acquire({ getSource: () => source });
-        const bass = new BassSource(hub, layerReader, undefined);
+        const bass = new BassSource(hub, layerReader, 'legacy');
         const release = bass.acquire(bassTracker(source));
         const frame = createBassFrame();
         let seen = 0;
