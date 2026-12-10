@@ -36,18 +36,19 @@ interface Result {
 }
 
 // Runs the tracker over audio in blocks of 128 with a band energy per frame (loud low end, quieter upper bands).
-function run(tracker: BassTracker, audio: Float32Array, low = 3, upper = 0.3): Result {
+function run(tracker: BassTracker, audio: Float32Array, low = 3, upper = 0.3, block = 128, rate = SAMPLE_RATE): Result {
+    const hop = rate / 100;
     const energy = new Float32Array(HUB_BAND_COUNT);
     energy.fill(upper);
     for (let b = 0; b < 3; b++) energy[b] = low;
     const result: Result = { kicks: [], envMax: 0, strengthMin: 1 };
     let frames = 0;
-    for (let offset = 0; offset < audio.length; offset += 128) {
-        const end = Math.min(audio.length, offset + 128);
+    for (let offset = 0; offset < audio.length; offset += block) {
+        const end = Math.min(audio.length, offset + block);
         tracker.push(audio, offset, end - offset);
-        while ((frames + 1) * HOP <= end) {
-            const frame = tracker.step(energy, 0, HUB_BAND_COUNT, ((frames + 0.5) * HOP) / SAMPLE_RATE);
-            const time = ((frames + 1) * HOP) / SAMPLE_RATE;
+        while ((frames + 1) * hop <= end) {
+            const frame = tracker.step(energy, 0, HUB_BAND_COUNT, ((frames + 0.5) * hop) / rate);
+            const time = ((frames + 1) * hop) / rate;
             frames++;
             if (frame[BASS_SLOT_KICK_ONSET] === 1) {
                 result.kicks.push(time);
@@ -69,7 +70,8 @@ const kickTrack = (seconds = 6): Float32Array => {
 describe('BassTracker', () => {
     it('reports every kick of a steady pattern soon after it starts, each visible at the floor strength or more', () => {
         const result = run(new BassTracker(SAMPLE_RATE, FRAME_RATE), kickTrack());
-        expect(result.kicks.length).toBeGreaterThanOrEqual(10);
+        // Kicks every 0.5 s from 0.5 to 5.5 s: 11, none doubled.
+        expect(result.kicks).toHaveLength(11);
         for (const time of result.kicks) {
             const late = (time - 0.5) % 0.5;
             expect(late).toBeLessThan(0.06);
@@ -122,10 +124,34 @@ describe('BassTracker', () => {
     it('splits blocks longer than its limit', () => {
         const audio = kickTrack(3);
         const tracker = new BassTracker(SAMPLE_RATE, FRAME_RATE, {}, 300);
-        tracker.push(audio, 0, 5000);
-        tracker.push(audio, 5000);
         const small = run(new BassTracker(SAMPLE_RATE, FRAME_RATE), audio);
+        // Blocks of 1000 through a tracker built for 300 (split in its push) find what a tracker built for 1000 does.
+        const whole = run(new BassTracker(SAMPLE_RATE, FRAME_RATE, {}, 1000), audio, 3, 0.3, 1000);
+        expect(whole.kicks.length).toBeGreaterThan(0);
+        expect(run(tracker, audio, 3, 0.3, 1000)).toEqual(whole);
         expect(small.kicks.length).toBeGreaterThan(0);
+    });
+
+    it.each([48000, 96000])('reports the same kicks at %i Hz, in odd block sizes', (rate) => {
+        const audio = new Float32Array(6 * rate);
+        const scale = rate / SAMPLE_RATE;
+        const resampled = kickTrack();
+        for (let n = 0; n < audio.length; n++)
+            audio[n] = resampled[Math.min(resampled.length - 1, Math.floor(n / scale))];
+        const result = run(new BassTracker(rate, 100), audio, 3, 0.3, 77, rate);
+        expect(result.kicks).toHaveLength(11);
+        for (const time of result.kicks) expect((time - 0.5) % 0.5).toBeLessThan(0.06);
+    });
+
+    it('eases the bass level in after a reset rather than reading full at once', () => {
+        const tracker = new BassTracker(SAMPLE_RATE, FRAME_RATE);
+        const audio = new Float32Array(3 * SAMPLE_RATE);
+        noteAt(audio, 0, 3, 55, 0.05);
+        run(tracker, audio);
+        tracker.reset();
+        const quiet = new Float32Array(Math.round(0.15 * SAMPLE_RATE));
+        noteAt(quiet, 0, 0.15, 55, 0.05);
+        expect(run(tracker, quiet).envMax).toBeLessThan(0.4);
     });
 
     it('applies options and runs the optional stage on every frame', () => {
