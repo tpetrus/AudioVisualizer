@@ -50,6 +50,9 @@ The types and their comments are in `app/features/audio/hub/bassTypes.ts`; that 
 | 6 to 9 | `nextKickDeltaMs`, `predictedKickValid`, `section`, `sectionAgeBeats` | reserved for stretch, 0 |
 | 10, 11 | `spare0`, `spare1` | 0 |
 
+S8 leaves slots 3 to 5 at 0: the pitch tracker it tried broke the bass-absent bound and the CPU budget, and no reader uses
+them (`docs/agents/bass-isolation-research.md`, "BassTracker (S8a)"). The layout keeps them for a later pitch stage.
+
 - `presence`, `lowEnd` and `gateInput` stay hub-side, as in C1a; the worklet does not send them.
 - An event is visible on the frame that reports it, never back-dated: live, a reader cannot see it sooner. Lag is
   measured on that report time, not on a delay-compensated stamp.

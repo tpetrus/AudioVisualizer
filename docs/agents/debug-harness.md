@@ -241,8 +241,8 @@ same bundle-time plugin as `ablate:rhythm`, and the gate, lock and median figure
 with `git archive` into `node_modules/.cache`, bundles it and the working tree, precomputes each track's packed feature frames
 once (not timed), then alternates base and working tree N times per track and prints the median ns per frame of each, the
 median of the per-pair ratios and the same overall. With the working tree equal to the base the ratio sits within a few
-percent of 1.0. It is advisory: a shared machine is noisy, and nothing in CI runs it. The two must share the frame layout
-(`FRAME_STRIDE`); the tool stops if they do not.
+percent of 1.0. It is advisory: a shared machine is noisy, and nothing in CI runs it. The two need not share the frame layout: a base ref from before the bass slots (`FRAME_STRIDE` 19) is fed the same features
+repacked at its own stride; the tool stops only when the base's stride is larger than the working tree's.
 
 ## Frozen contracts
 
@@ -351,7 +351,7 @@ export function attachTelemetry(engine: AudioEngine, onsets?: { bandOnsets: Arra
     after balancing), `focused` (1 or 0) and `shown` (`out` after the focused gate, the reaction column).
   - `dancing-character`: `in` (bass input to the gate), `out` (gate output), `gateOpen`, `gateScore`, `gateWeight`,
     `tempoLocked` (booleans as 0/1), then the tempo columns of C5.
-  - `bass` (DEV, one probe while any reader holds the bass source; the frame all readers share at their render time): `presence`, `gateInput`, `kickStrength`, `bassEnv`, `lowEnd`. It has no `in`/`out` columns. `bassSource.<reader>` is the per-reader 0/1 backing column. Probe columns come after the base columns, so `syncOffsetMs` stays the last base column.
+  - `bass` (DEV, one probe while any reader holds the bass source; the frame all readers share at their render time): `presence`, `gateInput`, `kickStrength`, `bassEnv`, `lowEnd`, then (S8b) `trackerKicks` (the BassTracker's cumulative kick count at the render time) and `trackerKickStrength` (its kick strength then), recorded whichever backing the readers use. It has no `in`/`out` columns. `bassSource.<reader>` is the per-reader 0/1 backing column. Probe columns come after the base columns, so `syncOffsetMs` stays the last base column.
 
 ### C3 Window telemetry hook (DEV only)
 Installed by `attachTelemetry`, removed on detach:
