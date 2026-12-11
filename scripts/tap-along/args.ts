@@ -6,6 +6,7 @@ export const USAGE =
     'Usage: npm run tap:beats -- --dir <folder> --track <file> [--viz <name>] [--calibrate] [--force]\n' +
     '       npm run tap:beats -- --dir <folder> --track <file> --mode kick|bass|span --genre <genre> [--bpm N]\n' +
     '                            [--from S] [--to S] [--snap] [--force]   (merges into <track>.bass.json)\n' +
+    '       npm run tap:beats -- --dir <folder> --replay <events.json> [--force]   (redo a saved bass pass, no audio)\n' +
     `Genres: ${BASS_GENRES.join(', ')}.`;
 
 export const DEFAULT_VIZ = 'cubes';
@@ -28,11 +29,13 @@ export interface TapArgs {
     to?: number;
     // Kick mode only: move each tap to the nearest low-band onset.
     snap: boolean;
+    // A saved key log (`.debug-out/tap-along/`) to merge again instead of tapping; the track comes from the file.
+    replay?: string;
 }
 
 export type ParsedTapArgs = { kind: 'help' } | { kind: 'run'; args: TapArgs } | { kind: 'error'; message: string };
 
-const VALUE_OPTIONS = ['dir', 'track', 'viz', 'mode', 'genre', 'bpm', 'from', 'to'];
+const VALUE_OPTIONS = ['dir', 'track', 'viz', 'mode', 'genre', 'bpm', 'from', 'to', 'replay'];
 const FLAG_OPTIONS = ['calibrate', 'force', 'snap'];
 const NUMBER_OPTIONS = ['bpm', 'from', 'to'] as const;
 
@@ -62,6 +65,27 @@ export function parseTapArgs(argv: readonly string[]): ParsedTapArgs {
     const dir = values.get('dir');
     const track = values.get('track');
     if (dir === undefined) return bad('--dir is required.');
+    const replay = values.get('replay');
+    if (replay !== undefined) {
+        const stray = [...VALUE_OPTIONS.filter((name) => name !== 'dir' && name !== 'replay' && values.has(name))];
+        if (flags.has('calibrate')) stray.push('calibrate');
+        if (flags.has('snap')) stray.push('snap');
+        if (stray.length > 0) return bad(`--replay takes only --dir and --force, not --${stray[0]}.`);
+        // The mode, genre, tempo, excerpt and snap setting all come from the file.
+        return {
+            kind: 'run',
+            args: {
+                dir,
+                track: '',
+                viz: DEFAULT_VIZ,
+                calibrate: false,
+                force: flags.has('force'),
+                mode: 'beats',
+                snap: false,
+                replay,
+            },
+        };
+    }
     if (track === undefined) return bad('--track is required.');
     const mode = (values.get('mode') ?? 'beats') as TapMode;
     if (!TAP_MODES.includes(mode)) return bad(`--mode must be one of ${TAP_MODES.join(', ')}.`);
