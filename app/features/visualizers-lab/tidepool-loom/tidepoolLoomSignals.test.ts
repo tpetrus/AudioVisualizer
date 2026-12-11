@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'vitest';
+import { labTestSignals } from '~/test/labThree';
+import { LAB_MAX_DT, LAB_NEVER } from '~/features/visualizers-lab/core/labTypes';
+import { MAX_FORCE_ACCEL } from './tidepoolLoomLimits';
+import {
+    createTidepoolLoomValues,
+    hash01,
+    hueToRgb,
+    mapTidepoolLoomSignals,
+    RING_LIFE_SECONDS,
+    type TidepoolLoomValues,
+} from './tidepoolLoomSignals';
+
+const DT = 1 / 60;
+
+function map(values: Partial<Parameters<typeof labTestSignals>[0]>, out = createTidepoolLoomValues()) {
+    return mapTidepoolLoomSignals(labTestSignals(values), DT, out);
+}
+
+describe('mapTidepoolLoomSignals', () => {
+    it('is calm at rest', () => {
+        const v = map({});
+        expect(v.gyreAccel).toBe(0);
+        expect(v.sloshX).toBeCloseTo(0);
+        expect(v.sloshY).toBeCloseTo(0);
+        expect(v.ringAccel).toBe(0);
+        expect(v.emitterDye).toBe(0);
+        expect(v.crackFire).toBe(false);
+        expect(v.leadDyeR + v.leadDyeG + v.leadDyeB).toBe(0);
+        expect(v.leadPushX).toBeCloseTo(0);
+        expect(v.glints).toBe(0);
+        expect(v.paletteMix).toBe(0);
+        expect(v.flushRate).toBe(0);
+        expect(v.brightness).toBe(1);
+    });
+
+    it('writes into the object it is given', () => {
+        const out = createTidepoolLoomValues();
+        expect(mapTidepoolLoomSignals(labTestSignals({ bass: 1 }), DT, out)).toBe(out);
+    });
+
+    it('bass turns the gyre and drops pigment', () => {
+        const v = map({ bass: 1 });
+        expect(v.gyreAccel).toBeGreaterThan(0.5);
+        expect(v.emitterDye).toBeGreaterThan(0);
+        expect(v.ringAccel).toBe(0);
+    });
+
+    it('sub also turns the gyre, less than bass', () => {
+        const sub = map({ sub: 1 }).gyreAccel;
+        expect(sub).toBeGreaterThan(0);
+        expect(sub).toBeLessThan(map({ bass: 1 }).gyreAccel);
+    });
+
+    it('moves the pigment point with the beat position', () => {
+        const a = map({ beatPosition: 0 });
+        const b = map({ beatPosition: 2 });
+        expect(a.emitterX).toBeCloseTo(0.7);
+        expect(b.emitterX).toBeCloseTo(0.5);
+        expect(b.emitterY).toBeCloseTo(0.7);
+    });
+
+    it('slosh follows the bar and beat phases and scales with the bands', () => {
+        const quarterBar = map({ bass: 1, barPhase: 0.25, beatPhase: 0 });
+        expect(quarterBar.sloshX).toBeGreaterThan(0.3);
+        expect(quarterBar.sloshY).toBeGreaterThan(0);
+        const threeQuarterBar = map({ bass: 1, barPhase: 0.75, beatPhase: 0.5 });
+        expect(threeQuarterBar.sloshX).toBeLessThan(-0.3);
+        expect(threeQuarterBar.sloshY).toBeLessThan(0);
+        expect(map({ barPhase: 0.25 }).sloshX).toBe(0);
+    });
+
+    it('kick sends a ring that expands and dies', () => {
+        const fresh = map({ kickStrength: 1, kickAge: 0 });
+        const later = map({ kickStrength: 1, kickAge: 0.3 });
+        const gone = map({ kickStrength: 1, kickAge: RING_LIFE_SECONDS + 0.1 });
+        expect(fresh.ringAccel).toBeGreaterThan(later.ringAccel);
+        expect(later.ringRadius).toBeGreaterThan(fresh.ringRadius);
+        expect(later.ringAccel).toBeGreaterThan(0);
+        expect(gone.ringAccel).toBe(0);
+        expect(map({ kickStrength: 1, kickAge: LAB_NEVER }).ringAccel).toBe(0);
+    });
+
+    it('snare fires one crack per new snare, at a hashed angle', () => {
+        const out = createTidepoolLoomValues();
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0, snareAge: LAB_NEVER }), DT, out);
+        expect(out.crackFire).toBe(false);
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.8, snareAge: 0.01 }), DT, out);
+        expect(out.crackFire).toBe(true);
+        expect(out.crackDye).toBeGreaterThan(0);
+        expect(Math.hypot(out.crackPushX, out.crackPushY)).toBeGreaterThan(0);
+        expect(Math.hypot(out.crackBx - out.crackAx, out.crackBy - out.crackAy)).toBeCloseTo(0.5);
+        const firstAngle = Math.atan2(out.crackBy - out.crackAy, out.crackBx - out.crackAx);
+        // The same snare a frame later (its age grew) does not fire again.
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.7, snareAge: 0.027 }), DT, out);
+        expect(out.crackFire).toBe(false);
+        expect(out.crackDye).toBe(0);
+        expect(out.crackPushX).toBe(0);
+        // A second snare gets another angle.
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.8, snareAge: 0.01 }), DT, out);
+        expect(out.crackFire).toBe(true);
+        expect(Math.atan2(out.crackBy - out.crackAy, out.crackBx - out.crackAx)).not.toBeCloseTo(firstAngle);
+    });
+
+    it('ignores a snare onset whose layer is too weak', () => {
+        const out = createTidepoolLoomValues();
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.01, snareAge: 0.01 }), DT, out);
+        expect(out.crackFire).toBe(false);
+    });
+
+    it('hats drive the glints', () => {
+        expect(map({ hats: 0.7 }).glints).toBeCloseTo(0.7);
+    });
+
+    it('lead draws a colored filament along the Lissajous path', () => {
+        const red = map({ lead: 1, leadHue: 0, time: 3 });
+        expect(red.leadDyeR).toBeGreaterThan(0);
+        expect(red.leadDyeG).toBe(0);
+        const blue = map({ lead: 1, leadHue: 2 / 3, time: 3 });
+        expect(blue.leadDyeB).toBeGreaterThan(0);
+        expect(blue.leadDyeR).toBe(0);
+        expect(Math.hypot(red.leadBx - red.leadAx, red.leadBy - red.leadAy)).toBeGreaterThan(0);
+        expect(Math.hypot(red.leadPushX, red.leadPushY)).toBeGreaterThan(0);
+        expect(map({ lead: 0, time: 3 }).leadDyeR).toBe(0);
+    });
+
+    it('does not push the water when the filament has not moved (dt 0)', () => {
+        const out = createTidepoolLoomValues();
+        mapTidepoolLoomSignals(labTestSignals({ lead: 1, time: 2 }), 0, out);
+        expect(out.leadPushX).toBe(0);
+        expect(out.leadPushY).toBe(0);
+    });
+
+    it('a section change crossfades the palette and flushes, with no hard cut', () => {
+        const before = map({ sectionCount: 1, sectionAge: 0 });
+        const mid = map({ sectionCount: 1, sectionAge: 0.5 });
+        const after = map({ sectionCount: 1, sectionAge: 1.2 });
+        expect(before.paletteMix).toBe(0);
+        expect(mid.paletteMix).toBeGreaterThan(0.3);
+        expect(mid.paletteMix).toBeLessThan(0.7);
+        expect(after.paletteMix).toBe(1);
+        expect(before.flushRate).toBeGreaterThan(mid.flushRate);
+        expect(mid.flushRate).toBeGreaterThan(0);
+        expect(after.flushRate).toBe(0);
+    });
+
+    it('only flash changes the whole-frame brightness', () => {
+        expect(map({ flash: 1 }).brightness).toBeGreaterThan(1);
+        const loud: Partial<Parameters<typeof labTestSignals>[0]> = {
+            sub: 1,
+            bass: 1,
+            bassline: 1,
+            kickStrength: 1,
+            kickAge: 0,
+            snareStrength: 1,
+            snareAge: 0,
+            hats: 1,
+            lead: 1,
+        };
+        expect(map(loud).brightness).toBe(1);
+    });
+
+    it('keeps every force within the bound for the loudest signals', () => {
+        const v: TidepoolLoomValues = map({
+            sub: 1,
+            bass: 1,
+            kickStrength: 1,
+            kickAge: 0,
+            barPhase: 0.25,
+            beatPhase: 0,
+            lead: 1,
+        });
+        for (const accel of [v.gyreAccel, v.sloshX, v.sloshY, v.ringAccel]) {
+            expect(Math.abs(accel)).toBeLessThanOrEqual(MAX_FORCE_ACCEL);
+        }
+        expect(Math.hypot(v.leadPushX, v.leadPushY)).toBeLessThan(1);
+        expect(LAB_MAX_DT).toBeGreaterThan(0);
+    });
+});
+
+describe('hash01', () => {
+    it('is deterministic and within 0..1', () => {
+        for (let n = 0; n < 50; n++) {
+            const value = hash01(n);
+            expect(value).toBeGreaterThanOrEqual(0);
+            expect(value).toBeLessThan(1);
+            expect(hash01(n)).toBe(value);
+        }
+        expect(hash01(1)).not.toBe(hash01(2));
+    });
+});
+
+describe('hueToRgb', () => {
+    it('hits the primaries and wraps', () => {
+        const rgb = { r: 0, g: 0, b: 0 };
+        expect(hueToRgb(0, rgb)).toBe(rgb);
+        expect(rgb).toEqual({ r: 1, g: 0, b: 0 });
+        hueToRgb(1 / 3, rgb);
+        expect(rgb).toEqual({ r: 0, g: 1, b: 0 });
+        hueToRgb(2 / 3, rgb);
+        expect(rgb).toEqual({ r: 0, g: 0, b: 1 });
+        hueToRgb(1, rgb);
+        expect(rgb).toEqual({ r: 1, g: 0, b: 0 });
+    });
+});
