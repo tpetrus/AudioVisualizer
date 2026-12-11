@@ -7,9 +7,13 @@ runs one command and reads a short windowed summary. Nothing here ships to produ
 ## Using it
 
 **Live, as a developer.** Run `npm run dev`, open a visualizer, and in the audio source dialog choose
-**Play a file (dev only)**. The track plays audibly through the normal chain. An overlay at the top left shows the
+**Play a file (dev only)**. The track plays audibly through the normal chain. The DEV-only scope (see below) can show the
 pre-gain bass (`bassRaw`), post-gain bass (`bassPost`), the AGC gain, fps and the visualizer's own bass input and
-output, with a sparkline of the last two.
+output as lanes.
+- The scope's "Scope" toggle button (right edge, halfway down) can appear in `debug:viz` screenshots. Keep the scope
+  closed (or at least its Layers and Bass frame lanes unchecked) while recording: a lane of a reader no visualizer
+  holds makes the scope lease it, and the lease registers that reader's telemetry probe, which restarts the recording's
+  rows.
 
 **Headless, as an agent.** One command per run; read the printed summary first, and open the CSV or a screenshot only
 for a window the summary flags:
@@ -65,7 +69,7 @@ npm run debug:viz -- --dir "C:/Music/samples" --track song.mp3 --viz cubes --sec
   added. The CLI also trims rows after the first backward step in `t`.
 - The CLI closes the source dialog once playback starts, so screenshots show the scene.
 - Beyond C2, `devTelemetry.ts` exports `getTelemetryView`, `telemetryProbeCount` and `subscribeTelemetryProbes` for
-  the overlay (DEV only).
+  the dev scope (DEV only).
 - To make probe values readable, a few visualizer class fields became public and a few new fields store values the code
   already computed (`BassPulse`, `TrioColorWaveSheet`, `DancingCharacterScene`). No maths changed. These assignments
   are in production code, which costs about 0.1 kB.
@@ -92,7 +96,7 @@ track's report prints its tap noise floor beside the beat error.
   track time (the file playback's position), so they line up with the sidecar.
   - **Onsets:** every recording has the base columns `onsetKick`, `onsetMid`, `onsetHigh`: the tracker's
     `RhythmState.bandOnsets` (0..1, peak-held and decaying) exactly as the visualizers read them, sampled once per
-    frame. `devTelemetry.ts` cannot reach the tracker itself, so `DevTelemetryOverlay` passes `rhythmTracker.state` to
+    frame. `devTelemetry.ts` cannot reach the tracker itself, so the dev scope (`DevScope`) passes `rhythmTracker.state` to
     `attachTelemetry(engine, onsets)`; they are 0 when nothing is passed. The report peak-picks each column with
     `pickPeaks` (radius 1 frame and a mean over 15 frames, since frames are about 16.7 ms apart, not 10 ms) and scores
     kick against `kick`, mid against `snare` and high against `highs`; `bass` is not scored. It needs a sidecar with
@@ -366,11 +370,10 @@ window.__vizTelemetry = {
     seek(seconds: number): void; // seeks the active file playback (no-op without one)
 };
 ```
-`DevTelemetryOverlay` (`app/components/DevTelemetryOverlay.tsx`) is mounted once in `app/root.tsx` through an
-`import.meta.env.DEV`-guarded `React.lazy` import. It calls `attachTelemetry(useAudio())` in an effect, and while a probe
-is registered it shows the latest row's bassRaw, bassPost, gain, fps and the probe's `in`/`out` as numbers, plus a small
-canvas sparkline of `in` and `out`. It refreshes on a timer, not React state per frame, reads through refs, and is
-`aria-hidden`. It renders nothing when no probe is registered.
+The dev scope (`app/features/dev-scope/DevScope.tsx`) is mounted once in `app/root.tsx` through an
+`import.meta.env.DEV`-guarded `React.lazy` import. It calls `attachTelemetry(useAudio())` in an effect, always, open or
+closed, which is what `window.__vizTelemetry` (read by `debug:viz`) relies on. Its lanes read the recorder's latest
+rows through refs, not React state per frame, and the panel is `aria-hidden`.
 
 ### C4 CLI, CSV and summary
 `app/features/audio/devTelemetrySummary.ts` (pure, no DOM):

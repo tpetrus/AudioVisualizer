@@ -105,6 +105,17 @@ export class BassSource implements BassSourceProvider {
         private readonly layerReader: AudioHubLayersReader = audioHubLayers,
     ) {}
 
+    // DEV scope contract C4 (docs/plans/dev-hub-scope): how many consumers hold the source now, and the frame it last
+    // computed for its readers (kickOnset is per view, so 0 here). Read only, nothing is computed: the scope reads a held
+    // source this way so it never moves the hub to a time of its own.
+    public get holders(): number {
+        return this.held;
+    }
+
+    public get current(): Readonly<BassFrame> {
+        return this.frame;
+    }
+
     public reader(id: BassReaderId): BassSourceReader {
         let view = this.views.get(id);
         if (!view) {
