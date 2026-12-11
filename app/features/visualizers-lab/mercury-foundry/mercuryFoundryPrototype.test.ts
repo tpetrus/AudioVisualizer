@@ -1,0 +1,100 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import {
+    createdGpuObjectCount,
+    labTestContext,
+    labTestSignals,
+    teardownLikeHost,
+    undisposedGpuObjects,
+} from '~/test/labThree';
+import { LAB_NEVER } from '../core/labTypes';
+import { applyMercuryShader, createMercuryUniforms, mercuryFoundryPrototype } from './mercuryFoundryPrototype';
+
+vi.mock('three', async (importOriginal) => {
+    const { trackedThree } = await import('~/test/labThree');
+    return trackedThree(await importOriginal<typeof import('three')>());
+});
+
+describe('mercuryFoundryPrototype', () => {
+    it('has the agreed id and label', () => {
+        expect(mercuryFoundryPrototype.id).toBe('mercury-foundry');
+        expect(mercuryFoundryPrototype.label).toBe('Mercury Foundry');
+        expect(mercuryFoundryPrototype.needsFloatTargets).toBeUndefined();
+    });
+
+    it.each(['full', 'low'] as const)('runs a song and frees everything on the %s tier', async (tier) => {
+        const scene = new THREE.Scene();
+        const context = labTestContext(scene, { budget: { tier } });
+        const instance = mercuryFoundryPrototype.create(context);
+
+        expect(scene.background).toBeInstanceOf(THREE.Color);
+        expect(scene.environment).not.toBeNull();
+
+        const states = [
+            {},
+            { sub: 0.9, bass: 0.9, barPhase: 0.4, beatPhase: 0.2, time: 1 },
+            { kickStrength: 1, kickAge: 0.02, time: 2 },
+            { snareStrength: 1, snareAge: 0.02, time: 3 },
+            { hats: 1, time: 4 },
+            { lead: 1, leadHue: 0.6, time: 5 },
+            { sectionCount: 1, sectionAge: 0.2, time: 6 },
+            { sectionCount: 1, sectionAge: LAB_NEVER, time: 7 },
+            { flash: 1, time: 8 },
+        ];
+        const background = new THREE.Color();
+        for (const state of states) {
+            instance.update(labTestSignals(state), 1 / 60);
+            if (state.sectionCount === 1 && state.sectionAge === 0.2) background.copy(scene.background as THREE.Color);
+        }
+        expect(scene.environmentIntensity).toBeGreaterThan(1);
+        expect((scene.background as THREE.Color).getHex()).not.toBe(background.getHex());
+
+        instance.resize(400, 200, 2);
+        expect(instance.camera.aspect).toBe(2);
+
+        await teardownLikeHost(instance, scene);
+        expect(undisposedGpuObjects()).toEqual([]);
+        expect(createdGpuObjectCount()).toBeGreaterThan(0);
+    });
+
+    it('swells and punches the blob on a kick', () => {
+        const scene = new THREE.Scene();
+        const instance = mercuryFoundryPrototype.create(labTestContext(scene));
+        const blob = scene.children[0];
+        instance.update(labTestSignals({ kickStrength: 1, kickAge: 0 }), 1 / 60);
+        expect(blob.scale.x).toBeGreaterThan(1);
+        instance.update(labTestSignals(), 1 / 60);
+        expect(blob.scale.x).toBe(1);
+        instance.dispose();
+    });
+
+    it('splices its shader code in through onBeforeCompile', () => {
+        const scene = new THREE.Scene();
+        const instance = mercuryFoundryPrototype.create(labTestContext(scene));
+        const mesh = scene.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
+        const shader = {
+            uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.physical.uniforms),
+            vertexShader: THREE.ShaderLib.physical.vertexShader,
+            fragmentShader: THREE.ShaderLib.physical.fragmentShader,
+        };
+        mesh.material.onBeforeCompile(
+            shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+            undefined as never,
+        );
+        expect(shader.vertexShader).toContain('mercurySpin');
+        expect(shader.vertexShader).not.toContain('#include <begin_vertex>');
+        expect(shader.fragmentShader).toContain('uSeam');
+        expect(shader.fragmentShader).toContain('mercuryHash(floor');
+        expect(shader.uniforms).toHaveProperty('uSpike');
+        instance.dispose();
+    });
+});
+
+describe('applyMercuryShader', () => {
+    it('shares the uniform objects so later writes reach the program', () => {
+        const uniforms = createMercuryUniforms(10);
+        const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '', fragmentShader: '' };
+        applyMercuryShader(shader, uniforms);
+        expect(shader.uniforms.uSwell).toBe(uniforms.uSwell);
+    });
+});
