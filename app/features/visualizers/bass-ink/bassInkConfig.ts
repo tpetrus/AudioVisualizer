@@ -127,22 +127,37 @@ export const bassInkConfig = {
         // Inner radius of the sphere shell (the outer one is 1). A thin shell reads as a solid surface at rest instead of
         // a fuzzy ball.
         sphereInnerRadius: 0.85,
-        // Torus: ring radius and tube radius, so the whole shape stays inside radius 1. The tube is slim so the ring
-        // reads as a solid band.
-        torusMajorRadius: 0.7,
-        torusMinorRadius: 0.18,
+        // Lissajous knot: the center line is x = sin(fx t + px), y = sin(fy t + py), z = sin(fz t + pz) with small coprime
+        // whole frequencies (3, 2, 5), so it closes on itself and has depth along all three axes. The phases are the
+        // ones (searched on a grid) that keep the curve's farthest point from the center closest in, and the radius
+        // times that farthest point plus the tube radius stays under 1. The tube is thick so the knot reads as a soft
+        // volume rather than a wire.
+        knotFreqX: 3,
+        knotFreqY: 2,
+        knotFreqZ: 5,
+        knotPhaseX: 1.2,
+        knotPhaseY: 6,
+        knotPhaseZ: 0.9,
+        // How strongly the curve's distance from the center is evened out: each point is divided by its raw distance
+        // from the center raised to this power (formations.ts). 0 is the raw curve, which reaches the cube's corners
+        // (about 1.49 of its radius) and leaves a knot too small in the view, and 1 puts every point of the center line
+        // on a sphere of radius 1; the tube's thickness is added on top of that.
+        knotRoundness: 1,
+        knotRadius: 0.82,
+        knotTubeRadius: 0.16,
         // Armillary rings: three rings in the three orthogonal planes (the count is fixed by the axes, which is what
         // keeps the shape from being dominated by one axis). Ring radius plus tube radius stays under 1, and the tube
         // is thin so the rings read as crisp hoops at rest.
         armillaryRadius: 0.85,
         armillaryTubeRadius: 0.07,
-        // Disc galaxy: spiral arms, how much each arm winds, and the thickness of the flat disc.
-        discArms: 2,
-        discTwist: 3,
-        discThickness: 0.06,
-        // Share of disc points in the arms (the rest are spread over the whole disc) and each arm's angular width.
-        discArmShare: 0.7,
-        discArmSpread: 1.6,
+        // Nested shells: the radii of three concentric skins (inner to outer), far enough apart that they read as
+        // separate layers and not as one thick sphere (the sphere's own shell is 0.85 to 1). The outer one, with its thickness, stays under 1.
+        shellRadii: [0.42, 0.69, 0.95] as readonly number[],
+        // Each skin's radial thickness as a share of its radius, so the skins are soft and not mathematically thin.
+        shellThickness: 0.08,
+        // Each skin is squashed along y and tipped about x by its own amount, so the three do not read as one ball.
+        shellSquash: [1, 0.82, 0.92] as readonly number[],
+        shellTilt: [0.5, -0.35, 0.2] as readonly number[],
     },
 };
 

@@ -119,7 +119,7 @@ export function grownFitScale(
 }
 
 // Outermost rest point of a unit formation: the largest distance from its center over the sampled points. The maximum,
-// not a percentile: every formation is bounded (shell, tube or disc rim), so there are no stray outliers, and the
+// not a percentile: every formation is bounded (a shell, the knot's tube or a ring's tube), so there are no stray outliers, and the
 // fit must hold for the very outermost point. Allocation is fine, it runs on mount only.
 export function formationOuterRadius(index: number, seed: number, sampleCount: number = DEFAULT_SAMPLE_COUNT): number {
     const points = new Float32Array(sampleCount * 3);

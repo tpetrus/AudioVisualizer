@@ -307,19 +307,28 @@ describe('bandColor', () => {
 });
 
 describe('shellBreath', () => {
-    const { breathingAmplitude, swellAmplitude } = bassInkSceneConfig.cloud;
+    const { breathingAmplitude, swellAmplitude, shellPhase, shellSwellLag } = bassInkSceneConfig.cloud;
+    const shellOf = (shell: number, breathing: number, swell: number) =>
+        shellBreath(shell, breathing, swell, breathingAmplitude, swellAmplitude, shellPhase, shellSwellLag);
     const today = (breathing: number, swell: number) =>
         (1 + breathingAmplitude * Math.sin(2 * Math.PI * breathing)) * (1 + swellAmplitude * swell);
 
     it('is exactly the unshelled breathing and swell at shell 0', () => {
         for (const b of [0, 0.13, 0.25, 0.5, 0.77, 1.4]) {
-            for (const swell of [0, 0.2, 0.6, 1]) expect(shellBreath(0, b, swell)).toBe(today(b, swell));
+            for (const swell of [0, 0.2, 0.6, 1]) expect(shellOf(0, b, swell)).toBe(today(b, swell));
         }
     });
 
     it('differs per shell at the same breathing and swell', () => {
-        const values = [0, 1 / 3, 2 / 3, 1].map((shell) => shellBreath(shell, 0.2, 0.5));
+        const values = [0, 1 / 3, 2 / 3, 1].map((shell) => shellOf(shell, 0.2, 0.5));
         expect(new Set(values).size).toBe(values.length);
+    });
+
+    it('gives the three nested shells three different values and none above the shell-0 envelope', () => {
+        const values = [1 / 3, 2 / 3, 1].map((shell) => shellOf(shell, 0.2, 0.5));
+        expect(new Set(values).size).toBe(3);
+        const envelopeMax = (1 + breathingAmplitude) * (1 + swellAmplitude);
+        for (const value of values) expect(value).toBeLessThanOrEqual(envelopeMax);
     });
 
     it('never exceeds the shell-0 envelope, so the framing worst case holds', () => {
@@ -327,8 +336,8 @@ describe('shellBreath', () => {
         for (const shell of [0, 1 / 3, 2 / 3, 1]) {
             for (let i = 0; i <= 40; i++) {
                 for (const swell of [0, 0.5, 1]) {
-                    expect(shellBreath(shell, i / 40, swell)).toBeLessThanOrEqual(peak + 1e-12);
-                    expect(shellBreath(shell, i / 40, swell)).toBeLessThanOrEqual(
+                    expect(shellOf(shell, i / 40, swell)).toBeLessThanOrEqual(peak + 1e-12);
+                    expect(shellOf(shell, i / 40, swell)).toBeLessThanOrEqual(
                         (1 + breathingAmplitude) * (1 + swellAmplitude * swell) + 1e-12,
                     );
                 }
