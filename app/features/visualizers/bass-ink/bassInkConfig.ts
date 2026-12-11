@@ -138,9 +138,10 @@ export const bassInkConfig = {
         knotPhaseX: 1.2,
         knotPhaseY: 6,
         knotPhaseZ: 0.9,
-        // How strongly the curve's distance from the center is evened out: its length is raised to 1 minus this, so
-        // 0 is the raw curve, which reaches the cube's corners (about 1.49 of its radius) and leaves a knot too small
-        // in the view, and 1 would put every point of it on a sphere. At 0.8, the farthest point is about 1.08.
+        // How strongly the curve's distance from the center is evened out: each point is divided by its raw distance
+        // from the center raised to this power (formations.ts). 0 is the raw curve, which reaches the cube's corners
+        // (about 1.49 of its radius) and leaves a knot too small in the view, and 1 puts every point of the center line
+        // on a sphere of radius 1; the tube's thickness is added on top of that.
         knotRoundness: 1,
         knotRadius: 0.82,
         knotTubeRadius: 0.16,

@@ -27,11 +27,10 @@ export const bassInkSceneConfig = {
         // cloud keeps the tempo even before the bass gate has found the kick. A 9 percent swell moves points apart
         // without adding light (the point count and sizes stay the same).
         beatPunch: 0.09,
-        // Every bass bump swells the whole cloud outward by up to this fraction, at once and with no tempo lock needed.
-        // It is the pre-lock reaction (the lock takes seconds), so it is deliberately larger than beatPunch: the user
-        // asked for instant, clearly visible feedback. Like the punch it moves points apart without adding light. It was
-        // 0.12; the fit shrinks the rest radius as this grows (framing.ts), so 0.26 is what gives about twice the old
-        // peak in world units (framing.test.ts checks the ratio), at the cost of a rest shape about 10 percent smaller.
+        // The bass bounce of the cloud: every bass bump, shaped by `swell` below, swells it outward by up to this
+        // fraction, at once and with no tempo lock needed. It is deliberately larger than beatPunch, since the lock
+        // takes seconds. The fit shrinks the rest radius as this grows (framing.ts), so 0.26 gives about twice the old
+        // 0.12 peak in world units (framing.test.ts checks the ratio), with a rest shape about 10 percent smaller.
         swellAmplitude: 0.26,
         // Nested shells breathe one after another: each unit of shell factor delays the breathing sine by this many cycles
         // (outermost shell, factor 1, a fifth of a breath behind the innermost) so the shells ripple instead of moving as

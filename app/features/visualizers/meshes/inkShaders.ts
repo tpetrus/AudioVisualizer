@@ -69,7 +69,7 @@ export function bandColor(
     }
 }
 
-// The per-shell part of the breathing, the same maths as `shellTerms` in VERTEX_REST below: the radial scale from the
+// The per-shell part of the breathing, the same maths as the `breath` line in the vertex shader (VERTEX_REST) below: the radial scale from the
 // breathing phase (`breathing`, in cycles) and the bass swell (0..1), for a point of shell factor `shell`. Shell 0 is
 // exactly today's `(1 + breathAmp * sin(2 pi breathing)) * (1 + swellAmp * swell)`. A larger shell breathes later by
 // `shellPhase` cycles per unit of shell and takes a smaller share of the swell (`1 - shellSwellLag * shell`), so nested

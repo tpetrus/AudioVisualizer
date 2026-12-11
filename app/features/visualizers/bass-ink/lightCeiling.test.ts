@@ -28,7 +28,7 @@ describe('softCeiling', () => {
     });
 
     it('caps the stacks the formations reached at rest to the ceiling', () => {
-        // The brightest measured stack (galaxy disc near edge-on, 5.6 times white) lands below the ceiling.
+        // The brightest measured stack (5.6 times white, measured on the former galaxy disc formation near edge-on, since replaced by nested shells) lands below the ceiling.
         expect(softCeiling(5.6, bassInkSceneConfig.post.lightCeiling)).toBeLessThan(
             bassInkSceneConfig.post.lightCeiling.max,
         );
