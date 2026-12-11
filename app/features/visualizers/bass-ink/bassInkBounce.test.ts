@@ -29,7 +29,7 @@ describe('composeBassInkBounce', () => {
         expect(warm).toBeLessThan(peak);
     });
 
-    it('moves at most a tenth of full scale per 60 Hz frame while the weights and the scale switch (AC5)', () => {
+    it('moves at most a tenth of full scale per 60 Hz frame across the mode switch and the scale glide, with the beat pulse held constant (AC5; beat hits themselves are not bounded)', () => {
         // A realistic 60 Hz run: the weights cross over one beat from beats to phase while the phase scale glides from the
         // peak to cool-down, with the beat pulse at its full height and the phase pulse at its worst.
         const frames = 120;

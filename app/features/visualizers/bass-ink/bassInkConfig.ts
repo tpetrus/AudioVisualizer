@@ -187,6 +187,9 @@ export const bassInkConfig = {
             exitConfidence: 0.15,
             // The beat counter must advance within this many expected beat periods, or it has stalled.
             stallPeriods: 1.5,
+            // A trusted counter that has not advanced for this many expected periods stops being trusted at once, because a
+            // beats weight on a silent counter is a dead bounce; the hold below is only for confidence and interval dips.
+            stallExitPeriods: 2,
             // The recent gaps between beat increments must each be within this share of the period 60 / bpm.
             intervalTolerance: 0.4,
             // How many recent gaps are checked (a ring), and the fewest known before the counter is trusted.

@@ -177,6 +177,32 @@ describe('stepAuroraDrive', () => {
     });
 });
 
+describe('no section phase', () => {
+    it('matches the intensity, drift speed and energy of the build before the phase existed (golden values)', () => {
+        // Computed with the drive and mapping of commit 2fc3977 over the same 60 s at mid 0.2, high 0.1, 120 bpm.
+        const s = session();
+        const golden = [
+            { frame: 599, intensity: 0.6933175114564386, speed: 0.11541152324908488, energy: 0.5649643684747259 },
+            { frame: 1799, intensity: 0.7095102073599857, speed: 0.1195047603495647, energy: 0.5908760727783543 },
+            { frame: 3599, intensity: 0.709530748241856, speed: 0.11951276595700833, energy: 0.5909090894100704 },
+        ];
+        let last = s.out.drift;
+        let speed = 0;
+        for (let i = 0; i < 3600; i++) {
+            stepAuroraDrive(0.2, 0.1, 120, 0.9, DT, s.drive, s.input);
+            mapAurora(s.input, s.state, s.out);
+            speed = ((s.out.drift - last + 1) % 1) / DT;
+            last = s.out.drift;
+            const want = golden.find((g) => g.frame === i);
+            if (want) {
+                expect(s.out.intensity).toBeCloseTo(want.intensity, 9);
+                expect(speed).toBeCloseTo(want.speed, 9);
+                expect(s.input.energy).toBeCloseTo(want.energy, 9);
+            }
+        }
+    });
+});
+
 describe('section phase', () => {
     // Plays seconds of one phase at fixed band levels; returns each frame's intensity and drift speed (cycles/s).
     function playPhase(

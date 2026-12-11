@@ -193,4 +193,15 @@ describe('dominantMode', () => {
         expect(dominantMode({ beats: 1 / 3, phase: 1 / 3, swell: 1 / 3 })).toBe(0);
         expect(dominantMode({ beats: 0, phase: 0.5, swell: 0.5 })).toBe(1);
     });
+
+    it('leaves the beats within two periods of a stalled counter with the default hold', () => {
+        const trust = createBeatTrust();
+        const rhythm = steady();
+        const out: BounceWeights = { beats: 0, phase: 0, swell: 1 };
+        drive(trust, rhythm, out, 8);
+        expect(trust.trusted).toBe(true);
+        // The counter stops; 2 periods at 120 bpm is 1 s, far under the 8 s hold.
+        drive(trust, rhythm, out, 1.2, { beats: false });
+        expect(trust.trusted).toBe(false);
+    });
 });

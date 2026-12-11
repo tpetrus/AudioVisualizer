@@ -27,6 +27,8 @@ export function dominantMode(weights: Readonly<BounceWeights>): BounceMode {
     return weights.phase >= weights.swell ? 1 : 2;
 }
 
+const KEYS = ['beats', 'phase', 'swell'] as const;
+
 export function createBeatTrust(config: BeatTrustConfig = bassInkConfig.bounce.trust): BeatTrust {
     const ring = new Float64Array(config.intervalWindow);
     let known = 0;
@@ -52,7 +54,7 @@ export function createBeatTrust(config: BeatTrustConfig = bassInkConfig.bounce.t
         if (gain <= 0) return;
         const others = 1 - before;
         const keep = others > 0 ? (others - gain) / others : 0;
-        for (const key of ['beats', 'phase', 'swell'] as const) {
+        for (const key of KEYS) {
             weights[key] = key === target ? before + gain : weights[key] * keep;
         }
     };
@@ -95,7 +97,8 @@ export function createBeatTrust(config: BeatTrustConfig = bassInkConfig.bounce.t
             else failing += dt;
             // Entering needs everything at once. Leaving waits out a short failure (a confidence dip, a late or a missed
             // beat), but a lost tempo has nothing to bounce on, so it leaves at once.
-            trusted = good || (trusted && hasTempo && failing < config.exitHoldSeconds);
+            const stalled = lastBeatTime < 0 || clock - lastBeatTime > config.stallExitPeriods * period;
+            trusted = good || (trusted && hasTempo && !stalled && failing < config.exitHoldSeconds);
             const target = trusted ? 'beats' : rhythm.beatPhase !== undefined ? 'phase' : 'swell';
             moveToward(target, dt / (config.crossfadeBeats * period));
             out.beats = weights.beats;

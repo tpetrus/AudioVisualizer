@@ -950,7 +950,7 @@ export function useBassInkScene(
                 // the focused look picks up without a jump; for the ease after a switch the body keeps following, so the
                 // core settles onto the raw swell rather than snapping to it. (The focused look has no beat punch.)
                 if (focused || switchEaseSeconds > 0) {
-                    coreSwell = stepInertia(coreSwellBody, swellOut.swell, dt);
+                    coreSwell = stepInertia(coreSwellBody, focused ? swellOut.swell : bounce, dt);
                 } else {
                     coreSwell = bounce;
                     holdInertia(coreSwellBody, bounce);

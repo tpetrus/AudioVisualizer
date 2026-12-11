@@ -46,6 +46,26 @@ vi.mock('~/features/visualizers/shared/bandLevels', async (importOriginal) => {
     return { ...actual, readBandLevels: vi.fn(actual.readBandLevels) };
 });
 
+// The section tracker is real, but a spec can pin its phase (the real one needs a long, varied track to leave warm-up).
+const forcedSection: { phase: number | undefined } = { phase: undefined };
+vi.mock('~/features/rhythm/sectionEnergy', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('~/features/rhythm/sectionEnergy')>();
+    return {
+        ...actual,
+        createSectionEnergyTracker: () => {
+            const tracker = actual.createSectionEnergyTracker();
+            const step = tracker.step.bind(tracker);
+            tracker.step = (input, dt) => {
+                step(input, dt);
+                if (forcedSection.phase !== undefined) {
+                    (tracker.state as { phase: number }).phase = forcedSection.phase;
+                }
+            };
+            return tracker;
+        },
+    };
+});
+
 // The file playback the recording's clock reads from; a spec sets what it returns.
 vi.mock('~/features/audio/devFileSource', () => ({ getActivePlayback: vi.fn() }));
 
@@ -2575,10 +2595,41 @@ describe('useBassInkScene', () => {
             const { frame } = mountBounce();
             for (let i = 0; i < 300; i++) frame(1000 / 60);
             const plain = lastSwell();
-            bassInkConfig.sectionPhase.enabled = true;
-            for (let i = 0; i < 600; i++) frame(1000 / 60);
-            const phase = readProbe()[48];
-            expect(lastSwell()).toBeCloseTo(plain * bassInkConfig.bounce.phaseScale[phase], 2);
+            expect(plain).toBeGreaterThan(0.05);
+            const scales = bassInkConfig.bounce.phaseScale;
+            try {
+                bassInkConfig.sectionPhase.enabled = true;
+                // Warm-up (0) halves it, build-up (1) takes three quarters of it.
+                forcedSection.phase = 0;
+                for (let i = 0; i < 600; i++) frame(1000 / 60);
+                expect(readProbe()[48]).toBe(0);
+                expect(lastSwell()).toBeCloseTo(plain * 0.5, 2);
+                expect(scales[0]).toBe(0.5);
+                forcedSection.phase = 1;
+                for (let i = 0; i < 600; i++) frame(1000 / 60);
+                expect(lastSwell()).toBeCloseTo(plain * 0.75, 2);
+                // The kill switch off: the phase is still 1, the bounce is plain again.
+                bassInkConfig.sectionPhase.enabled = false;
+                for (let i = 0; i < 600; i++) frame(1000 / 60);
+                expect(lastSwell()).toBeCloseTo(plain, 2);
+            } finally {
+                forcedSection.phase = undefined;
+            }
+        });
+
+        it('feeds the core the same bounce as the cloud during the look-switch ease, so it does not snap after', () => {
+            const { frame, tracker, valuesRef } = mountBounce();
+            tracker.state.beatPhase = 0;
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            for (let i = 0; i < 60; i++) frame(1000 / 60);
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            const coreSwell = () => currentCore().setSwell.mock.calls.at(-1)![0] as number;
+
+            for (let i = 0; i < 90; i++) {
+                frame(1000 / 60);
+            }
+            // The inertia follows the cloud's bounce, so when the ease ends the core is already on it.
+            expect(coreSwell()).toBeCloseTo(lastSwell(), 6);
         });
 
         it('writes the readout each frame, resets on source loss and leaves the focused look on the plain swell', () => {
