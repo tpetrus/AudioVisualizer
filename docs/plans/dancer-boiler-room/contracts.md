@@ -163,3 +163,21 @@ from its request filter. `docs/plans/dancer-enhanced-graphics/contracts.md` C2 i
 the boiler room. PMREM environment lighting stays. `apply()` calls `club.room.setDetail('enhanced')` and sets
 `toneMapped = false` on the room's tube (and halo) material with the other self-lit materials; `dispose()` puts the
 room back to 'standard' detail and 'none' glow.
+
+## Q1 outcome (2026-12-04): the halo ships, bloom does not
+
+Decided before any S4 code, from the frozen AC6 bound. After S3 the enhanced look draws 49 times per frame in e2e
+(limit 56, 1.25 × the 45 baseline). An UnrealBloomPass with its default 5 mip levels adds about 13 full-screen draws
+(high-pass 1, blur 5 × 2, composite 1, blend 1), and the RenderPass and OutputPass of C4 one more, so bloom would land
+near 63 and fail AC6 on draw count alone, before frame time on software WebGL. The halo adds 1 draw (50). So enhanced
+mode calls `club.room.setGlow('halo')` in `apply()`, the halo material is not tone mapped (like the tubes), there is no
+composer, and C4's render path is not built (`useDancingCharacterScene.ts` is unchanged). AC4's manual bloom check
+becomes a check that the halo does not visibly widen the flashing area.
+
+### C2 revision (2026-12-04): the mirror shows the tubes
+
+Measured while checking the halo: three r186's Reflector makes its camera with `camera.clone()`, which copies the main
+camera's layers, so ROOM_TUBE_LAYER does not keep the tubes out of the enhanced floor's reflection. The reflection of
+the LED walls on the glass floor reads as a real club, and the enhanced look stays at 49 to 50 draws per frame (limit
+56), so the tubes stay in the mirror. The "Reflector excludes the tube layer" clause of AC6 and C2 is withdrawn. A
+follow-up decides whether to drop the now unneeded layer.
