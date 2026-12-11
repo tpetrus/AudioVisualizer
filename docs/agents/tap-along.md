@@ -46,6 +46,14 @@ required unless the existing `.bass.json` already has one. The tempo is `--bpm`,
 Enter or Escape ends a run early. A span still open at the end of the excerpt ends there; a section ends where the next
 one starts or at the end of the excerpt. Spans are sorted, merged where they overlap and clipped to the excerpt.
 
+**When a pass fails.** If the merged labels fail validation or the write fails, the key presses are saved to
+`.debug-out/tap-along/<track>.<mode>.<ISO timestamp, : replaced by ->.json` and the path is printed, so the tapping is
+not lost. The file holds the track name, mode, genre, tempo, excerpt, `snap`, the calibrated offset and noise floor, and
+the raw key times in track seconds (the offset is removed when the pass is built). Redo the merge with
+`npm run tap:beats -- --dir <dir> --replay <file> [--force]`: it needs no browser, playback or calibration file, and
+runs the same code as the live run, so it writes the same `.bass.json` for the same events. Fix the cause first (for
+example a missing genre in the file, or a broken existing `.bass.json`, or pass `--force`).
+
 **Excerpts.** `--from` and `--to` (track seconds, default the whole track) set the excerpt. Playback always starts at 0
 (there is no seek), so wait for the excerpt; labels outside it are dropped, never invented, and times stay in track
 seconds.
