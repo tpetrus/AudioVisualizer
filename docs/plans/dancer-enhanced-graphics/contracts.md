@@ -52,6 +52,10 @@ Strings live in a `strings.ts` beside it. No three.js import anywhere on this pa
 
 ## C2 EnhancedLook (`app/features/visualizers/dancing-character/enhanced/dancingCharacterEnhanced.ts`)
 
+> Revised 2026-12-04: the sky dome described below (and C6's `skyTexture`) was replaced by the boiler room that the
+> club already draws (plan dancer-boiler-room, C5). The look no longer creates a dome or loads a sky texture; it sets
+> the room to its enhanced detail and leaves the room's tube material untoned. The sky wording below is history.
+
 Only ever reached through `import()` from `useDancingCharacterScene`, only when the preference is on.
 
 ```ts
@@ -74,8 +78,7 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook;
 
 - `apply()`: AgX (or Neutral) tone mapping and sRGB output, PCF soft shadow map, key light `castShadow`; tile, seam
   and cone materials `toneMapped = false`; adds a ShadowMaterial catcher just above the LED floor, a low-opacity
-  half-resolution Reflector glass layer (resolution from config) that lets the tiles show through, a sky dome
-  (`fog: false`, horizon matching the club fog color) and a PMREM environment (RoomEnvironment at once; the HDR from
+  half-resolution Reflector glass layer (resolution from config) that lets the tiles show through, and a PMREM environment (RoomEnvironment at once; the HDR from
   S3 swaps in when loaded). Calls `onStatus('loading')` when asset loads start and `onStatus('ready')` when every
   asset has swapped in (immediately when there are none), `onStatus('error')` plus one `console.warn` on any asset
   failure, leaving the standard-equivalent look in place.
@@ -145,7 +148,7 @@ renders inside the page's fullscreen wrapper; accept calls `setEnhancedGraphics(
 ```ts
 export interface EnhancedAssetUrls {
     environmentHdr: string;   // 2K RGBE .hdr, lights the scene through PMREM; never shown directly
-    skyTexture: string;       // 4K equirectangular LDR (.jpg or .avif, sRGB), mapped on the sky dome
+    skyTexture: string;       // (removed 2026-12-04, see the C2 note) 4K equirectangular LDR, mapped on the sky dome
     frame: { map: string; normalMap: string; roughnessMap: string }; // 2K PBR maps (.jpg) for the club frame
 }
 export const ENHANCED_ASSET_URLS: EnhancedAssetUrls;
