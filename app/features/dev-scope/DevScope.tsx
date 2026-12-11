@@ -146,6 +146,11 @@ function subscribeColumns(listener: () => void): () => void {
     return subscribeTelemetryProbes(listener);
 }
 
+// Whether this render is on the client after hydration: nothing to subscribe to, only a different server snapshot.
+const noSubscription = () => () => {};
+const isClient = () => true;
+const isServer = () => false;
+
 const STATIC_GROUPS = SIGNAL_GROUPS.map((group) => ({
     group,
     signals: SIGNAL_CATALOG.filter((def) => def.group === group),
@@ -153,35 +158,40 @@ const STATIC_GROUPS = SIGNAL_GROUPS.map((group) => ({
 
 export function DevScope() {
     const engine = useAudio();
-    // The first render uses the defaults, never storage: the dev server renders the layout without localStorage, so a
-    // saved open layout read here would not match the server's HTML and React would report a hydration error. The saved
-    // layout is loaded right after mount instead.
-    const [store, setStore] = useState<ScopeStoreState>(() => validateState(undefined));
-    const [loaded, setLoaded] = useState(false);
-    const storeRef = useLatestRef(store);
-    const loadedRef = useLatestRef(loaded);
+    // The dev server renders the layout without localStorage, so while React hydrates its HTML the scope must render the
+    // defaults too: a saved open layout read then would not match and React would report a hydration error. The server
+    // snapshot is what hydration uses; right after it, and on every render that is not a hydration, storage is read.
+    const onClient = useSyncExternalStore(noSubscription, isClient, isServer);
+    const saved = useMemo(() => (onClient ? loadScopeState() : validateState(undefined)), [onClient]);
+    // The layout as edited in this mount; undefined until the first change, so a render's defaults never overwrite
+    // what is saved.
+    const [edited, setEdited] = useState<ScopeStoreState | undefined>(undefined);
+    const store = edited ?? saved;
+    const setStore = useCallback<Dispatch<SetStateAction<ScopeStoreState>>>(
+        (action) =>
+            setEdited((previous) => {
+                const base = previous ?? saved;
+                return typeof action === 'function' ? action(base) : action;
+            }),
+        [saved],
+    );
+    const editedRef = useLatestRef(edited);
 
     // Always on, open or closed: the recorder is what `window.__vizTelemetry` and `npm run debug:viz` read.
     useEffect(() => attachTelemetry(engine, rhythmTracker.state), [engine]);
 
+    // The layout is saved shortly after the last change, and once more when the scope unmounts.
     useEffect(() => {
-        setStore(loadScopeState());
-        setLoaded(true);
-    }, []);
-
-    // The layout is saved shortly after the last change, and once more when the scope unmounts. Nothing is saved
-    // before the saved layout has been loaded, or the defaults of the first render would overwrite it.
-    useEffect(() => {
-        if (!loaded) return;
-        const timer = setTimeout(() => saveScopeState(store), SAVE_DEBOUNCE_MS);
+        if (!edited) return;
+        const timer = setTimeout(() => saveScopeState(edited), SAVE_DEBOUNCE_MS);
         return () => clearTimeout(timer);
-    }, [store, loaded]);
+    }, [edited]);
     useEffect(
         () => () => {
-            if (loadedRef.current) saveScopeState(storeRef.current);
+            if (editedRef.current) saveScopeState(editedRef.current);
         },
-        // The ref objects are stable; their latest values are what count.
-        [storeRef, loadedRef],
+        // The ref object is stable; its latest value is what must be saved.
+        [editedRef],
     );
 
     const open = store.current.open;
