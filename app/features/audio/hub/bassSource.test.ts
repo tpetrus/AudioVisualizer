@@ -333,3 +333,19 @@ describe('BassSource holders and views', () => {
         expect(telemetryProbeCount()).toBe(before);
     });
 });
+
+describe('BassSource holder count and current frame (dev scope C4)', () => {
+    it('counts nested holds and exposes the held frame without computing one', () => {
+        const source = new BassSource(new FakeAudioHub(), new FakeAudioHubLayers());
+        expect(source.holders).toBe(0);
+        const releaseA = source.acquire();
+        const releaseB = source.acquire();
+        expect(source.holders).toBe(2);
+        releaseA();
+        releaseA();
+        expect(source.holders).toBe(1);
+        releaseB();
+        expect(source.holders).toBe(0);
+        expect(source.current).toEqual(createBassFrame());
+    });
+});
