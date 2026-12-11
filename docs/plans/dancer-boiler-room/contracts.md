@@ -101,8 +101,7 @@ export class BoilerRoom {
 
 - Draw calls added by the room: at most 6 in standard mode and at most 10 in enhanced mode (halo included).
   Planned: walls and ceiling shell (1), beams and pipes as one InstancedMesh (1), tubes (1), halo (1).
-- Tubes and halo are on ROOM_TUBE_LAYER only (`layers.set`). `DancingCharacterScene` enables that layer on the
-  camera; three's Reflector renders with its own camera on layer 0, so the mirror skips the tubes.
+- Tubes and halo are on the default layer, so the enhanced floor's mirror shows them (see the C2 revision below).
 - No room object casts shadows. Room objects take the scene fog except the tubes and halo (`fog: false`), so the far
   tubes stay colored in the haze.
 
@@ -138,8 +137,7 @@ class ClubSet {
 - `ClubSet` constructs, owns, updates (`setFloorY` and `update` forward) and disposes the BoilerRoom.
 - Background and fog become the room's haze: `CLUB_BACKGROUND` stays the haze color, the fog uses ROOM_FOG_NEAR and
   ROOM_FOG_FAR (CLUB_FOG_NEAR and CLUB_FOG_FAR are removed).
-- `DancingCharacterScene` calls `club.setReducedMotion(true)` next to `setFlashStrength` when `options.reducedMotion`,
-  and `camera.layers.enable(ROOM_TUBE_LAYER)` in its constructor.
+- `DancingCharacterScene` calls `club.setReducedMotion(true)` next to `setFlashStrength` when `options.reducedMotion`.
 - AC4's metric: the combined luminance is the instance-count-weighted mean of the Rec.709 luma
   (0.2126 r + 0.7152 g + 0.0722 b) of every floor tile and room tube instance color, ripple included. A large jump is a
   rise of more than FLASH_JUMP_THRESHOLD within one frame; at most CLUB_MAX_FLASHES_PER_SECOND in any 1 s window.
@@ -163,3 +161,33 @@ from its request filter. `docs/plans/dancer-enhanced-graphics/contracts.md` C2 i
 the boiler room. PMREM environment lighting stays. `apply()` calls `club.room.setDetail('enhanced')` and sets
 `toneMapped = false` on the room's tube (and halo) material with the other self-lit materials; `dispose()` puts the
 room back to 'standard' detail and 'none' glow.
+
+## Q1 outcome (2026-12-04): the halo ships, bloom does not
+
+Decided before any S4 code, from the frozen AC6 bound. After S3 the enhanced look draws 49 times per frame in e2e
+(limit 56, 1.25 × the 45 baseline). An UnrealBloomPass with its default 5 mip levels adds about 13 full-screen draws
+(high-pass 1, blur 5 × 2, composite 1, blend 1), and the RenderPass and OutputPass of C4 one more, so bloom would land
+near 63 and fail AC6 on draw count alone, before frame time on software WebGL. The halo adds 1 draw (50). So enhanced
+mode calls `club.room.setGlow('halo')` in `apply()`, the halo material is not tone mapped (like the tubes), there is no
+composer, and C4's render path is not built (`useDancingCharacterScene.ts` is unchanged). AC4's manual bloom check
+becomes a check that the halo does not visibly widen the flashing area.
+
+### C2 revision (2026-12-04): the mirror shows the tubes
+
+Measured while checking the halo: three r186's Reflector makes its camera with `camera.clone()`, which copies the main
+camera's layers, so ROOM_TUBE_LAYER does not keep the tubes out of the enhanced floor's reflection. The reflection of
+the LED walls on the glass floor reads as a real club, and the enhanced look stays at 49 to 50 draws per frame (limit
+56), so the tubes stay in the mirror. The "Reflector excludes the tube layer" clause of AC6 and C2 is withdrawn. The
+layer did nothing, so ROOM_TUBE_LAYER was removed on 2026-12-08.
+
+## D15 (2026-12-04, user feedback on the screenshots): sparser tubes, a warehouse, a textured floor
+
+The user compared the room with Boiler Room set photos and asked for fewer tubes, a more warehouse-like room and a
+floor with texture. Within the frozen contracts (the tube counts are ceilings, so fewer is allowed; the props stay one
+InstancedMesh; the shell stays one mesh):
+- Tubes: sparse vertical sticks with clear gaps between them, about 8 to 12 per wall and a few on the ceiling
+  (roughly 50 in standard and 80 in enhanced instead of 156 and 400). Slanted and flat runs mostly go.
+- Warehouse: steel roof trusses (top chord, bottom chord and diagonals) across the ceiling and steel columns along
+  the walls, in the props InstancedMesh; rougher concrete wall panels.
+- Floor: a procedural concrete texture (generated once from a seeded noise, no asset) on the room's ground around the
+  LED floor, and a panel texture on the walls. Built once, disposed with the room, no per-frame work.
