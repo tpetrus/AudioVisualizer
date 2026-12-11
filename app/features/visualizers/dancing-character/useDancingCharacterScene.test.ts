@@ -263,6 +263,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const makeEntry = (id: string): CharacterEntry => ({
     id,
     title: `Character ${id}`,
+    kind: 'sourced',
     author: '',
     license: 'CC0',
     licenseVersion: '1.0',
