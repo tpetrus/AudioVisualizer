@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import {
+    ROOM_BRICK_COLUMNS,
+    ROOM_BRICK_MORTAR,
+    ROOM_BRICK_ROWS,
+    ROOM_BRICK_SIZE,
     ROOM_COLUMN_WIDTH,
+    ROOM_DARKNESS_FAR,
+    ROOM_DARKNESS_FLOOR,
+    ROOM_DARKNESS_HEIGHT_WEIGHT,
+    ROOM_DARKNESS_NEAR,
+    ROOM_DARKNESS_WALL_FLOOR,
     ROOM_HALF_EXTENT,
     ROOM_HALO_OPACITY,
     ROOM_HALO_RADIUS_SCALE,
@@ -34,6 +43,14 @@ import {
 } from './dancingCharacterConfig';
 import { paletteColor, type ClubPalette } from './dancingCharacterPalette';
 import {
+    createBrickTexture,
+    createConcreteTexture,
+    createRoomDarkness,
+    darkenRoomMaterial,
+    mapWorldUvs,
+    type RoomDarkness,
+} from './dancingCharacterRoomSurfaces';
+import {
     createTubeLayout,
     layoutTubes,
     limitStep,
@@ -65,7 +82,7 @@ const SHIFT_TOLERANCE = 1e-6;
 // The floor face of the shell sits this far under the feet so it never z-fights with the club's floor.
 const SHELL_FLOOR_DROP = 0.02;
 
-// The boiler room: a dark concrete warehouse around the floor (a textured box for the walls, ceiling and ground), steel
+// The boiler room: a dark brick and concrete warehouse around the floor (a textured box for the walls, ceiling and ground), steel
 // roof trusses, columns and pipes, and RGB LED tube sticks on the walls and ceiling that take the floor's palette and
 // move with the beat. Three draw calls in standard graphics (shell, props, tubes), one more for the halo. Everything is built in a group whose origin is the dancer's
 // feet, so setFloorY moves the whole room with them.
@@ -78,6 +95,14 @@ export class BoilerRoom {
     // length.
     private readonly propsGeometry = new THREE.BoxGeometry(1, 1, 1);
     private readonly concrete: THREE.DataTexture;
+    private readonly brick: THREE.DataTexture;
+    private readonly darkness: RoomDarkness = createRoomDarkness(
+        ROOM_DARKNESS_NEAR,
+        ROOM_DARKNESS_FAR,
+        ROOM_DARKNESS_FLOOR,
+        ROOM_DARKNESS_HEIGHT_WEIGHT,
+        ROOM_DARKNESS_WALL_FLOOR,
+    );
     private readonly props: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>;
     // A unit-radius, unit-length cylinder along +y shared by every tube; each instance's scale gives its radius and
     // length. The halo has its own, wider one.
@@ -110,6 +135,13 @@ export class BoilerRoom {
         ).translate(0, (ROOM_HEIGHT - SHELL_FLOOR_DROP) / 2, 0);
         mapWorldUvs(this.shellGeometry, ROOM_TEXTURE_TILE);
         this.concrete = createConcreteTexture(ROOM_TEXTURE_SIZE, ROOM_TEXTURE_SEED);
+        this.brick = createBrickTexture(
+            ROOM_BRICK_SIZE,
+            ROOM_TEXTURE_SEED + 1,
+            ROOM_BRICK_COLUMNS,
+            ROOM_BRICK_ROWS,
+            ROOM_BRICK_MORTAR,
+        );
         this.shell = new THREE.Mesh(
             this.shellGeometry,
             new THREE.MeshStandardMaterial({
@@ -122,6 +154,8 @@ export class BoilerRoom {
                 side: THREE.BackSide,
             }),
         );
+        // Brick walls over the concrete floor and ceiling, all in the one draw, fading into the dark away from the dancer.
+        darkenRoomMaterial(this.shell.material, this.darkness, this.brick);
         this.root.add(this.shell);
 
         const propMatrices = buildPropMatrices();
@@ -137,6 +171,8 @@ export class BoilerRoom {
         );
         propMatrices.forEach((matrix, i) => this.props.setMatrixAt(i, matrix));
         this.props.instanceMatrix.needsUpdate = true;
+        // The steel fades with the walls, so the trusses read as silhouettes against the tubes.
+        darkenRoomMaterial(this.props.material, this.darkness);
         // Spread over the whole room and seen from inside: culling by one bounding sphere is not worth a mistake.
         this.props.frustumCulled = false;
         this.root.add(this.props);
@@ -185,6 +221,7 @@ export class BoilerRoom {
     // The dancer's feet; the room's floor level follows them the way the club's floor does.
     setFloorY(y: number): void {
         this.root.position.y = y;
+        this.darkness.center.value.set(0, y, 0);
     }
 
     // Rebuilds the tube layout (and the halo, if on) for the detail; no-op when unchanged.
@@ -346,113 +383,12 @@ export class BoilerRoom {
         this.shellGeometry.dispose();
         this.shell.material.dispose();
         this.concrete.dispose();
+        this.brick.dispose();
         this.propsGeometry.dispose();
         this.props.material.dispose();
         this.tubeGeometry.dispose();
         this.tubeMaterial.dispose();
     }
-}
-
-// Fills the geometry's uv attribute so a texture tile covers `tile` meters on every face: each vertex takes the two
-// world coordinates that lie in its face's plane (picked by the dominant axis of its normal), divided by the tile. The
-// floor and the walls then share one texel density although the box is not a cube. Runs once at build.
-export function mapWorldUvs(geometry: THREE.BufferGeometry, tile: number): void {
-    const position = geometry.getAttribute('position');
-    const normal = geometry.getAttribute('normal');
-    const uv = geometry.getAttribute('uv');
-    for (let i = 0; i < position.count; i++) {
-        const nx = Math.abs(normal.getX(i));
-        const ny = Math.abs(normal.getY(i));
-        const nz = Math.abs(normal.getZ(i));
-        if (nx >= ny && nx >= nz) uv.setXY(i, position.getZ(i) / tile, position.getY(i) / tile);
-        else if (nz >= ny) uv.setXY(i, position.getX(i) / tile, position.getY(i) / tile);
-        else uv.setXY(i, position.getX(i) / tile, position.getZ(i) / tile);
-    }
-    uv.needsUpdate = true;
-}
-
-// A small deterministic PRNG (mulberry32), so the concrete is the same every time.
-function seededRandom(seed: number): () => number {
-    let a = seed >>> 0;
-    return () => {
-        a = (a + 0x6d2b79f5) >>> 0;
-        let t = a;
-        t = Math.imul(t ^ (t >>> 15), t | 1);
-        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-// Smooth value noise that tiles with period `cells`: a random lattice, wrapped, blended with a smoothstep.
-function valueNoise(lattice: Float32Array, cells: number, x: number, y: number): number {
-    const fx = x * cells;
-    const fy = y * cells;
-    const x0 = Math.floor(fx);
-    const y0 = Math.floor(fy);
-    const tx = fx - x0;
-    const ty = fy - y0;
-    const sx = tx * tx * (3 - 2 * tx);
-    const sy = ty * ty * (3 - 2 * ty);
-    const at = (cx: number, cy: number): number => lattice[(cy % cells) * cells + (cx % cells)];
-    const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
-    const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
-    return top + (bottom - top) * sy;
-}
-
-// Octaves of the concrete's noise: lattice cells per tile and how much each adds.
-const CONCRETE_OCTAVES = [
-    { cells: 4, weight: 0.35 },
-    { cells: 8, weight: 0.25 },
-    { cells: 16, weight: 0.2 },
-    { cells: 32, weight: 0.12 },
-    { cells: 64, weight: 0.08 },
-] as const;
-// Pixels either side of a panel joint that the joint darkens, and by how much.
-const JOINT_HALF_WIDTH = 1;
-const JOINT_DARKEN = 0.22;
-
-// Mottled concrete with soft stains and faint panel joints, as a square tileable sRGB texture, from a seeded noise. Built
-// once in the constructor, so nothing here runs per frame. A joint runs along each tile edge and one through the middle.
-export function createConcreteTexture(size: number, seed: number): THREE.DataTexture {
-    const random = seededRandom(seed);
-    const lattices = CONCRETE_OCTAVES.map(({ cells }) => Float32Array.from({ length: cells * cells }, random));
-    // One extra coarse layer for the stains.
-    const stains = Float32Array.from({ length: 3 * 3 }, random);
-    const half = size / 2;
-    // Whether a pixel coordinate lies within a joint's width of a joint (at 0 and half a tile).
-    const nearJoint = (p: number): boolean => Math.min(p % half, half - (p % half)) <= JOINT_HALF_WIDTH;
-    const data = new Uint8Array(size * size * 4);
-    for (let py = 0; py < size; py++) {
-        for (let px = 0; px < size; px++) {
-            const x = px / size;
-            const y = py / size;
-            let value = 0;
-            for (let k = 0; k < CONCRETE_OCTAVES.length; k++) {
-                const { cells, weight } = CONCRETE_OCTAVES[k];
-                value += weight * valueNoise(lattices[k], cells, x, y);
-            }
-            // The noise averages about 0.5; map it to a mid gray (the material color darkens it) and let the stains
-            // darken the low parts of a very slow noise.
-            let shade = 0.75 + 0.9 * (value - 0.5);
-            shade *= 1 - 0.7 * Math.max(0, 0.5 - valueNoise(stains, 3, x, y));
-            if (nearJoint(px) || nearJoint(py)) shade *= 1 - JOINT_DARKEN;
-            const byte = Math.round(255 * Math.min(1, Math.max(0, shade)));
-            const o = (py * size + px) * 4;
-            data[o] = byte;
-            data[o + 1] = byte;
-            data[o + 2] = byte;
-            data[o + 3] = 255;
-        }
-    }
-    const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.generateMipmaps = true;
-    texture.needsUpdate = true;
-    return texture;
 }
 
 // Steel members as matrices of one unit box (length along +y) scaled to a square section and a length. Built once.
