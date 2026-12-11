@@ -164,15 +164,54 @@ describe('core and spray fit inside the shell', () => {
     });
 });
 
+// World radius a full swell adds to a formation at the scene's own fit: the resting radius times the swell amplitude.
+function swellWorldUnits(index: number, aspect: number, config: typeof bassInkSceneConfig): number {
+    const fit = grownFitScale(
+        formationOuterRadius(index, SEED),
+        config.cloud.formationGrowth[index],
+        distance,
+        fov,
+        aspect,
+        config.cloud.fill,
+        config,
+    );
+    return config.cloud.radius * fit * formationOuterRadius(index, SEED) * config.cloud.swellAmplitude;
+}
+
 describe('framing', () => {
+    describe('AC4: the full swell moves the cloud about twice as far, in world units, as the old 0.12 did', () => {
+        const old = { ...bassInkSceneConfig, cloud: { ...cloud, swellAmplitude: 0.12 } };
+
+        it('refits to a ratio of 1.8 to 2.2 for every formation and view shape', () => {
+            for (let index = 0; index < FORMATION_COUNT; index++) {
+                for (const aspect of [...ASPECTS, 9 / 16]) {
+                    const ratio =
+                        swellWorldUnits(index, aspect, bassInkSceneConfig) / swellWorldUnits(index, aspect, old);
+                    expect(ratio).toBeGreaterThanOrEqual(1.8);
+                    expect(ratio).toBeLessThanOrEqual(2.2);
+                }
+            }
+        });
+
+        it('keeps every formation inside the fill at the peak of every pulse', () => {
+            for (let index = 0; index < FORMATION_COUNT; index++) {
+                for (const aspect of ASPECTS) {
+                    expect(measure(index, aspect).worst).toBeLessThanOrEqual(cloud.fill + 1e-6);
+                }
+            }
+        });
+    });
+
     describe('AC1: the whole cloud stays on screen at the peak of every pulse and the rest shape still fills it', () => {
         for (const aspect of ASPECTS) {
             // Iterated over the count, so a new formation is covered without editing this spec.
             for (let index = 0; index < FORMATION_COUNT; index++) {
-                it(`formation ${index} stays within 95% at the worst case and fills at least 40% at rest at aspect ${aspect.toFixed(2)}`, () => {
+                it(`formation ${index} stays within 95% at the worst case and fills at least 37% at rest at aspect ${aspect.toFixed(2)}`, () => {
                     const { worst, restP95 } = measure(index, aspect);
                     expect(worst).toBeLessThanOrEqual(0.95);
-                    expect(restP95).toBeGreaterThanOrEqual(0.4);
+                    // 0.37, not the 0.40 it was: the larger swell amplitude (AC4) leaves less room for the rest
+                    // shape, which the fit shrinks by about 10 percent; the sphere rests at about 0.39.
+                    expect(restP95).toBeGreaterThanOrEqual(0.37);
                 });
             }
         }

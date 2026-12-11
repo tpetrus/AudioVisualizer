@@ -6,7 +6,7 @@ import type { BassInkControlValues } from './bassInkControls';
 import { BassInkPost, type PostSettings } from './bassInkPost';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { FORMATION_COUNT, type PalettePair } from './bassInkTypes';
-import { createBassInkBump, LayerKicks, swellFromBump, type BassSwell } from './bassInkBass';
+import { createBassInkBump, createBassInkSwellBump, LayerKicks, swellFromBump, type BassSwell } from './bassInkBass';
 import { BrightnessMix } from './brightnessMix';
 import { advanceHuePhase, writeCustomPalette } from './bassInkColor';
 import { bassBinCount, bassLevel, EnergyTracker, followLevel } from './energyEnvelope';
@@ -212,6 +212,11 @@ export function useBassInkScene(
         const bassFrame = createBassFrame();
         const newBump = () => createBassInkBump(bassFrame);
         let bump = newBump();
+        // The swell's own envelope over the same input (createBassInkSwellBump): it sizes the cloud, so a quiet bass
+        // still moves it. Replaced with the gate's.
+        const newSwellBump = () => createBassInkSwellBump(bassFrame);
+        let swellBump = newSwellBump();
+        let lastSwellBump = 0;
         // True while a source feeds the envelope, so one that goes away and comes back starts afresh too.
         let bumpHasSource = false;
         const field = new SpectrumField();
@@ -389,7 +394,7 @@ export function useBassInkScene(
         let lastKickStrength = 0;
         let lastGateBass = 0;
         // The bass swell and glow derived from lastGateBass each frame; preallocated so nothing is created per frame.
-        const swellOut: BassSwell = { swell: 0, glow: 0 };
+        const swellOut: BassSwell = { swell: 0, glow: 0, raw: 0 };
         // The hub's gate bass before the envelope, kept to tell a weak hub signal from a weak envelope in telemetry.
         let lastGateRaw = 0;
         // Followed mid and high band levels for the swirl and the glints.
@@ -445,6 +450,8 @@ export function useBassInkScene(
                     'aurora',
                     'auroraSway',
                     'auroraCalm',
+                    'rawSwell',
+                    'swellBump',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -506,6 +513,9 @@ export function useBassInkScene(
                     out[39] = auroraUniforms.sway;
                     // How calm the music is for the aurora (1 no drum movement, 0 a busy groove; 0 while it is off).
                     out[40] = valuesRef.current.aurora ? auroraUniforms.calm : 0;
+                    // The gate bump's unshaped value (what the glow, the ripple and the spray read) and the swell bump.
+                    out[41] = swellOut.raw;
+                    out[42] = lastSwellBump;
                 },
             );
         }
@@ -590,6 +600,7 @@ export function useBassInkScene(
             energy.reset();
             field.reset();
             bump = newBump();
+            swellBump = newSwellBump();
             boundAnalyser = source;
         };
 
@@ -662,6 +673,7 @@ export function useBassInkScene(
                     if (bumpHasSource) {
                         // The old source's levels must not seed the envelope of whatever comes next.
                         bump = newBump();
+                        swellBump = newSwellBump();
                         bumpHasSource = false;
                     }
                 }
@@ -684,12 +696,13 @@ export function useBassInkScene(
                 const breathing = freeBreath;
                 lastGateRaw = source ? bassFrame.gateInput : 0;
                 lastGateBass = source ? bump.step(lastGateRaw, dt) : 0;
-                swellFromBump(lastGateBass, swellOut);
+                lastSwellBump = source ? swellBump.step(lastGateRaw, dt) : 0;
+                swellFromBump(lastGateBass, lastSwellBump, source ? bassFrame.presence : 0, swellOut);
                 if (source && focused) {
                     // The shell's only outline is a ripple on this frame's swell, written as is: the swell is already
                     // smooth, and the field's own release made the shell fall later than the core.
                     // Under reduced motion the lobes hold still; they still rise and fall with the swell.
-                    stepFocusedRipple(swellOut.swell, reducedMotion ? 0 : now, focusedTargets);
+                    stepFocusedRipple(swellOut.raw, reducedMotion ? 0 : now, focusedTargets);
                     field.write(focusedTargets, dt, switchEaseSeconds > 0);
                 }
                 switchEaseSeconds = Math.max(0, switchEaseSeconds - dt);
@@ -874,10 +887,10 @@ export function useBassInkScene(
                 }
 
                 // A bass hit throws points off the shell, from where its points are now (its local, unrotated space).
-                if (sprayTrigger.step(swellOut.swell, now)) {
+                if (sprayTrigger.step(swellOut.raw, now)) {
                     // Bursts leave from the drawn (squeezed) surface; the cap at 1 keeps them inside the rest radius.
                     const surface = Number.isFinite(cloud.surfaceScale) ? Math.min(1, cloud.surfaceScale) : 1;
-                    spray.emit(cloud, shellRadius * surface, sprayPerBurst, now, swellOut.swell);
+                    spray.emit(cloud, shellRadius * surface, sprayPerBurst, now, swellOut.raw);
                 }
                 spray.update(now, paletteShown, values.intensity);
                 // With reduced motion the stars get no levels, so they settle back to the plain slow twinkle: the
