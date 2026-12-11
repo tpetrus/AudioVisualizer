@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { BoilerRoom, createConcreteTexture, mapWorldUvs } from './dancingCharacterRoom';
+import { BoilerRoom } from './dancingCharacterRoom';
+import { createConcreteTexture, mapWorldUvs } from './dancingCharacterRoomSurfaces';
 import { computeFraming } from './dancingCharacterFraming';
 import { createTubeLayout, layoutTubes } from './dancingCharacterRoomPatterns';
 import type { ClubPalette } from './dancingCharacterPalette';
@@ -269,6 +270,41 @@ describe('BoilerRoom concrete texture', () => {
         const spy = vi.spyOn(map, 'dispose');
         room.dispose();
         expect(spy).toHaveBeenCalledTimes(1);
+        room.dispose();
+        expect(spy).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('BoilerRoom darkness and brick walls', () => {
+    // The shell's and props' shader patches, run the way the renderer runs them before compiling.
+    const compile = (material: THREE.Material): THREE.WebGLProgramParametersWithUniforms => {
+        const shader = {
+            uniforms: {},
+            vertexShader: THREE.ShaderLib.standard.vertexShader,
+            fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+        } as unknown as THREE.WebGLProgramParametersWithUniforms;
+        material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+        return shader;
+    };
+
+    it('darkens the shell and the steel around the dancer, and gives only the shell brick walls', () => {
+        const { room } = setup();
+        const shell = compile(room.materials.shell);
+        const props = compile(room.materials.props);
+        const brick = (shell.uniforms.roomWallMap as { value: THREE.DataTexture }).value;
+        expect(brick).toBeInstanceOf(THREE.DataTexture);
+        expect(brick).not.toBe(room.materials.shell.map);
+        expect(props.uniforms.roomWallMap).toBeUndefined();
+        // One darkness shared by both, centered on the feet as they move.
+        expect(props.uniforms.roomCenter).toBe(shell.uniforms.roomCenter);
+        room.setFloorY(-0.9);
+        expect((shell.uniforms.roomCenter as { value: THREE.Vector3 }).value.toArray()).toEqual([0, -0.9, 0]);
+    });
+
+    it('frees the brick texture on dispose', () => {
+        const { room } = setup();
+        const brick = (compile(room.materials.shell).uniforms.roomWallMap as { value: THREE.DataTexture }).value;
+        const spy = vi.spyOn(brick, 'dispose');
         room.dispose();
         expect(spy).toHaveBeenCalledTimes(1);
     });
