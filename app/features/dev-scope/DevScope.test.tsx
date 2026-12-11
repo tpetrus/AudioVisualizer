@@ -562,17 +562,31 @@ describe('DevScope', () => {
             expect(sampler.tick).toHaveBeenCalledTimes(1);
         });
 
-        it('reports the median frame cost', () => {
+        // One frame reads the clock three times (start, after the tick, end), so the cost is the third minus the first.
+        // The clock is stubbed only around the frame, so React's own timing reads stay real.
+        const runCostedFrame = (cost: number) => {
+            const clock = vi.spyOn(performance, 'now');
+            clock
+                .mockReturnValueOnce(1000)
+                .mockReturnValueOnce(1000)
+                .mockReturnValueOnce(1000 + cost);
+            runFrame();
+            clock.mockRestore();
+        };
+
+        it('reports the exact median frame cost for an odd and an even number of frames', () => {
             stored({ lanes: [{ ids: [KICK] }] });
             const { unmount } = renderWithProviders(<DevScope />);
             expect(window.__devScopeCost?.()).toBe(0);
 
-            runFrame();
-            expect(window.__devScopeCost?.()).toBeGreaterThanOrEqual(0);
-            runFrame();
-            expect(Number.isFinite(window.__devScopeCost?.())).toBe(true);
-            runFrame();
-            expect(Number.isFinite(window.__devScopeCost?.())).toBe(true);
+            runCostedFrame(8);
+            expect(window.__devScopeCost?.()).toBe(8);
+            runCostedFrame(2);
+            expect(window.__devScopeCost?.()).toBe(5);
+            runCostedFrame(4);
+            expect(window.__devScopeCost?.()).toBe(4);
+            runCostedFrame(16);
+            expect(window.__devScopeCost?.()).toBe(6);
 
             unmount();
             expect(window.__devScopeCost).toBeUndefined();
@@ -582,9 +596,11 @@ describe('DevScope', () => {
             stored({ lanes: [{ ids: [KICK] }] });
             renderWithProviders(<DevScope />);
 
-            for (let i = 0; i < 610; i++) runFrame();
+            // 300 frames of 100 ms then 600 of 1 ms: only the last 600 count, so the median is 1, not a blend.
+            for (let i = 0; i < 300; i++) runCostedFrame(100);
+            for (let i = 0; i < 600; i++) runCostedFrame(1);
 
-            expect(Number.isFinite(window.__devScopeCost?.())).toBe(true);
+            expect(window.__devScopeCost?.()).toBe(1);
         });
 
         it('starts nothing while the panel is closed', () => {
