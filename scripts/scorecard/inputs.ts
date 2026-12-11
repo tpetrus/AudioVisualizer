@@ -6,6 +6,9 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BeatSidecar } from '../../app/features/rhythm/eval/evalTypes';
 import { parseBeatSidecar } from '../../app/features/rhythm/eval/sidecar';
+import { parseBassSidecar } from '../ground-truth/bassSidecar';
+import type { BassSidecar } from '../ground-truth/bassSidecarTypes';
+import { measureBassTrack, type BassTrackMeasure } from './bassCells';
 import { GROUND_TRUTH_TRACKS, renderGroundTruthTrack } from '../ground-truth/render';
 import { measureSetDirector, type SetDirectorMeasure } from './engine/setDirector';
 import { readWav } from '../rhythm-tools/wav';
@@ -19,11 +22,14 @@ import type { Scorecard, ScorecardCell, TrackClass, TrackMeasures } from './type
 export interface RunArgs {
     dir: string;
     out: string;
+    // The folder of the generated bass corpus (npm run bass:corpus); a missing folder only leaves its cells unavailable.
+    bassDir: string;
     writeBaseline: boolean;
     help: boolean;
 }
 
 export const DEFAULT_DIR = '.debug-in';
+export const DEFAULT_BASS_DIR = '.bass-corpus';
 // Not docs/agents/hub-scorecard: that name is the findings doc, which a run would overwrite.
 export const DEFAULT_OUT = 'docs/agents/hub-scorecard.cells';
 export const BASELINE_PATH = 'docs/agents/hub-scorecard.baseline.json';
@@ -31,15 +37,22 @@ export const BASELINE_PATH = 'docs/agents/hub-scorecard.baseline.json';
 export const LIVE_PATH = LIVE_FILE;
 
 export function parseRunArgs(argv: readonly string[]): RunArgs {
-    const args: RunArgs = { dir: DEFAULT_DIR, out: DEFAULT_OUT, writeBaseline: false, help: false };
+    const args: RunArgs = {
+        dir: DEFAULT_DIR,
+        out: DEFAULT_OUT,
+        bassDir: DEFAULT_BASS_DIR,
+        writeBaseline: false,
+        help: false,
+    };
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
         if (arg === '--help' || arg === '-h') args.help = true;
         else if (arg === '--write-baseline') args.writeBaseline = true;
-        else if (arg === '--dir' || arg === '--out') {
+        else if (arg === '--dir' || arg === '--out' || arg === '--bass-dir') {
             const value = argv[++i];
             if (value === undefined || value.startsWith('--')) throw new Error(`${arg} needs a value`);
             if (arg === '--dir') args.dir = value;
+            else if (arg === '--bass-dir') args.bassDir = value;
             else args.out = value;
         } else {
             throw new Error(`Unexpected argument "${arg}"`);
@@ -60,6 +73,11 @@ export interface TrackSource {
     bpm?: number;
     // SHA-256 (hex) of the .beats.json this track read.
     sidecarHash?: string;
+    // SHA-256 (hex) of the .bass.json this track read, and whether that label is excluded (hashed, not used).
+    bassSidecarHash?: string;
+    bassExcluded?: boolean;
+    // The parsed .bass.json when it is usable (present and not excluded): the track then also gets bass cells.
+    bass?: BassSidecar;
 }
 
 export interface LoadedTracks {
@@ -104,13 +122,40 @@ export function loadTracks(dir: string): LoadedTracks {
             if (value > 0 && Number.isFinite(value)) bpm = value;
             else warnings.push(`${stem}.bpm does not hold a tempo above 0; ignored`);
         }
+        let bassSidecarHash: string | undefined;
+        let bassExcluded: boolean | undefined;
+        let bass: BassSidecar | undefined;
+        const bassPath = join(dir, `${stem}.bass.json`);
+        if (existsSync(bassPath)) {
+            const text = readFileSync(bassPath, 'utf8');
+            try {
+                const parsed = parseBassSidecar(text);
+                bassExcluded = parsed.excluded === true;
+                if (!bassExcluded) bass = parsed;
+            } catch (error) {
+                throw new Error(`${stem}.bass.json: ${(error as Error).message}`);
+            }
+            bassSidecarHash = sha256(text);
+            if (bassExcluded) warnings.push(`${stem}.bass.json is excluded; hashed but skipped`);
+        }
         const trackClass = resolveTrack(name, sidecar?.source).class;
         if (trackClass !== 'beatless' && sidecar === undefined && bpm === undefined) {
             warnings.push(`${name} has no tempo truth (no .beats.json or .bpm); not measured`);
             continue;
         }
         const { sampleRate, samples } = readWav(readFileSync(join(dir, name)));
-        sources.push({ name, class: trackClass, pcm: samples, sampleRate, sidecar, bpm, sidecarHash });
+        sources.push({
+            name,
+            class: trackClass,
+            pcm: samples,
+            sampleRate,
+            sidecar,
+            bpm,
+            sidecarHash,
+            bassSidecarHash,
+            bassExcluded,
+            bass,
+        });
     }
 
     // The generated tracks are rendered in memory so the folder does not need them.
@@ -131,10 +176,15 @@ export function loadTracks(dir: string): LoadedTracks {
 export function measureSources(
     sources: readonly TrackSource[],
     onTrack?: (name: string, seconds: number) => void,
-): Pick<ScorecardInput, 'measures' | 'sidecarHashes' | 'available' | 'setDirector'> {
+): Pick<ScorecardInput, 'measures' | 'sidecarHashes' | 'bassSidecarHashes' | 'available' | 'setDirector'> & {
+    // The bass figures of the tracks that came with a usable .bass.json.
+    bassMeasures: BassTrackMeasure[];
+} {
     const measures: TrackMeasures[] = [];
     const setDirector: SetDirectorMeasure[] = [];
     const sidecarHashes: Record<string, string> = {};
+    const bassSidecarHashes: Record<string, string> = {};
+    const bassMeasures: BassTrackMeasure[] = [];
     const available: ScorecardInput['available'] = [];
     for (const source of sources) {
         const started = Date.now();
@@ -146,6 +196,10 @@ export function measureSources(
                 sampleRate: source.sampleRate,
                 sidecar: source.sidecar,
                 bpm: source.bpm,
+                // A track with a usable .bass.json is scored on the same replay, not a second one.
+                onReplay: (replay) => {
+                    if (source.bass) bassMeasures.push(measureBassTrack(source.name, source.bass, replay.bass));
+                },
             }),
         );
         // bass-ink's set director, advisory (AC6): only on real music, the only tracks setDirectorCells reports.
@@ -154,9 +208,10 @@ export function measureSources(
         available.push({ track: source.name, hasBeats: source.sidecar !== undefined });
         // Generated tracks have a sidecar too, but it is not a file the user can change, so it is not hashed.
         if (source.sidecarHash !== undefined) sidecarHashes[source.name] = source.sidecarHash;
+        if (source.bassSidecarHash !== undefined) bassSidecarHashes[source.name] = source.bassSidecarHash;
         onTrack?.(source.name, (Date.now() - started) / 1000);
     }
-    return { measures, sidecarHashes, available, setDirector };
+    return { measures, sidecarHashes, bassSidecarHashes, available, setDirector, bassMeasures };
 }
 
 // The one-line summary the runner prints; the same counts the markdown report opens with.

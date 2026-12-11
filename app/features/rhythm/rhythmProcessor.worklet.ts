@@ -1,9 +1,11 @@
+import { BassTracker } from './bass/bassTracker';
 import { BandOnsets, type OnsetSink } from './bandOnsets';
 import { OnsetExtractor, packFrame, type FrameSink } from './onsetExtractor';
 import {
     BATCH_FRAMES,
     FEATURE_ONSET_BAND_COUNT,
     FFT_SIZE,
+    FRAME_BASS_OFFSET,
     FRAME_STRIDE,
     HUB_BAND_COUNT,
     RHYTHM_PROCESSOR_NAME,
@@ -35,6 +37,9 @@ const ONSET_CAPACITY = BATCH_FRAMES * FEATURE_ONSET_BAND_COUNT;
 class RhythmProcessor extends AudioWorkletProcessor {
     private readonly extractor = new OnsetExtractor(sampleRate);
     private readonly bandOnsets = new BandOnsets(sampleRate, this.extractor.frameRate);
+    // The bass tracker hears every block before the extractor does, so a kick found in the audio of a frame is known by the
+    // time that frame is stepped; its frame (the C1 bass slots) is copied into the packed frame beside the features.
+    private readonly bassTracker = new BassTracker(sampleRate, this.extractor.frameRate, {}, RENDER_QUANTUM);
     private mix = new Float32Array(RENDER_QUANTUM);
     // A batch is posted by transferring its buffers, so fresh ones are needed after each post (~50 per second).
     private batch = new Float32Array(BATCH_FRAMES * FRAME_STRIDE);
@@ -74,6 +79,10 @@ class RhythmProcessor extends AudioWorkletProcessor {
         this.frameTimes[this.batchCount] = time;
         this.bandOnsets.push(frame, time, this.onOnset);
         this.bandEnergy.set(this.bandOnsets.energy, this.batchCount * HUB_BAND_COUNT);
+        this.batch.set(
+            this.bassTracker.step(this.bandOnsets.energy, 0, HUB_BAND_COUNT, time),
+            this.batchCount * FRAME_STRIDE + FRAME_BASS_OFFSET,
+        );
         if (++this.batchCount === BATCH_FRAMES) {
             this.post();
         }
@@ -91,6 +100,7 @@ class RhythmProcessor extends AudioWorkletProcessor {
             this.post();
             this.extractor.reset();
             this.bandOnsets.reset();
+            this.bassTracker.reset();
             this.started = false;
         }
         if (!this.started) {
@@ -115,6 +125,7 @@ class RhythmProcessor extends AudioWorkletProcessor {
             }
             block = mixed;
         }
+        this.bassTracker.push(block);
         this.extractor.push(block, this.onFrame);
         this.consumed += length;
         return true;

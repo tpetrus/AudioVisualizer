@@ -11,7 +11,14 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { BandOnsets } from '../app/features/rhythm/bandOnsets';
 import { OnsetExtractor, packFrame } from '../app/features/rhythm/onsetExtractor';
-import { BATCH_FRAMES, FEATURE_ONSET_BAND_COUNT, FFT_SIZE, FRAME_STRIDE } from '../app/features/rhythm/rhythmConfig';
+import { BassTracker } from '../app/features/rhythm/bass/bassTracker';
+import {
+    BATCH_FRAMES,
+    FEATURE_ONSET_BAND_COUNT,
+    FFT_SIZE,
+    FRAME_STRIDE,
+    HUB_BAND_COUNT,
+} from '../app/features/rhythm/rhythmConfig';
 import { loadWithOverrides } from './rhythm-tools/ablatePlugin';
 import {
     BENCH_USAGE,
@@ -118,17 +125,36 @@ function extractFrames(name: string, path: string): TrackFrames {
     return { name, frames, count: chunks.length, frameRate: extractor.frameRate, batches };
 }
 
+// The track's frames laid out at `stride` values per frame; the feature part is a prefix of the working tree's frame.
+const repacked = new Map<string, Float32Array>();
+function framesAtStride(track: TrackFrames, stride: number): Float32Array {
+    if (stride === FRAME_STRIDE) return track.frames;
+    const key = `${track.name}:${String(stride)}`;
+    let frames = repacked.get(key);
+    if (!frames) {
+        frames = new Float32Array(track.count * stride);
+        for (let i = 0; i < track.count; i++) {
+            frames.set(track.frames.subarray(i * FRAME_STRIDE, i * FRAME_STRIDE + stride), i * stride);
+        }
+        repacked.set(key, frames);
+    }
+    return frames;
+}
+
 // One timed pass over a track's frames with a fresh tracker. With `kicks` every batch's events go in before its frames
 // when the tracker takes them (a base ref from before the kick input has no pushKicks); the loop covers the whole
 // batches only then, and the result is per frame of those.
 function timeRun(module: TrackerModule, track: TrackFrames, kicks: boolean): number {
+    // The base ref may pack fewer values per frame (the bass slots came after it); its analyzer reads the same features.
+    const stride = module.FRAME_STRIDE;
+    const frames = framesAtStride(track, stride);
     const tracker = new module.RhythmAnalyzer(track.frameRate);
     const pushKicks = kicks ? tracker.pushKicks : undefined;
     const started = process.hrtime.bigint();
     if (!kicks) {
         for (let i = 0; i < track.count; i++) {
             const time = i / track.frameRate;
-            tracker.pushFrame(time, track.frames, i * FRAME_STRIDE);
+            tracker.pushFrame(time, frames, i * stride);
             tracker.updatePhase(time);
         }
         return nsPerFrame(Number(process.hrtime.bigint() - started), track.count);
@@ -140,7 +166,7 @@ function timeRun(module: TrackerModule, track: TrackFrames, kicks: boolean): num
         for (let j = 0; j < BATCH_FRAMES; j++) {
             const i = b * BATCH_FRAMES + j;
             const time = i / track.frameRate;
-            tracker.pushFrame(time, track.frames, i * FRAME_STRIDE);
+            tracker.pushFrame(time, frames, i * stride);
             tracker.updatePhase(time);
         }
     }
@@ -172,7 +198,7 @@ async function main(): Promise<void> {
         const baseDirectory = extractBase(options.base);
         const base = await load(baseDirectory);
         const branch = await load(resolve('.'));
-        if (base.FRAME_STRIDE !== branch.FRAME_STRIDE || base.FRAME_STRIDE !== FRAME_STRIDE) {
+        if (branch.FRAME_STRIDE !== FRAME_STRIDE || base.FRAME_STRIDE > FRAME_STRIDE) {
             throw new Error(
                 `The frame layout of ${options.base} differs from the working tree's, so shared frames do not fit`,
             );
@@ -212,6 +238,7 @@ async function main(): Promise<void> {
             }
             output.push(...formatBench(summarizeBench(results), options.base, options.runs, mode.label), '');
         }
+        output.push(...benchBassTracker(dir, options.tracks, options.runs));
         output.push(kickNote(typeof new base.RhythmAnalyzer(100).pushKicks === 'function'));
         console.log(output.join('\n'));
         rmSync(baseDirectory, { recursive: true, force: true });
@@ -219,6 +246,59 @@ async function main(): Promise<void> {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
     }
+}
+
+// The BassTracker's cost against today's worklet frame analysis (slice S8a): per extractor frame, the extractor and the band
+// detector (what the worklet runs per block today) against the same plus the tracker's `push` per block and `step` per
+// frame. The budget is 1.5x in total. The median of `runs` timed passes per track, warm, interleaved.
+function benchBassTracker(dir: string, names: readonly string[], runs: number): string[] {
+    const lines = ['BassTracker cost per extractor frame (ns), today = extractor + band detector', ''];
+    lines.push('| track | today | today + tracker | ratio |', '| --- | --- | --- | --- |');
+    const ratios: number[] = [];
+    for (const name of names) {
+        const wav = readWav(readFileSync(join(dir, name)));
+        const audio = applyAgc(wav.samples, wav.sampleRate);
+        const pass = (withTracker: boolean): number => {
+            const extractor = new OnsetExtractor(wav.sampleRate);
+            const bandOnsets = new BandOnsets(wav.sampleRate, extractor.frameRate);
+            const tracker = new BassTracker(wav.sampleRate, extractor.frameRate, {}, 128);
+            let frames = 0;
+            const started = process.hrtime.bigint();
+            for (let offset = 0; offset < audio.length; offset += 128) {
+                const block = audio.subarray(offset, Math.min(audio.length, offset + 128));
+                if (withTracker) tracker.push(block);
+                extractor.push(block, (frame) => {
+                    frames++;
+                    bandOnsets.push(frame, (frame.endSample - FFT_SIZE / 2) / wav.sampleRate, () => {});
+                    if (withTracker) tracker.step(bandOnsets.energy, 0, HUB_BAND_COUNT, frames / extractor.frameRate);
+                });
+            }
+            return nsPerFrame(Number(process.hrtime.bigint() - started), frames);
+        };
+        pass(false);
+        pass(true);
+        const today: number[] = [];
+        const both: number[] = [];
+        for (let run = 0; run < runs; run++) {
+            if (run % 2 === 0) {
+                today.push(pass(false));
+                both.push(pass(true));
+            } else {
+                both.push(pass(true));
+                today.push(pass(false));
+            }
+        }
+        const mid = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
+        const ratio = mid(both) / mid(today);
+        ratios.push(ratio);
+        lines.push(`| ${name} | ${mid(today).toFixed(0)} | ${mid(both).toFixed(0)} | ${ratio.toFixed(2)} |`);
+    }
+    lines.push(
+        '',
+        `Median ratio ${[...ratios].sort((a, b) => a - b)[ratios.length >> 1].toFixed(2)} (budget 1.5).`,
+        '',
+    );
+    return lines;
 }
 
 void main();

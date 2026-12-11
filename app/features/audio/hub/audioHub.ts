@@ -1,15 +1,21 @@
 import {
+    BASS_SLOT_ENV,
+    BASS_SLOT_KICK_ONSET,
+    BASS_SLOT_KICK_STRENGTH,
     FEATURE_ONSET_BANDS,
     FEATURE_ONSET_BAND_COUNT,
     HUB_BANDS,
+    FRAME_BASS_OFFSET,
+    FRAME_STRIDE,
     HUB_BAND_COUNT,
     METER_VISUAL_CONFIDENCE,
 } from '~/features/rhythm/rhythmConfig';
+import { BandPresence } from '~/features/rhythm/bass/bassPresence';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import { FEATURE_MESSAGE_VERSION, type FeatureBatch, type FeatureListener } from '~/features/rhythm/types';
 import { GateBassTap, type GateBassLevel } from './gateBassTap';
 import { HUB_FRAME_CAPACITY, HUB_MIN_PEAK, HUB_PEAK_HALF_LIFE_SECONDS, HUB_PENDING_ONSET_CAPACITY } from './hubConfig';
-import type { AudioHubReader, AudioHubSnapshot, HubGateBass, HubOnset, HubOnsetBand } from './types';
+import type { AudioHubReader, AudioHubSnapshot, HubGateBass, HubOnset, HubOnsetBand, HubTrackerBass } from './types';
 
 const SUB_BAND = HUB_BANDS.indexOf('sub');
 const KICK_BAND = HUB_BANDS.indexOf('kick');
@@ -17,6 +23,8 @@ const KICK_BAND = HUB_BANDS.indexOf('kick');
 // A NaN or infinite value from the worklet counts as silence, so it can neither stick in a running peak nor reach a
 // consumer's threshold.
 const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
+
+const clamp01 = (value: number): number => (value > 1 ? 1 : value > 0 ? value : 0);
 
 function createOnset(): HubOnset {
     return { lastTime: -Infinity, strength: 0, sinceSeconds: Infinity, count: 0 };
@@ -50,6 +58,18 @@ export class AudioHub implements AudioHubReader, FeatureListener {
     private readonly frameValues = new Float32Array(HUB_FRAME_CAPACITY * HUB_BAND_COUNT);
     // The unscaled low end of each held frame (contract C1's lowEnd).
     private readonly frameLowEnd = new Float32Array(HUB_FRAME_CAPACITY);
+    // The bass's share of the music (BassPresence) of each held frame, from the frame's unscaled band energies.
+    private readonly framePresence = new Float32Array(HUB_FRAME_CAPACITY);
+    private readonly presence = new BandPresence();
+    // The BassTracker's slots of each held frame (S8b): the cumulative kick count up to and including the frame, its kick
+    // strength and its bass level. The count is cumulative so a render tick that reveals several frames at once reads the
+    // right total, not a 0/1 sample of one of them.
+    private readonly frameKickCount = new Float64Array(HUB_FRAME_CAPACITY);
+    private readonly frameKickStrength = new Float32Array(HUB_FRAME_CAPACITY);
+    private readonly frameBassEnv = new Float32Array(HUB_FRAME_CAPACITY);
+    // Kicks counted so far over the hub's life; like the onset counters it is not cleared by a reset.
+    private trackerKicks = 0;
+    // The time of the newest frame the presence followed; only a forward step moves it, like the peaks' clock.
     private frameStart = 0;
     private frameCount = 0;
     // Running peak per band, in the frames' energy units, and the frame time it was last decayed to.
@@ -100,6 +120,8 @@ export class AudioHub implements AudioHubReader, FeatureListener {
             },
             section: { changeCount: 0, lastChangeTime: -Infinity },
             gateBass: { pulse: 0, lowEnd: 0 },
+            bassPresence: 0,
+            trackerBass: { kickCount: 0, kickStrength: 0, bassEnv: 0 },
         };
     }
 
@@ -177,7 +199,7 @@ export class AudioHub implements AudioHubReader, FeatureListener {
             return;
         }
         for (let i = 0; i < batch.count; i++) {
-            this.pushFrame(batch.frameTimes[i], batch.bandEnergy, i * HUB_BAND_COUNT);
+            this.pushFrame(batch.frameTimes[i], batch.bandEnergy, i * HUB_BAND_COUNT, batch.frames, i * FRAME_STRIDE);
         }
         for (let i = 0; i < batch.onsetCount; i++) {
             this.pushOnset(batch.onsetBand[i], batch.onsetTime[i], batch.onsetStrength[i]);
@@ -191,8 +213,11 @@ export class AudioHub implements AudioHubReader, FeatureListener {
         this.frameCount = 0;
         this.peaks.fill(0);
         this.peakTime = -Infinity;
+        this.presence.reset();
         this.pendingCount = 0;
         this.snapshot.bands.fill(0);
+        this.snapshot.bassPresence = 0;
+        this.clearTrackerBass();
         const gateBass = this.snapshot.gateBass as HubGateBass;
         gateBass.pulse = 0;
         gateBass.lowEnd = 0;
@@ -213,6 +238,8 @@ export class AudioHub implements AudioHubReader, FeatureListener {
     // event times stay, because consumers detect events by comparing counts with the ones they saw last.
     private rest(): void {
         this.snapshot.bands.fill(0);
+        this.snapshot.bassPresence = 0;
+        this.clearTrackerBass();
         const gateBass = this.snapshot.gateBass as HubGateBass;
         gateBass.pulse = 0;
         gateBass.lowEnd = 0;
@@ -232,7 +259,20 @@ export class AudioHub implements AudioHubReader, FeatureListener {
         this.lastUpdateTime = Number.NaN;
     }
 
-    private pushFrame(time: number, energy: Float32Array, offset: number): void {
+    // Clears what describes the music now; the kick count keeps its value, as the onset counters do.
+    private clearTrackerBass(): void {
+        const bass = this.snapshot.trackerBass as HubTrackerBass;
+        bass.kickStrength = 0;
+        bass.bassEnv = 0;
+    }
+
+    private pushFrame(
+        time: number,
+        energy: Float32Array,
+        offset: number,
+        packed: Float32Array,
+        packedOffset: number,
+    ): void {
         // Decay by the frame time that passed, not per call, so the peak's memory does not depend on the batch size.
         const elapsed = time - this.peakTime;
         const decay = elapsed > 0 && elapsed < Infinity ? Math.pow(0.5, elapsed / HUB_PEAK_HALF_LIFE_SECONDS) : 1;
@@ -256,6 +296,16 @@ export class AudioHub implements AudioHubReader, FeatureListener {
             finiteOrZero(energy[offset + SUB_BAND]),
             finiteOrZero(energy[offset + KICK_BAND]),
         );
+        this.framePresence[slot] = this.stepPresence(time, energy, offset);
+        // A kick is counted here, once per frame that reports it, whatever the render ticks later skip. A non-finite slot
+        // counts as 0.
+        const bassAt = packedOffset + FRAME_BASS_OFFSET;
+        if (finiteOrZero(packed[bassAt + BASS_SLOT_KICK_ONSET]) >= 0.5) {
+            this.trackerKicks++;
+        }
+        this.frameKickCount[slot] = this.trackerKicks;
+        this.frameKickStrength[slot] = clamp01(finiteOrZero(packed[bassAt + BASS_SLOT_KICK_STRENGTH]));
+        this.frameBassEnv[slot] = clamp01(finiteOrZero(packed[bassAt + BASS_SLOT_ENV]));
         const base = slot * HUB_BAND_COUNT;
         for (let b = 0; b < HUB_BAND_COUNT; b++) {
             // A NaN or infinite energy would stick in the peak (Math.max with NaN stays NaN) and silence the band
@@ -269,6 +319,12 @@ export class AudioHub implements AudioHubReader, FeatureListener {
             const scaled = value / Math.max(peak, HUB_MIN_PEAK);
             this.frameValues[base + b] = scaled > 1 ? 1 : scaled > 0 ? scaled : 0;
         }
+    }
+
+    // The bass's share of the music at this frame: the loudest low band over the loudest upper band, before the hub scales
+    // any of them (a scaled band would hide exactly the level difference the share is made of).
+    private stepPresence(time: number, energy: Float32Array, offset: number): number {
+        return this.presence.step(energy, offset, HUB_BAND_COUNT, time);
     }
 
     private pushOnset(kind: number, time: number, strength: number): void {
@@ -288,13 +344,15 @@ export class AudioHub implements AudioHubReader, FeatureListener {
         this.pendingStrengths[slot] = strength;
     }
 
-    // Copies the newest held frame at or before `time`, or the oldest one when `time` precedes all of them: its bands
-    // and its low end.
+    // Copies the newest held frame at or before `time`, or the oldest one when `time` precedes all of them: its bands,
+    // its low end and its bass presence.
     private readBands(time: number): void {
         const bands = this.snapshot.bands;
         if (this.frameCount === 0) {
             bands.fill(0);
             (this.snapshot.gateBass as HubGateBass).lowEnd = 0;
+            this.snapshot.bassPresence = 0;
+            this.clearTrackerBass();
             return;
         }
         let age = this.frameCount - 1;
@@ -307,6 +365,11 @@ export class AudioHub implements AudioHubReader, FeatureListener {
             bands[b] = this.frameValues[base + b];
         }
         (this.snapshot.gateBass as HubGateBass).lowEnd = this.frameLowEnd[slot];
+        this.snapshot.bassPresence = this.framePresence[slot];
+        const bass = this.snapshot.trackerBass as HubTrackerBass;
+        bass.kickCount = this.frameKickCount[slot];
+        bass.kickStrength = this.frameKickStrength[slot];
+        bass.bassEnv = this.frameBassEnv[slot];
     }
 
     // The gate-input bass level now (the newest audio, not shifted by the sync offset), 0 with no source. A new source

@@ -1,9 +1,11 @@
 import { AudioHub } from '../../../app/features/audio/hub/audioHub';
-import { BassBump, BUMP_GAIN, BUMP_MARGIN, hubLowEnd } from '../../../app/features/audio/hub/bassBump';
+import { BassBump, BUMP_GAIN, BUMP_MARGIN, GATE_BASS_BUMP, hubLowEnd } from '../../../app/features/audio/hub/bassBump';
 import { LayerReader } from '../../../app/features/audio/hub/layers/layerReader';
 import type { LayerSpectrumSource } from '../../../app/features/audio/hub/layers/types';
 import type { TempoSample } from '../../../app/features/rhythm/eval/metrics';
 import { BandOnsets } from '../../../app/features/rhythm/bandOnsets';
+import { BASS_GATE_RING_CAPACITY } from '../../../app/features/audio/hub/bassSource';
+import { bassReadTime, TimeRing } from '../../../app/features/audio/timingModel';
 import { createBassGateState, stepBassGate } from '../../../app/features/rhythm/bassGate';
 import { OnsetExtractor, packFrame, type FrameSink } from '../../../app/features/rhythm/onsetExtractor';
 import { RhythmAnalyzer } from '../../../app/features/rhythm/rhythmAnalyzer';
@@ -27,6 +29,7 @@ import { applyAgc } from './agc';
 import type { SongChangeEvent } from './songChanges';
 import type { GateTraceSink } from './gateTrace';
 import { PrehubBass } from './prehubBass';
+import { createBandTrace, recordFrame, runTracker, type TrackerRun } from './trackerRun';
 
 // The offline replay: the app's own pipeline over decoded PCM, with no browser. Nothing here is DSP of its own. It wires
 // the same classes the worklet, the tracker, the hub and the dancing character wire, in the same order, so a number
@@ -113,6 +116,8 @@ export interface ReplayResult {
         prehubPulse: Float32Array;
     };
     // Gate inputs compared with the dancer's in S4's measurement; nothing in the scorecard reads them.
+    // The legacy bass pipelines of contract C3 (bass isolation plan), recorded for the bass cells; nothing else reads them.
+    bass: BassRecording;
     gateInputs: {
         // The gate fed by BassPulse's feature read at the end of the newest delivered worklet frame, through BassPulse.
         frameTimed: GateSummary;
@@ -123,6 +128,35 @@ export interface ReplayResult {
         layerBassline: GateSummary;
         layerKick: GateSummary;
     };
+}
+
+// What the replay records of the legacy bass signals: the hub kick onset times, and three envelopes per render tick (tick k is
+// at k / 60 s).
+export interface BassRecording {
+    // The render tick time (audio seconds) at which the hub's kick count advanced, once per counted kick: the time a
+    // consumer reading the count live would see the kick, on the same clock as the envelopes below.
+    hubKick: number[];
+    // HubLayers.bassline.
+    hubBassline: Float32Array;
+    // BassBump(GATE_BASS_BUMP), the cubes' and bass-ink's bump, over the hub's gate-input bass pulse.
+    bassBump: Float32Array;
+    // The hub's gate-input bass pulse itself.
+    gateInput: Float32Array;
+    // The same shared signals with the hub's bass presence weighting their inputs (S5): the kick layer, the bassline layer
+    // and BassBump(GATE_BASS_BUMP with presence).
+    normalized: {
+        kick: Float32Array;
+        bassline: Float32Array;
+        bump: Float32Array;
+    };
+    // The kick layer without the weight, so the effect of the presence on its own can be told from the effect of reading the
+    // layer instead of the raw onsets. Not a pipeline of any cell.
+    kickLayer: Float32Array;
+    // The hub's bass presence per render tick.
+    presence: Float32Array;
+    // The BassTracker (S8a) over the same post-gain audio and the same frames' band energies, its events at the frame that
+    // reports them (see trackerRun.ts).
+    tracker: TrackerRun;
 }
 
 export interface GateSummary {
@@ -143,11 +177,15 @@ export interface ReplayOptions {
     // Receives, at every render tick, what the shipped gateBass gate was stepped with (see gateTrace.ts). It only
     // observes: the replay and its result are the same with or without it.
     gateTrace?: GateTraceSink;
+    // The user's sync offset in ms (default 0). The shipped gate's input is delayed the way BassSource delays it: the pulse
+    // is recorded at the audio time and read back at the render time, audio time minus the offset. Only that input moves;
+    // the tracker, the dancer's lock and the comparison gates do not, and at 0 nothing changes.
+    syncOffsetMs?: number;
 }
 
 export function replayPcm(pcm: Float32Array, sampleRate: number, options: ReplayOptions = {}): ReplayResult {
     const audio = options.agc === false ? pcm : applyAgc(pcm, sampleRate);
-    return run(audio, sampleRate, options.lockedTempo, options.gateTrace);
+    return run(audio, sampleRate, options.lockedTempo, options.gateTrace, options.syncOffsetMs ?? 0);
 }
 
 // Gives the analyzer one batch the way RhythmTracker.onMessage does: the batch's kick events first, then its frames in
@@ -192,7 +230,13 @@ class GateTally {
 // rest) move. The gate candidates read only those.
 const NO_HOPS: LayerSpectrumSource = { binCount: 1, binHz: 1, poll: () => undefined, dispose: () => {} };
 
-function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTrace?: GateTraceSink): ReplayResult {
+function run(
+    pcm: Float32Array,
+    sampleRate: number,
+    lockedTempo?: number,
+    gateTrace?: GateTraceSink,
+    syncOffsetMs = 0,
+): ReplayResult {
     const seconds = pcm.length / sampleRate;
     const blockSize = 128;
     const extractor = new OnsetExtractor(sampleRate);
@@ -263,15 +307,37 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
     const lowEndTally = new GateTally();
     // The layer candidates read the replay's own hub through a view whose update does nothing, so the hub is stepped once
     // per tick exactly as before and the shipped gate's input cannot change.
-    const layers = new LayerReader({
-        hub: {
-            get snapshot() {
-                return hub.snapshot;
-            },
-            update: () => {},
+    const hubView = {
+        get snapshot() {
+            return hub.snapshot;
         },
-        spectrum: NO_HOPS,
-    });
+        update: () => {},
+    };
+    // The legacy layers, without the presence weight, so every cell that reads them is what it was before S5.
+    const layers = new LayerReader({ hub: hubView, spectrum: NO_HOPS, normalize: false });
+    // The normalized layers and bump (S5).
+    const normalizedLayers = new LayerReader({ hub: hubView, spectrum: NO_HOPS });
+    const normalizedBump = new BassBump({ ...GATE_BASS_BUMP, presence: () => hub.snapshot.bassPresence });
+    // The legacy bass pipelines of contract C3: the hub kick onsets, the layer bassline and the bump envelope of the cubes
+    // and bass-ink, each sampled once per render tick.
+    const bassBump = new BassBump(GATE_BASS_BUMP);
+    const bandTrace = createBandTrace(sampleRate, extractor.frameRate);
+    const bassRecording: BassRecording = {
+        // Filled after the audio has been walked (the tracker runs over the recorded frames).
+        tracker: undefined as unknown as TrackerRun,
+        hubKick: [],
+        hubBassline: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        bassBump: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        gateInput: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        normalized: {
+            kick: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+            bassline: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+            bump: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        },
+        kickLayer: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+        presence: new Float32Array(Math.floor(seconds * RENDER_HZ) + 1),
+    };
+    let lastKickCount = 0;
     const layerBasslineGate = createBassGateState();
     const layerKickGate = createBassGateState();
     const layerBasslineTally = new GateTally();
@@ -279,9 +345,11 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
     // The cubes' trigger, at full strength so its pulse is the reaction the scorecard scores.
     const cubesEnvelope = createCubesBassEnvelope();
     const cubesSettings = { bassBump: true, bgPulse: 1 };
-    const ticks = Math.floor(seconds * RENDER_HZ) + 1;
+    const ticks = bassRecording.hubBassline.length;
     const cubesPulse = new Float32Array(ticks);
     const prehubCubesPulse = new Float32Array(ticks);
+    // The ring BassSource keeps for the shipped gate's input (used only with a sync offset).
+    const gateRing = new TimeRing(BASS_GATE_RING_CAPACITY);
     // The locked clock of `lockedTempo`, written in place each tick.
     const lockedRhythm = createRhythmState();
 
@@ -311,7 +379,12 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
             everReportedLock = true;
             tempoLocked = true;
         }
-        const bass = bump.step(hub.snapshot.gateBass.pulse, RENDER_DT);
+        let gatePulse = hub.snapshot.gateBass.pulse;
+        if (syncOffsetMs !== 0) {
+            gateRing.push(time, gatePulse);
+            gatePulse = gateRing.readAt(bassReadTime(time, { displayDelayMs: 0, userSyncOffsetMs: syncOffsetMs }));
+        }
+        const bass = bump.step(gatePulse, RENDER_DT);
         gateTrace?.tick(bass, rhythm.beatPhase, rhythm.beatCount, rhythm.songChangeCount, tempoLocked, rhythm.bpm);
         stepBassGate(bass, rhythm, tempoLocked, gate, RENDER_DT);
         hubTally.tick(gate.open, time);
@@ -334,10 +407,30 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         );
         lowEndTally.tick(lowEndGate.open, time);
         layers.update(time);
+        normalizedLayers.update(time);
         stepBassGate(layers.layers.bassline, rhythm, tempoLocked, layerBasslineGate, RENDER_DT);
         layerBasslineTally.tick(layerBasslineGate.open, time);
         stepBassGate(layers.layers.kick, rhythm, tempoLocked, layerKickGate, RENDER_DT);
         layerKickTally.tick(layerKickGate.open, time);
+        const kickOnset = hub.snapshot.onsets.kick;
+        // Stamped at the render tick that reveals the kick, as every envelope pipeline is and as the live kickOnset reads
+        // the count; one event per counted kick, all at this tick.
+        while (kickOnset.count > lastKickCount) {
+            lastKickCount++;
+            bassRecording.hubKick.push(time);
+        }
+        const bumped = bassBump.step(hub.snapshot.gateBass.pulse, RENDER_DT);
+        const normalizedBumped = normalizedBump.step(hub.snapshot.gateBass.pulse, RENDER_DT);
+        if (tick - 1 < ticks) {
+            bassRecording.normalized.kick[tick - 1] = normalizedLayers.layers.kick;
+            bassRecording.normalized.bassline[tick - 1] = normalizedLayers.layers.bassline;
+            bassRecording.normalized.bump[tick - 1] = normalizedBumped;
+            bassRecording.kickLayer[tick - 1] = layers.layers.kick;
+            bassRecording.presence[tick - 1] = hub.snapshot.bassPresence;
+            bassRecording.hubBassline[tick - 1] = layers.layers.bassline;
+            bassRecording.bassBump[tick - 1] = bumped;
+            bassRecording.gateInput[tick - 1] = hub.snapshot.gateBass.pulse;
+        }
     };
 
     // Every tick strictly before `until` has happened by the time a batch that arrives at `until` is delivered; a tick at
@@ -389,17 +482,23 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         batchEndSample = frame.endSample;
         // The window is centered half its length before its end.
         const time = (frame.endSample - FFT_SIZE / 2) / sampleRate;
+        // Replay delivers a batch at its last frame's centre time, which is FFT_SIZE / 2 samples (about 11.6 ms at 44.1 kHz)
+        // before the batch's end sample, the moment the audio exists live. So replayed latencies are optimistic by that
+        // much. Delivering at the end sample would be exact, but the replay derives the beat clock from the delivery time
+        // and that moved five blocking beat.errorMedianMs cells, a restructure of the replay that is out of scope here.
         if (batch.count === 0) batch.time0 = time;
         packFrame(frame, batch.frames, batch.count * FRAME_STRIDE);
         batch.frameTimes[batch.count] = time;
         bandOnsets.push(frame, time, onOnset);
         batch.bandEnergy.set(bandOnsets.energy, batch.count * HUB_BAND_COUNT);
+        recordFrame(bandTrace, frame.endSample, time, bandOnsets.energy);
         if (++batch.count === BATCH_FRAMES) deliver(time);
     };
 
     for (let offset = 0; offset < pcm.length; offset += blockSize) {
         extractor.push(pcm.subarray(offset, Math.min(pcm.length, offset + blockSize)), onFrame);
     }
+    bassRecording.tracker = runTracker(pcm, bandTrace);
     // The render clock keeps running to the end of the audio.
     while (tick * RENDER_DT <= seconds) renderTick();
 
@@ -416,6 +515,7 @@ function run(pcm: Float32Array, sampleRate: number, lockedTempo?: number, gateTr
         dancerLockSeconds,
         prehubGate: prehubTally.summary(),
         cubes: { pulse: cubesPulse, prehubPulse: prehubCubesPulse },
+        bass: bassRecording,
         gateInputs: {
             frameTimed: frameTimedTally.summary(),
             hubLowEnd: lowEndTally.summary(),

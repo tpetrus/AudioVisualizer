@@ -40,6 +40,9 @@ export class FakeAudioHub implements AudioHubReader {
             },
             section: { changeCount: 0, lastChangeTime: -Infinity },
             gateBass: { pulse: 0, lowEnd: 0 },
+            // A fake's bass is really there unless a spec lowers it, so a spec of a consumer need not know about it.
+            bassPresence: 1,
+            trackerBass: { kickCount: 0, kickStrength: 0, bassEnv: 0 },
         };
     }
 
@@ -48,6 +51,19 @@ export class FakeAudioHub implements AudioHubReader {
         const gateBass = this.snapshot.gateBass as { pulse: number; lowEnd: number };
         gateBass.pulse = pulse;
         gateBass.lowEnd = lowEnd;
+    }
+
+    // Sets the BassTracker's values the snapshot carries (S8b): the cumulative kick count, the kick strength and the bass level.
+    setTrackerBass(kickCount: number, kickStrength = 0, bassEnv = 0): void {
+        const bass = this.snapshot.trackerBass as { kickCount: number; kickStrength: number; bassEnv: number };
+        bass.kickCount = kickCount;
+        bass.kickStrength = kickStrength;
+        bass.bassEnv = bassEnv;
+    }
+
+    // Sets the bass presence (0..1) the layers and the bump weight their input by.
+    setBassPresence(value: number): void {
+        this.snapshot.bassPresence = value;
     }
 
     // Sets the band energies; missing values read 0.

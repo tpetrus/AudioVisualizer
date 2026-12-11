@@ -35,14 +35,20 @@ class StubTracker {
 function kickBatch(onsetTime: number, until: number): FeatureBatch {
     const count = Math.max(1, Math.round(until * FPS));
     const frameTimes = new Float64Array(count);
-    for (let i = 0; i < count; i++) frameTimes[i] = i / FPS;
+    // A steady kick-band bed under the silence: with no low end at all the bass presence is 0 and, by design, a kick does
+    // not show (S5).
+    const bandEnergy = new Float32Array(count * HUB_BAND_COUNT);
+    for (let i = 0; i < count; i++) {
+        frameTimes[i] = i / FPS;
+        bandEnergy[i * HUB_BAND_COUNT + 1] = 0.5;
+    }
     return {
         version: FEATURE_MESSAGE_VERSION,
         time0: 0,
         count,
         frames: new Float32Array(0),
         frameTimes,
-        bandEnergy: new Float32Array(count * HUB_BAND_COUNT),
+        bandEnergy,
         onsetCount: 1,
         onsetBand: Uint8Array.of(KICK_ONSET),
         onsetTime: Float64Array.of(onsetTime),

@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { HUB_BANDS, HUB_BAND_COUNT, METER_VISUAL_CONFIDENCE } from '~/features/rhythm/rhythmConfig';
+import {
+    FRAME_BASS_OFFSET,
+    FRAME_STRIDE,
+    HUB_BANDS,
+    HUB_BAND_COUNT,
+    METER_VISUAL_CONFIDENCE,
+} from '~/features/rhythm/rhythmConfig';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import {
     createRhythmState,
@@ -38,6 +44,8 @@ class StubTracker {
 interface FrameSpec {
     time: number;
     energy: number | number[];
+    // The bass slots of the packed frame: kick onset, kick strength, bass level (the rest 0).
+    bass?: [number, number, number];
 }
 // A source whose context builds stub nodes: each analyser reports `level` in every sample of its window, so a tap
 // reads `level` as its RMS. `nodes` records what was built and `disconnected` what was disconnected.
@@ -82,11 +90,13 @@ function batch(frames: FrameSpec[], onsets: OnsetSpec[] = []): FeatureBatch {
             bandEnergy[i * HUB_BAND_COUNT + b] = Array.isArray(frame.energy) ? frame.energy[b] : frame.energy;
         }
     });
+    const packed = new Float32Array(frames.length * FRAME_STRIDE);
+    frames.forEach((frame, i) => packed.set(frame.bass ?? [0, 0, 0], i * FRAME_STRIDE + FRAME_BASS_OFFSET));
     return {
         version: FEATURE_MESSAGE_VERSION,
         time0: frames[0]?.time ?? 0,
         count: frames.length,
-        frames: new Float32Array(0),
+        frames: packed,
         frameTimes,
         bandEnergy,
         onsetCount: onsets.length,
@@ -504,6 +514,139 @@ describe('AudioHub', () => {
             expect(hub.snapshot.gateBass).toEqual({ pulse: expect.closeTo(0.3, 6), lowEnd: expect.closeTo(0.4, 6) });
             hub.onReset();
             expect(hub.snapshot.gateBass).toEqual({ pulse: 0, lowEnd: 0 });
+        });
+    });
+
+    describe('tracker bass (S8b)', () => {
+        const at = (time: number, bass?: [number, number, number]): FrameSpec => ({ time, energy: 50, bass });
+
+        it('reads the slots of the frame at the render time', () => {
+            feed([at(1, [0, 0, 0.2]), at(1.01, [1, 0.9, 0.3]), at(1.02, [0, 0.8, 0.4])]);
+            hub.update(1.01);
+            expect(hub.snapshot.trackerBass).toEqual({
+                kickCount: 1,
+                kickStrength: expect.closeTo(0.9, 5),
+                bassEnv: expect.closeTo(0.3, 5),
+            });
+            hub.update(1.02);
+            expect(hub.snapshot.trackerBass.kickCount).toBe(1);
+            expect(hub.snapshot.trackerBass.kickStrength).toBeCloseTo(0.8, 5);
+        });
+
+        it('counts every kick once cumulatively, so a read that skips frames does not lose or repeat one', () => {
+            const frames: FrameSpec[] = [];
+            for (let i = 0; i < 100; i++) frames.push(at(i * 0.01, [i % 25 === 0 && i > 0 ? 1 : 0, 0, 0]));
+            feed(frames);
+            // Reads every three frames (30 fps) and every seven (uneven): the cumulative count ends at the number of kicks.
+            let seen = 0;
+            for (let i = 2; i < 100; i += 3) {
+                hub.update(i * 0.01);
+                const count = hub.snapshot.trackerBass.kickCount;
+                expect(count).toBeGreaterThanOrEqual(seen);
+                seen = count;
+            }
+            hub.update(0.99);
+            expect(hub.snapshot.trackerBass.kickCount).toBe(3);
+            // Two kicks inside one skipped span show as a step of two.
+            hub.update(0.2);
+            const before = hub.snapshot.trackerBass.kickCount;
+            hub.update(0.55);
+            expect(hub.snapshot.trackerBass.kickCount - before).toBe(2);
+        });
+
+        it('keeps counting across batches and a reset, and clears the rest on reset and at rest', () => {
+            feed([at(1, [1, 0.5, 0.5])]);
+            hub.update(1);
+            expect(hub.snapshot.trackerBass.kickCount).toBe(1);
+            hub.onReset();
+            expect(hub.snapshot.trackerBass).toEqual({ kickCount: 1, kickStrength: 0, bassEnv: 0 });
+            feed([at(5, [1, 0.5, 0.5])]);
+            hub.update(5);
+            expect(hub.snapshot.trackerBass.kickCount).toBe(2);
+            tracker.source = undefined;
+            tracker.now = undefined;
+            hub.update();
+            expect(hub.snapshot.trackerBass).toEqual({ kickCount: 2, kickStrength: 0, bassEnv: 0 });
+        });
+
+        it('reads zeros before any frame and treats non-finite or out-of-range slots as silence', () => {
+            hub.update(1);
+            expect(hub.snapshot.trackerBass).toEqual({ kickCount: 0, kickStrength: 0, bassEnv: 0 });
+            feed([at(2, [Number.NaN, Number.POSITIVE_INFINITY, Number.NaN]), at(2.01, [Infinity, -3, 7])]);
+            hub.update(2);
+            expect(hub.snapshot.trackerBass).toEqual({ kickCount: 0, kickStrength: 0, bassEnv: 0 });
+            hub.update(2.01);
+            expect(hub.snapshot.trackerBass.kickCount).toBe(0);
+            expect(hub.snapshot.trackerBass.kickStrength).toBe(0);
+            expect(hub.snapshot.trackerBass.bassEnv).toBe(1);
+        });
+
+        it('shifts with the render time like the bands: an event is hidden until its frame is reached', () => {
+            feed([at(1, [0, 0, 0]), at(1.5, [1, 1, 0])]);
+            hub.update(1.2);
+            expect(hub.snapshot.trackerBass.kickCount).toBe(0);
+            hub.update(1.5);
+            expect(hub.snapshot.trackerBass.kickCount).toBe(1);
+        });
+    });
+
+    describe('bass presence', () => {
+        const bed = (low: number, upper = 0): number[] => [low, low, low, upper, upper, upper];
+        // 100 frames a second from t0 for `seconds`.
+        const frames = (t0: number, seconds: number, energy: number[]): FrameSpec[] =>
+            Array.from({ length: Math.round(seconds * 100) }, (_, i) => ({ time: t0 + i / 100, energy }));
+
+        it('reads 0 before the first frame, then the share of the frame at the render time', () => {
+            hub.update(0.4);
+            expect(hub.snapshot.bassPresence).toBe(0);
+            feed([...frames(0, 1, bed(1)), ...frames(1, 0.5, bed(0))]);
+            // A render time already read is not read again, so this is a later time.
+            hub.update(0.5);
+            expect(hub.snapshot.bassPresence).toBeCloseTo(1, 6);
+            // The same read at a later render time sees the later frames, so it follows the sync offset like the bands.
+            hub.update(1.45);
+            // The low end's follower has fallen to a few thousandths of the share by then.
+            expect(hub.snapshot.bassPresence).toBeLessThan(0.02);
+        });
+
+        it('falls when the low end is quiet beside loud upper bands', () => {
+            // The frame ring holds 256 frames (2.56 s), so each stretch is fed and read before the next.
+            feed(frames(0, 2.5, bed(1, 0.2)));
+            hub.update(2.4);
+            const before = hub.snapshot.bassPresence;
+            feed(frames(2.5, 2.5, bed(0.3, 2)));
+            hub.update(4.9);
+            expect(before).toBeGreaterThan(0.9);
+            expect(hub.snapshot.bassPresence).toBeLessThan(0.5);
+        });
+
+        it('counts a non-finite energy as silence and keeps the value finite', () => {
+            feed(frames(0, 0.5, bed(1)));
+            feed([{ time: 0.5, energy: [Number.NaN, Infinity, -1, Number.NaN, Infinity, 0] }]);
+            hub.update(0.5);
+            expect(Number.isFinite(hub.snapshot.bassPresence)).toBe(true);
+            expect(hub.snapshot.bassPresence).toBeGreaterThanOrEqual(0);
+        });
+
+        it('survives a frame stamped earlier than the newest', () => {
+            feed([...frames(1, 0.5, bed(1)), { time: 0.2, energy: bed(1) }]);
+            hub.update(1.3);
+            expect(hub.snapshot.bassPresence).toBeGreaterThan(0);
+        });
+
+        it('returns to 0 on a reset and with no source', () => {
+            feed(frames(0, 1, bed(1)));
+            hub.update(0.9);
+            expect(hub.snapshot.bassPresence).toBeGreaterThan(0.9);
+            hub.onReset();
+            expect(hub.snapshot.bassPresence).toBe(0);
+            feed(frames(0, 1, bed(1)));
+            hub.update(0.9);
+            expect(hub.snapshot.bassPresence).toBeGreaterThan(0.9);
+            tracker.now = undefined;
+            tracker.source = undefined;
+            hub.update();
+            expect(hub.snapshot.bassPresence).toBe(0);
         });
     });
 

@@ -4,6 +4,7 @@ import { ACESFilmicToneMapping, Color, type Mesh, type PerspectiveCamera, type S
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
+import { FakeBassSource } from '~/test/fakeBassSource';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { asWebAudio, FakeAnalyserNode, FakeAudioContext } from '~/test/fakeWebAudio';
@@ -58,6 +59,7 @@ function mountScene(initial: Partial<Props> = {}, { focused = false }: { focused
     };
     const onViewChanged = vi.fn();
     const layers = new FakeAudioHubLayers();
+    const bass = new FakeBassSource();
 
     const hook = renderHook(
         ({ analyser, cameraLocked }: Props) =>
@@ -65,6 +67,7 @@ function mountScene(initial: Partial<Props> = {}, { focused = false }: { focused
                 analyser,
                 valuesRef,
                 layersReader: layers,
+                bassSource: bass.reader('trio-color-wave'),
                 cameraLocked,
                 onViewChanged,
             }),
@@ -78,7 +81,7 @@ function mountScene(initial: Partial<Props> = {}, { focused = false }: { focused
     // Sheets in the order of BANDS: highs (front), mids, bass (back).
     const sheets = () => scene.children.filter((child): child is Mesh => (child as Mesh).isMesh);
 
-    return { ...hook, renderer, scene, camera, sheets, frame, valuesRef, onViewChanged, container, layers };
+    return { ...hook, renderer, scene, camera, sheets, frame, valuesRef, onViewChanged, container, layers, bass };
 }
 
 function heightsOf(sheet: Mesh): ArrayLike<number> {
@@ -222,8 +225,8 @@ describe('useTrioColorWaveScene', () => {
         });
 
         it('raises only the sheet whose layer stands out: the bass sheet on the bassline', () => {
-            const { sheets, frame, layers } = loud();
-            layers.set({ bassline: 1 });
+            const { sheets, frame, bass: bassSource } = loud();
+            bassSource.set({ bassEnv: 1 });
             for (let i = 1; i <= 10; i++) frame(16 * i);
 
             const [highs, mids, bass] = sheets();
@@ -294,6 +297,7 @@ describe('useTrioColorWaveScene', () => {
                         analyser: undefined,
                         valuesRef: { current: defaultValues(trioAllControls) },
                         layersReader: new FakeAudioHubLayers(),
+                        bassSource: new FakeBassSource().reader('trio-color-wave'),
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
                     },
@@ -352,9 +356,9 @@ describe('useTrioColorWaveScene', () => {
 
         it('reports the gated level while focused', () => {
             const { context, node } = createAnalyser();
-            const { frame, layers } = mountScene({ analyser: node }, { focused: true });
+            const { frame, bass } = mountScene({ analyser: node }, { focused: true });
             context.createdAnalysers[2].setByteFrequencyData(200);
-            layers.set({ bassline: 0.5 });
+            bass.set({ bassEnv: 0.5 });
 
             frame(16);
             frame(40);

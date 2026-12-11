@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BandOnsets } from './bandOnsets';
+import { BassTracker } from './bass/bassTracker';
 import { OnsetExtractor, packFrame } from './onsetExtractor';
 import {
     BATCH_FRAMES,
     FEATURE_ONSET_BAND_COUNT,
     FFT_SIZE,
+    FRAME_BASS_OFFSET,
     FRAME_RMS_OFFSET,
     FRAME_STRIDE,
     HUB_BAND_COUNT,
@@ -192,6 +194,29 @@ describe('rhythm processor worklet', () => {
         expect(batches[1].message.time0).toBeCloseTo((resumeAt + FIRST_FRAME_END - FFT_SIZE / 2) / SAMPLE_RATE, 10);
     });
 
+    it('starts the bass tracker over when blocks were skipped', async () => {
+        const bassSlots = (batches: { message: { count: number; frames: Float32Array } }[]): number[][] =>
+            batches.flatMap(({ message }) =>
+                Array.from({ length: message.count }, (_, f) =>
+                    Array.from(message.frames.subarray(f * FRAME_STRIDE + FRAME_BASS_OFFSET, (f + 1) * FRAME_STRIDE)),
+                ),
+            );
+        const fresh = await loadProcessor();
+        play(fresh, [kickTrain()]);
+        const want = bassSlots(fresh.posted());
+
+        const harness = await loadProcessor();
+        play(harness, [kickTrain()]);
+        const before = harness.posted().length;
+        harness.state.currentFrame += 50_000;
+        play(harness, [kickTrain()]);
+        const after = harness.posted().slice(before);
+        // The batch flushed at the gap (if any) holds frames from before it; the rest match a processor that is new.
+        const got = bassSlots(after).slice(-want.length);
+        expect(want.some((slot) => slot[0] === 1)).toBe(true);
+        expect(got).toEqual(want);
+    });
+
     it('has nothing to flush when blocks are skipped before any frame was produced', async () => {
         const harness = await loadProcessor();
         harness.processor.process([[new Float32Array(128)]]);
@@ -218,25 +243,29 @@ describe('rhythm processor worklet', () => {
     function expected(pcm: Float32Array) {
         const extractor = new OnsetExtractor(SAMPLE_RATE);
         const bandOnsets = new BandOnsets(SAMPLE_RATE, extractor.frameRate);
+        const bass = new BassTracker(SAMPLE_RATE, extractor.frameRate, {}, 128);
         const packed: number[][] = [];
         const times: number[] = [];
         const energy: number[][] = [];
         const events: { band: number; time: number }[] = [];
         for (let offset = 0; offset < pcm.length; offset += 128) {
-            extractor.push(pcm.subarray(offset, Math.min(pcm.length, offset + 128)), (frame) => {
+            const block = pcm.subarray(offset, Math.min(pcm.length, offset + 128));
+            bass.push(block);
+            extractor.push(block, (frame) => {
                 const row = new Float32Array(FRAME_STRIDE);
                 packFrame(frame, row, 0);
-                packed.push(Array.from(row));
                 const time = (frame.endSample - FFT_SIZE / 2) / SAMPLE_RATE;
                 times.push(time);
                 bandOnsets.push(frame, time, (band, eventTime) => events.push({ band, time: eventTime }));
+                row.set(bass.step(bandOnsets.energy, 0, HUB_BAND_COUNT, time), FRAME_BASS_OFFSET);
+                packed.push(Array.from(row));
                 energy.push(Array.from(bandOnsets.energy));
             });
         }
         return { packed, times, energy, events };
     }
 
-    it('posts version 2 messages whose packed frames, time0 and count are the old FrameBatch', async () => {
+    it('posts version 3 messages: the feature slots as before, then the bass slots, and the FrameBatch fields', async () => {
         const harness = await loadProcessor();
         const pcm = kickTrain();
         play(harness, [pcm]);
@@ -254,6 +283,18 @@ describe('rhythm processor worklet', () => {
                 expect(frame).toEqual(want.packed[b * BATCH_FRAMES + f]);
             }
         });
+        // The kick train's kicks reach the bass slots: a kick onset of 1 with a strength, and a bass level that stays in range.
+        const slots = batches.flatMap((message) =>
+            Array.from({ length: message.count }, (_, f) =>
+                Array.from(message.frames.subarray(f * FRAME_STRIDE + FRAME_BASS_OFFSET, (f + 1) * FRAME_STRIDE)),
+            ),
+        );
+        expect(slots.some((slot) => slot[0] === 1 && slot[1] > 0)).toBe(true);
+        for (const slot of slots) {
+            expect(slot[2]).toBeGreaterThanOrEqual(0);
+            expect(slot[2]).toBeLessThanOrEqual(1);
+            expect(slot.slice(3)).toEqual(new Array(9).fill(0));
+        }
     });
 
     it('stamps every frame with its window centre and posts its band energies', async () => {
