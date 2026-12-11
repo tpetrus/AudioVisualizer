@@ -27,7 +27,6 @@ import {
     ROOM_TRUSS_INSET,
     ROOM_TRUSS_PANELS,
     ROOM_TRUSS_WEB,
-    ROOM_TUBE_LAYER,
     ROOM_TUBE_RADIUS_ENHANCED,
     ROOM_TUBE_RADIUS_STANDARD,
     ROOM_TUBE_SEGMENTS,
@@ -230,8 +229,6 @@ export class BoilerRoom {
         }
         mesh.instanceMatrix.needsUpdate = true;
         mesh.frustumCulled = false;
-        // The main camera enables this layer (the enhanced floor's mirror clones that camera, so it shows the tubes too).
-        mesh.layers.set(ROOM_TUBE_LAYER);
         return mesh;
     }
 
@@ -257,7 +254,6 @@ export class BoilerRoom {
         mesh.instanceMatrix = this.tubeMesh.instanceMatrix;
         mesh.instanceColor = this.tubeMesh.instanceColor;
         mesh.frustumCulled = false;
-        mesh.layers.set(ROOM_TUBE_LAYER);
         this.haloGeometry = geometry;
         this.haloMaterial = material;
         this.haloMesh = mesh;
