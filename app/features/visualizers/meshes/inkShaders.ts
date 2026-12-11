@@ -1,5 +1,3 @@
-import { bassInkSceneConfig } from '../bass-ink/bassInkSceneConfig';
-
 // Shaders of the Bass Ink point cloud. Used with a ShaderMaterial, so three.js declares `position`, the matrices and the
 // precision for us. All motion happens here: the CPU only uploads the two unit formations and a handful of uniforms.
 //
@@ -77,15 +75,16 @@ export function bandColor(
 // `shellPhase` cycles per unit of shell and takes a smaller share of the swell (`1 - shellSwellLag * shell`), so nested
 // shells ripple one after another instead of moving as one. Neither term can exceed the shell-0 value (the sine peaks
 // at 1 whatever its phase, and the swell share only shrinks), so the cloud's worst-case radius (framing.ts) holds.
-// The beat punch is the same for every shell and stays outside. The amplitudes default to the cloud's.
+// The beat punch is the same for every shell and stays outside. The caller passes the cloud's
+// amplitudes (bassInkSceneConfig.cloud), so this shared folder imports nothing from a visualizer.
 export function shellBreath(
     shell: number,
     breathing: number,
     swell: number,
-    breathAmp: number = bassInkSceneConfig.cloud.breathingAmplitude,
-    swellAmp: number = bassInkSceneConfig.cloud.swellAmplitude,
-    shellPhase: number = bassInkSceneConfig.cloud.shellPhase,
-    shellSwellLag: number = bassInkSceneConfig.cloud.shellSwellLag,
+    breathAmp: number,
+    swellAmp: number,
+    shellPhase: number,
+    shellSwellLag: number,
 ): number {
     return (
         (1 + breathAmp * Math.sin(2 * Math.PI * (breathing - shell * shellPhase))) *

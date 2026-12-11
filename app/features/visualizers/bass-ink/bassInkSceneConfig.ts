@@ -40,28 +40,31 @@ export const bassInkSceneConfig = {
         // Each unit of shell factor takes this share less of the bass swell, so the outer shells swell less than the
         // inner one and never more (a share below 1 keeps every shell inside the shell-0 envelope the framing assumes).
         shellSwellLag: 0.4,
-        // The cloud is tipped toward the camera by this angle (radians). Seen exactly from the side, the flat disc and the
-        // ring-shaped formations collapse into a bright line.
+        // The cloud is tipped toward the camera by this angle (radians). Seen exactly from the side, the ring-shaped
+        // formations (the armillary hoops) collapse into bright lines.
         tilt: 0.5,
         // Share of the viewport's smaller half-dimension that the cloud's outermost point reaches when every pulse
         // peaks together at the default controls (breathing, beat punch, swell, the kick-wave cap, the spectrum and the
         // turbulence at full mid level). The scene solves the cloud's world radius for it (framing.ts), so the whole
         // object stays on screen while it pulses, at any window shape. The rest shape therefore fills about half.
         fill: 0.95,
-        // Growth of each formation (in FORMATION_NAMES order) on top of its fit, for the flat ones: tipped toward the
-        // camera, the torus and the disc are as wide as the sphere but much less tall, so on a wide view they would fill
-        // far less of the height. framing.ts caps the growth by the view's width (none on a portrait view), and
-        // framing.test.ts checks their real points, with the core and the spray, against the fill across the section
-        // swing's tilt range. The most face-on tilt of the swing is what limits it: there, at the peak of every pulse,
-        // these leave the torus and the disc at about 94 percent against the 95 percent fill.
-        formationGrowth: [1, 1.1, 1, 1.12] as readonly number[],
+        // Growth of each formation (in FORMATION_NAMES order) on top of its fit. It was above 1 for the flat torus and disc,
+        // which tipped toward the camera were as wide as the sphere but much less tall. None of the four formations is
+        // flat now (the knot and the shells have at least half the sphere's thinnest extent, formations.test.ts), and the
+        // fit already reaches the 95 percent fill at the worst case for each (framing.test.ts, across the section
+        // swing's tilt range), so any growth would push the knot or the shells off the screen at the peak of a pulse
+        // (measured: 1.1 and 1.12 gave 1.02 and 1.03 against the 0.95 fill). framing.ts still caps a growth above 1.
+        formationGrowth: [1, 1, 1, 1] as readonly number[],
         // Point brightness of each formation (in FORMATION_NAMES order), times the sprite's baseAlpha. Every formation
-        // has the same points, and the sphere spreads them over about twice the screen area of the others: the torus
-        // packs them into a tube, the rings into three thin hoops and the disc into a flat sheet, so with one alpha
-        // those drew far more light per pixel and clipped to solid white. These match the sphere's typical brightness
-        // (mean and 90th percentile of the summed light over the lit pixels at the rest tilt, measured by projecting
-        // the real points the way the shader does). The scene blends them across a transition as it blends the fits.
-        formationAlpha: [1, 0.7, 0.56, 0.63] as readonly number[],
+        // has the same points, and the sphere spreads them over the most screen area: the knot packs them into a tube
+        // and the rings into three thin hoops, so with one alpha those drew far more light per pixel and clipped to solid
+        // white. The nested shells fill the screen about as the sphere does, so they take nearly its brightness. These
+        // match the sphere's typical brightness (mean and 90th percentile of the points per screen cell over the lit cells at the
+        // rest tilt, measured by projecting the real points the way the shader does; the sphere-to-formation ratios were 0.89 and 0.72
+        // for the knot, 0.98 and 1.03 for the shells, and the same method gave 0.77 and 0.64 for the rings, whose
+        // hand-tuned 0.56 is therefore the reference for how far to go below the ratio on thin shapes). The scene blends them across a
+        // transition as it blends the fits.
+        formationAlpha: [1, 0.68, 0.56, 0.95] as readonly number[],
     },
     // The swell that sizes the cloud (swellFromBump). The glow, the Focused ripple and the spray still read the gate's
     // own bump, so these tunables move only the cloud's size.
@@ -285,7 +288,7 @@ export const bassInkSceneConfig = {
         // On each section change (each formation transition) the view swings to a new tilt and turn, eased over the
         // transition, like a camera operator reframing. It turns the cloud, not the camera, so the fit (which uses the
         // cloud's largest 3D radius, the same at any angle) still keeps everything on screen.
-        // The tilt moves within cloud.tilt +/- tiltSwing (radians), staying clear of edge-on views of the flat disc ...
+        // The tilt moves within cloud.tilt +/- tiltSwing (radians), staying clear of edge-on views of the armillary hoops ...
         tiltSwing: 0.2,
         // ... and the turn by up to +/- yawSwing on top of the drift. The smoothstep over the 2 s transition peaks at 1.5
         // times the average rate, so a full swing turns at most about 0.68 rad (39 degrees) a second, slow enough to
@@ -353,8 +356,8 @@ export const bassInkSceneConfig = {
         maxStepPerFrame: 0.01,
         // Lean of the orbit's axis from vertical (radians). The camera therefore moves up or down by up to twice this as
         // it goes around, which keeps the view alive. The sign is negative on purpose: the section swing's most face-on
-        // tilt already leaves the torus and the disc at the fill, so any view from higher up (even 0.015 rad of lean)
-        // pushes them off the screen at the peak of every pulse. A negative lean dips the camera below its starting
+        // tilt already leaves the formations at the fill, so any view from higher up
+        // pushes the formations off the screen at the peak of every pulse. A negative lean dips the camera below its starting
         // height at the far side of the circle instead, which tips the cloud toward edge-on and only makes it smaller on
         // screen; -0.06 keeps the swing's flattest view at about 0.18 rad, clear of a line. framing.test.ts checks it.
         tilt: -0.06,

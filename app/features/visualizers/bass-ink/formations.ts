@@ -1,7 +1,7 @@
 import { bassInkConfig, type FormationsConfig } from './bassInkConfig';
 import { FORMATION_COUNT } from './bassInkTypes';
 
-export const FORMATION_NAMES: readonly string[] = ['sphere', 'torus', 'armillary rings', 'galaxy disc'];
+export const FORMATION_NAMES: readonly string[] = ['sphere', 'lissajous knot', 'armillary rings', 'nested shells'];
 
 // Deterministic hash of (point, seed, salt) to [0, 1). A per-point hash instead of a sequential random generator means
 // any slice of the cloud can be filled on its own, so filling in chunks over several frames gives the same points as
@@ -18,8 +18,8 @@ const TAU = Math.PI * 2;
 
 // Writes xyz for points [start, end) of a cloud of `pointCount` into `out` (length pointCount * 3). Every formation is
 // roughly unit radius so the scene can scale them alike. When `shells` is given, it also gets each point's shell
-// factor (0 breathes with the whole cloud, see shellBreath in inkShaders.ts); no formation has shells yet, so
-// every point writes 0.
+// factor (0 breathes with the whole cloud, see shellBreath in inkShaders.ts): the nested shells write (k + 1) / 3 for
+// shell k, inner to outer, and every other formation writes 0.
 export function writeFormation(
     index: number,
     seed: number,
@@ -52,13 +52,48 @@ export function writeFormation(
                 break;
             }
             case 1: {
-                const around = a * TAU;
+                // A thick, softly filled tube around a closed Lissajous curve whose three axes have different
+                // coprime frequencies, so the knot has real depth along x, y and z and reads as a volume from any
+                // angle. The tube cross-section is a disc, denser toward the center line (sqrt of a uniform number
+                // would be uniform per area; the plain uniform number packs the middle).
+                const t = a * TAU;
+                const rawX = Math.sin(config.knotFreqX * t + config.knotPhaseX);
+                const rawY = Math.sin(config.knotFreqY * t + config.knotPhaseY);
+                const rawZ = Math.sin(config.knotFreqZ * t + config.knotPhaseZ);
+                // The raw curve swings out to the cube's corners; dividing by its length to a power pulls those out
+                // points in, so the knot sits closer to a round volume and fills the view like the other shapes.
+                const rawLength = Math.hypot(rawX, rawY, rawZ);
+                const round = rawLength > 0 ? Math.pow(rawLength, -config.knotRoundness) : 0;
+                const px = rawX * round;
+                const py = rawY * round;
+                const pz = rawZ * round;
+                const dx = config.knotFreqX * Math.cos(config.knotFreqX * t + config.knotPhaseX);
+                const dy = config.knotFreqY * Math.cos(config.knotFreqY * t + config.knotPhaseY);
+                const dz = config.knotFreqZ * Math.cos(config.knotFreqZ * t + config.knotPhaseZ);
+                // Two directions across the tube: the tangent crossed with a fixed axis, then crossed with the
+                // tangent again. The fixed axis is swapped when the tangent is nearly parallel to it.
+                const tl = Math.hypot(dx, dy, dz) || 1;
+                const tx = dx / tl;
+                const ty = dy / tl;
+                const tz = dz / tl;
+                const useY = Math.abs(ty) < 0.9;
+                let nx = useY ? tz : 0;
+                let ny = useY ? 0 : -tz;
+                let nz = useY ? -tx : ty;
+                const nl = Math.hypot(nx, ny, nz) || 1;
+                nx /= nl;
+                ny /= nl;
+                nz /= nl;
+                const bx = ty * nz - tz * ny;
+                const by = tz * nx - tx * nz;
+                const bz = tx * ny - ty * nx;
                 const tube = b * TAU;
-                const tubeRadius = config.torusMinorRadius * Math.sqrt(c);
-                const ring = config.torusMajorRadius + tubeRadius * Math.cos(tube);
-                out[o] = ring * Math.cos(around);
-                out[o + 1] = tubeRadius * Math.sin(tube);
-                out[o + 2] = ring * Math.sin(around);
+                const tubeRadius = config.knotTubeRadius * c * c * (3 - 2 * c);
+                const cu = tubeRadius * Math.cos(tube);
+                const cv = tubeRadius * Math.sin(tube);
+                out[o] = px * config.knotRadius + nx * cu + bx * cv;
+                out[o + 1] = py * config.knotRadius + ny * cu + by * cv;
+                out[o + 2] = pz * config.knotRadius + nz * cu + bz * cv;
                 break;
             }
             case 2: {
@@ -80,17 +115,33 @@ export function writeFormation(
                 break;
             }
             default: {
-                // Density falls off toward the rim (sqrt of a uniform number is uniform per area), arms wind with radius.
-                // Most points sit in wide arms; the rest fill the disc between them, so it reads as a galaxy from across
-                // a room rather than as two thin ribbons.
-                const radius = Math.sqrt(a);
-                const arm = Math.floor(b * config.discArms);
-                const inArm = hash01(i, seed, 5) < config.discArmShare;
-                const spread = inArm ? config.discArmSpread * (1.2 - 0.6 * radius) : TAU;
-                const angle = radius * config.discTwist + (arm / config.discArms) * TAU + (c - 0.5) * spread;
-                out[o] = radius * Math.cos(angle);
-                out[o + 1] = (hash01(i, seed, 4) - 0.5) * config.discThickness;
-                out[o + 2] = radius * Math.sin(angle);
+                // Three concentric spherical shells, each a thin jittered skin. The point index picks the shell, in
+                // shares that follow each shell's area so the shells look equally dense, and each shell is squashed
+                // and tipped a little differently so the three do not read as one blob. The shell factor is
+                // (k + 1) / 3 for shell k, inner to outer.
+                const area0 = config.shellRadii[0] * config.shellRadii[0];
+                const area1 = config.shellRadii[1] * config.shellRadii[1];
+                const area2 = config.shellRadii[2] * config.shellRadii[2];
+                const pick = hash01(i, seed, 5) * (area0 + area1 + area2);
+                const shell = pick < area0 ? 0 : pick < area0 + area1 ? 1 : 2;
+                const z = b * 2 - 1;
+                const ring = Math.sqrt(1 - z * z);
+                const angle = a * TAU;
+                const radius = config.shellRadii[shell] * (1 + (c - 0.5) * config.shellThickness);
+                const squash = config.shellSquash[shell];
+                const sx = ring * Math.cos(angle) * radius;
+                const sy = z * radius * squash;
+                const sz = ring * Math.sin(angle) * radius;
+                // Tip the shell about the x axis by its own angle.
+                const tilt = config.shellTilt[shell];
+                const cosT = Math.cos(tilt);
+                const sinT = Math.sin(tilt);
+                out[o] = sx;
+                out[o + 1] = sy * cosT - sz * sinT;
+                out[o + 2] = sy * sinT + sz * cosT;
+                if (shells) {
+                    shells[i] = (shell + 1) / 3;
+                }
                 break;
             }
         }
