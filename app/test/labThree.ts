@@ -125,7 +125,7 @@ export function createLabTestRenderer({
 // A LabContext with a real Scene, the test renderer and a full-tier budget, unless overridden.
 export function labTestContext(
     scene: Scene,
-    overrides: Partial<Omit<LabContext, 'scene'>> & { budget?: Partial<LabBudget> } = {},
+    overrides: Partial<Omit<LabContext, 'scene' | 'budget'>> & { budget?: Partial<LabBudget> } = {},
 ): LabContext & { renderer: WebGLRenderer } {
     const { budget, ...rest } = overrides;
     return {
