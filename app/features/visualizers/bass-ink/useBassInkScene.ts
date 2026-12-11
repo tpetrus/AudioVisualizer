@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useRef } from 'react';
+import { type RefObject, useCallback, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { bassInkConfig } from './bassInkConfig';
 import { orbitAngularSpeed, smoothCombined, stepOrbitAngle, writeOrbitPose } from './bassInkOrbit';
@@ -6,6 +6,16 @@ import type { BassInkControlValues } from './bassInkControls';
 import { BassInkPost, type PostSettings } from './bassInkPost';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { FORMATION_COUNT, type PalettePair } from './bassInkTypes';
+import {
+    composeBassInkBounce,
+    createBeatPulse,
+    createSectionReadout,
+    glidePhaseScale,
+    phasePulseFrom,
+    phaseScaleFor,
+    type SectionReadout,
+} from './bassInkBounce';
+import { createBeatTrust, dominantMode, type BounceWeights } from './beatTrust';
 import { createBassInkBump, createBassInkSwellBump, LayerKicks, swellFromBump, type BassSwell } from './bassInkBass';
 import { BrightnessMix } from './brightnessMix';
 import { advanceHuePhase, writeCustomPalette } from './bassInkColor';
@@ -36,6 +46,7 @@ import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelem
 import { onRecordingClock } from '~/features/audio/devRecordingClock';
 import { createBassGateState, stepBassGate } from '~/features/rhythm/bassGate';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
+import { createOnsetRate, createSectionEnergyTracker, type SectionEnergyInput } from '~/features/rhythm/sectionEnergy';
 import { useLatestRef } from '~/hooks/useLatestRef';
 import { type SceneSize, useThreeScene } from '~/hooks/useThreeScene';
 import { createOrbitView } from '~/lib/three/orbitView';
@@ -96,7 +107,7 @@ export function useBassInkScene(
         enhanced = false,
         onEnhancedStatus,
     }: BassInkSceneOptions,
-): { resetView: () => void } {
+): { resetView: () => void; section: SectionReadout } {
     // The scene is built once; it reads these through refs so it always sees the current values.
     const analyserRef = useLatestRef(analyser);
     const cameraLockedRef = useLatestRef(cameraLocked);
@@ -104,6 +115,8 @@ export function useBassInkScene(
     const enhancedRef = useLatestRef(enhanced);
     const onEnhancedStatusRef = useLatestRef(onEnhancedStatus);
     const resetViewRef = useRef<() => void>(() => {});
+    // One object the scene writes every frame and the page samples (never React state).
+    const [section] = useState<SectionReadout>(createSectionReadout);
 
     useThreeScene(containerRef, ({ scene, renderer, size, signal }) => {
         const { camera: cameraConfig, maxFrameDeltaSeconds } = bassInkSceneConfig;
@@ -140,6 +153,25 @@ export function useBassInkScene(
         const auroraDrive = createAuroraDriveState();
         const auroraBandState = createBandLevelState(bassInkSceneConfig.orbit.columns);
         const auroraBandLevels: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
+        // The section energy and the beat-trusted bounce of the standard look, all preallocated.
+        const sectionTracker = createSectionEnergyTracker();
+        const onsetRate = createOnsetRate();
+        const sectionInput: SectionEnergyInput = {
+            bassLevel: 0,
+            mid: 0,
+            high: 0,
+            bassPresent: 0,
+            onsetRate: 0,
+            songChangeCount: 0,
+            drop: false,
+        };
+        const beatTrust = createBeatTrust();
+        const beatPulse = createBeatPulse();
+        const bounceWeights: BounceWeights = { beats: 0, phase: 0, swell: 1 };
+        const sectionReadout = section;
+        // The scale shown, glided toward the section phase's value so a phase change never steps the bounce.
+        let phaseScaleShown = 1;
+        let bounce = 0;
         const auroraState = createAuroraState();
         const auroraUniforms = createAuroraUniforms();
         const silentBands = new Float32Array(hub.snapshot.bands.length);
@@ -461,6 +493,10 @@ export function useBassInkScene(
                     'songEnergy',
                     'tempoRate',
                     'drift',
+                    'secLevel',
+                    'secTrend',
+                    'secPhase',
+                    'bounceMode',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -530,6 +566,10 @@ export function useBassInkScene(
                     out[43] = auroraShown ? auroraInput.energy : 0;
                     out[44] = auroraShown ? auroraInput.tempoRate : 0;
                     out[45] = auroraShown ? auroraUniforms.drift : 0;
+                    out[46] = sectionTracker.state.level;
+                    out[47] = sectionTracker.state.trend;
+                    out[48] = sectionTracker.state.phase;
+                    out[49] = dominantMode(bounceWeights);
                 },
             );
         }
@@ -672,9 +712,8 @@ export function useBassInkScene(
                     source.getByteFrequencyData(spectrum);
                     lastLevel = bassLevel(spectrum, bassBins);
                     const binHz = source.context.sampleRate / source.fftSize;
-                    // Both looks: the aurora's drive needs the absolute mid and high levels.
-                    if (values.aurora)
-                        readBandLevels(spectrum, binHz, orbitConfig.bandEdges, auroraBandState, auroraBandLevels);
+                    // Both looks: the absolute mid and high levels feed the section energy (and the aurora).
+                    readBandLevels(spectrum, binHz, orbitConfig.bandEdges, auroraBandState, auroraBandLevels);
                     if (focused) {
                         // The spectrum above is read only for the bass level the set director's energy follows. The
                         // field is written below, once this frame's swell is known.
@@ -694,6 +733,10 @@ export function useBassInkScene(
                         bump = newBump();
                         swellBump = newSwellBump();
                         bumpHasSource = false;
+                        sectionTracker.reset();
+                        onsetRate.reset();
+                        beatTrust.reset();
+                        beatPulse.reset();
                     }
                 }
                 energy.update(lastLevel, dt);
@@ -717,6 +760,40 @@ export function useBassInkScene(
                 lastGateBass = source ? bump.step(lastGateRaw, dt) : 0;
                 lastSwellBump = source ? swellBump.step(lastGateRaw, dt) : 0;
                 swellFromBump(lastGateBass, lastSwellBump, source ? bassFrame.presence : 0, swellOut);
+                // The section energy and the bounce. The tracker hears the analyser's absolute levels only while there
+                // is a source; the beat trust and pulse follow the app-wide tracker, but the bounce is 0 without one.
+                const presence = source ? bassFrame.presence : 0;
+                if (source) {
+                    sectionInput.bassLevel = lastLevel;
+                    sectionInput.mid = auroraBandLevels.mids;
+                    sectionInput.high = auroraBandLevels.highs;
+                    sectionInput.bassPresent = presence;
+                    sectionInput.onsetRate = onsetRate.step(state.bandOnsets, dt);
+                    sectionInput.songChangeCount = state.songChangeCount;
+                    sectionInput.drop = cue.phase === 'drop';
+                    sectionTracker.step(sectionInput, dt);
+                }
+                beatTrust.step(state, dt, bounceWeights);
+                const pulse = beatPulse.step(state.beatCount, dt);
+                phaseScaleShown = glidePhaseScale(
+                    phaseScaleShown,
+                    phaseScaleFor(sectionTracker.state.phase, bassInkConfig.sectionPhase.enabled),
+                    dt,
+                );
+                bounce = source
+                    ? composeBassInkBounce(
+                          bounceWeights,
+                          pulse,
+                          phasePulseFrom(state.beatPhase),
+                          presence,
+                          swellOut.swell,
+                          phaseScaleShown,
+                      )
+                    : 0;
+                sectionReadout.level = sectionTracker.state.level;
+                sectionReadout.trend = sectionTracker.state.trend;
+                sectionReadout.phase = sectionTracker.state.phase;
+                sectionReadout.bounceMode = dominantMode(bounceWeights);
                 if (source && focused) {
                     // The shell's only outline is a ripple on this frame's swell, written as is: the swell is already
                     // smooth, and the field's own release made the shell fall later than the core.
@@ -869,12 +946,12 @@ export function useBassInkScene(
                 if (focused || switchEaseSeconds > 0) {
                     coreSwell = stepInertia(coreSwellBody, swellOut.swell, dt);
                 } else {
-                    coreSwell = swellOut.swell;
-                    holdInertia(coreSwellBody, swellOut.swell);
+                    coreSwell = bounce;
+                    holdInertia(coreSwellBody, bounce);
                 }
                 cloud.setPunch(punch);
                 core.setPunch(punch);
-                cloud.setSwell(swellOut.swell);
+                cloud.setSwell(focused ? swellOut.swell : bounce);
                 core.setSwell(coreSwell);
                 // One body in the focused look: the shell's kickwave runs faster by the core's size, and a little slower
                 // by how much more the core swells than the shell right now, so the two rims as drawn this frame (the
@@ -978,5 +1055,5 @@ export function useBassInkScene(
     });
 
     const resetView = useCallback(() => resetViewRef.current(), []);
-    return { resetView };
+    return { resetView, section };
 }

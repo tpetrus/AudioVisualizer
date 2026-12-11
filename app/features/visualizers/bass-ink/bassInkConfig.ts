@@ -159,6 +159,49 @@ export const bassInkConfig = {
         shellSquash: [1, 0.82, 0.92] as readonly number[],
         shellTilt: [0.5, -0.35, 0.2] as readonly number[],
     },
+    // The kill switch of the section phase (warm-up, build-up, peak, cool-down) scaling the standard look's bounce. Off,
+    // the phase scale is 1 and the bounce is only the beat-trusted one below.
+    sectionPhase: { enabled: true },
+    // The standard look's bounce: the cloud and core swell as one blend of a pulse on every tracked beat, the beat
+    // phase, and the bass swell, scaled by where the set is.
+    bounce: {
+        // The bounce's size per section phase (warm-up, build-up, peak, cool-down): a set breathes small at the start and
+        // end and hits full at the peak, so the same beat reads bigger in a drop than in an intro.
+        phaseScale: [0.5, 0.75, 1, 0.5] as readonly number[],
+        // The scale glides toward its phase's value with this time constant, so a phase change is a swell of the
+        // bounce over a few seconds and never a step (the tracker's phase can change within one frame).
+        phaseGlideSeconds: 1.5,
+        beatPulse: {
+            // A short attack, not an instant jump, so the pulse is a hit and not a flicker, yet its peak stays within
+            // two frames of the beat count's increment.
+            attackSeconds: 0.02,
+            // Exponential decay time constant: the hit has mostly fallen by the next beat even at 150 bpm.
+            decaySeconds: 0.16,
+        },
+        // Sharpness of the phase pulse, a raised cosine around the beat: higher is a narrower hit.
+        phasePulseSharpness: 3,
+        trust: {
+            // Tempo confidence to start trusting the beat counter, and the lower one to keep trusting it (hysteresis, so
+            // a confidence that hovers near one number does not flip the mode).
+            enterConfidence: 0.35,
+            exitConfidence: 0.15,
+            // The beat counter must advance within this many expected beat periods, or it has stalled.
+            stallPeriods: 1.5,
+            // The recent gaps between beat increments must each be within this share of the period 60 / bpm.
+            intervalTolerance: 0.4,
+            // How many recent gaps are checked (a ring), and the fewest known before the counter is trusted.
+            intervalWindow: 4,
+            minIntervals: 3,
+            // A change of mode takes this many beat periods (the middle of 0.8 to 1.2), and this many seconds per beat
+            // while the tempo is unknown.
+            // A trusted counter that turns untrusted must stay so this long before the bounce leaves the beats, so the
+            // tracker's tempo corrections (it often drifts between half and double time for several seconds) do not flip the
+            // mode back and forth. Measured on fredagain1 and fredagain2: 2 s gave 3 changes a minute, 8 s gives under 2.
+            exitHoldSeconds: 8,
+            crossfadeBeats: 1,
+            fallbackPeriodSeconds: 0.5,
+        },
+    },
 };
 
 export type EnergyConfig = typeof bassInkConfig.energy;
@@ -167,3 +210,4 @@ export type ChromaConfig = typeof bassInkConfig.chroma;
 export type DirectorConfig = typeof bassInkConfig.director;
 export type BrightnessConfig = typeof bassInkConfig.brightness;
 export type FormationsConfig = typeof bassInkConfig.formations;
+export type BeatTrustConfig = typeof bassInkConfig.bounce.trust;
