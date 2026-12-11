@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { KICK_SLOTS, type DirectorCue, type KickRingView, type PalettePair } from './bassInkTypes';
-import { bassInkConfig } from './bassInkConfig';
-import { hash01, isGalaxyDisc, writeFormation } from './formations';
-import { flowDiscPoint, inkFragmentShader, inkVertexShader } from '../meshes/inkShaders';
+import { hash01, writeFormation } from './formations';
+import { inkFragmentShader, inkVertexShader } from '../meshes/inkShaders';
 
 // Depths where the fade starts and ends, relative to the cloud center's view depth (the shader subtracts the center's),
 // and following the fitted radius. Relative, so zooming the camera in or out never changes a point's fade.
@@ -42,6 +41,8 @@ export class InkCloud {
     // Public for the enhanced look, which swaps this material's shaders in place (see enhanced/bassInkEnhanced.ts).
     readonly material: THREE.ShaderMaterial;
     private readonly sides: readonly [THREE.BufferAttribute, THREE.BufferAttribute];
+    // Each side's per-point shell factor (aShellA goes with `position`, aShellB with `restB`), faded like the positions.
+    private readonly shells: readonly [THREE.BufferAttribute, THREE.BufferAttribute];
     private readonly uniforms: Record<string, THREE.IUniform>;
     // uAlpha before setFormationAlpha: the sprite's alpha times the options' alphaScale.
     private readonly baseAlpha: number;
@@ -51,11 +52,6 @@ export class InkCloud {
     private readonly kickStrengths = new Float32Array(KICK_SLOTS);
     private readonly core = new Float32Array(3);
     private readonly edge = new Float32Array(3);
-    // Formation each side holds (-1 for a baked blend of two), so the shader knows which side flows like the disc.
-    private readonly sideFormations: [number, number] = [0, -1];
-    // Scratch for restPosition and bakeBlend, so neither allocates.
-    private readonly flowFrom = new Float32Array(3);
-    private readonly flowTo = new Float32Array(3);
 
     // 0 when side A is the active one, 1 when side B is.
     private active: 0 | 1 = 0;
@@ -85,7 +81,21 @@ export class InkCloud {
         a.setUsage(THREE.DynamicDrawUsage);
         b.setUsage(THREE.DynamicDrawUsage);
         this.sides = [a, b];
-        writeFormation(0, seed, a.array as Float32Array, pointCount, 0, pointCount);
+        const shellA = new THREE.BufferAttribute(new Float32Array(pointCount), 1);
+        const shellB = new THREE.BufferAttribute(new Float32Array(pointCount), 1);
+        shellA.setUsage(THREE.DynamicDrawUsage);
+        shellB.setUsage(THREE.DynamicDrawUsage);
+        this.shells = [shellA, shellB];
+        writeFormation(
+            0,
+            seed,
+            a.array as Float32Array,
+            pointCount,
+            0,
+            pointCount,
+            undefined,
+            shellA.array as Float32Array,
+        );
 
         // A fixed random number per point seeds its sparkle and turbulence phase.
         const rand = new Float32Array(pointCount);
@@ -94,6 +104,8 @@ export class InkCloud {
         }
         this.geometry.setAttribute('position', a);
         this.geometry.setAttribute('restB', b);
+        this.geometry.setAttribute('aShellA', shellA);
+        this.geometry.setAttribute('aShellB', shellB);
         this.geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
 
         this.uniforms = {
@@ -146,10 +158,8 @@ export class InkCloud {
             uBrightness: { value: 0 },
             uAlpha: { value: this.baseAlpha },
             uAlphaNormalization: { value: config.sprite.tensionAlphaNormalization },
-            uFlowA: { value: 0 },
-            uFlowB: { value: 0 },
-            uFlowPhase: { value: 0 },
-            uDiscTwist: { value: bassInkConfig.formations.discTwist },
+            uShellPhase: { value: config.cloud.shellPhase },
+            uShellSwellLag: { value: config.cloud.shellSwellLag },
         };
         this.kickTimes.fill(-1e6);
 
@@ -199,10 +209,20 @@ export class InkCloud {
     // Shows a formation at once, with no fade. For a freshly built cloud (a density change) that must match the scene.
     showFormation(index: number, seed: number): void {
         const side = this.sides[this.active];
-        writeFormation(index, seed, side.array as Float32Array, this.pointCount, 0, this.pointCount);
+        const shells = this.shells[this.active];
+        writeFormation(
+            index,
+            seed,
+            side.array as Float32Array,
+            this.pointCount,
+            0,
+            this.pointCount,
+            undefined,
+            shells.array as Float32Array,
+        );
         this.markWhole(side);
+        this.markWhole(shells);
         this.activeFormation = index;
-        this.setSideFormation(this.active, index);
         this.prepared = -1;
         this.fillCursor = this.pointCount;
         this.phase = 'idle';
@@ -219,7 +239,6 @@ export class InkCloud {
             this.bakeBlend();
         }
         this.prepared = index;
-        this.setSideFormation((1 - this.active) as 0 | 1, index);
         this.fillSeed = seed;
         this.fillCursor = 0;
     }
@@ -302,12 +321,6 @@ export class InkCloud {
         );
     }
 
-    // The galaxy disc's accumulated inward flow (flowDiscPoint in inkShaders.ts), in units of squared radius; the scene
-    // keeps it in 0..1. Only a side that holds the disc moves with it.
-    setFlow(phase: number): void {
-        this.uniforms.uFlowPhase.value = phase;
-    }
-
     // How this cloud answers a kick and the field, for the focused look's one-body motion. `waveSpeedScale` multiplies
     // the kick shockwave's speed and width, so its front crosses a cloud of another size in the same time and with the
     // same duration (the shell at 1 / radiusScale reaches its rim when the core's front reaches the core's).
@@ -340,14 +353,15 @@ export class InkCloud {
         this.uniforms.uTurbulence.value = turbulence;
     }
 
-    // The current unit-radius rest position of a point as the shader computes it (the disc's flow and the same
-    // smoothing), for the spray and for specs.
+    // The current unit-radius rest position of a point as the shader computes it (the same smoothing), for
+    // the spray and for specs.
     restPosition(index: number, out: Float32Array | number[]): void {
         const s = this.blend * this.blend * (3 - 2 * this.blend);
-        const from = this.flowedPoint(this.active, index, this.flowFrom);
-        const to = this.flowedPoint((1 - this.active) as 0 | 1, index, this.flowTo);
+        const from = this.sides[this.active].array;
+        const to = this.sides[1 - this.active].array;
+        const o = index * 3;
         for (let k = 0; k < 3; k++) {
-            out[k] = from[k] + (to[k] - from[k]) * s;
+            out[k] = from[o + k] + (to[o + k] - from[o + k]) * s;
         }
     }
 
@@ -361,9 +375,19 @@ export class InkCloud {
             return;
         }
         const side = this.sides[1 - this.active];
+        const shells = this.shells[1 - this.active];
         const start = this.fillCursor;
         const end = Math.min(this.pointCount, start + bassInkSceneConfig.points.fillChunkPoints);
-        writeFormation(this.prepared, this.fillSeed, side.array as Float32Array, this.pointCount, start, end);
+        writeFormation(
+            this.prepared,
+            this.fillSeed,
+            side.array as Float32Array,
+            this.pointCount,
+            start,
+            end,
+            undefined,
+            shells.array as Float32Array,
+        );
         // Only the written range goes to the GPU. Chunks that land before the renderer uploads are one growing range,
         // updated in place, so a fill allocates only when the previous range has already been uploaded and cleared.
         const ranges = side.updateRanges;
@@ -373,6 +397,13 @@ export class InkCloud {
             side.addUpdateRange(start * 3, (end - start) * 3);
         }
         side.needsUpdate = true;
+        const shellRanges = shells.updateRanges;
+        if (shellRanges.length === 1 && shellRanges[0].start + shellRanges[0].count === start) {
+            shellRanges[0].count += end - start;
+        } else {
+            shells.addUpdateRange(start, end - start);
+        }
+        shells.needsUpdate = true;
         this.fillCursor = end;
         if (end >= this.pointCount && this.phase === 'pending') {
             // The fade waited for the fill, so it starts now (not earlier than it was asked to).
@@ -407,46 +438,24 @@ export class InkCloud {
     // Writes the blended positions into the active side and resets the blend, so the picture stays the same while the
     // other side is free to take a new formation.
     private bakeBlend(): void {
-        // The disc's flow is baked in with the blend, so the frozen picture is where the points were drawn.
         const side = this.sides[this.active];
         const out = side.array as Float32Array;
-        const other = (1 - this.active) as 0 | 1;
+        const from = out;
+        const to = this.sides[1 - this.active].array;
+        const shellOut = this.shells[this.active].array as Float32Array;
+        const shellTo = this.shells[1 - this.active].array;
         const s = this.blend * this.blend * (3 - 2 * this.blend);
         for (let i = 0; i < this.pointCount; i++) {
-            const from = this.flowedPoint(this.active, i, this.flowFrom);
-            const to = this.flowedPoint(other, i, this.flowTo);
             for (let k = 0; k < 3; k++) {
-                out[i * 3 + k] = from[k] + (to[k] - from[k]) * s;
+                out[i * 3 + k] = from[i * 3 + k] + (to[i * 3 + k] - from[i * 3 + k]) * s;
             }
+            shellOut[i] += (shellTo[i] - shellOut[i]) * s;
         }
         this.markWhole(side);
+        this.markWhole(this.shells[this.active]);
         this.activeFormation = -1;
-        this.setSideFormation(this.active, -1);
         this.phase = 'idle';
         this.setBlend(0);
-    }
-
-    // A side's unit rest position for point `index`, flowed when the side holds the galaxy disc.
-    private flowedPoint(side: 0 | 1, index: number, out: Float32Array): Float32Array {
-        const array = this.sides[side].array;
-        const o = index * 3;
-        out[0] = array[o];
-        out[1] = array[o + 1];
-        out[2] = array[o + 2];
-        if (isGalaxyDisc(this.sideFormations[side])) {
-            flowDiscPoint(out, this.uniforms.uFlowPhase.value as number, bassInkConfig.formations.discTwist, out);
-        }
-        return out;
-    }
-
-    private setSideFormation(side: 0 | 1, index: number): void {
-        this.sideFormations[side] = index;
-        const flows = isGalaxyDisc(index) ? 1 : 0;
-        if (side === 0) {
-            this.uniforms.uFlowA.value = flows;
-        } else {
-            this.uniforms.uFlowB.value = flows;
-        }
     }
 
     private markWhole(side: THREE.BufferAttribute): void {

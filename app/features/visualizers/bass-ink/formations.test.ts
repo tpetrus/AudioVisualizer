@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORMATION_COUNT } from './bassInkTypes';
-import { FORMATION_NAMES, GALAXY_DISC_INDEX, hash01, isGalaxyDisc, writeFormation } from './formations';
+import { FORMATION_NAMES, hash01, writeFormation } from './formations';
 
 const COUNT = 2000;
 
@@ -160,16 +160,12 @@ describe('writeFormation', () => {
     });
 });
 
-describe('isGalaxyDisc', () => {
-    it('picks the galaxy disc the way writeFormation wraps an index', () => {
-        expect(FORMATION_NAMES[GALAXY_DISC_INDEX]).toBe('galaxy disc');
-        expect(isGalaxyDisc(GALAXY_DISC_INDEX)).toBe(true);
-        expect(isGalaxyDisc(GALAXY_DISC_INDEX + FORMATION_COUNT)).toBe(true);
-        expect(isGalaxyDisc(GALAXY_DISC_INDEX + 0.5)).toBe(true);
-        for (const index of [0, 1, 2, 4]) expect(isGalaxyDisc(index)).toBe(false);
-    });
-
-    it('is false for -1 (a baked blend of two formations), any negative index and a non-number', () => {
-        for (const index of [-1, -5, Number.NaN, Number.POSITIVE_INFINITY]) expect(isGalaxyDisc(index)).toBe(false);
+describe('writeFormation shells', () => {
+    it('writes shell factor 0 for every point of every current formation, and leaves the rest alone', () => {
+        for (let index = 0; index < FORMATION_COUNT; index++) {
+            const shells = new Float32Array(10).fill(9);
+            writeFormation(index, 5, new Float32Array(30), 10, 2, 8, undefined, shells);
+            expect(Array.from(shells)).toEqual([9, 9, 0, 0, 0, 0, 0, 0, 9, 9]);
+        }
     });
 });

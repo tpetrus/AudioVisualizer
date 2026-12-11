@@ -33,6 +33,13 @@ export const bassInkSceneConfig = {
         // 0.12; the fit shrinks the rest radius as this grows (framing.ts), so 0.26 is what gives about twice the old
         // peak in world units (framing.test.ts checks the ratio), at the cost of a rest shape about 10 percent smaller.
         swellAmplitude: 0.26,
+        // Nested shells breathe one after another: each unit of shell factor delays the breathing sine by this many cycles
+        // (outermost shell, factor 1, a fifth of a breath behind the innermost) so the shells ripple instead of moving as
+        // one body. Shell 0, every other formation's value, is not delayed (shellBreath in inkShaders.ts).
+        shellPhase: 0.2,
+        // Each unit of shell factor takes this share less of the bass swell, so the outer shells swell less than the
+        // inner one and never more (a share below 1 keeps every shell inside the shell-0 envelope the framing assumes).
+        shellSwellLag: 0.4,
         // The cloud is tipped toward the camera by this angle (radians). Seen exactly from the side, the flat disc and the
         // ring-shaped formations collapse into a bright line.
         tilt: 0.5,
@@ -287,16 +294,6 @@ export const bassInkSceneConfig = {
         // The swing is full at the camera-drift control's default (0.3) and above, scales down below it, and is off at
         // 0, so a user who wants a still view gets one.
         fullAtDrift: 0.3,
-    },
-    discFlow: {
-        // The galaxy disc's points stream inward along its arms (flowDiscPoint in inkShaders.ts), so the center turns
-        // faster than the rim. The speed is the share of the disc's area (squared radius) that flows past per second: at
-        // 0.04 a point takes 25 s from the rim to the center, and the rim turns at twist * speed / 2, 0.06 rad/s, on
-        // top of the drift, while a point halfway out turns twice as fast.
-        speed: 0.04,
-        // Each bass swell adds this much speed while it lasts, so a bass hit briefly spins the disc up: a full swell
-        // over a third of a second turns a point halfway out by about 13 degrees.
-        swellGain: 0.25,
     },
     post: {
         // Trails: each frame keeps the brighter of itself and the previous frame dimmed by `damp` (three's afterimage,

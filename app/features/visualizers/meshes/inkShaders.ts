@@ -1,3 +1,5 @@
+import { bassInkSceneConfig } from '../bass-ink/bassInkSceneConfig';
+
 // Shaders of the Bass Ink point cloud. Used with a ShaderMaterial, so three.js declares `position`, the matrices and the
 // precision for us. All motion happens here: the CPU only uploads the two unit formations and a handful of uniforms.
 //
@@ -69,36 +71,26 @@ export function bandColor(
     }
 }
 
-// The galaxy disc's inward flow, the same maths as flowDisc in VERTEX_REST below. Every disc point slides inward along
-// its own spiral arm and comes back in at the rim. The flow runs in squared radius (u = r * r), the space where the
-// disc's points are spread evenly (formations.ts draws r as the square root of a uniform number), so shifting every u by
-// the same phase and wrapping it keeps the disc's density as it was. The angle follows the arm (`twist` radians of
-// winding per unit of radius), so the arms keep their shape while their points stream through them. A steady flow in u
-// is dr/dt = -v / (2r), so a point turns at twist * v / (2r) radians a second: the center turns faster than the rim, as
-// a real galaxy's does, yet the arms never wind tighter however long it runs. `phase` is the accumulated flow in units
-// of u; only its fractional part matters, so the scene keeps it in 0..1. A point on the axis (no angle) is left alone.
-// Writes into `out` and allocates nothing; the GLSL must match.
-export function flowDiscPoint(
-    rest: ArrayLike<number>,
-    phase: number,
-    twist: number,
-    out: Float32Array | number[],
-): void {
-    const x = rest[0];
-    const z = rest[2];
-    const radius = Math.hypot(x, z);
-    if (radius < 1e-6) {
-        out[0] = x;
-        out[1] = rest[1];
-        out[2] = z;
-        return;
-    }
-    const shifted = radius * radius - phase;
-    const radius2 = Math.sqrt(shifted - Math.floor(shifted));
-    const angle = Math.atan2(z, x) + twist * (radius2 - radius);
-    out[0] = radius2 * Math.cos(angle);
-    out[1] = rest[1];
-    out[2] = radius2 * Math.sin(angle);
+// The per-shell part of the breathing, the same maths as `shellTerms` in VERTEX_REST below: the radial scale from the
+// breathing phase (`breathing`, in cycles) and the bass swell (0..1), for a point of shell factor `shell`. Shell 0 is
+// exactly today's `(1 + breathAmp * sin(2 pi breathing)) * (1 + swellAmp * swell)`. A larger shell breathes later by
+// `shellPhase` cycles per unit of shell and takes a smaller share of the swell (`1 - shellSwellLag * shell`), so nested
+// shells ripple one after another instead of moving as one. Neither term can exceed the shell-0 value (the sine peaks
+// at 1 whatever its phase, and the swell share only shrinks), so the cloud's worst-case radius (framing.ts) holds.
+// The beat punch is the same for every shell and stays outside. The amplitudes default to the cloud's.
+export function shellBreath(
+    shell: number,
+    breathing: number,
+    swell: number,
+    breathAmp: number = bassInkSceneConfig.cloud.breathingAmplitude,
+    swellAmp: number = bassInkSceneConfig.cloud.swellAmplitude,
+    shellPhase: number = bassInkSceneConfig.cloud.shellPhase,
+    shellSwellLag: number = bassInkSceneConfig.cloud.shellSwellLag,
+): number {
+    return (
+        (1 + breathAmp * Math.sin(2 * Math.PI * (breathing - shell * shellPhase))) *
+        (1 + swellAmp * swell * (1 - shell * shellSwellLag))
+    );
 }
 
 // Declarations. The spectrum is the recent frequency history: x is frequency (log-spaced), y is time as a ring whose
@@ -106,6 +98,8 @@ export function flowDiscPoint(
 const VERTEX_HEADER = /*glsl*/ `
 attribute vec3 restB;
 attribute float aRand;
+attribute float aShellA;
+attribute float aShellB;
 
 uniform float uTime;
 uniform float uBlend;
@@ -151,10 +145,8 @@ uniform float uDepthFade;
 uniform float uBassTint;
 uniform float uSwellTint;
 uniform float uHighTint;
-uniform float uFlowA;
-uniform float uFlowB;
-uniform float uFlowPhase;
-uniform float uDiscTwist;
+uniform float uShellPhase;
+uniform float uShellSwellLag;
 
 varying float vRadial;
 varying float vDepth;
@@ -162,31 +154,20 @@ varying float vBass;
 varying float vHigh;
 `;
 
-// Rest position: a smooth fade between the two formation sides. A side that holds the galaxy disc (uFlowA, uFlowB set
-// to 1) first flows inward along its arms (flowDiscPoint above). The build then squeezes the cloud, the breathing phase
-// swells it, every beat punches it outward, and every bass pulse swells it (displacement only: the swell never touches
-// size, alpha or color).
+// Rest position: a smooth fade between the two formation sides, and the shell factor of each side faded the same way.
+// The build then squeezes the cloud, the breathing phase swells it (later for outer shells, see shellBreath above),
+// every beat punches it outward, and every bass pulse swells it (displacement only: the swell never touches size, alpha
+// or color).
 const VERTEX_REST = /*glsl*/ `
-vec3 flowDisc(vec3 r, float on) {
-    float radius = length(r.xz);
-    if (on < 0.5 || radius < 0.000001) {
-        return r;
-    }
-    float radius2 = sqrt(fract(radius * radius - uFlowPhase));
-    float angle = atan(r.z, r.x) + uDiscTwist * (radius2 - radius);
-    return vec3(radius2 * cos(angle), r.y, radius2 * sin(angle));
-}
-
 void main() {
     float s = uBlend * uBlend * (3.0 - 2.0 * uBlend);
-    vec3 sideA = flowDisc(position, uFlowA);
-    vec3 sideB = flowDisc(restB, uFlowB);
-    vec3 from = uActive < 0.5 ? sideA : sideB;
-    vec3 to = uActive < 0.5 ? sideB : sideA;
+    vec3 from = uActive < 0.5 ? position : restB;
+    vec3 to = uActive < 0.5 ? restB : position;
     vec3 rest = mix(from, to, s);
+    float shell = mix(uActive < 0.5 ? aShellA : aShellB, uActive < 0.5 ? aShellB : aShellA, s);
     vRadial = clamp(length(rest), 0.0, 1.0);
 
-    float breath = (1.0 + uBreathAmp * sin(6.2831853 * uBreath)) * (1.0 + uPunchAmp * uPunch) * (1.0 + uSwellAmp * uSwell);
+    float breath = (1.0 + uBreathAmp * sin(6.2831853 * (uBreath - shell * uShellPhase))) * (1.0 + uPunchAmp * uPunch) * (1.0 + uSwellAmp * uSwell * (1.0 - shell * uShellSwellLag));
     float scale = uRadius * (1.0 - uTension * uSqueeze) * breath;
     vec3 p = rest * scale;
 `;

@@ -12,6 +12,8 @@ const KICK_SLOTS = 8;
 const INK_VERTEX_HEADER = /*glsl*/ `
 attribute vec3 restB;
 attribute float aRand;
+attribute float aShellA;
+attribute float aShellB;
 
 uniform float uTime;
 uniform float uBlend;
@@ -57,10 +59,8 @@ uniform float uDepthFade;
 uniform float uBassTint;
 uniform float uSwellTint;
 uniform float uHighTint;
-uniform float uFlowA;
-uniform float uFlowB;
-uniform float uFlowPhase;
-uniform float uDiscTwist;
+uniform float uShellPhase;
+uniform float uShellSwellLag;
 
 uniform float uEnhFadeBoost;
 uniform float uEnhFadeMax;
@@ -75,29 +75,18 @@ varying float vBass;
 varying float vHigh;
 `;
 
-// The same rest position as the standard shader: the disc flow, the fade between the two formation sides, the build
-// squeeze, the breathing, the beat punch and the bass swell.
+// The same rest position as the standard shader: the fade between the two formation sides (and between their shell
+// factors), the build squeeze, the breathing (later for outer shells), the beat punch and the bass swell.
 const INK_VERTEX_REST = /*glsl*/ `
-vec3 flowDisc(vec3 r, float on) {
-    float radius = length(r.xz);
-    if (on < 0.5 || radius < 0.000001) {
-        return r;
-    }
-    float radius2 = sqrt(fract(radius * radius - uFlowPhase));
-    float angle = atan(r.z, r.x) + uDiscTwist * (radius2 - radius);
-    return vec3(radius2 * cos(angle), r.y, radius2 * sin(angle));
-}
-
 void main() {
     float s = uBlend * uBlend * (3.0 - 2.0 * uBlend);
-    vec3 sideA = flowDisc(position, uFlowA);
-    vec3 sideB = flowDisc(restB, uFlowB);
-    vec3 from = uActive < 0.5 ? sideA : sideB;
-    vec3 to = uActive < 0.5 ? sideB : sideA;
+    vec3 from = uActive < 0.5 ? position : restB;
+    vec3 to = uActive < 0.5 ? restB : position;
     vec3 rest = mix(from, to, s);
+    float shell = mix(uActive < 0.5 ? aShellA : aShellB, uActive < 0.5 ? aShellB : aShellA, s);
     vRadial = clamp(length(rest), 0.0, 1.0);
 
-    float breath = (1.0 + uBreathAmp * sin(6.2831853 * uBreath)) * (1.0 + uPunchAmp * uPunch) * (1.0 + uSwellAmp * uSwell);
+    float breath = (1.0 + uBreathAmp * sin(6.2831853 * (uBreath - shell * uShellPhase))) * (1.0 + uPunchAmp * uPunch) * (1.0 + uSwellAmp * uSwell * (1.0 - shell * uShellSwellLag));
     float scale = uRadius * (1.0 - uTension * uSqueeze) * breath;
     vec3 p = rest * scale;
 `;
