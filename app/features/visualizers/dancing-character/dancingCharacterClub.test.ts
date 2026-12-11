@@ -9,6 +9,7 @@ import {
     stepFlashLimiter,
     type FlashLimiterState,
 } from './dancingCharacterClub';
+import { BoilerRoom } from './dancingCharacterRoom';
 import {
     CLUB_BACKGROUND,
     CLUB_CONE_FADE_END,
@@ -24,6 +25,11 @@ import {
     CLUB_PATTERN_BEATS,
     CLUB_PATTERN_FADE_SECONDS,
     CLUB_TILE_GRID,
+    FLASH_JUMP_THRESHOLD,
+    ROOM_IDLE_MAX,
+    ROOM_IDLE_MIN,
+    ROOM_MAX_LUMA_STEP,
+    ROOM_REDUCED_MOTION_MIN_RATIO,
 } from './dancingCharacterConfig';
 
 // Counts the objects created through three's constructors, so a spec can prove a call allocates none. The subclasses
@@ -612,5 +618,200 @@ describe('read-only accessors for the enhanced look', () => {
         club.setFloorY(-1.2);
         expect(club.floorSurfaceY).toBeGreaterThan(-1.2);
         expect(club.floorSurfaceY).toBeLessThan(-1.1);
+    });
+});
+
+// ---- The boiler room against the shared flash budget (AC3, AC4) ----
+
+// Rec. 709 luma of a linear color, the metric of the flash budget.
+function luma(r: number, g: number, b: number): number {
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// The summed luma of every instance color of one instanced mesh, and how many instances it has.
+function sumLuma(mesh: THREE.InstancedMesh): { sum: number; count: number } {
+    const array = mesh.instanceColor!.array;
+    let sum = 0;
+    for (let i = 0; i < mesh.count; i++) sum += luma(array[i * 3], array[i * 3 + 1], array[i * 3 + 2]);
+    return { sum, count: mesh.count };
+}
+
+// AC4's combined luminance: the instance-count-weighted mean over every floor tile and room tube.
+function combinedLuminance(floor: THREE.InstancedMesh, club: ClubSet): number {
+    const tiles = sumLuma(floor);
+    const tubes = sumLuma(club.room.tubes);
+    return (tiles.sum + tubes.sum) / (tiles.count + tubes.count);
+}
+
+// A kick: full at the start of the beat, gone a fifth of a beat later.
+function kick(phase: number): number {
+    return Math.max(0, 1 - phase * 5);
+}
+
+type Drive = (t: number, beatSeconds: number) => { phase: number | undefined; bass: number };
+
+// Steps the club at 60 fps and returns, per frame, the combined luminance, the room's mean level and its mean base.
+function run(club: ClubSet, floor: THREE.InstancedMesh, seconds: number, beatSeconds: number, drive: Drive) {
+    const frames = Math.round(seconds * 60);
+    const combined: number[] = [];
+    const level: number[] = [];
+    const base: number[] = [];
+    for (let i = 0; i < frames; i++) {
+        const { phase, bass } = drive(i * FRAME, beatSeconds);
+        club.update(phase, bass, 1, FRAME);
+        combined.push(combinedLuminance(floor, club));
+        level.push(club.room.meanLevel);
+        base.push(club.room.meanBase);
+    }
+    return { combined, level, base };
+}
+
+const phaseOf = (t: number, beat: number): number => (t / beat) % 1;
+const kicks: Drive = (t, beat) => ({ phase: phaseOf(t, beat), bass: kick(phaseOf(t, beat)) });
+const noBass: Drive = (t, beat) => ({ phase: phaseOf(t, beat), bass: 0 });
+const loud: Drive = (t, beat) => ({ phase: phaseOf(t, beat), bass: 1 });
+
+// The ratio of the highest to the lowest mean level inside each whole beat after the warm-up, smallest first.
+function beatRatios(level: number[], beatSeconds: number, warmupSeconds: number): number[] {
+    const perBeat = Math.round(beatSeconds * 60);
+    const ratios: number[] = [];
+    const first = Math.ceil((warmupSeconds * 60) / perBeat) * perBeat;
+    for (let start = first; start + perBeat <= level.length; start += perBeat) {
+        const slice = level.slice(start, start + perBeat);
+        ratios.push(Math.max(...slice) / Math.min(...slice));
+    }
+    return ratios.sort((a, b) => a - b);
+}
+
+// The most flash starts (a rise of the combined luminance by more than FLASH_JUMP_THRESHOLD within one frame) in any
+// sliding second.
+function maxJumpsPerWindow(combined: number[]): number {
+    const jumps: number[] = [];
+    for (let i = 1; i < combined.length; i++) if (combined[i] - combined[i - 1] > FLASH_JUMP_THRESHOLD) jumps.push(i);
+    let most = 0;
+    for (let a = 0; a < jumps.length; a++) {
+        let b = a;
+        while (b < jumps.length && jumps[b] - jumps[a] < 60) b++;
+        most = Math.max(most, b - a);
+    }
+    return most;
+}
+
+describe('boiler room: the room responds (AC3)', () => {
+    it('stays alive but calm on silence: every tube between ROOM_IDLE_MIN and ROOM_IDLE_MAX, never dark', () => {
+        const { club } = setup();
+        club.setColors('#ffffff', '#ffffff');
+        club.setRainbow(false, 0);
+        const colors = club.room.tubes.instanceColor!.array;
+        for (let frame = 0; frame < 600; frame++) {
+            club.update(undefined, 0, 1, FRAME);
+            if (frame % 30 !== 0) continue;
+            // White palette: each channel equals the tube's level.
+            for (let i = 0; i < club.room.tubeCount; i++) {
+                expect(colors[i * 3]).toBeGreaterThanOrEqual(ROOM_IDLE_MIN - 1e-6);
+                expect(colors[i * 3]).toBeLessThanOrEqual(ROOM_IDLE_MAX + 1e-6);
+            }
+        }
+        expect(club.room.meanLevel).toBeGreaterThanOrEqual(ROOM_IDLE_MIN);
+        expect(club.room.meanLevel).toBeLessThanOrEqual(ROOM_IDLE_MAX);
+    });
+
+    it('doubles the mean level within every beat of a 120 bpm kick', () => {
+        const { club, floor } = setup();
+        const { level } = run(club, floor, 12, 0.5, kicks);
+        const ratios = beatRatios(level, 0.5, 4);
+        expect(ratios.length).toBeGreaterThan(10);
+        console.info(`AC3 normal: worst beat peak/trough ${ratios[0].toFixed(2)}`);
+        expect(ratios[0]).toBeGreaterThanOrEqual(2);
+    });
+
+    it('moves colors but not the level on a beat without bass', () => {
+        const { club, floor } = setup();
+        const before = Array.from(club.room.tubes.instanceColor!.array);
+        const { level } = run(club, floor, 12, 0.5, noBass);
+        const ratios = beatRatios(level, 0.5, 4);
+        console.info(`AC3 no bass: largest beat peak/trough ${ratios[ratios.length - 1].toFixed(3)}`);
+        expect(ratios[ratios.length - 1]).toBeLessThan(1.2);
+        expect(Array.from(club.room.tubes.instanceColor!.array)).not.toEqual(before);
+    });
+
+    it('keeps a visible kick ratio in reduced motion', () => {
+        const { club, floor } = setup();
+        club.setFlashStrength(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
+        club.setReducedMotion(true);
+        const { level } = run(club, floor, 12, 0.5, kicks);
+        const ratios = beatRatios(level, 0.5, 4);
+        console.info(`AC3 reduced: worst beat peak/trough ${ratios[0].toFixed(2)}`);
+        expect(ratios[0]).toBeGreaterThanOrEqual(ROOM_REDUCED_MOTION_MIN_RATIO);
+    });
+
+    it('takes the tube colors from the palette in rainbow and fixed-color modes', () => {
+        const { club } = setup();
+        const colors = club.room.tubes.instanceColor!.array;
+        // The color divided by its brightest channel is the palette color's direction, whatever the tube's level.
+        const direction = (i: number): THREE.Color => {
+            const c = new THREE.Color(colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]);
+            return c.multiplyScalar(1 / Math.max(c.r, c.g, c.b));
+        };
+        club.setColors('#ff0000', '#ff0000');
+        club.setRainbow(false, 0);
+        club.update(undefined, 0, 1, FRAME);
+        for (let i = 0; i < club.room.tubeCount; i++) {
+            const c = direction(i);
+            expect(c.r).toBeCloseTo(1, 3);
+            expect(c.g).toBeCloseTo(0, 3);
+            expect(c.b).toBeCloseTo(0, 3);
+        }
+        club.setRainbow(true, 0.3);
+        club.update(undefined, 0, 1, FRAME);
+        const hues = new Set<string>();
+        for (let i = 0; i < club.room.tubeCount; i++) hues.add(direction(i).getHexString());
+        // A rainbow spreads over many colors.
+        expect(hues.size).toBeGreaterThan(5);
+    });
+});
+
+describe('boiler room: one flash budget for floor and room (AC4)', () => {
+    const scenarios: [string, number, Drive][] = [
+        ['continuous loud bass at 120 bpm', 0.5, loud],
+        ['a 180 bpm kick', 1 / 3, kicks],
+    ];
+    for (const reduced of [false, true]) {
+        for (const [name, beat, drive] of scenarios) {
+            const label = `${name}${reduced ? ', reduced motion' : ''}`;
+            it(`allows at most CLUB_MAX_FLASHES_PER_SECOND large jumps per second: ${label}`, () => {
+                const { club, floor } = setup();
+                if (reduced) {
+                    club.setFlashStrength(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
+                    club.setReducedMotion(true);
+                }
+                const { combined } = run(club, floor, 20, beat, drive);
+                const most = maxJumpsPerWindow(combined);
+                console.info(`AC4 ${label}: max jumps per second ${most}`);
+                expect(most).toBeLessThanOrEqual(CLUB_MAX_FLASHES_PER_SECOND);
+            });
+        }
+    }
+
+    it('moves the room mean base at most ROOM_MAX_LUMA_STEP per frame with the flash off', () => {
+        const { club, floor } = setup();
+        club.setFlashStrength(0);
+        const { base } = run(club, floor, 10, 0.5, loud);
+        for (let i = 1; i < base.length; i++) {
+            expect(Math.abs(base[i] - base[i - 1])).toBeLessThanOrEqual(ROOM_MAX_LUMA_STEP + 1e-4);
+        }
+    });
+
+    it('hands the room the same flash level as the floor and forwards reduced motion', () => {
+        const { club } = setup();
+        const spy = vi.spyOn(BoilerRoom.prototype, 'update');
+        club.setReducedMotion(true);
+        for (let i = 0; i < 90; i++) {
+            club.update(phaseOf(i * FRAME, 0.5), kick(phaseOf(i * FRAME, 0.5)), 1, FRAME);
+            const args = spy.mock.calls[i];
+            expect(args[3]).toBe(club.flashLevel);
+            expect(args[4]).toBe(true);
+        }
+        expect(spy.mock.calls.some((args) => args[3] > 0)).toBe(true);
     });
 });

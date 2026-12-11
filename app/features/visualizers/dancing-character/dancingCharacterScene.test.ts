@@ -19,6 +19,7 @@ import {
     FADE_IN_SECONDS,
     CLUB_BACKGROUND,
     CLUB_REDUCED_MOTION_FLASH_STRENGTH,
+    ROOM_TUBE_LAYER,
     DOLLY_MAX_FRACTION,
     NOMINAL_CHARACTER_SIZE,
 } from './dancingCharacterConfig';
@@ -1119,8 +1120,20 @@ describe('club', () => {
         setup();
         expect(setFlashStrength).not.toHaveBeenCalled();
 
+        const setReducedMotion = vi.spyOn(ClubSet.prototype, 'setReducedMotion');
+        expect(setReducedMotion).not.toHaveBeenCalled();
+
         new DancingCharacterScene(new THREE.Scene(), makeCamera(), settings(), { reducedMotion: true });
         expect(setFlashStrength).toHaveBeenCalledWith(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
+        expect(setReducedMotion).toHaveBeenCalledWith(true);
+    });
+
+    it('enables the room tube layer on the camera', () => {
+        const camera = makeCamera();
+        expect(camera.layers.isEnabled(ROOM_TUBE_LAYER)).toBe(false);
+        new DancingCharacterScene(new THREE.Scene(), camera, settings());
+        expect(camera.layers.isEnabled(ROOM_TUBE_LAYER)).toBe(true);
+        expect(camera.layers.isEnabled(0)).toBe(true);
     });
 });
 

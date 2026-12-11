@@ -17,8 +17,6 @@ import {
     CLUB_FLOOR_FLASH_LIFT,
     CLUB_FLOOR_HALF,
     CLUB_FLOOR_LIFT,
-    CLUB_FOG_FAR,
-    CLUB_FOG_NEAR,
     CLUB_FRAME_COLOR,
     CLUB_FRAME_HEIGHT,
     CLUB_FRAME_WIDTH,
@@ -48,7 +46,11 @@ import {
     CLUB_TILE_LIGHTNESS,
     CLUB_TILE_PITCH,
     CLUB_TILE_SATURATION,
+    ROOM_FOG_FAR,
+    ROOM_FOG_NEAR,
 } from './dancingCharacterConfig';
+import { paletteColor, type ClubPalette } from './dancingCharacterPalette';
+import { BoilerRoom } from './dancingCharacterRoom';
 
 // ---- The flash limiter (pure, plain numbers) ----
 
@@ -166,7 +168,7 @@ export interface ClubMaterials {
 export class ClubSet {
     private readonly scene: THREE.Scene;
     private readonly background = new THREE.Color(CLUB_BACKGROUND);
-    private readonly fog = new THREE.Fog(CLUB_BACKGROUND, CLUB_FOG_NEAR, CLUB_FOG_FAR);
+    private readonly fog = new THREE.Fog(CLUB_BACKGROUND, ROOM_FOG_NEAR, ROOM_FOG_FAR);
 
     private readonly tiles: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
     // The frame: four bars (two full-width along x, two between them along z) sharing one unit box and one material.
@@ -190,15 +192,19 @@ export class ClubSet {
     private readonly cones: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial>[] = [];
     private readonly spill: THREE.PointLight[] = [];
 
-    private readonly floorColor = new THREE.Color();
-    private readonly accentColor = new THREE.Color();
+    // The palette the floor and the room's tubes share, updated in place. Rainbow mode spreads the patterns over the color
+    // wheel starting at `hueOffset`; otherwise they blend between the floor and accent colors.
+    private readonly palette: { -readonly [K in keyof ClubPalette]: ClubPalette[K] } = {
+        rainbow: true,
+        hueOffset: 0,
+        floor: new THREE.Color(),
+        accent: new THREE.Color(),
+    };
+    private readonly boilerRoom: BoilerRoom;
+    private reducedMotion = false;
     private readonly scratch = new THREE.Color();
     private readonly scratchNext = new THREE.Color();
     private readonly white = new THREE.Color(1, 1, 1);
-    // Rainbow mode spreads the patterns over the color wheel starting at `hueOffset`; otherwise they blend between the
-    // floor and accent colors.
-    private rainbow = true;
-    private hueOffset = 0;
     // The pattern showing, the one fading in, and how far the fade has come (1 = done).
     private pattern = 0;
     private nextPattern = 0;
@@ -217,6 +223,7 @@ export class ClubSet {
         this.scene = scene;
         scene.background = this.background;
         scene.fog = this.fog;
+        this.boilerRoom = new BoilerRoom(scene);
 
         // Every tile of the square grid, row by row.
         const count = CLUB_TILE_GRID * CLUB_TILE_GRID;
@@ -342,6 +349,11 @@ export class ClubSet {
         return this.materialHandles;
     }
 
+    // The boiler room around the floor, read-only for the enhanced look.
+    get room(): BoilerRoom {
+        return this.boilerRoom;
+    }
+
     // The world y of the tops of the LED tiles, which move with the dancer's feet (setFloorY).
     get floorSurfaceY(): number {
         return this.tiles.position.y;
@@ -362,6 +374,7 @@ export class ClubSet {
         this.tiles.position.y = y + CLUB_FLOOR_LIFT;
         this.seams.position.y = y + CLUB_FLOOR_LIFT / 2;
         for (const bar of this.frame) bar.position.y = y;
+        this.boilerRoom.setFloorY(y);
         for (const cone of this.cones) {
             const angle = cone.userData.angle as number;
             cone.position.set(
@@ -377,25 +390,25 @@ export class ClubSet {
 
     // The floor's resting color and the color of the beat ripple, as CSS colors (the settings' floor and accent).
     setColors(floor: string, accent: string): void {
-        this.floorColor.set(floor);
-        this.accentColor.set(accent);
+        this.palette.floor.set(floor);
+        this.palette.accent.set(accent);
     }
 
     // The floor's resting color alone, as a CSS color.
     setFloorColor(floor: string): void {
-        this.floorColor.set(floor);
+        this.palette.floor.set(floor);
     }
 
     // The accent color, copied from a color the caller owns; cheap enough for every frame (the rainbow accent).
     setAccentColor(accent: THREE.Color): void {
-        this.accentColor.copy(accent);
+        this.palette.accent.copy(accent);
     }
 
     // Rainbow mode (the default) colors the floor's patterns around the color wheel starting at `hueOffset` (0..1),
     // which the caller advances at the rainbow speed. Off, the patterns blend between the floor and accent colors.
     setRainbow(enabled: boolean, hueOffset: number): void {
-        this.rainbow = enabled;
-        this.hueOffset = hueOffset - Math.floor(hueOffset);
+        this.palette.rainbow = enabled;
+        this.palette.hueOffset = hueOffset - Math.floor(hueOffset);
     }
 
     // The pattern showing (0..CLUB_PATTERN_COUNT - 1); exposed for tests.
@@ -406,12 +419,7 @@ export class ClubSet {
     // Writes the color of pattern `pattern` at tile `i` into `out`.
     private patternColor(pattern: number, i: number, drift: number, out: THREE.Color): THREE.Color {
         const place = patternAt(pattern, this.tileU[i], this.tileV[i], this.tileSquare[i], this.tileParity[i], drift);
-        if (this.rainbow) {
-            const hue = place + this.hueOffset;
-            return out.setHSL(hue - Math.floor(hue), CLUB_TILE_SATURATION, CLUB_TILE_LIGHTNESS);
-        }
-        const mix = 0.5 + 0.5 * Math.cos(place * Math.PI * 2);
-        return out.copy(this.floorColor).lerp(this.accentColor, mix);
+        return paletteColor(this.palette, place, out);
     }
 
     // Counts beats (a wrap of the beat phase) or seconds, and starts a cross-fade to the next pattern when one is due.
@@ -442,9 +450,16 @@ export class ClubSet {
         this.flashStrength = Math.min(1, Math.max(0, value));
     }
 
+    // Reduced motion: the room's patterns turn into slow fades (the flash strength is set separately).
+    setReducedMotion(reduced: boolean): void {
+        this.reducedMotion = reduced;
+    }
+
     update(beatPhase: number | undefined, bassValue: number, danceWeight: number, dt: number): void {
         this.time += dt;
         stepFlashLimiter(this.limiter, bassValue, dt);
+        // One value for everything that flashes, so the floor, beams, lights and room can never add up to more than the
+        // limiter allows.
         const flash = this.limiter.level * this.flashStrength;
         const activity = Math.min(1, Math.max(0, danceWeight));
         // The ripple needs a known beat; without one the floor only runs its patterns.
@@ -477,13 +492,14 @@ export class ClubSet {
         for (let i = 0; i < this.spill.length; i++) {
             const light = this.spill[i];
             light.intensity = CLUB_SPILL_BASE_INTENSITY + flash * CLUB_SPILL_FLASH_INTENSITY;
-            if (this.rainbow) {
-                const hue = this.hueOffset + i * 0.5;
+            if (this.palette.rainbow) {
+                const hue = this.palette.hueOffset + i * 0.5;
                 light.color.setHSL(hue - Math.floor(hue), CLUB_TILE_SATURATION, CLUB_TILE_LIGHTNESS);
             } else {
-                light.color.copy(i === 0 ? this.accentColor : this.floorColor);
+                light.color.copy(i === 0 ? this.palette.accent : this.palette.floor);
             }
         }
+        this.boilerRoom.update(beatPhase, bassValue, dt, flash, this.reducedMotion, this.palette);
     }
 
     dispose(): void {
@@ -497,6 +513,7 @@ export class ClubSet {
         this.frameGeometry.dispose();
         this.frameMaterial.dispose();
         this.coneGeometry.dispose();
+        this.boilerRoom.dispose();
         for (const cone of this.cones) cone.material.dispose();
         this.scene.remove(this.tiles, this.seams, ...this.frame, ...this.cones, ...this.spill);
         // Only clear what this set put there.
