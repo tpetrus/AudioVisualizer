@@ -213,7 +213,8 @@ LED floor still glowing but more subtly.
 - `DancerSpotlight` (`dancingCharacterSpotlight.ts`, owned by `ClubSet`): a steady, narrow warm-white `SpotLight` from
   nearly overhead (SPOT_SOURCE), no shadow, plus one additive mesh holding the visible shaft and the pool on the floor.
   It never flashes, so the photosensitivity budget (AC4) is unchanged.
-- The beam and pool are one mesh, one more draw: the room e2e measures 23 draws per frame in standard, exactly C3's
-  bound, and 53 in enhanced (bound 56). The standard look has no room for anything else without removing a draw first.
+- The beam and pool are one mesh, one more draw. The room e2e's mean draws per frame vary with what is on screen when
+  it samples: 19 to 23 in standard (C3's bound is 23) and 45 to 53 in enhanced (bound 56) across runs on 2026-12-10.
+  At its peak the standard look sits on the bound, so it has no room for anything else without removing a draw first.
 - The key light drops from 2 to 0.7 and the hemisphere fill from 0.35 to 0.15. The LED tiles' calm and dancing levels
   drop from 0.45 / 0.9 to 0.22 / 0.5, so the floor glows under the pool instead of competing with it.
