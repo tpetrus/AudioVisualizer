@@ -543,7 +543,8 @@ full while its running peak is empty, and the kick matcher sums its window energ
 
 How to switch (DEV build only): `?bass=tracker` for every reader, `?bass=cubes:tracker` or a comma list such as
 `?bass=cubes:tracker,bass-ink:tracker`, or the local-storage key `av.dev.bassSource`. `debug:viz` records each reader's
-backing in its `bassSource.<reader>` column and the tracker's `trackerKicks` and `trackerKickStrength` in the `bass` probe.
+backing in its `bassSource.<reader>` column and the tracker's `trackerKicks` and `trackerKickStrength` in the `bass` probe. (The switch, `av.dev.bassSource`, `debug:viz --bass` and the `bassSource.<reader>`
+column were retired in S10, PR 216; the `trackerKicks` probe columns remain.)
 
 What changes under `tracker`, from what each reader reads:
 
@@ -600,7 +601,7 @@ for the side-by-side review of S9.
 
 `DEFAULT_BASS_SOURCE_KIND` is `tracker` (`app/features/audio/hub/bassSource.ts`), in production too. Every reader takes
 the kick, its strength and the bass level from the BassTracker, and presence, low end and gate input from the legacy
-signals, as the tracker backing always did. `?bass=legacy` (DEV) brings the legacy signals back until S10.
+signals, as the tracker backing always did. `?bass=legacy` (DEV) brought the legacy signals back until S10 (retired in S10, PR 216).
 
 **What changes.** Cubes, bass-ink and trio with Focused on (their default). Focused off and the dancer read only
 `presence`, `lowEnd` and `gateInput`, which are legacy under both backings, so they cannot change; `sweep:gate` and
@@ -610,7 +611,7 @@ change rather than one per PR: they share the one source, and Trevor reviewed th
 **AC18 review.** 2026-12-10, Trevor, with the DEV switch on his own sets (cubes, bass-ink and trio, Focused on): the
 tracker preferred ("the new tracker looks good"). Before it, the legacy detector "only catches maybe 50% of the beats".
 
-**AC8 recordings** (`debug:viz --bass legacy|tracker`, headless, Focused on, fredagain1 0 to 86 s and the generated house
+**AC8 recordings** (`debug:viz --bass legacy|tracker`, a flag retired in S10, PR 216; headless, Focused on, fredagain1 0 to 86 s and the generated house
 held-out mix 0 to 75 s; reactions scored by the live scorecard's `hitShare` and `falseFireShare` against the labelled
 kicks, F from the two; fires per beat inside the kick-absent spans; mean of the runs n):
 

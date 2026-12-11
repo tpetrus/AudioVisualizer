@@ -18,9 +18,9 @@ import { parseBpmSidecar } from '../debug-visualizer/tempoReport';
 import { parseBassSidecar } from '../ground-truth/bassSidecar';
 import { readWav } from '../rhythm-tools/wav';
 import { parseTapArgs, type TapMode, USAGE } from './args';
-import { bassSidecarName, mergeBassPass, pickBpm, renderBassSidecar } from './bassMerge';
-import { buildPass, type KeyEvent } from './bassPass';
-import { lowBandOnsets, lowPass, LOW_BAND_HZ, snapWindowSeconds } from './lowBand';
+import { bassSidecarName, pickBpm } from './bassMerge';
+import { parseTapEvents, runBassPass, saveTapEvents, type TapEventsRecord } from './bassReplay';
+import type { KeyEvent } from './bassPass';
 import { calibrate, parseCalibration } from './calibration';
 import { beatsSidecarName, buildTappedSidecar } from './sidecar';
 import { cleanTaps } from './taps';
@@ -180,6 +180,53 @@ async function recordTaps(page: Page): Promise<{ events: KeyEvent[]; duration: n
     return { events, duration };
 }
 
+// Merges a saved key log into the folder's .bass.json exactly as the live run would, with no browser and no playback.
+function replayEvents(dir: string, replayFile: string, force: boolean): void {
+    const dirPath = resolve(dir);
+    if (!existsSync(dirPath) || !statSync(dirPath).isDirectory()) fail(`Folder not found: ${dir}`);
+    if (!existsSync(replayFile)) fail(`Events file not found: ${replayFile}`);
+    let record: TapEventsRecord;
+    try {
+        record = parseTapEvents(readFileSync(replayFile, 'utf8'));
+    } catch (error) {
+        return fail((error as Error).message);
+    }
+    const bassPath = join(dirPath, bassSidecarName(record.track));
+    let existing: ReturnType<typeof parseBassSidecar> | undefined;
+    // Read rather than check first: a check then a read leaves a window in which the file can change between them.
+    if (!force) {
+        let text: string | undefined;
+        try {
+            text = readFileSync(bassPath, 'utf8');
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        }
+        if (text !== undefined)
+            try {
+                existing = parseBassSidecar(text);
+            } catch (error) {
+                fail(
+                    `${bassSidecarName(record.track)} is not a valid .bass.json (${(error as Error).message}); fix it or pass --force.`,
+                );
+            }
+    }
+    const trackPath = join(dirPath, record.track);
+    if ((record.snap || record.mode === 'bass') && !existsSync(trackPath)) {
+        fail(`--snap and bass pitch need the track: ${record.track} is not in ${dir}.`);
+    }
+    const wav = record.snap || record.mode === 'bass' ? readWav(readFileSync(trackPath)) : undefined;
+    try {
+        const result = runBassPass({ record, existing, wav });
+        writeFileSync(bassPath, result.text);
+        console.log(
+            `Wrote ${bassPath} (${record.mode} pass over ${record.from.toFixed(1)}-${record.to.toFixed(1)} s, replayed).`,
+        );
+        for (const message of result.messages) console.log(message);
+    } catch (error) {
+        fail(error instanceof Error ? error.message : String(error));
+    }
+}
+
 async function main(): Promise<void> {
     const parsed = parseTapArgs(process.argv.slice(2));
     if (parsed.kind === 'help') {
@@ -190,11 +237,17 @@ async function main(): Promise<void> {
                 'Bass labels (--mode): kick taps Space on each kick (--snap moves each tap to the nearest low-band onset);\n' +
                 'bass taps Space on each bass note (pitch is estimated, notes without one are skipped); span uses\n' +
                 'K (kick-absent on/off), B (bass-absent on/off) and 1 groove, 2 breakdown, 3 build, 4 drop. Each run merges\n' +
-                'into <track>.bass.json, replacing only its own labels inside --from..--to; --force starts the file afresh.',
+                'into <track>.bass.json, replacing only its own labels inside --from..--to; --force starts the file afresh.\n' +
+                'When a bass pass cannot be merged or written, the key presses are saved under .debug-out/tap-along/ and\n' +
+                'the path is printed; --replay <that file> --dir <folder> merges them again without playing the track.',
         );
         return;
     }
     if (parsed.kind === 'error') fail(parsed.message);
+    if (parsed.args.replay !== undefined) {
+        replayEvents(parsed.args.dir, parsed.args.replay, parsed.args.force);
+        return;
+    }
     const { dir, track, viz, calibrate: calibrating, force, mode, snap } = parsed.args;
 
     // Validate everything that needs no browser first, so a typo costs nothing.
@@ -359,32 +412,36 @@ async function main(): Promise<void> {
     try {
         if (mode !== 'beats' && calibration && bassBpm !== undefined) {
             // Labels outside the excerpt are dropped, never invented; the end defaults to where playback ended.
-            const range = { from: parsed.args.from ?? 0, to: parsed.args.to ?? recorded.duration };
-            const low = wav && mode === 'bass' ? lowPass(wav.samples, wav.sampleRate, LOW_BAND_HZ * 2) : undefined;
-            const result = buildPass({
+            const record: TapEventsRecord = {
+                version: 1,
+                track,
                 mode,
-                events: recorded.events,
-                offsetMs: calibration.offsetMs,
-                range,
-                snap:
-                    snap && wav
-                        ? {
-                              onsets: lowBandOnsets(wav.samples, wav.sampleRate),
-                              windowSeconds: snapWindowSeconds(calibration.noiseFloorMs),
-                          }
-                        : undefined,
-                pitch: low && wav ? { low, sampleRate: wav.sampleRate } : undefined,
-            });
-            const merged = mergeBassPass({
-                existing: existingBass,
-                pass: result.pass,
-                range,
                 genre: parsed.args.genre,
                 bpm: bassBpm,
-            });
-            writeFileSync(bassPath, renderBassSidecar(merged));
-            console.log(`Wrote ${bassPath} (${mode} pass over ${range.from.toFixed(1)}-${range.to.toFixed(1)} s).`);
-            for (const message of result.messages) console.log(message);
+                from: parsed.args.from ?? 0,
+                to: parsed.args.to ?? recorded.duration,
+                snap,
+                offsetMs: calibration.offsetMs,
+                noiseFloorMs: calibration.noiseFloorMs,
+                events: recorded.events,
+            };
+            // The tapping took minutes and cannot be redone from the label file, so a merge or write that fails keeps
+            // the key presses where `--replay` can find them.
+            try {
+                const result = runBassPass({ record, existing: existingBass, wav });
+                writeFileSync(bassPath, result.text);
+                console.log(
+                    `Wrote ${bassPath} (${mode} pass over ${record.from.toFixed(1)}-${record.to.toFixed(1)} s).`,
+                );
+                for (const message of result.messages) console.log(message);
+            } catch (error) {
+                const saved = saveTapEvents(record);
+                const reason = error instanceof Error ? error.message : String(error);
+                // Printed here because the final handler keeps only the first line of an error.
+                console.error(`Your key presses are saved in ${saved}`);
+                console.error(`Redo the merge with: npm run tap:beats -- --dir ${dir} --replay ${saved}`);
+                throw new Error(reason);
+            }
             console.log(`Offset removed: ${calibration.offsetMs.toFixed(1)} ms.`);
         } else if (calibrating) {
             const result = calibrate(taps, trueBeats, track);

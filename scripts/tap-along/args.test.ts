@@ -76,4 +76,14 @@ describe('parseTapArgs', () => {
         const parsed = parseTapArgs(['--dir', 'd', '--track', 't', ...extra]);
         expect(parsed.kind === 'error' && parsed.message).toContain(message);
     });
+
+    it('parses --replay with a folder, and refuses options the file already decides', () => {
+        expect(parseTapArgs(['--dir', 'd', '--replay', 'e.json', '--force'])).toMatchObject({
+            kind: 'run',
+            args: { dir: 'd', replay: 'e.json', force: true, track: '' },
+        });
+        expect(parseTapArgs(['--replay', 'e.json']).kind).toBe('error');
+        expect(parseTapArgs(['--dir', 'd', '--replay', 'e.json', '--genre', 'house-techno']).kind).toBe('error');
+        expect(parseTapArgs(['--dir', 'd', '--replay', 'e.json', '--snap']).kind).toBe('error');
+    });
 });
