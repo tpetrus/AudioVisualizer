@@ -13,6 +13,7 @@ import {
     type EnhancedGraphicsStatus,
 } from '~/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle';
 import { useEnhancedGraphics } from '~/features/settings/useEnhancedGraphics';
+import { useBassSource } from '~/features/audio/hub/useBassSource';
 import { useAudioHub } from '~/features/audio/hub/useAudioHub';
 import { useAudioHubLayers } from '~/features/audio/hub/layers/useAudioHubLayers';
 import { useAnalyser } from '~/features/audio/useAudioState';
@@ -25,6 +26,7 @@ export function BassInkPage() {
     const analyser = useAnalyser(BASS_INK_ANALYSER);
     const hub = useAudioHub();
     const layers = useAudioHubLayers();
+    const bassSource = useBassSource('bass-ink');
     const rhythm = useRhythm();
     const { values, valuesRef, setValue, resetAll } = useControlValues(bassInkControls);
     // Locked by default: the picture can't be dragged, rotated or zoomed until the lock button is clicked.
@@ -39,6 +41,7 @@ export function BassInkPage() {
         analyser,
         hub,
         layers,
+        bassSource,
         rhythm,
         valuesRef,
         cameraLocked,

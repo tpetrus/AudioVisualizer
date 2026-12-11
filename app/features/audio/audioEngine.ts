@@ -60,6 +60,13 @@ interface OwnedEntry {
     feed?: GainNode;
 }
 
+// The capture constraints that turn off the browser's voice-call processing, which would mangle music.
+const VOICE_PROCESSING_OFF = {
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
+} as const satisfies MediaTrackConstraints;
+
 // Captures audio, normalizes its volume, and exposes the analyser the visualizations read. Framework-free: React
 // reads it through `subscribe` + the arrow-property getters (see useAudioState.ts).
 export class AudioEngine {
@@ -171,7 +178,10 @@ export class AudioEngine {
 
     // Captures whatever the computer is playing (system/tab audio). Must be called from a user gesture.
     public async startScreenCapture(): Promise<void> {
-        const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+        // Chrome turns voice-call processing on for display audio by default (measured on Chrome 158: echo
+        // cancellation, noise suppression and auto gain all on). Auto gain flattens the swells and drops every
+        // visualizer reacts to, and the other two eat sustained bass and pads, so they are asked off as for devices.
+        const stream = await navigator.mediaDevices.getDisplayMedia({ audio: VOICE_PROCESSING_OFF, video: true });
         if (stream.getAudioTracks().length === 0) {
             stream.getTracks().forEach((track) => track.stop());
             throw new Error('No audio was shared. Choose a screen or tab and enable "Share system audio".');
@@ -185,13 +195,8 @@ export class AudioEngine {
     // Captures an audio input device (microphone, Stereo Mix, virtual cable, ...). The browser remembers the permission.
     public async startDeviceCapture(deviceId: string): Promise<void> {
         const stream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-                deviceId: { exact: deviceId },
-                // Processing meant for voice calls would mangle music.
-                echoCancellation: false,
-                noiseSuppression: false,
-                autoGainControl: false,
-            },
+            // Processing meant for voice calls would mangle music.
+            audio: { deviceId: { exact: deviceId }, ...VOICE_PROCESSING_OFF },
             video: false,
         });
         await this.startStream(stream, { mode: 'device', deviceId });

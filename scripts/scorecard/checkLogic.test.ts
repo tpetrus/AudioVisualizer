@@ -42,6 +42,16 @@ describe('evaluateCheck', () => {
         expect(evaluateCheck(overridden, overridden).exitCode).toBe(0);
     });
 
+    it('fails when a baseline bass label hash changed', () => {
+        const baseline = card('pass');
+        baseline.header.bassSidecarHashes = { 'a.wav': 'b1' };
+        const current = card('pass');
+        current.header.bassSidecarHashes = { 'a.wav': 'b2' };
+        const outcome = evaluateCheck(baseline, current);
+        expect(outcome.exitCode).toBe(1);
+        expect(outcome.lines.join('\n')).toContain('bass label for a.wav changed');
+    });
+
     it('fails and lists a blocking cell that stopped passing', () => {
         const outcome = evaluateCheck(card('pass'), card('fail'));
         expect(outcome.exitCode).toBe(1);

@@ -6,7 +6,7 @@ import type { BassInkControlValues } from './bassInkControls';
 import { BassInkPost, type PostSettings } from './bassInkPost';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { FORMATION_COUNT, type PalettePair } from './bassInkTypes';
-import { LayerKicks, swellFromBump, type BassSwell } from './bassInkBass';
+import { createBassInkBump, LayerKicks, swellFromBump, type BassSwell } from './bassInkBass';
 import { BrightnessMix } from './brightnessMix';
 import { advanceHuePhase, writeCustomPalette } from './bassInkColor';
 import { bassBinCount, bassLevel, EnergyTracker, followLevel } from './energyEnvelope';
@@ -26,7 +26,7 @@ import { SpectrumField } from './spectrumField';
 import { SprayPool, SprayTrigger } from './sprayPool';
 import { ViewSwing, type ViewAngles } from './viewSwing';
 import { createBandLevelState, readBandLevels, type BandLevels } from '~/features/visualizers/shared/bandLevels';
-import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
+import { createBassFrame, type BassSourceReader } from '~/features/audio/hub/bassTypes';
 import type { AudioHubReader } from '~/features/audio/hub/types';
 import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
 import { stepFocusedBands, stepFocusedRipple, stepFocusedStars, stepFocusedTexture } from './inkFocused';
@@ -59,6 +59,8 @@ interface BassInkSceneOptions {
     hub: AudioHubReader;
     // The hub's focused layers (acquired by the page): what the cloud reacts to while the Focused control is on.
     layers: AudioHubLayersReader;
+    // The bass source, read once per frame for the gate-input bass, the kick and the bassline (contract C5).
+    bassSource: BassSourceReader;
     // The app-wide rhythm tracker: a stable instance, so the scene reads its state without a ref.
     rhythm: RhythmTracker;
     valuesRef: { readonly current: BassInkControlValues };
@@ -85,6 +87,7 @@ export function useBassInkScene(
         analyser,
         hub,
         layers: layersReader,
+        bassSource,
         rhythm,
         valuesRef,
         cameraLocked,
@@ -205,7 +208,9 @@ export function useBassInkScene(
         hub.update();
         // The bass envelope over the hub's gate-input bass, the same one the dancing character uses. A new source gets a
         // fresh one so the old source's levels are not carried over; it is replaced only then, never per frame.
-        const newBump = () => new BassBump(GATE_BASS_BUMP);
+        // One frame, filled in place each animation frame; the envelope reads its presence from it.
+        const bassFrame = createBassFrame();
+        const newBump = () => createBassInkBump(bassFrame);
         let bump = newBump();
         // True while a source feeds the envelope, so one that goes away and comes back starts afresh too.
         let bumpHasSource = false;
@@ -628,6 +633,8 @@ export function useBassInkScene(
                 // aurora, which measures its calm with the percussive balance. Updating the reader also brings the hub
                 // up to this render time, so the gate bass below and the layers share one snapshot and the later
                 // hub.update() is a no-op.
+                // Every bass field describes the render time (the sync offset included); read it once, first.
+                bassSource.read(bassFrame);
                 if (focused || values.aurora) layersReader.update();
 
                 const source = analyserRef.current;
@@ -643,7 +650,7 @@ export function useBassInkScene(
                     if (focused) {
                         // The spectrum above is read only for the bass level the set director's energy follows. The
                         // field is written below, once this frame's swell is known.
-                        stepFocusedBands(layersReader.layers, bandLevels);
+                        stepFocusedBands(layersReader.layers, bandLevels, bassFrame.bassEnv);
                     } else {
                         field.update(spectrum, binHz, dt);
                         readBandLevels(spectrum, binHz, orbitConfig.bandEdges, bandState, bandLevels);
@@ -675,7 +682,7 @@ export function useBassInkScene(
                     freeBreath = lockedBreath;
                 }
                 const breathing = freeBreath;
-                lastGateRaw = source ? hub.snapshot.gateBass.pulse : 0;
+                lastGateRaw = source ? bassFrame.gateInput : 0;
                 lastGateBass = source ? bump.step(lastGateRaw, dt) : 0;
                 swellFromBump(lastGateBass, swellOut);
                 if (source && focused) {
@@ -690,7 +697,7 @@ export function useBassInkScene(
                 // tempo. It steps in both looks (its telemetry), but only the standard look's kicks come from it.
                 stepBassGate(lastGateBass, state, clock.locked, bassGate, gateDt);
                 // The layers are read only in the focused look; the standard look feeds 0, which re-arms the trigger.
-                layerKicks.step(focused ? layersReader.layers.kick : 0, now);
+                layerKicks.step(focused ? bassFrame.kickStrength : 0, now);
                 if (focused !== kicksFromLayer) {
                     kicksFromLayer = focused;
                     kickRing.resync(focused ? layerKicks : bassGate);

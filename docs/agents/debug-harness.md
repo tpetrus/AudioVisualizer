@@ -183,6 +183,36 @@ misses every kick while the gate is closed; recording the onset as its own colum
   `warmupSeconds` exists because the first seconds of a track (or a fade-in) otherwise read as a surge. Real DJ mixes
   with labeled drops are the next step; check both missed drops and false drops in long grooves when retuning.
 
+## Bass corpus (dev only)
+`npm run bass:corpus -- [--out <dir>] [--split tuning|heldout|all] [--short-only]` renders a synthetic DJ-mix corpus for
+measuring bass isolation with exact labels (default folder `.bass-corpus`, git-ignored; `--help` prints usage). Nothing
+under `app/` uses it.
+
+- **What a mix is.** Two beat-matched decks with DJ crossfades (the outgoing deck's lows cut by a high-pass swap or
+  sweep), resonant filter sweeps, sidechain ducking of the non-kick layers by the kick, a deterministic mastering chain
+  (glue compressor and limiter), loud non-bass layers (pads, a vocal-like lead, snares, hats) and a
+  groove, breakdown (no kick, spans without bass), build (riser and snare roll, no kick), drop arc. Every mix also has
+  a `-loud` variant with the non-bass layers 6 dB louder. Voices: kick, 808 (sine with an exponential glide down to
+  the note, soft saturation) and sub-bass (sustained near-pure sine). Each voice is rendered to its own stem; the mix is
+  the processed sum, and the labels and the bass envelope come from the stems.
+- **Genres and splits.** `house-techno` (about 124-128 BPM, four on the floor), `drum-and-bass` (172-174, broken kicks),
+  `dubstep-bass` (140 half-time) and `hiphop-trap` (70 or 140 half-time, 808 glides over the kicks). `tuning` and
+  `heldout` differ in seed and in synth parameters (kick pitch and decay, 808 tuning and glide, mastering), so a rule
+  tuned on one is tested on the other. Each genre has full mixes of 60-90 s and one short held-out mix of 40 s or less
+  with a kick-absent span, a bass-absent span and a drop (`--short-only`, the subset a CI spec can afford).
+- **Files per mix.** `<name>.wav` (44.1 kHz mono), `<name>.bass.json` (`BassSidecar`, contract C2 in
+  `scripts/ground-truth/bassSidecarTypes.ts`), `<name>.beats.json` (source `synthetic`) and `<name>.bpm`. A kick below
+  the audibility threshold after mix gain is not labelled and counts as kick-absent; the absent spans are exact from the
+  arrangement and the deck gains. The envelope is the bass stem's RMS (hop 0.01 s, 0..1 of the stem peak, 4 decimals).
+- **Byte stability.** The audio is seeded and has no file I/O in the render code, so a rerun gives identical files.
+  The labels of every recipe are committed in `scripts/ground-truth/bass-sidecars/`; a spec
+  (`bassCorpus/committedLabels.test.ts`) re-renders the short mixes in memory and compares byte for byte, and checks the
+  full mixes' recipe hashes and writer round trip. After changing a recipe or the renderer, regenerate and copy the
+  `.bass.json` files over. The audio is never committed.
+- **Real recordings.** A hand-labelled `<stem>.bass.json` beside a WAV in `.debug-in` is allowed through `.gitignore`;
+  `npm run scorecard` hashes it into the header (`bassSidecarHashes`), and `npm run scorecard:check` fails when a
+  baseline's hash changes or disappears. A label with `excluded: true` is hashed but reported as skipped.
+
 ## Beat trace and tracker benchmark (dev only)
 Two offline tools for the rhythm tracker; neither touches `app/`.
 
@@ -211,8 +241,8 @@ same bundle-time plugin as `ablate:rhythm`, and the gate, lock and median figure
 with `git archive` into `node_modules/.cache`, bundles it and the working tree, precomputes each track's packed feature frames
 once (not timed), then alternates base and working tree N times per track and prints the median ns per frame of each, the
 median of the per-pair ratios and the same overall. With the working tree equal to the base the ratio sits within a few
-percent of 1.0. It is advisory: a shared machine is noisy, and nothing in CI runs it. The two must share the frame layout
-(`FRAME_STRIDE`); the tool stops if they do not.
+percent of 1.0. It is advisory: a shared machine is noisy, and nothing in CI runs it. The two need not share the frame layout: a base ref from before the bass slots (`FRAME_STRIDE` 19) is fed the same features
+repacked at its own stride; the tool stops only when the base's stride is larger than the working tree's.
 
 ## Frozen contracts
 
@@ -321,6 +351,7 @@ export function attachTelemetry(engine: AudioEngine, onsets?: { bandOnsets: Arra
     after balancing), `focused` (1 or 0) and `shown` (`out` after the focused gate, the reaction column).
   - `dancing-character`: `in` (bass input to the gate), `out` (gate output), `gateOpen`, `gateScore`, `gateWeight`,
     `tempoLocked` (booleans as 0/1), then the tempo columns of C5.
+  - `bass` (DEV, one probe while any reader holds the bass source; the frame all readers share at their render time): `presence`, `gateInput`, `kickStrength`, `bassEnv`, `lowEnd` and `kicks` (the BassTracker's cumulative kick count at the render time; `kickStrength` and `bassEnv` are the tracker's too). It has no `in`/`out` columns. Recordings from before S10 have `trackerKicks`, `trackerKickStrength` and a per-reader `bassSource.<reader>` backing column instead. Probe columns come after the base columns, so `syncOffsetMs` stays the last base column.
 
 ### C3 Window telemetry hook (DEV only)
 Installed by `attachTelemetry`, removed on detach:

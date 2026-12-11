@@ -2,7 +2,7 @@
   "name": "audio-visualizer",
   "private": true,
   "type": "module",
-  "version": "0.37.0",
+  "version": "0.51.0",
   "engines": {
     "node": ">=24"
   },
@@ -45,6 +45,7 @@
     "debug:summary": "esbuild scripts/debug-visualizer/summarize.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/debug-summary.mjs && node node_modules/.cache/debug-summary.mjs",
     "debug:repeat": "esbuild scripts/debug-visualizer/repeat.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/debug-repeat.mjs && node node_modules/.cache/debug-repeat.mjs",
     "ground-truth": "esbuild scripts/ground-truth/generate.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ground-truth.mjs && node node_modules/.cache/ground-truth.mjs",
+    "bass:corpus": "esbuild scripts/ground-truth/bassCorpus/cli.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/bass-corpus.mjs && node node_modules/.cache/bass-corpus.mjs",
     "tap:beats": "esbuild scripts/tap-along/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/tap-along.mjs && node node_modules/.cache/tap-along.mjs",
     "measure:capture-delay": "esbuild scripts/capture-delay/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/capture-delay.mjs && node node_modules/.cache/capture-delay.mjs"
   },

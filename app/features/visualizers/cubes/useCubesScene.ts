@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { type BinRange, createBandBins, updateBandLevels } from './bands';
 import { CubeGrid, gridSizeForView } from './cubeGrid';
-import { createCubesBassEnvelope, stepCubesBass } from './cubesBass';
+import { createCubesBassEnvelope, stepCubesBassInput } from './cubesBass';
 import type { CubesEnhancedControlValues } from './cubesControls';
 import {
     CUBES_ACCENT_TINTS,
@@ -25,6 +25,7 @@ import { useLatestRef } from '~/hooks/useLatestRef';
 import { useThreeScene } from '~/hooks/useThreeScene';
 import type { EnhancedGraphicsStatus } from '~/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle';
 import { FrameRateMonitor, isSlowNoticeDismissed, SLOW_FRAME_OPTIONS } from '~/features/settings/frameRateMonitor';
+import { createBassFrame, type BassSourceReader } from '~/features/audio/hub/bassTypes';
 import type { AudioHubReader } from '~/features/audio/hub/types';
 import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
 import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelemetry';
@@ -60,6 +61,8 @@ interface CubesSceneOptions {
     hub: AudioHubReader;
     // The opt-in layer reader: read only while the Focused switch is on.
     layersReader: AudioHubLayersReader;
+    // The bass source, read once per frame for the kick, the bassline and the gate-input bass (contract C5).
+    bassSource: BassSourceReader;
     // The superset of the standard values: the Enhanced controls are only read while the enhanced look is active.
     valuesRef: { readonly current: CubesEnhancedControlValues };
     // Locked means the picture can't be dragged, rotated or zoomed.
@@ -80,6 +83,7 @@ export function useCubesScene(
         analyser,
         hub,
         layersReader,
+        bassSource,
         valuesRef,
         cameraLocked,
         onViewChanged,
@@ -130,7 +134,11 @@ export function useCubesScene(
         let spectrum = new Uint8Array(0);
         let bins: BinRange[] = [];
         let levels = new Float32Array(grid.bandCount);
-        const bass = createCubesBassEnvelope();
+        // One frame, filled in place each animation frame; the envelope reads its presence from it.
+        const bassFrame = createBassFrame();
+        const bass = createCubesBassEnvelope(bassFrame);
+        // What the focused grid reads: the bass from the frame, the snare from the layers. Filled in place each frame.
+        const focusedInput = { bassline: 0, kick: 0, snare: 0 };
         const restingColor = new THREE.Color();
         const raisedColor = new THREE.Color();
         // Focused mode: the dominant layer's accent tint, mixed into the raised color. Colors only, never heights.
@@ -321,6 +329,9 @@ export function useCubesScene(
                 restingColor.set(values.restingColor);
                 raisedColor.set(values.raisedColor);
 
+                // Every bass field describes the render time (the sync offset included); read it once, first.
+                bassSource.read(bassFrame);
+
                 const source = analyserRef.current;
                 if (values.focused && !focusedNow) resetCubesFocusedState(focusedState);
                 focusedNow = values.focused;
@@ -328,9 +339,12 @@ export function useCubesScene(
                     // The layer reader updates the hub first. The spectrum is not read at all: the columns follow the
                     // layers. The levels carry over from the last frame, so switching modes eases instead of flashing.
                     layersReader.update();
+                    focusedInput.bassline = bassFrame.bassEnv;
+                    focusedInput.kick = bassFrame.kickStrength;
+                    focusedInput.snare = layersReader.layers.snare;
                     stepCubesFocused(
                         levels,
-                        layersReader.layers,
+                        focusedInput,
                         { sensitivity: values.sensitivity, smoothing: values.smoothing },
                         focusedState,
                         delta / 1000,
@@ -362,7 +376,7 @@ export function useCubesScene(
                 }
                 downbeatAccent *= DOWNBEAT_ACCENT_DECAY;
 
-                const pulse = stepCubesBass(bass, snapshot.gateBass, delta / 1000, values);
+                const pulse = stepCubesBassInput(bass, bassFrame.gateInput, delta / 1000, values);
                 backgroundColor.copy(restingColor).multiplyScalar((pulse * MAX_BACKGROUND_FLASH) ** DISPLAY_GAMMA);
 
                 // The dominant layer only tints the raised cubes; full mode shows the chosen color untouched.

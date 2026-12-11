@@ -784,5 +784,19 @@ describe('RhythmTracker', () => {
             harness.engine.setSyncOffsetMs(100);
             expect(harness.tracker.renderTimeNow()).toBeCloseTo(1.9, 6);
         });
+
+        it('exposes the audio clock and the timing settings that renderTimeNow combines', () => {
+            const timing = { displayDelayMs: -1, userSyncOffsetMs: -1 };
+            expect(harness.tracker.audioNow()).toBeUndefined();
+            const analyser = createAnalyser();
+            analyser.context.currentTime = 3;
+            harness.engine.setAnalyser(asAnalyser(analyser));
+            harness.tracker.start(asEngine(harness.engine));
+            harness.engine.setSyncOffsetMs(-40);
+            harness.tracker.fillTiming(timing);
+            expect(harness.tracker.audioNow()).toBe(3);
+            expect(timing).toEqual({ displayDelayMs: 0, userSyncOffsetMs: -40 });
+            expect(harness.tracker.renderTimeNow()).toBeCloseTo(3.04, 6);
+        });
     });
 });
