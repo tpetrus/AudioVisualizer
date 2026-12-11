@@ -1,0 +1,961 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "new-visualizer-20261211t183141z-969116cb",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R1",
+  "created": "2026-12-11T18:31:41.138Z",
+  "updated": "2026-12-11T18:46:08.598Z",
+  "feature": {
+    "slug": "new-visualizer",
+    "title": "Visualizer concept lab: four basic prototypes",
+    "request": "I want to brainstorm a new visualization to add. Help me come up with some visually stunning visuals that are unique to what already exists. Give me a 3-4 ideas, and then have me choose"
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "2fc397743f8df368339159885857c03ebee36a25"
+  },
+  "problem": {
+    "statement": "Four new visualizer concepts for EDM DJ sets came out of brainstorming: Subterranean Cathedral (raymarched flight down an endless crystal nave), Tidepool Loom (GPU fluid oil-on-water pool), Pin Wall (steel pin-art relief wall) and Mercury Foundry (liquid-chrome ferrofluid blob). Their specs are options O1-O4 of this plan. The owner cannot judge from text which look best, or whether more than one is worth keeping. He needs a basic, running version of each, reacting to real music, to compare side by side before committing to a full visualizer.",
+    "users": [
+      "The app owner (developer) comparing concepts in npm run dev with his own EDM tracks"
+    ],
+    "evidence": [
+      "User: build a basic version of each so I can visualize what they would look like and decide whether to keep more than one",
+      "Repo pattern: dev-only code is reached through import.meta.env.DEV-guarded lazy imports (app/features/audio/devFileSource.ts, DevScope in root.tsx), so production drops it"
+    ]
+  },
+  "goals": [
+    "A dev-only lab page that lets the owner switch between four basic prototypes, one per concept, on the current audio source",
+    "Each prototype shows its concept's non-enhanced look with every music layer wired (bassline/bass/tempo as dominant motion, plus kick, snare, hats, lead and section change on separate visual channels)",
+    "Prototypes are structured so a chosen one can later be promoted to a full visualizer with minimal rework (scene hook + pure signal mapping + mesh/shader modules)",
+    "Production build and bundle are unchanged by the lab"
+  ],
+  "non_goals": [
+    "Enhanced (GPU-heavy) looks, bloom or post-processing for the prototypes",
+    "Landing cards, card images, visual baselines or production routes for the prototypes",
+    "Polished tuning, settings panels beyond a minimal one, or final art direction",
+    "Changing the existing four visualizers, the audio hub, rhythm tracker or bass gate",
+    "Choosing the winner: that is the owner's call after viewing"
+  ],
+  "success_metrics": [
+    "Owner can open each of the four prototypes in npm run dev on one audio source and tell them apart at a glance",
+    "On an EDM track, the owner can point to the bassline motion, kick hit, snare, hats, lead and a section change in each prototype, with the LabSignals readout confirming each signal was active",
+    "size-limit --json delta versus main under 1 kB gzip per entry",
+    "All repo gates pass: format, lint, typecheck, 95% coverage, build, size, Lighthouse, e2e"
+  ],
+  "constraints": [
+    "three.js r186 pinned; addons from three/addons; no new dependency",
+    "Lab code reachable only through an import.meta.env.DEV-guarded lazy import, as devFileSource and DevScope do, so the production build drops it",
+    "Follow repo conventions: named exports only (route modules excepted), logic outside React, no per-frame allocation, every GPU resource disposed, shared pieces reused (useThreeScene, createOrbitView, disposeScene, useLatestRef, useControlValues/ControlPanel)",
+    "Audio only through useAudioHub / useAudioHubLayers and useRhythm; hub.update() once per frame",
+    "Unit coverage stays at 95% over app/** (vitest.config.ts) without excluding lab files",
+    "Theme rules from brainstorming still hold: no galaxy, space, nebula or starfield"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "npm run dev is running and an audio source is chosen",
+      "when": "the owner opens the lab route",
+      "then": "a lab page shows a switcher for the four prototypes and renders the selected one in exactly one canvas"
+    },
+    {
+      "id": "AC2",
+      "given": "the lab is open",
+      "when": "the owner switches between prototypes repeatedly",
+      "then": "only one WebGL context is live at a time, the previous scene's resources are disposed, and the console shows no errors or too-many-contexts warnings"
+    },
+    {
+      "id": "AC3",
+      "given": "a production build (npm run build)",
+      "when": "the lab route is requested, or build/client is searched for the lab's rendered strings",
+      "then": "the route ends on /, none of the strings Mercury Foundry, Tidepool Loom, Pin Wall, Subterranean Cathedral or the data-lab attribute value appear in build/client, and size-limit --json before (main) and after shows a delta under 1 kB gzip on each of Entry JS, Total JS and CSS, recorded in the PR description"
+    },
+    {
+      "id": "AC4",
+      "given": "the Subterranean Cathedral prototype and an EDM track",
+      "when": "music plays with the beat tracker locked",
+      "then": "the camera travels one rib per beat, the bassline heaves the walls, kick strobes the ribs, snare lights fissures, hats sparkle, lead tints light shafts, and a section change swaps the architecture variant"
+    },
+    {
+      "id": "AC5",
+      "given": "the Tidepool Loom prototype and an EDM track",
+      "when": "music plays",
+      "then": "the bassline sloshes a large swirling current, kick sends a shockwave ring, snare injects crack streaks, hats add glints, lead draws a dye filament, and a section change flips the palette, with no simulation blow-up over a 5-minute run"
+    },
+    {
+      "id": "AC6",
+      "given": "the Pin Wall prototype and an EDM track",
+      "when": "music plays",
+      "then": "the bassline drives a slow travelling relief on tempo, kick pushes a radial ring, snare sweeps a scan line, hats glint pin tips, lead draws a coloured contour, and a section change retracts the wall and raises a new pattern"
+    },
+    {
+      "id": "AC7",
+      "given": "the Mercury Foundry prototype and an EDM track",
+      "when": "music plays",
+      "then": "the bassline swells the blob and grows spikes, kick sends a surface ripple, snare flashes seams, hats sparkle, lead tints a colour band, and a section change crossfades the palette"
+    },
+    {
+      "id": "AC8",
+      "given": "the branch is complete",
+      "when": "CI runs",
+      "then": "format, lint, typecheck, 95% coverage, build, size, Lighthouse and e2e pass with no new visual baselines needed"
+    },
+    {
+      "id": "AC9",
+      "given": "any prototype is running on a 128+ BPM track",
+      "when": "kicks, snares, section changes and palette flips occur",
+      "then": "no prototype produces more than 3 global brightness flashes per second, enforced by one shared cap in the lab signal layer and covered by a unit test"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "What should the visualizer react to most?",
+      "answer": "EDM DJ sets: bassline, bass and tempo first; every part of the music visible through separate layered elements",
+      "decided_by": "user",
+      "rationale": "User round 1"
+    },
+    {
+      "id": "D2",
+      "question": "How heavy can it be?",
+      "answer": "Enhanced mode may push the GPU hard; a non-enhanced mode exists",
+      "decided_by": "user",
+      "rationale": "User round 1"
+    },
+    {
+      "id": "D3",
+      "question": "Preferred style?",
+      "answer": "No preference; ideas should span different styles",
+      "decided_by": "user",
+      "rationale": "User round 1"
+    },
+    {
+      "id": "D4",
+      "question": "Which signals feed the layers?",
+      "answer": "Hub bands/onsets/beat/section/bassPresence and the hub layers (bassline, kick, snare, hats, lead, dominant, beat)",
+      "decided_by": "repo-fact",
+      "rationale": "docs/agents/architecture.md and hub layer types, per context brief"
+    },
+    {
+      "id": "D5",
+      "question": "Theme direction?",
+      "answer": "A unique theme that steps outside the box; no galaxy, space or nebula theme like bass-ink",
+      "decided_by": "user",
+      "rationale": "User framing checkpoint"
+    },
+    {
+      "id": "D6",
+      "question": "Choose one concept or prototype several?",
+      "answer": "Prototype all four basic versions to compare, then decide which to keep",
+      "decided_by": "user",
+      "rationale": "User pivot after reviewing O1-O4"
+    },
+    {
+      "id": "D7",
+      "question": "Where do the prototypes live?",
+      "answer": "Dev-only lab route with a switcher; no landing cards, no production exposure",
+      "decided_by": "user",
+      "rationale": "Round 3"
+    },
+    {
+      "id": "D8",
+      "question": "How basic is each prototype?",
+      "answer": "Non-enhanced look plus every music layer wired; no enhanced mode",
+      "decided_by": "user",
+      "rationale": "Round 3"
+    },
+    {
+      "id": "D9",
+      "question": "What happens to the code afterwards?",
+      "answer": "Merged to main as dev-only lab code passing all gates; winners promoted to real visualizers in later plans, the rest deleted",
+      "decided_by": "user",
+      "rationale": "Round 3"
+    },
+    {
+      "id": "D10",
+      "question": "How is lab code kept out of production?",
+      "answer": "import.meta.env.DEV-guarded lazy import, the existing devFileSource / DevScope pattern",
+      "decided_by": "repo-fact",
+      "rationale": "app/features/audio/devFileSource.ts, app/features/dev-scope/scopeTypes.ts"
+    },
+    {
+      "id": "D11",
+      "question": "Accept the cost of merging prototype code to main?",
+      "answer": "Yes: each prototype meets the 95% coverage gate, the PR is titled feat(lab): ... (minor bump) and deploys the /lab redirect stub to production",
+      "decided_by": "planner-assumption",
+      "rationale": "Follows from D9 (merge as lab); docs/test/ci titles are rejected for app/** changes per AGENTS.md"
+    },
+    {
+      "id": "D12",
+      "question": "What drives each prototype's dominant motion?",
+      "answer": "Ungated sub/bass bands plus beatPhase and barPhase; the salience-gated hub layers (bassline, kick, snare, hats, lead) drive accents only",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F9: gated layers read 0 on a steady bassline, which would make a concept look dead for signal reasons"
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O5",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "Four self-contained prototype folders under features/visualizers-lab, each a scene hook plus a pure signal mapper, behind one thin /lab route that redirects in production and lazy-imports the lab only under import.meta.env.DEV; switching remounts a keyed canvas.",
+      "approach": [
+        "Route: add route('/lab', 'routes/labPage.tsx') inside requireAudioLayout in app/routes.ts. labPage.tsx never statically imports the lab. clientLoader returns redirect('/') when !import.meta.env.DEV. The default export is `const Lab = import.meta.env.DEV ? lazy(() => import('~/features/visualizers-lab/LabPage').then(m => ({default: m.LabPage}))) : null`, rendered in Suspense (same shape as DevScope in root.tsx). Vite folds the DEV branch away in build, so the lab chunk is dropped (AC3). Verify with a build grep for a lab marker string.",
+        "Switcher: LabPage holds the selected id in useState (default cathedral) and renders a small radio group (4 buttons, aria-pressed). It mounts <PrototypeCanvas key={id}/>. Remount means useThreeScene unmounts the old renderer and its dispose and forceContextLoss run before the new one is created, so only one context is ever live (AC1, AC2). Add an e2e dev-only check is not possible against the build, so cover AC2 with a unit test on the keyed remount (dispose spy called once per switch) plus a manual dev check.",
+        "Folder layout (mirrors trio-color-wave): app/features/visualizers-lab/{LabPage.tsx, prototypes.ts (id, label, hook map), cathedral/, tidepool-loom/, pin-wall/, mercury-foundry/}. Each prototype has use<Name>Scene.ts, <name>Signals.ts (pure) and a shader or mesh file. No landing card, no ControlPanel beyond none, no enhanced chunk.",
+        "Signal mapping: each <name>Signals.ts exports mapSignals(out, hub, layers, rhythmState, dt): void. It writes into a preallocated plain struct of numbers (bass, kick, snare, hats, lead, leadHue, travel, beatPhase, section) with exponential smoothing and kick/snare decay envelopes held in the struct. No allocation. The scene hook only copies the struct into uniforms or instance data.",
+        "Cathedral: one fullscreen triangle ShaderMaterial raymarch, step cap and half-res target. Tidepool: small own ping-pong sim (three WebGLRenderTarget, half-float) with clamped dt and value clamps. Pin Wall: InstancedMesh with a CPU spring in Float32Array, and the height field written by a pure function. Mercury: icosphere with onBeforeCompile displacement on MeshPhysicalMaterial and RoomEnvironment.",
+        "Software-renderer cap: each prototype has a tiny pure pickBudget(isSoftware) returning its own numbers (march steps and scale, sim grid and jacobi, pin count, sphere detail). isSoftware comes from the existing check used by bass-ink/renderBudget.ts. Reuse that detector rather than adding a new one.",
+        "Coverage to 95% without excludes: put everything that has logic in pure modules (signals, budgets, pin height field, sim parameter picking, shader source assembled by string-builder functions that tests assert on). Scene hooks are tested with the repo's existing mocked-three pattern (smoke: mount, one update frame, unmount disposes). GLSL strings are constants and count as covered when imported. Keep hooks thin so lines are few."
+      ],
+      "components": [
+        {
+          "name": "labPage route",
+          "responsibility": "DEV-only lazy mount and production redirect",
+          "location": "app/routes/labPage.tsx, app/routes.ts"
+        },
+        {
+          "name": "LabPage",
+          "responsibility": "Switcher and keyed canvas remount",
+          "location": "app/features/visualizers-lab/LabPage.tsx"
+        },
+        {
+          "name": "Prototype folders",
+          "responsibility": "Scene hook, pure signal mapper, budget, shader or mesh per concept",
+          "location": "app/features/visualizers-lab/{cathedral,tidepool-loom,pin-wall,mercury-foundry}/"
+        }
+      ],
+      "contracts": [
+        "mapSignals(out: PrototypeSignals, hub, layers, rhythm, dt): void per prototype, allocation-free",
+        "pickBudget(isSoftware: boolean): per-prototype budget object",
+        "route clientLoader: redirect('/') when !import.meta.env.DEV",
+        "prototypes.ts: readonly list of {id, label, useScene}"
+      ],
+      "pros": [
+        "Fewest new patterns: reuses useThreeScene, DevScope lazy pattern and trio-color-wave layout",
+        "Remount switching gives one live context and disposal for free",
+        "Pure mappers make promotion to a real visualizer and 95% coverage straightforward",
+        "No landing, baseline, size-limit or Lighthouse changes"
+      ],
+      "cons": [
+        "Remount resets the scene on every switch, so there is no side-by-side time continuity",
+        "Four separate hooks duplicate some boilerplate",
+        "Dev-only route is not exercised by CI e2e (build redirects), so AC4-AC7 are verified manually plus unit tests"
+      ],
+      "risks": [
+        "The route module and its clientLoader still ship in production (a few hundred bytes); size-limit headroom must be confirmed",
+        "Shader-heavy code gives weak unit assertions, so visual correctness rests on manual review",
+        "Fluid sim stability over 5 minutes needs a manual soak, plus a clamp unit test"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 2,
+        "ux": 3,
+        "reversibility": 5
+      },
+      "total": 3.85
+    },
+    {
+      "id": "O6",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "A dev-only lab built on a small shared contract (one LabSignals snapshot, a LabPrototype create/update/dispose interface, one shared render budget) mounted by a single host that keys one canvas per prototype, so four concepts are comparable on identical inputs and leak-proof by construction.",
+      "approach": [
+        "Route: add route('/lab', 'routes/labPage.tsx') inside the requireAudioLayout in app/routes.ts. labPage.tsx is thin: clientLoader returns redirect('/') when !import.meta.env.DEV; the default export renders `const LabPage = import.meta.env.DEV ? lazy(() => import('~/features/lab/LabPage').then(m => ({default: m.LabPage}))) : null` in Suspense, the same guard shape as DevScope in root.tsx, so Rollup drops the dynamic import and the lab chunk in production (AC3).",
+        "Contract first (features/lab/core): LabSignals is one preallocated mutable snapshot filled once per frame by readLabSignals(hub, layers, tracker, out) (bassline, bass, sub, kick/snare/hats strength+age, lead level+hue, beatPhase, barPhase, tempo, locked, sectionCount, sectionPulse). All four prototypes read only this, so they are comparable on identical inputs. hub.update() is called once, by the host.",
+        "LabPrototype { id, label, create(ctx: {renderer, budget}): LabInstance } and LabInstance { update(s: LabSignals, dt): void; resize(w,h): void; dispose(): void }. Each prototype is pure mapSignals(s, out) + scene/shader modules in features/lab/<cathedral|tidepool|pin-wall|mercury-foundry>/, so promotion = move folder and wrap in a scene hook.",
+        "Host LabCanvas uses useThreeScene with key={prototypeId}: switching unmounts the old renderer (dispose instance, disposeScene, renderer.dispose, forceContextLoss) before the new one mounts, so exactly one context lives (AC1, AC2). Switcher is a radiogroup; selection stored in a ref/URL param, no React state in the frame loop.",
+        "labBudget.ts: one pickLabBudget(caps) shared by all four (software renderer or no float RT gives low tier: cathedral half-res and few steps, tidepool 128 grid and 8 Jacobi, pin wall about 2.5k pins, mercury low-detail icosphere). Pure and unit-tested.",
+        "Coverage: all mapping, budget, spring/field math, section-variant selection and signal reader are pure TS tested to 95%. Shader sources stay as small string modules; each prototype gets a mock-renderer test of create/update/dispose asserting every created geometry/material/target dispose is called (dispose-ledger helper). No coverage excludes.",
+        "E2E (AC2/AC3): a dev-server Playwright spec cycles all four prototypes 8 times, counting canvases (1) and console errors/warnings (0); a build-script check greps build/client for a lab marker and asserts /lab redirects. No landing cards or baselines (AC8)."
+      ],
+      "components": [
+        {
+          "name": "labPage route",
+          "responsibility": "DEV-guarded lazy mount, prod redirect",
+          "location": "app/routes/labPage.tsx; app/routes.ts"
+        },
+        {
+          "name": "LabPage + LabCanvas + Switcher",
+          "responsibility": "Host: hub.update once, signal fill, keyed single canvas, switcher UI",
+          "location": "app/features/lab/"
+        },
+        {
+          "name": "labSignals",
+          "responsibility": "Shared allocation-free snapshot and reader",
+          "location": "app/features/lab/core/labSignals.ts"
+        },
+        {
+          "name": "labBudget + disposeLedger",
+          "responsibility": "Shared quality caps; leak assertion helper for tests",
+          "location": "app/features/lab/core/"
+        },
+        {
+          "name": "Four prototypes",
+          "responsibility": "mapper + scene modules per concept (AC4-AC7)",
+          "location": "app/features/lab/{cathedral,tidepool,pin-wall,mercury-foundry}/"
+        }
+      ],
+      "contracts": [
+        "readLabSignals(hub, layers, tracker, out: LabSignals): void",
+        "LabPrototype.create(ctx): LabInstance with update/resize/dispose",
+        "pickLabBudget(caps: {isSoftware, floatRT}): LabBudget",
+        "labPage clientLoader: redirect('/') unless import.meta.env.DEV"
+      ],
+      "pros": [
+        "Identical inputs make visual comparison fair; any prototype can be A/B'd on one track",
+        "Single keyed canvas makes AC2 structural, not best-effort",
+        "Pure mappers plus dispose-ledger reach 95% without excluding shader code",
+        "Promotion is a folder move; the contract mirrors the scene-hook pattern"
+      ],
+      "cons": [
+        "More upfront scaffolding than four standalone hooks",
+        "Tidepool and Cathedral shaders remain visually verified only",
+        "Shared snapshot may omit a signal a prototype later wants"
+      ],
+      "risks": [
+        "Context loss on rapid switching may log warnings in some browsers; mitigate with forceContextLoss and one frame delay before remount",
+        "Routes.ts registers /lab in production; the redirect and bundle grep test must stay green",
+        "Float render targets absent on SwiftShader; fallback path needs a unit test"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 2,
+        "ux": 4,
+        "reversibility": 5
+      },
+      "total": 3.45
+    },
+    {
+      "id": "O7",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "Hybrid of O5 and O6: O5's thin DEV-guarded /lab route, keyed-remount switcher and per-concept folders, plus O6's shared LabSignals snapshot (filled once per frame by the host) and shared pickLabBudget, so the four prototypes are compared on identical inputs. Drops O6's dev-server Playwright spec (the repo's e2e runs only against the build); instead a build e2e asserts /lab redirects and no lab marker is in build/client.",
+      "approach": [
+        "Route: route('/lab', 'routes/labPage.tsx') in app/routes.ts inside requireAudioLayout; labPage.tsx clientLoader redirects to / unless import.meta.env.DEV; default export lazily imports ~/features/visualizers-lab/LabPage only under import.meta.env.DEV (DevScope shape in root.tsx), so the build drops the lab chunk.",
+        "Host: LabPage renders a 4-button switcher (aria-pressed) and <LabCanvas key={id}>; LabCanvas uses useThreeScene, calls hub.update() once per frame, fills one preallocated LabSignals via readLabSignals, then calls the active prototype instance's update(signals, dt). Keyed remount disposes the old instance and renderer before the next mounts: one live context.",
+        "Contract: LabPrototype { id, label, create(ctx: { scene, camera, renderer, budget }): LabInstance }, LabInstance { update(s, dt), resize(w, h), dispose() }. Each concept folder exports a LabPrototype plus a pure mapSignals(s, out) for its own uniforms or instance data.",
+        "Shared pickLabBudget({ isSoftware, floatRT }) returns per-concept caps (cathedral render scale and march steps, tidepool grid and Jacobi count, pin count, sphere detail), reusing the software-renderer detection bass-ink/renderBudget.ts uses.",
+        "Concepts follow the brainstorm specs (design.components): Mercury Foundry, Pin Wall, Subterranean Cathedral, Tidepool Loom, non-enhanced only.",
+        "Coverage: readLabSignals, pickLabBudget, every mapSignals, pin height field and spring step, section-variant selection and sim clamp parameters are pure and unit-tested; each prototype gets a fake-renderer create/update/dispose test asserting every created geometry, material and render target is disposed. No coverage excludes.",
+        "AC3 check: e2e/lab.spec.ts (runs against the build) asserts /lab ends on / and that no file in build/client contains the marker string LAB_PROTOTYPE_MARKER exported from LabPage."
+      ],
+      "components": [
+        {
+          "name": "labPage route",
+          "responsibility": "DEV-guarded lazy mount; production redirect",
+          "location": "app/routes/labPage.tsx, app/routes.ts"
+        },
+        {
+          "name": "LabPage, LabCanvas, switcher",
+          "responsibility": "Selection, keyed single canvas, once-per-frame hub update and signal fill",
+          "location": "app/features/visualizers-lab/"
+        },
+        {
+          "name": "lab core",
+          "responsibility": "LabSignals + readLabSignals, LabPrototype types, pickLabBudget, dispose-ledger test helper",
+          "location": "app/features/visualizers-lab/core/"
+        },
+        {
+          "name": "four prototypes",
+          "responsibility": "Per-concept mapSignals + scene/mesh/shader modules",
+          "location": "app/features/visualizers-lab/{mercury-foundry,pin-wall,cathedral,tidepool-loom}/"
+        }
+      ],
+      "contracts": [
+        "readLabSignals(hub, layers, rhythmState, dt, out: LabSignals): void, allocation-free",
+        "LabPrototype.create(ctx): LabInstance { update, resize, dispose }",
+        "pickLabBudget(caps): LabBudget",
+        "/lab: redirect to / unless import.meta.env.DEV"
+      ],
+      "pros": [
+        "Identical inputs for a fair side-by-side comparison, which is the point of the lab",
+        "One live context by construction (keyed remount), shared budget keeps SwiftShader and laptops safe",
+        "Reuses existing patterns (DevScope guard, useThreeScene, trio-color-wave layout); promotion is a folder move plus a scene hook",
+        "No landing, baseline or Lighthouse changes; only a tiny route stub ships"
+      ],
+      "cons": [
+        "Slightly more scaffolding than four standalone hooks",
+        "Concept look and layer readability are verified by eye in npm run dev, not by CI",
+        "Switching resets the scene; no time continuity between prototypes"
+      ],
+      "risks": [
+        "LabSignals may miss a signal a concept later wants (extend the snapshot; it is internal)",
+        "Route stub ships in production; size must stay within budget"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 2,
+        "ux": 4,
+        "reversibility": 5
+      },
+      "total": 4
+    }
+  ],
+  "dropped_options": [
+    "O1",
+    "O2",
+    "O3",
+    "O4"
+  ],
+  "chosen_option": "O7",
+  "decision_rationale": "O7 keeps O5's minimal wiring (highest fit) and adds O6's shared signal snapshot and budget, which directly serve the goal of comparing four concepts on identical input. It drops O6's dev-server e2e, which would need a second Playwright setup outside the repo's build-based e2e.",
+  "design": {
+    "overview": "A dev-only /lab page hosts four basic, non-enhanced prototypes of the brainstormed concepts behind a switcher. A thin route module redirects to / in production and lazily imports the lab only under import.meta.env.DEV. The host owns the frame loop: it mounts useAudioHubLayers and calls layersReader.update() once per frame (which also updates the hub), converts the useThreeScene delta from ms to seconds clamped to 1/30 once, fills one shared LabSignals (with a shared flash-rate cap), then calls the active prototype's update. Each prototype returns its own camera and may own its render order, mapped onto useThreeScene's SceneHandle. Dominant motion comes from sub/bass bands plus beat and bar phase; gated layers are accents. A small DEV readout on the lab page shows LabSignals bars (bass, bassline, kick, snare, hats, lead, section) so a quiet channel is visible as a signal fact. Concept specs (non-enhanced parts only): (1) Mercury Foundry: chrome icosphere, MeshPhysicalMaterial with onBeforeCompile displacement in a RoomEnvironment white studio; bass swells and grows needle spikes, beat/bar phase rotates the spike field; kick radial ripple plus scale punch; snare emissive seam lines; hats fresnel sparkle; lead tints an iridescent band; section crossfades palette. (2) Pin Wall: InstancedMesh steel pins (about 6k, about 2.5k on software) at an oblique camera, warm key and cold rim light; bass drives 2-3 travelling relief waves locked to tempo and barPhase; kick radial spring ring; snare horizontal scan sweep lighting tips; hats tip glints on top rows; lead coloured contour line; section retracts flat for a beat then raises a new pattern (ridge, spiral, tiles, rings). (3) Subterranean Cathedral: fullscreen-triangle SDF raymarch into a reduced-scale render target, then upscaled (own render()); camera travels one rib per beat; bass heaves walls and vault; barPhase slow twist; kick strobes ribs outward; snare orange fissures; hats cyan frost sparkle; lead stained-glass light-shaft hue; section swaps architecture variant (pillars, spires, arches) over about 1 s. (4) Tidepool Loom: half-float ping-pong 2D fluid (velocity, dye, height) at 256 grid and 20 Jacobi (128 and 8 on software) with value clamps; when detectFloatTargets reports no float or half-float color buffers, the lab shows a 'Tidepool Loom needs float render targets on this GPU' notice instead of the sim (no 8-bit encoding); bass drives a rotating gyre and tempo slosh; kick radial pressure ring; snare thin streaks; hats capillary ripples shown as glints; lead dye filament on a Lissajous path; section flips palette and flushes the pool. No theme uses space, galaxy, nebula or starfield.",
+    "components": [
+      {
+        "name": "labPage route",
+        "responsibility": "Registers /lab in requireAudioLayout; clientLoader redirects to / unless DEV; default export is always a function component that renders the DEV-only lazy LabPage in Suspense or returns null",
+        "location": "app/routes.ts, app/routes/labPage.tsx"
+      },
+      {
+        "name": "LabPage",
+        "responsibility": "Switcher (shared Button, aria-pressed), selected id and ?p=, LabSignals readout, float-target notice, renders keyed LabCanvas; root carries data-lab",
+        "location": "app/features/visualizers-lab/LabPage.tsx"
+      },
+      {
+        "name": "LabCanvas",
+        "responsibility": "useThreeScene host: mounts useAudioHubLayers, one layersReader.update() per frame, ms to clamped seconds, readLabSignals, maps LabInstance onto SceneHandle",
+        "location": "app/features/visualizers-lab/LabCanvas.tsx"
+      },
+      {
+        "name": "lab core",
+        "responsibility": "LabSignals and readLabSignals with flash cap, LabPrototype types, detectFloatTargets, pickLabBudget, prototypes registry, dispose-ledger test helper",
+        "location": "app/features/visualizers-lab/core/"
+      },
+      {
+        "name": "Mercury Foundry prototype",
+        "responsibility": "Concept 1 (design overview)",
+        "location": "app/features/visualizers-lab/mercury-foundry/"
+      },
+      {
+        "name": "Pin Wall prototype",
+        "responsibility": "Concept 2 (design overview)",
+        "location": "app/features/visualizers-lab/pin-wall/"
+      },
+      {
+        "name": "Subterranean Cathedral prototype",
+        "responsibility": "Concept 3 (design overview)",
+        "location": "app/features/visualizers-lab/cathedral/"
+      },
+      {
+        "name": "Tidepool Loom prototype",
+        "responsibility": "Concept 4 (design overview)",
+        "location": "app/features/visualizers-lab/tidepool-loom/"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "LabSignals",
+        "kind": "internal TS type + function",
+        "definition": "Mutable preallocated struct: sub, bass, bassline, kickStrength, kickAge, snareStrength, snareAge, hats, lead, leadHue, brightness, beatPhase, barPhase, tempo, locked, sectionCount, sectionAge, flashBudget. readLabSignals(hub, layers, rhythmState, dtSeconds, out): void, allocation-free, called after layersReader.update(). leadHue is derived from layers.brightness plus a slow hue walk; sectionAge is a timer reset when section.changeCount changes; kick and snare envelopes and section pulses pass through a shared flash cap (at most 3 global flashes per second, modelled on bass-ink/brightnessGovernor.ts) that prototypes must use for any scene-wide brightness change. Additive-only until S4 merges."
+      },
+      {
+        "id": "C2",
+        "name": "LabPrototype",
+        "kind": "internal TS interface",
+        "definition": "{ id, label, create(ctx: { scene, renderer, budget }): LabInstance }; LabInstance { camera: PerspectiveCamera; update(signals: LabSignals, dtSeconds: number): void; render?(): void; resize(width: number, height: number, pixelRatio: number): void; dispose(): void }. LabCanvas maps it onto useThreeScene's SceneHandle (camera, update, render, resize, dispose) and does the ms to clamped seconds conversion once. dispose frees every geometry, material, texture and render target the instance created. Additive-only until S4 merges."
+      },
+      {
+        "id": "C3",
+        "name": "lab budget",
+        "kind": "internal pure functions",
+        "definition": "detectFloatTargets(renderer): { halfFloat: boolean, float: boolean } from rendererContext plus getExtension checks; pickLabBudget({ isSoftware, halfFloat, float }) returns a base tier; each concept owns its own budget type and maps the tier to its numbers (render scale and steps, grid and Jacobi, pin count, sphere detail) inside its own folder, registered through prototypes.ts. isSoftwareRenderer and rendererContext are imported from ~/lib/three/renderBudget, not from bass-ink."
+      },
+      {
+        "id": "C4",
+        "name": "/lab route",
+        "kind": "route",
+        "definition": "Inside requireAudioLayout. In production clientLoader redirects to /; the module has no static import of app/features/visualizers-lab and its default export is always a component."
+      }
+    ],
+    "data": "None persisted. Selected prototype is component state outside the frame loop; per-frame values live in LabSignals and instance buffers.",
+    "ux": "Dev-only page: a compact row of four switcher buttons built from Button in ~/components/ui with design tokens (no raw button, no colour literals, per eslint.config.js), each with aria-pressed, over the full-size canvas, plus a small LabSignals readout. Optional ?p=<id> query selects the initial prototype. The page root carries data-lab=\"visualizer-lab\".",
+    "accessibility": "Switcher uses the shared Button with aria-pressed and visible focus. All prototypes share one flash cap: at most 3 global brightness flashes per second (AC9).",
+    "security_privacy": "No new data, network or storage. Lab code is excluded from production by the DEV guard.",
+    "observability": "Existing PerformanceStats can be shown on the lab page to compare frame cost per prototype.",
+    "rollout": "Merged to main as dev-only code; production gains only the /lab redirect stub. Promotion of a chosen concept is a separate later plan; unchosen prototypes are deleted then."
+  },
+  "test_strategy": {
+    "unit": "readLabSignals (envelopes, decay, leadHue derivation, sectionAge reset, flash cap at 3 per second, allocation-free reuse), detectFloatTargets with fake contexts, pickLabBudget tiers and each concept's tier mapping, each concept's mapSignals, Pin Wall height field and spring step, Tidepool clamp parameters, Cathedral section-variant selection. Each prototype: fakeThree create/update/render/resize/dispose with a dispose ledger asserting every created GPU object is disposed.",
+    "integration": "jsdom LabPage test: switching prototypes unmounts the previous LabCanvas (dispose called once per switch), one canvas present, ?p= honoured, Tidepool notice shown when float targets are absent. labPage route test uses vi.stubEnv('DEV', false) to cover the production redirect and the null render.",
+    "e2e": "e2e/lab.spec.ts against the build, reusing the file walker from e2e/dev-scope.spec.ts: /lab ends on /, and no file under build/client contains any of the four prototype labels or the data-lab value. While writing it, run the same grep once over the dev output as a positive control to prove the strings are findable. Existing suites stay green with no new visual baselines.",
+    "manual": "npm run dev with an EDM track from .debug-in. Per prototype, a checklist: bass motion visible on a steady bassline; kick hit; snare; hats; lead; one section change (use the readout to confirm each signal fired). Leave Tidepool Loom running 5 minutes. Exit criterion of S4: cycle all four prototypes 8 times with the console open and see no errors or too-many-contexts warnings (CI cannot see real context counts, as fakeThree replaces the renderer).",
+    "non_functional": "size-limit --json on main and on the branch, delta under 1 kB gzip per entry, both recorded in the PR; PerformanceStats near 60 fps per prototype on the owner's desktop GPU."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "Tidepool fluid sim blows up, saturates or looks muddy, or float targets are unavailable",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "dt clamped once in LabCanvas, value clamps, dye decay, per-layer dye channels; notice instead of the sim when detectFloatTargets reports none; 5-minute manual soak"
+    },
+    {
+      "id": "K2",
+      "description": "Raymarched Cathedral is too slow at full resolution or on laptops",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Render at reduced scale into a target and upscale; step cap from pickLabBudget"
+    },
+    {
+      "id": "K3",
+      "description": "Lab code leaks into the production bundle through a static import",
+      "likelihood": "low",
+      "impact": "medium",
+      "mitigation": "DEV-guarded lazy import only; e2e marker grep over build/client; npm run size comparison"
+    },
+    {
+      "id": "K4",
+      "description": "Shader-heavy prototypes push coverage under 95%",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Keep logic in pure modules, GLSL as string constants, thin hooks; dispose-ledger tests per prototype"
+    },
+    {
+      "id": "K5",
+      "description": "Pin Wall reads like the existing cubes grid",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Oblique camera, thin steel pins, relief rather than bars; it is a prototype, so the owner judges"
+    },
+    {
+      "id": "K6",
+      "description": "A concept is judged on dead gated layers rather than its look",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Dominant motion from ungated bands and phases (D12); LabSignals readout and per-AC checklist"
+    },
+    {
+      "id": "K7",
+      "description": "Coverage and release cost is spent on code that is mostly deleted after the comparison",
+      "likelihood": "high",
+      "impact": "low",
+      "mitigation": "Accepted by D9/D11; keep prototypes small and logic in pure modules so promotion reuses most tests"
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Lab shell, shared contracts and Mercury Foundry",
+      "objective": "Route stub with production redirect, LabPage switcher (shared Button) and LabSignals readout, keyed LabCanvas host mapping LabInstance onto SceneHandle with one layersReader.update() and one clamped dt per frame, LabSignals reader with shared flash cap, detectFloatTargets and pickLabBudget, dispose-ledger helper, e2e/lab.spec.ts with string markers and a positive control, size-limit before/after evidence, and the Mercury Foundry prototype as the first concept.",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC7",
+        "AC8",
+        "AC9"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C3",
+        "C4"
+      ],
+      "risk": "R1",
+      "size": "L",
+      "draft_paths": [
+        "app/routes.ts",
+        "app/routes/labPage.tsx",
+        "app/features/visualizers-lab/LabPage.tsx",
+        "app/features/visualizers-lab/LabCanvas.tsx",
+        "app/features/visualizers-lab/core/",
+        "app/features/visualizers-lab/mercury-foundry/",
+        "e2e/lab.spec.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Pin Wall prototype",
+      "objective": "Add the Pin Wall concept: instanced pins, pure relief field and spring step, layer channels and section pattern swap, registered in the lab.",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC6",
+        "AC8"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers-lab/pin-wall/",
+        "app/features/visualizers-lab/core/prototypes.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Subterranean Cathedral prototype",
+      "objective": "Add the raymarched Cathedral concept: fullscreen SDF shader at reduced render scale, tempo-locked travel, layer channels with flash-safe strobe, section architecture swap, registered in the lab.",
+      "depends_on": [
+        "S2"
+      ],
+      "acceptance_refs": [
+        "AC4",
+        "AC8"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers-lab/cathedral/",
+        "app/features/visualizers-lab/core/prototypes.ts"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Tidepool Loom prototype",
+      "objective": "Add the Tidepool Loom concept: half-float ping-pong fluid with clamps, float-target notice fallback, layer forces, palette flip on section change, registered in the lab; 5-minute stability soak; then the lab exit check: cycle all four prototypes 8 times in npm run dev with no console errors or context warnings.",
+      "depends_on": [
+        "S3"
+      ],
+      "acceptance_refs": [
+        "AC5",
+        "AC8"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "L",
+      "draft_paths": [
+        "app/features/visualizers-lab/tidepool-loom/",
+        "app/features/visualizers-lab/core/prototypes.ts"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "After viewing, which prototypes are promoted to full visualizers (with enhanced looks, cards and baselines), and which are deleted?",
+      "owner": "app owner",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 1,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "high",
+        "area": "design",
+        "finding": "C2 (LabPrototype.create(ctx {scene, camera, renderer, budget}) / LabInstance {update, resize, dispose}) does not match useThreeScene (app/hooks/useThreeScene.ts). The hook's SceneContext has no camera: the setup must RETURN a PerspectiveCamera in the SceneHandle, and a scene that needs its own pass order must supply handle.render. Cathedral (reduced-scale target then upscale, S3) and Tidepool (multi-pass ping-pong, S4) need to own render order and a render target, but C2 has no render() or camera hand-back. update() also receives milliseconds (delta/1000 is done in each existing scene, e.g. useTrioColorWaveScene.ts:268) while the plan talks in seconds (dt clamp 1/30), and resize() gets CSS pixels, not drawing-buffer size. C2 is frozen in S1 against Mercury only, the simplest consumer (standard material, plain renderer.render), so S3 and S4 will have to amend the frozen contract.",
+        "suggestion": "Before S1 closes, widen C2 to LabInstance { camera, update(signals, dtSeconds), render?(), resize(w, h, pixelRatio), dispose() }, and have LabCanvas map it onto SceneHandle (camera, update, render, resize, dispose). Convert ms to clamped seconds once in LabCanvas, not per prototype.",
+        "resolution": "Changed C2: LabInstance returns its camera, takes dtSeconds, has optional render() and resize(w, h, pixelRatio); LabCanvas maps it onto SceneHandle and converts and clamps dt once."
+      },
+      {
+        "id": "F2",
+        "severity": "medium",
+        "area": "design",
+        "finding": "The host loop is specified as 'hub.update() once per frame, then readLabSignals' (O7 approach, LabCanvas component, C1). Layer values (bassline, kick, snare, hats, lead, dominant) only advance when AudioHubLayersReader.update() is called (app/features/audio/hub/layers/types.ts:61-65, layerReader.ts:159-161); that call updates the hub itself, and hub.update(now) is idempotent for the same time (audioHub.ts:154-176). A host that follows the plan literally and calls only hub.update() leaves every layer at 0 or stale, so all four prototypes would look unreactive on the layer channels. C1 also lists leadHue, which no hub or layer field supplies, and sectionAge, which has to be derived from section.changeCount.",
+        "suggestion": "State in C1 and LabCanvas that the single per-frame call is layersReader.update() (it covers hub.update), and that LabCanvas mounts useAudioHubLayers. Define leadHue as a derivation (for example from layers.brightness plus a slow hue walk) and sectionAge as a timer reset on changeCount change, with a unit test for each.",
+        "resolution": "Changed C1 and design: LabCanvas mounts useAudioHubLayers and calls layersReader.update() once per frame (covers hub.update); leadHue and sectionAge are defined derivations with unit tests."
+      },
+      {
+        "id": "F3",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "AC3 and the e2e grep key on 'LAB_PROTOTYPE_MARKER exported from LabPage'. The minifier mangles an exported identifier, so only the string VALUE survives in the build, and an exported constant nothing uses is tree-shaken out. Everything the spec checks can stay green while the lab leaks (a vacuous pass). The existing precedent, e2e/dev-scope.spec.ts:11, greps real runtime strings ('av.dev.scope', 'Visualizer probes'), not identifiers. The spec reading build/client is feasible (dev-scope.spec.ts does it), and no existing spec walks all routes or checks every route for a canvas: e2e/visualizers.ts derives routes from VISUALIZATIONS, so /lab is not picked up by deep-links or visual specs.",
+        "suggestion": "Make the marker a string the lab renders (for example a data-lab attribute plus the prototype labels 'Mercury Foundry', 'Tidepool Loom', 'Pin Wall', 'Subterranean Cathedral'), and grep for several of them. Copy the file filter and walker from dev-scope.spec.ts. Add a one-off positive control (grep the .react-router or dev output) when writing the spec to prove the marker is findable.",
+        "resolution": "AC3 and e2e now grep rendered strings (four prototype labels and the data-lab value) with dev-scope.spec.ts's walker, plus a one-off positive control."
+      },
+      {
+        "id": "F4",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "The AC3 and success-metric claim 'npm run size shows growth no larger than the route stub (well under 1 kB gzip)' is not observable. .size-limit.json holds only absolute limits (entry 133 kB, total 410 kB, CSS 8.75 kB) and prints totals against them, with no delta. The brief lists current sizes as unknown. The route stub also adds to the manifest-*.js chunk, which counts in the 'Entry JS' budget, not only to 'Total JS'.",
+        "suggestion": "In S1, record main's numbers (size-limit --json) before and after, put both in the PR description, and make AC3 'delta under 1 kB gzip on each of the three entries' with that evidence.",
+        "resolution": "AC3 and metrics now use size-limit --json before and after with a per-entry delta under 1 kB gzip recorded in the PR."
+      },
+      {
+        "id": "F5",
+        "severity": "medium",
+        "area": "design",
+        "finding": "The switcher is specified as '4 aria-pressed buttons / real buttons'. eslint.config.js:44 bans a raw <button> in app/**/*.tsx (use Button from ~/components/ui) and bans color literals in className (:72-77). UI_GUARD_EXEMPT (:81) exempts only app/features/dev-scope/**, not the lab. S1 would fail `npm run lint` on the first pass. Also, O7 says to reuse the software detection from 'bass-ink/renderBudget.ts', but that file only re-exports isSoftwareRenderer from ~/lib/three/renderBudget, so a lab-to-bass-ink import would create a needless cross-feature dependency.",
+        "suggestion": "Build the switcher from Button in ~/components/ui with design tokens (check that Button forwards aria-pressed). Import isSoftwareRenderer and rendererContext from ~/lib/three/renderBudget directly.",
+        "resolution": "Switcher uses Button from ~/components/ui with design tokens; software detection imported from ~/lib/three/renderBudget."
+      },
+      {
+        "id": "F6",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "Photosensitivity safety is specified only for the Cathedral kick strobe ('no full-frame white flashes above 3 Hz'). Other prototypes have the same hazards with no rule: Tidepool section flush and palette flip plus kick shockwave, Pin Wall snare scan sweeping all tips plus a retract, Mercury kick scale punch, snare seams and hats sparkle, Cathedral snare fissures. The repo already has the rule and implementation for this: bass-ink/brightnessGovernor.ts ('no more than maxPerSecond global flashes'). Unit tests are listed for the Cathedral strobe only. The lab runs on real EDM at 128 BPM and above for the owner, and promotion later inherits whatever is built.",
+        "suggestion": "Put one cap in the shared layer: limit kick/snare envelopes in readLabSignals (or reuse the existing governor) so no prototype can exceed the flash rate, plus one unit test on that. Name the same limit as an AC.",
+        "resolution": "Added AC9 and a shared flash cap (3 per second) in readLabSignals that every prototype uses, with a unit test."
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "design",
+        "finding": "The Tidepool low-tier fallback is not implementable as written. pickLabBudget takes {isSoftware, floatRT} (C3), but nothing in the repo or the plan detects float render-target support: app/lib/three/renderBudget.ts has only isSoftwareRenderer and rendererContext, and no component owns an EXT_color_buffer_float or half-float probe. K1 offers an 'UnsignedByte low-tier fallback', but the sim stores signed velocity and height, which an 8-bit unsigned target cannot hold without an encode/decode step the plan never mentions. The design text also contradicts itself (half-float at 256 grid, then '128 and 8 on software or without float targets', which still assumes a float target). Hidden-tab frame gaps (rAF pause, then a huge delta) are clamped only for Tidepool, while Pin Wall springs and the signal envelopes are not.",
+        "suggestion": "Add a pure detectFloatTargets(renderer) (rendererContext plus getExtension checks) with a unit test. Decide the no-float behaviour: either show a 'needs float targets' notice in the lab for Tidepool, or specify the encoding. Clamp dt once in LabCanvas (see F1) so every prototype is protected.",
+        "resolution": "Added detectFloatTargets to C3 with a unit test; no-float behaviour is a Tidepool notice, no 8-bit encoding; dt clamp moved to LabCanvas for all prototypes."
+      },
+      {
+        "id": "F8",
+        "severity": "medium",
+        "area": "delivery",
+        "finding": "Contracts are frozen before their dependents exist. S1 freezes C1, C2 and C3 on one consumer (Mercury). C3 names all four concepts' budget fields (cathedral {renderScale, steps}, tidepool {grid, jacobi}, pinWall {pins}, mercury {detail}) and C1 fixes the signal set before S2-S4 are designed, so each later slice will amend 'frozen' shared files. S2, S3 and S4 all list app/features/visualizers-lab/core/prototypes.ts as a draft path (and implicitly C3), so any parallel run would conflict. S1 is also the largest slice by content (route, host, three contracts, helper, e2e, size evidence, one prototype) yet is sized M. AC2's 'one live context' is only proven under fakeThree (app/test/fakeThree.ts replaces WebGLRenderer), so the dispose-ledger tests check the plan's own calls, not real context count.",
+        "suggestion": "State that C1 to C3 are additive-only until S4 merges and let each concept slice own its budget type, registered through prototypes.ts. Run S2 to S4 serially, or give each a separate registry line. Make 'cycle all four 8 times in npm run dev with the console open' an explicit exit criterion of the last slice, since CI cannot see context leaks.",
+        "resolution": "C1-C3 are additive-only until S4 merges; each concept owns its budget type; S2, S3, S4 run serially; S1 resized to L; 8-cycle console check is S4's exit criterion."
+      },
+      {
+        "id": "F9",
+        "severity": "medium",
+        "area": "problem",
+        "finding": "The goal is a fair visual comparison on real EDM, but AC4-AC7 are verified only by eye, with no procedure and nothing to separate 'the prototype is weak' from 'the signal was gated off'. Hub layers are salience-gated and read 0 until a layer clearly stands out from its own history (layers/types.ts:13-23); lead is a heuristic that 'must never drive a primary pulse' (:25-26). Success metric 1 wants bassline/bass/tempo as the dominant motion, but a steady sustained bassline can read near 0 on the gated bassline layer. The owner could reject a concept because of the gate, not the look.",
+        "suggestion": "Drive the dominant motion from sub/bass bands plus beatPhase and barPhase (C1 already carries them) and use the gated layers as accents. Add a small DEV-only readout of LabSignals (bars for bassline, kick, snare, hats, lead, section) on the lab page, plus a short manual checklist per AC, so a quiet channel is visible as a signal fact.",
+        "resolution": "D12: dominant motion from ungated bands and phases, gated layers as accents; added a LabSignals readout and a per-AC manual checklist."
+      },
+      {
+        "id": "F10",
+        "severity": "low",
+        "area": "assumption",
+        "finding": "Two unexamined consequences of D9 and D10. (1) Merging throwaway code to main means each prototype must reach the 95% coverage gate and the PR ships as app/** (a 'docs', 'test' or 'ci' title is rejected by the version check, AGENTS.md 'Versioning and releases'), so it is a feat/minor bump and a production deploy that carries the route stub. The L-sized coverage work goes into code that is mostly deleted afterwards. (2) The labPage unit test of the clientLoader redirect: vitest runs with import.meta.env.DEV true, so the production branch is unreachable unless the test stubs it (vi.stubEnv('DEV', false)). The O5 wording 'default export is const Lab = ... : null' would also put a null default export on the route in production.",
+        "suggestion": "Say plainly in the plan that D9 accepts the coverage and version cost, and name the PR type feat. Specify vi.stubEnv in the route test, and keep the route default export a function component that returns the lazy element or null, never a null value.",
+        "resolution": "D11 records the accepted coverage and feat-version cost; route test uses vi.stubEnv; default export is always a component."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "c6dd3e556b240ae69d18597e1f309b0164199f8de89d28fbc826d919002f8831",
+    "cards": {
+      "O5": "d7d43ef34a2012cd8665fae6045bb8115525f1ff9a4a227b544b2e673f316950",
+      "O6": "43d02763139794515e769ebd94bb23f81d33b6f983e181c9afc270bfcf964ae9"
+    },
+    "critic_sha256": "eb578000d9ef93e8d01ce6b77687a09f1db60b152bfb6197d8901929f27c40ee",
+    "critic_basis": {
+      "chosen_option": "O7",
+      "risk": "R1",
+      "contracts_sha256": "2141cd483562d491",
+      "acs_sha256": "28fea95e5cb2adb7"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "405bcc71ee99d789",
+      "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+      "risk": "R1",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "LabSignals",
+          "kind": "internal TS type + function",
+          "definition": "Mutable preallocated struct: sub, bass, bassline, kickStrength, kickAge, snareStrength, snareAge, hats, lead, leadHue, brightness, beatPhase, barPhase, tempo, locked, sectionCount, sectionAge, flashBudget. readLabSignals(hub, layers, rhythmState, dtSeconds, out): void, allocation-free, called after layersReader.update(). leadHue is derived from layers.brightness plus a slow hue walk; sectionAge is a timer reset when section.changeCount changes; kick and snare envelopes and section pulses pass through a shared flash cap (at most 3 global flashes per second, modelled on bass-ink/brightnessGovernor.ts) that prototypes must use for any scene-wide brightness change. Additive-only until S4 merges."
+        },
+        {
+          "id": "C2",
+          "name": "LabPrototype",
+          "kind": "internal TS interface",
+          "definition": "{ id, label, create(ctx: { scene, renderer, budget }): LabInstance }; LabInstance { camera: PerspectiveCamera; update(signals: LabSignals, dtSeconds: number): void; render?(): void; resize(width: number, height: number, pixelRatio: number): void; dispose(): void }. LabCanvas maps it onto useThreeScene's SceneHandle (camera, update, render, resize, dispose) and does the ms to clamped seconds conversion once. dispose frees every geometry, material, texture and render target the instance created. Additive-only until S4 merges."
+        },
+        {
+          "id": "C3",
+          "name": "lab budget",
+          "kind": "internal pure functions",
+          "definition": "detectFloatTargets(renderer): { halfFloat: boolean, float: boolean } from rendererContext plus getExtension checks; pickLabBudget({ isSoftware, halfFloat, float }) returns a base tier; each concept owns its own budget type and maps the tier to its numbers (render scale and steps, grid and Jacobi, pin count, sphere detail) inside its own folder, registered through prototypes.ts. isSoftwareRenderer and rendererContext are imported from ~/lib/three/renderBudget, not from bass-ink."
+        },
+        {
+          "id": "C4",
+          "name": "/lab route",
+          "kind": "route",
+          "definition": "Inside requireAudioLayout. In production clientLoader redirects to /; the module has no static import of app/features/visualizers-lab and its default export is always a component."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Lab shell, shared contracts and Mercury Foundry: Route stub with production redirect, LabPage switcher (shared Button) and LabSignals readout, keyed LabCanvas host mapping LabInstance onto SceneHandle with one layersReader.update() and one clamped dt per frame, LabSignals reader with shared flash cap, detectFloatTargets and pickLabBudget, dispose-ledger helper, e2e/lab.spec.ts with string markers and a positive control, size-limit before/after evidence, and the Mercury Foundry prototype as the first concept.",
+          "dependencies": [],
+          "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/routes.ts",
+            "app/routes/labPage.tsx",
+            "app/features/visualizers-lab/LabPage.tsx",
+            "app/features/visualizers-lab/LabCanvas.tsx",
+            "app/features/visualizers-lab/core/",
+            "app/features/visualizers-lab/mercury-foundry/",
+            "e2e/lab.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 LabSignals (internal TS type + function): Mutable preallocated struct: sub, bass, bassline, kickStrength, kickAge, snareStrength, snareAge, hats, lead, leadHue, brightness, beatPhase, barPhase, tempo, locked, sectionCount, sectionAge, flashBudget. readLabSignals(hub, layers, rhythmState, dtSeconds, out): void, allocation-free, called after layersReader.update(). leadHue is derived from layers.brightness plus a slow hue walk; sectionAge is a timer reset when section.changeCount changes; kick and snare envelopes and section pulses pass through a shared flash cap (at most 3 global flashes per second, modelled on bass-ink/brightnessGovernor.ts) that prototypes must use for any scene-wide brightness change. Additive-only until S4 merges.",
+            "C2 LabPrototype (internal TS interface): { id, label, create(ctx: { scene, renderer, budget }): LabInstance }; LabInstance { camera: PerspectiveCamera; update(signals: LabSignals, dtSeconds: number): void; render?(): void; resize(width: number, height: number, pixelRatio: number): void; dispose(): void }. LabCanvas maps it onto useThreeScene's SceneHandle (camera, update, render, resize, dispose) and does the ms to clamped seconds conversion once. dispose frees every geometry, material, texture and render target the instance created. Additive-only until S4 merges.",
+            "C3 lab budget (internal pure functions): detectFloatTargets(renderer): { halfFloat: boolean, float: boolean } from rendererContext plus getExtension checks; pickLabBudget({ isSoftware, halfFloat, float }) returns a base tier; each concept owns its own budget type and maps the tier to its numbers (render scale and steps, grid and Jacobi, pin count, sphere detail) inside its own folder, registered through prototypes.ts. isSoftwareRenderer and rendererContext are imported from ~/lib/three/renderBudget, not from bass-ink.",
+            "C4 /lab route (route): Inside requireAudioLayout. In production clientLoader redirects to /; the module has no static import of app/features/visualizers-lab and its default export is always a component."
+          ],
+          "acceptance": [
+            "AC1: Given npm run dev is running and an audio source is chosen, when the owner opens the lab route, then a lab page shows a switcher for the four prototypes and renders the selected one in exactly one canvas",
+            "AC2: Given the lab is open, when the owner switches between prototypes repeatedly, then only one WebGL context is live at a time, the previous scene's resources are disposed, and the console shows no errors or too-many-contexts warnings",
+            "AC3: Given a production build (npm run build), when the lab route is requested, or build/client is searched for the lab's rendered strings, then the route ends on /, none of the strings Mercury Foundry, Tidepool Loom, Pin Wall, Subterranean Cathedral or the data-lab attribute value appear in build/client, and size-limit --json before (main) and after shows a delta under 1 kB gzip on each of Entry JS, Total JS and CSS, recorded in the PR description",
+            "AC7: Given the Mercury Foundry prototype and an EDM track, when music plays, then the bassline swells the blob and grows spikes, kick sends a surface ripple, snare flashes seams, hats sparkle, lead tints a colour band, and a section change crossfades the palette",
+            "AC8: Given the branch is complete, when CI runs, then format, lint, typecheck, 95% coverage, build, size, Lighthouse and e2e pass with no new visual baselines needed",
+            "AC9: Given any prototype is running on a 128+ BPM track, when kicks, snares, section changes and palette flips occur, then no prototype produces more than 3 global brightness flashes per second, enforced by one shared cap in the lab signal layer and covered by a unit test"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "Pin Wall prototype: Add the Pin Wall concept: instanced pins, pure relief field and spring step, layer channels and section pattern swap, registered in the lab.",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers-lab/pin-wall/",
+            "app/features/visualizers-lab/core/prototypes.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 LabSignals (internal TS type + function): Mutable preallocated struct: sub, bass, bassline, kickStrength, kickAge, snareStrength, snareAge, hats, lead, leadHue, brightness, beatPhase, barPhase, tempo, locked, sectionCount, sectionAge, flashBudget. readLabSignals(hub, layers, rhythmState, dtSeconds, out): void, allocation-free, called after layersReader.update(). leadHue is derived from layers.brightness plus a slow hue walk; sectionAge is a timer reset when section.changeCount changes; kick and snare envelopes and section pulses pass through a shared flash cap (at most 3 global flashes per second, modelled on bass-ink/brightnessGovernor.ts) that prototypes must use for any scene-wide brightness change. Additive-only until S4 merges.",
+            "C2 LabPrototype (internal TS interface): { id, label, create(ctx: { scene, renderer, budget }): LabInstance }; LabInstance { camera: PerspectiveCamera; update(signals: LabSignals, dtSeconds: number): void; render?(): void; resize(width: number, height: number, pixelRatio: number): void; dispose(): void }. LabCanvas maps it onto useThreeScene's SceneHandle (camera, update, render, resize, dispose) and does the ms to clamped seconds conversion once. dispose frees every geometry, material, texture and render target the instance created. Additive-only until S4 merges.",
+            "C3 lab budget (internal pure functions): detectFloatTargets(renderer): { halfFloat: boolean, float: boolean } from rendererContext plus getExtension checks; pickLabBudget({ isSoftware, halfFloat, float }) returns a base tier; each concept owns its own budget type and maps the tier to its numbers (render scale and steps, grid and Jacobi, pin count, sphere detail) inside its own folder, registered through prototypes.ts. isSoftwareRenderer and rendererContext are imported from ~/lib/three/renderBudget, not from bass-ink."
+          ],
+          "acceptance": [
+            "AC6: Given the Pin Wall prototype and an EDM track, when music plays, then the bassline drives a slow travelling relief on tempo, kick pushes a radial ring, snare sweeps a scan line, hats glint pin tips, lead draws a coloured contour, and a section change retracts the wall and raises a new pattern",
+            "AC8: Given the branch is complete, when CI runs, then format, lint, typecheck, 95% coverage, build, size, Lighthouse and e2e pass with no new visual baselines needed"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Subterranean Cathedral prototype: Add the raymarched Cathedral concept: fullscreen SDF shader at reduced render scale, tempo-locked travel, layer channels with flash-safe strobe, section architecture swap, registered in the lab.",
+          "dependencies": [
+            "S2"
+          ],
+          "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers-lab/cathedral/",
+            "app/features/visualizers-lab/core/prototypes.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 LabSignals (internal TS type + function): Mutable preallocated struct: sub, bass, bassline, kickStrength, kickAge, snareStrength, snareAge, hats, lead, leadHue, brightness, beatPhase, barPhase, tempo, locked, sectionCount, sectionAge, flashBudget. readLabSignals(hub, layers, rhythmState, dtSeconds, out): void, allocation-free, called after layersReader.update(). leadHue is derived from layers.brightness plus a slow hue walk; sectionAge is a timer reset when section.changeCount changes; kick and snare envelopes and section pulses pass through a shared flash cap (at most 3 global flashes per second, modelled on bass-ink/brightnessGovernor.ts) that prototypes must use for any scene-wide brightness change. Additive-only until S4 merges.",
+            "C2 LabPrototype (internal TS interface): { id, label, create(ctx: { scene, renderer, budget }): LabInstance }; LabInstance { camera: PerspectiveCamera; update(signals: LabSignals, dtSeconds: number): void; render?(): void; resize(width: number, height: number, pixelRatio: number): void; dispose(): void }. LabCanvas maps it onto useThreeScene's SceneHandle (camera, update, render, resize, dispose) and does the ms to clamped seconds conversion once. dispose frees every geometry, material, texture and render target the instance created. Additive-only until S4 merges.",
+            "C3 lab budget (internal pure functions): detectFloatTargets(renderer): { halfFloat: boolean, float: boolean } from rendererContext plus getExtension checks; pickLabBudget({ isSoftware, halfFloat, float }) returns a base tier; each concept owns its own budget type and maps the tier to its numbers (render scale and steps, grid and Jacobi, pin count, sphere detail) inside its own folder, registered through prototypes.ts. isSoftwareRenderer and rendererContext are imported from ~/lib/three/renderBudget, not from bass-ink."
+          ],
+          "acceptance": [
+            "AC4: Given the Subterranean Cathedral prototype and an EDM track, when music plays with the beat tracker locked, then the camera travels one rib per beat, the bassline heaves the walls, kick strobes the ribs, snare lights fissures, hats sparkle, lead tints light shafts, and a section change swaps the architecture variant",
+            "AC8: Given the branch is complete, when CI runs, then format, lint, typecheck, 95% coverage, build, size, Lighthouse and e2e pass with no new visual baselines needed"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Tidepool Loom prototype: Add the Tidepool Loom concept: half-float ping-pong fluid with clamps, float-target notice fallback, layer forces, palette flip on section change, registered in the lab; 5-minute stability soak; then the lab exit check: cycle all four prototypes 8 times in npm run dev with no console errors or context warnings.",
+          "dependencies": [
+            "S3"
+          ],
+          "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers-lab/tidepool-loom/",
+            "app/features/visualizers-lab/core/prototypes.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 LabSignals (internal TS type + function): Mutable preallocated struct: sub, bass, bassline, kickStrength, kickAge, snareStrength, snareAge, hats, lead, leadHue, brightness, beatPhase, barPhase, tempo, locked, sectionCount, sectionAge, flashBudget. readLabSignals(hub, layers, rhythmState, dtSeconds, out): void, allocation-free, called after layersReader.update(). leadHue is derived from layers.brightness plus a slow hue walk; sectionAge is a timer reset when section.changeCount changes; kick and snare envelopes and section pulses pass through a shared flash cap (at most 3 global flashes per second, modelled on bass-ink/brightnessGovernor.ts) that prototypes must use for any scene-wide brightness change. Additive-only until S4 merges.",
+            "C2 LabPrototype (internal TS interface): { id, label, create(ctx: { scene, renderer, budget }): LabInstance }; LabInstance { camera: PerspectiveCamera; update(signals: LabSignals, dtSeconds: number): void; render?(): void; resize(width: number, height: number, pixelRatio: number): void; dispose(): void }. LabCanvas maps it onto useThreeScene's SceneHandle (camera, update, render, resize, dispose) and does the ms to clamped seconds conversion once. dispose frees every geometry, material, texture and render target the instance created. Additive-only until S4 merges.",
+            "C3 lab budget (internal pure functions): detectFloatTargets(renderer): { halfFloat: boolean, float: boolean } from rendererContext plus getExtension checks; pickLabBudget({ isSoftware, halfFloat, float }) returns a base tier; each concept owns its own budget type and maps the tier to its numbers (render scale and steps, grid and Jacobi, pin count, sphere detail) inside its own folder, registered through prototypes.ts. isSoftwareRenderer and rendererContext are imported from ~/lib/three/renderBudget, not from bass-ink."
+          ],
+          "acceptance": [
+            "AC5: Given the Tidepool Loom prototype and an EDM track, when music plays, then the bassline sloshes a large swirling current, kick sends a shockwave ring, snare injects crack streaks, hats add glints, lead draws a dye filament, and a section change flips the palette, with no simulation blow-up over a 5-minute run",
+            "AC8: Given the branch is complete, when CI runs, then format, lint, typecheck, 95% coverage, build, size, Lighthouse and e2e pass with no new visual baselines needed"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 3,
+    "lane_changes": [
+      "Scope pivot after option review: user asked to prototype all four concepts (options O1-O4) in a dev-only lab instead of choosing one"
+    ]
+  }
+}

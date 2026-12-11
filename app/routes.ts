@@ -8,5 +8,7 @@ export default [
     route("/trio-color-wave", "routes/trioColorWavePage.tsx"),
     route("/dancing-character", "routes/dancingCharacterPage.tsx"),
     route("/bass-ink", "routes/bassInkPage.tsx"),
+    // DEV only: the visualizer concept lab; production redirects it to /.
+    route("/lab", "routes/labPage.tsx"),
   ]),
 ] satisfies RouteConfig;
