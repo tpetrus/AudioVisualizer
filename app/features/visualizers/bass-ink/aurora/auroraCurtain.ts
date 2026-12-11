@@ -40,6 +40,7 @@ export class AuroraCurtain implements AuroraCurtainApi {
             uHeight: { value: 0 },
             uRipple: { value: 0 },
             uSway: { value: 0 },
+            uDrift: { value: 0 },
             uHueShift: { value: 0 },
             uTintMix: { value: 1 },
             uParallax: { value: 0 },
@@ -78,6 +79,7 @@ export class AuroraCurtain implements AuroraCurtainApi {
         uniforms.uHeight.value = finiteOr(u.height, 0);
         uniforms.uRipple.value = finiteOr(u.ripple, 0);
         uniforms.uSway.value = finiteOr(u.sway, 0);
+        uniforms.uDrift.value = finiteOr(u.drift, 0);
         uniforms.uHueShift.value = finiteOr(u.hueShift, 0);
         uniforms.uParallax.value = finiteOr(u.parallax, 0);
         const tintMix = finiteOr(u.tintMix, 1);

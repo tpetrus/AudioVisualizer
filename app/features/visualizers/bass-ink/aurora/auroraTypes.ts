@@ -1,9 +1,10 @@
 import type { Object3D } from 'three';
 
-// Contracts C1 and C2 of docs/plans/bass-ink-aurora/contracts.md. Frozen by the orchestrator: a change is an
-// escalation. The aurora is a slow curtain of light behind the bass-ink cloud. It shows most in calm passages and
-// recedes when the drums come in, so the ink owns the busy parts (revisions D12, D12b). It never follows the bass, the
-// gate or the onsets, and the drums reach it only as the percussive balance averaged over seconds, so no beat flashes it.
+// The input contract was reopened on purpose for the song's energy and tempo (plan bass-ink-energy, D11): the aurora
+// keeps going with the music's overall energy, faster and brighter when the song is faster and more intense, and holds a
+// slow, dim drift in quiet passages and gaps. It still has no bass, gate or onset field, and the drums reach it only as
+// the percussive balance averaged over seconds, so no beat flashes it. It shows most in calm passages' tints and
+// recedes in height when the drums come in; brightness follows the energy, not the calm.
 
 // What the scene reads each frame and hands to mapAurora (auroraMapping.ts). There is deliberately no bass, gate or
 // onset field: steady bass must not move the aurora, and a beat must never flash it.
@@ -31,12 +32,18 @@ export interface AuroraInput {
     // Revision D12b: the kick and snare onset counters fire on pad and melody attacks too, so a beatless track read as
     // busier than a drum loop; the percussive balance separates them.
     percussive: number;
+    // 0..1: the song's overall energy from the absolute mid and high levels (stepAuroraDrive in auroraDrive.ts), 0 in
+    // silence and gaps. Raises the intensity and the drift speed.
+    energy: number;
+    // 0..1: the tempo mapped over the configured BPM range, held while the tracker is not confident, 0.5 until known.
+    // Speeds the drift up and slows it down by a modest factor.
+    tempoRate: number;
 }
 
 // What mapAurora writes in place each frame and AuroraCurtain.update reads. Every field is finite and in its range.
 export interface AuroraUniforms {
-    // 0..1 overall brightness before the shader's luminance cap. Mostly set by calm (high in a calm passage, down to a
-    // dim floor while the drums are busy), with the mid and high energy breathing on top; slewed so it never steps.
+    // 0..1 overall brightness before the shader's luminance cap. Set by the song's energy (dim but not off at 0, bright
+    // when loud), whatever the drums do; the section dip is the only other term, so it never steps.
     intensity: number;
     // 0..1 how calm the music is: 1 with no drum movement, 0 at a busy groove. Also what raises vividness and reach.
     calm: number;
@@ -60,6 +67,10 @@ export interface AuroraUniforms {
     // parallax times a whole number of its pattern periods (far layers fewer, near layers more), so a full turn of the
     // camera is seamless and nearer layers sweep past faster than far ones.
     parallax: number;
+    // 0..1 phase (cycles, wraps at 1) of the curtain's flow along itself, integrated in mapAurora at a rate that rises
+    // with the energy and the tempo and never reaches 0 (held still only under reducedMotion). The shader moves the
+    // pattern by whole periods per cycle, so the wrap is seamless.
+    drift: number;
 }
 
 // The three looks of the curtain. 'software' is the cheapest (one layer, no ray octave) for the CPU rasterizer;

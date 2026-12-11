@@ -23,6 +23,7 @@ const rest: AuroraUniforms = {
     hueShift: 0.01,
     tintMix: 1,
     parallax: 0.4,
+    drift: 0.3,
 };
 
 function make(): { curtain: AuroraCurtain; material: THREE.ShaderMaterial; u: Record<string, THREE.IUniform> } {
@@ -124,6 +125,7 @@ describe('AuroraCurtain.update', () => {
         expect(u.uHueShift.value).toBe(0.01);
         expect(u.uTintMix.value).toBe(1);
         expect(u.uParallax.value).toBe(0.4);
+        expect(u.uDrift.value).toBe(0.3);
     });
 
     it('replaces non-finite values with safe ones', () => {
@@ -135,11 +137,12 @@ describe('AuroraCurtain.update', () => {
             height: Infinity,
             ripple: NaN,
             sway: NaN,
+            drift: NaN,
             hueShift: NaN,
             tintMix: NaN,
             parallax: NaN,
         });
-        for (const name of ['uIntensity', 'uHeight', 'uRipple', 'uSway', 'uHueShift', 'uParallax']) {
+        for (const name of ['uIntensity', 'uHeight', 'uRipple', 'uSway', 'uDrift', 'uHueShift', 'uParallax']) {
             expect(u[name].value).toBe(0);
         }
         expect(u.uTintMix.value).toBe(1);

@@ -298,7 +298,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(43);
+    const out = new Float32Array(46);
     probeRead()(out);
     return out;
 }
@@ -1677,6 +1677,9 @@ describe('useBassInkScene', () => {
                     'auroraCalm',
                     'rawSwell',
                     'swellBump',
+                    'songEnergy',
+                    'tempoRate',
+                    'drift',
                 ],
                 expect.any(Function),
             );
@@ -2109,26 +2112,30 @@ describe('useBassInkScene', () => {
             expect(scene.children).toContain(currentCore().object);
         });
 
-        it('breathes with raised mids and highs, and ignores raised bass bands', () => {
-            const quiet = mountScene({ analyser: running() });
-            for (let i = 0; i < 60; i++) quiet.frame();
-            const rest = uniformsOf(quiet.camera).uIntensity.value as number;
-            quiet.hub.setBands(bandsWith({ sub: 1, kick: 1, bass: 1 }));
-            for (let i = 0; i < 120; i++) quiet.frame();
-            const withBass = uniformsOf(quiet.camera).uIntensity.value as number;
-            quiet.unmount();
+        it('brightens with the mids and highs of the spectrum (the song energy), and ignores raised bass bands', () => {
+            const quiet = createAnalyser();
+            const rest = mountScene({ analyser: quiet.node });
+            for (let i = 0; i < 60; i++) rest.frame();
+            const restIntensity = uniformsOf(rest.camera).uIntensity.value as number;
+            rest.hub.setBands(bandsWith({ sub: 1, kick: 1, bass: 1 }));
+            for (let i = 0; i < 600; i++) rest.frame();
+            const withBass = uniformsOf(rest.camera).uIntensity.value as number;
+            rest.unmount();
 
-            const loud = mountScene({ analyser: running() });
-            for (let i = 0; i < 60; i++) loud.frame();
-            loud.hub.setBands(bandsWith({ lowMid: 1, mid: 1, highs: 1 }));
-            for (let i = 0; i < 120; i++) loud.frame();
-            const withMids = uniformsOf(loud.camera).uIntensity.value as number;
+            const loudAnalyser = createAnalyser();
+            loudAnalyser.analyser.setByteFrequencyData(200);
+            const loud = mountScene({ analyser: loudAnalyser.node });
+            for (let i = 0; i < 900; i++) loud.frame();
+            const loudIntensity = uniformsOf(loud.camera).uIntensity.value as number;
 
-            expect(withBass).toBeCloseTo(rest, 6);
-            expect(withMids).toBeGreaterThan(rest + 0.05);
+            expect(withBass).toBeCloseTo(restIntensity, 6);
+            expect(loudIntensity).toBeGreaterThan(restIntensity + 0.2);
+            // The probe's song energy and drift columns follow it.
+            expect(readProbe()[43]).toBeGreaterThan(0.5);
+            expect(readProbe()[45]).toBeGreaterThanOrEqual(0);
         });
 
-        it('recedes when the percussive balance is high, and reports the calm in the probe', () => {
+        it('keeps calm in the probe but does not dim the brightness when the percussive balance is high', () => {
             const calm = mountScene({ analyser: running() });
             calm.layers.set({ percussive: 0.3 });
             for (let i = 0; i < 600; i++) calm.frame();
@@ -2141,7 +2148,7 @@ describe('useBassInkScene', () => {
             for (let i = 0; i < 600; i++) busy.frame();
             const busyIntensity = uniformsOf(busy.camera).uIntensity.value as number;
 
-            expect(busyIntensity).toBeLessThan(calmIntensity - 0.3);
+            expect(busyIntensity).toBeCloseTo(calmIntensity, 6);
             expect(readProbe()[40]).toBeLessThan(0.2);
         });
 
@@ -2160,15 +2167,20 @@ describe('useBassInkScene', () => {
             expect(off.layers.update).not.toHaveBeenCalled();
         });
 
-        it('reads the hub bands with the Focused control on as well', () => {
-            const { frame, camera, hub, valuesRef } = mountScene({ analyser: running() });
+        it('reads the spectrum for the energy with the Focused control on as well, and keeps drifting with no source', () => {
+            const analyser = createAnalyser();
+            analyser.analyser.setByteFrequencyData(200);
+            const { frame, camera, valuesRef } = mountScene({ analyser: analyser.node });
             valuesRef.current = { ...valuesRef.current, focused: true };
             for (let i = 0; i < 60; i++) frame();
             const rest = uniformsOf(camera).uIntensity.value as number;
-            hub.setBands(bandsWith({ lowMid: 1, mid: 1, highs: 1 }));
-            for (let i = 0; i < 120; i++) frame();
-
+            for (let i = 0; i < 900; i++) frame();
             expect(uniformsOf(camera).uIntensity.value as number).toBeGreaterThan(rest + 0.05);
+
+            const none = mountScene();
+            for (let i = 0; i < 120; i++) none.frame();
+            expect(uniformsOf(none.camera).uDrift.value as number).toBeGreaterThan(0);
+            expect(uniformsOf(none.camera).uIntensity.value as number).toBeCloseTo(0.25, 6);
         });
 
         it('hides when unchecked and writes nothing, then shows again when checked', () => {
@@ -2351,24 +2363,27 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('swellBump');
-            expect(columns.at(-2)).toBe('rawSwell');
-            expect(columns.at(-3)).toBe('auroraCalm');
-            expect(columns.at(-4)).toBe('auroraSway');
-            expect(columns.at(-5)).toBe('aurora');
-            expect(columns.at(-6)).toBe('coreSwell');
-            expect(columns.at(-7)).toBe('stars');
-            expect(columns.at(-8)).toBe('detail');
-            expect(columns.at(-9)).toBe('field');
-            expect(columns.at(-10)).toBe('focused');
-            expect(columns.at(-11)).toBe('renderScale');
-            expect(columns.at(-12)).toBe('enhancedActive');
-            expect(columns.at(-13)).toBe('orbitSpeed');
-            expect(columns.at(-14)).toBe('orbitAngle');
-            expect(columns.at(-15)).toBe('viewYaw');
-            expect(columns.at(-16)).toBe('viewTilt');
-            expect(columns.at(-17)).toBe('postActive');
-            expect(columns.at(-18)).toBe('sprayLive');
+            expect(columns.at(-1)).toBe('drift');
+            expect(columns.at(-2)).toBe('tempoRate');
+            expect(columns.at(-3)).toBe('songEnergy');
+            expect(columns.at(-4)).toBe('swellBump');
+            expect(columns.at(-5)).toBe('rawSwell');
+            expect(columns.at(-6)).toBe('auroraCalm');
+            expect(columns.at(-7)).toBe('auroraSway');
+            expect(columns.at(-8)).toBe('aurora');
+            expect(columns.at(-9)).toBe('coreSwell');
+            expect(columns.at(-10)).toBe('stars');
+            expect(columns.at(-11)).toBe('detail');
+            expect(columns.at(-12)).toBe('field');
+            expect(columns.at(-13)).toBe('focused');
+            expect(columns.at(-14)).toBe('renderScale');
+            expect(columns.at(-15)).toBe('enhancedActive');
+            expect(columns.at(-16)).toBe('orbitSpeed');
+            expect(columns.at(-17)).toBe('orbitAngle');
+            expect(columns.at(-18)).toBe('viewYaw');
+            expect(columns.at(-19)).toBe('viewTilt');
+            expect(columns.at(-20)).toBe('postActive');
+            expect(columns.at(-21)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2577,7 +2592,8 @@ describe('useBassInkScene', () => {
             for (let i = 0; i < 5; i++) frame();
 
             expect(update).not.toHaveBeenCalled();
-            expect(readBandLevels).not.toHaveBeenCalled();
+            // Only the aurora's own drive reads the band levels: one call per frame, none for the field.
+            expect(readBandLevels).toHaveBeenCalledTimes(5);
             expect(write).toHaveBeenCalled();
             expect(layers.update).toHaveBeenCalled();
             expect(analyser.getByteFrequencyData).toHaveBeenCalled();
