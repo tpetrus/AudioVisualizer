@@ -370,11 +370,12 @@ export const ROOM_BRICK_COLUMNS = 16;
 export const ROOM_BRICK_ROWS = 32;
 export const ROOM_BRICK_MORTAR = 2;
 // The room falls into darkness away from the dancer, so it reads as a dark hall lit by the club rather than a lit
-// building: the walls, ceiling, ground and steel keep all their light within ROOM_DARKNESS_NEAR meters of the dancer's
-// feet (the LED floor and a little beyond), fade to ROOM_DARKNESS_FLOOR of it by ROOM_DARKNESS_FAR, and heights count
+// building: the walls, ceiling, ground and steel keep all their light only within ROOM_DARKNESS_NEAR meters of the
+// dancer's feet, a tight pool on the dancer, and fade to ROOM_DARKNESS_FLOOR of it by ROOM_DARKNESS_FAR, just past the LED
+// floor's frame (CLUB_FLOOR_HALF 3 m), so the ground around the floor is already dark. Heights count
 // ROOM_DARKNESS_HEIGHT_WEIGHT times, so the ceiling sinks into the dark. The tubes are self-lit and stay bright.
-export const ROOM_DARKNESS_NEAR = 3.5;
-export const ROOM_DARKNESS_FAR = 12;
+export const ROOM_DARKNESS_NEAR = 1;
+export const ROOM_DARKNESS_FAR = 5;
 export const ROOM_DARKNESS_FLOOR = 0.12;
 export const ROOM_DARKNESS_HEIGHT_WEIGHT = 1.5;
 // The walls keep a little more of their light than the ground and ceiling, just enough for the brick to show in the dark.
