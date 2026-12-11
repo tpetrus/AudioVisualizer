@@ -31,7 +31,7 @@ import {
     splitLane,
 } from './scopeLaneOps';
 import { ScopeSampler } from './scopeSampler';
-import { loadScopeState, saveScopeState } from './scopeStore';
+import { loadScopeState, saveScopeState, validateState } from './scopeStore';
 import {
     SIGNAL_GROUPS,
     type RingView,
@@ -85,8 +85,10 @@ function medianCost(): number {
 }
 
 // Inline styles only: a new Tailwind class name would grow the production stylesheet even though this is DEV-only.
-// The toggle sits at the right edge, halfway down: the back arrow and control panel are top left, the performance stats
-// bottom left and the rhythm stats bottom right, so that edge is free on every page.
+// The toggle sits at the right edge, halfway down: the back arrow is top left, a visualizer's settings and fullscreen
+// buttons top right, the performance stats bottom left and the rhythm stats bottom right, so that edge is free on every
+// page. The panel opens top left below the back arrow's box (12px from the top, 56px tall, plus the same 12px gap), where
+// the old telemetry overlay sat, so the settings stay reachable while signals are watched.
 const TOGGLE_STYLE: CSSProperties = {
     position: 'fixed',
     top: '50%',
@@ -102,14 +104,15 @@ const TOGGLE_STYLE: CSSProperties = {
 };
 const PANEL_STYLE: CSSProperties = {
     position: 'fixed',
-    top: 12,
-    right: 56,
+    top: 80,
+    left: 12,
     zIndex: 20,
     display: 'flex',
     flexDirection: 'column',
     boxSizing: 'border-box',
-    maxWidth: 'calc(100vw - 68px)',
-    maxHeight: 'calc(100vh - 24px)',
+    // Room on the right for the toggle, and below for the bottom stats.
+    maxWidth: 'calc(100vw - 80px)',
+    maxHeight: 'calc(100vh - 92px)',
     overflow: 'hidden',
     borderRadius: 6,
     background: 'rgba(0, 0, 0, 0.88)',
@@ -150,21 +153,35 @@ const STATIC_GROUPS = SIGNAL_GROUPS.map((group) => ({
 
 export function DevScope() {
     const engine = useAudio();
-    const [store, setStore] = useState<ScopeStoreState>(() => loadScopeState());
+    // The first render uses the defaults, never storage: the dev server renders the layout without localStorage, so a
+    // saved open layout read here would not match the server's HTML and React would report a hydration error. The saved
+    // layout is loaded right after mount instead.
+    const [store, setStore] = useState<ScopeStoreState>(() => validateState(undefined));
+    const [loaded, setLoaded] = useState(false);
     const storeRef = useLatestRef(store);
+    const loadedRef = useLatestRef(loaded);
 
     // Always on, open or closed: the recorder is what `window.__vizTelemetry` and `npm run debug:viz` read.
     useEffect(() => attachTelemetry(engine, rhythmTracker.state), [engine]);
 
-    // The layout is saved shortly after the last change, and once more when the scope unmounts.
     useEffect(() => {
+        setStore(loadScopeState());
+        setLoaded(true);
+    }, []);
+
+    // The layout is saved shortly after the last change, and once more when the scope unmounts. Nothing is saved
+    // before the saved layout has been loaded, or the defaults of the first render would overwrite it.
+    useEffect(() => {
+        if (!loaded) return;
         const timer = setTimeout(() => saveScopeState(store), SAVE_DEBOUNCE_MS);
         return () => clearTimeout(timer);
-    }, [store]);
+    }, [store, loaded]);
     useEffect(
-        () => () => saveScopeState(storeRef.current),
-        // The ref object is stable; its latest value is what must be saved.
-        [storeRef],
+        () => () => {
+            if (loadedRef.current) saveScopeState(storeRef.current);
+        },
+        // The ref objects are stable; their latest values are what count.
+        [storeRef, loadedRef],
     );
 
     const open = store.current.open;

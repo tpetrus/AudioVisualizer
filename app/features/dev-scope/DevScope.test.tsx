@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asWebAudio, FakeAnalyserNode } from '~/test/fakeWebAudio';
-import { FakeAudioEngine } from '~/test/fakeEngines';
+import { asEngine, FakeAudioEngine } from '~/test/fakeEngines';
+import { AudioProvider } from '~/features/audio/AudioProvider';
 import { installFakeResizeObserver, type InstalledResizeObservers } from '~/test/fakeResizeObserver';
 import { renderWithProviders } from '~/test/renderWithProviders';
 import { DevScope } from './DevScope';
@@ -434,6 +436,31 @@ describe('DevScope', () => {
             expect(
                 screen.getByRole('button', { name: `Remove ${findStaticSignal(PHASE)!.label}` }),
             ).toBeInTheDocument();
+        });
+
+        it('renders closed before the saved layout loads, like the dev server does without storage', () => {
+            stored();
+
+            // The server has no localStorage, so the first render must match its HTML whatever is saved, or React
+            // reports a hydration error on every reload with the scope open.
+            const html = renderToString(
+                <AudioProvider engine={asEngine(new FakeAudioEngine())}>
+                    <DevScope />
+                </AudioProvider>,
+            );
+
+            expect(html).toContain('aria-expanded="false"');
+            expect(html).not.toContain('Dev scope panel');
+        });
+
+        it('opens from the saved layout right after mount and never overwrites it with the defaults', () => {
+            stored({ windowSec: 9 });
+
+            const { unmount } = renderWithProviders(<DevScope />);
+            expect(screen.getByRole('button', { name: 'Dev scope' })).toHaveAttribute('aria-expanded', 'true');
+            unmount();
+
+            expect(loadScopeState().current).toMatchObject({ open: true, windowSec: 9 });
         });
 
         it('saves after a pause without waiting for unmount', () => {
