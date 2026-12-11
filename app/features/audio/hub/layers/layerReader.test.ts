@@ -560,3 +560,17 @@ describe('LayerReader robustness', () => {
         expect(allLayers(rig.layers).every(Number.isFinite)).toBe(true);
     });
 });
+
+describe('LayerReader holder count (dev scope C4)', () => {
+    it('counts nested holds and drops them on release', () => {
+        const reader = new LayerReader({ hub: new FakeAudioHub() });
+        expect(reader.holders).toBe(0);
+        const releaseA = reader.acquire();
+        const releaseB = reader.acquire();
+        expect(reader.holders).toBe(2);
+        releaseA();
+        releaseA();
+        releaseB();
+        expect(reader.holders).toBe(0);
+    });
+});

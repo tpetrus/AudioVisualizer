@@ -1,0 +1,1099 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "dev-hub-scope-20261210t213611z-c26a18f2",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R1",
+  "created": "2026-12-10T21:36:11.878Z",
+  "updated": "2026-12-10T21:43:45.828Z",
+  "feature": {
+    "slug": "dev-hub-scope",
+    "title": "Dev hub waveform scope",
+    "request": "assuming that the current changes to the analyzer and audio hub get done according to the plan (my other running claude session), I want to build out the dev debugging tools to be more helpful. right now it's one small window with a few wave visuals. I want to expand it to support wave forms for all values available in the audio hub for visualizations. i dont need raw number output, just wave forms. This will help me decide what data points I want to use for visualizations.  Please also allow me to customize what I see, so all the wave forms arent overlapping. This will still only display in dev as it does today"
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "14c0c34d83cac3d980c25c4665a984b1d88e3f55"
+  },
+  "problem": {
+    "statement": "The only dev debugging view (DevTelemetryOverlay) is a small fixed window with a text readout and one sparkline of a single visualizer probe, refreshed every 250 ms. It cannot show the audio hub's signals (bands, onsets, beat and bar phase, gate bass, bass presence, tracker bass, the opt-in layers and the bass frame) over time, so the developer cannot compare candidate signals by eye when deciding what a visualization should react to.",
+    "users": [
+      "The developer building and tuning visualizers in npm run dev"
+    ],
+    "evidence": [
+      "app/components/DevTelemetryOverlay.tsx draws one 200x40 sparkline of probe in/out plus a pre text block (brief, Relevant code)",
+      "AudioHubSnapshot, HubLayers and BassFrame expose many per-frame signals but the hub keeps no readable history (brief, Relevant code)",
+      "The request: expand to waveforms for all hub values, customizable so traces do not overlap"
+    ]
+  },
+  "goals": [
+    "Plot every hub value a visualization can read (snapshot, layers, bass frame) as a scrolling waveform, sampled every animation frame",
+    "Let the developer choose which signals show, each in its own lane, with optional two-signal overlay lanes for comparison",
+    "Remember the chosen layout and presets across reloads",
+    "Stay dev-only: nothing new ships in the production bundle",
+    "Make adding a new hub field (from the in-flight analyzer and hub plan) a one-entry change in a signal catalog"
+  ],
+  "non_goals": [
+    "Numeric readouts, tables or CSV export (debug:viz telemetry already records CSV)",
+    "Changing hub, analyzer or tracker behavior or the AudioHubSnapshot shape",
+    "Showing the scope in production or behind a production flag",
+    "Driving visualizers or editing their controls from the scope",
+    "Spectrum or FFT views of raw audio"
+  ],
+  "success_metrics": [
+    "Every catalog signal can be shown; a unit test fails when an AudioHubSnapshot, HubLayers or BassFrame field has no catalog entry or explicit exclusion",
+    "Production build contains no scope code (string check on build/client)",
+    "Scope adds no per-frame allocation and keeps the visualizer frame rate within a few percent with 12 lanes shown"
+  ],
+  "constraints": [
+    "Named exports only; per-frame values via refs, never useState; no per-frame allocation (AGENTS.md)",
+    "Mounted only under import.meta.env.DEV lazily in app/root.tsx, as today",
+    "95% coverage over app/** applies to the scope code",
+    "Inline styles for dev UI, matching DevTelemetryOverlay",
+    "Built against the hub API as it stands after the other session's plan lands; the catalog absorbs field additions"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "npm run dev with an audio source chosen and any visualizer open",
+      "when": "the developer opens the scope",
+      "then": "a resizable, collapsible overlay lists every catalog signal grouped by source (bands, onsets, beat, section, gate bass, bass presence, tracker bass, layers, bass frame)"
+    },
+    {
+      "id": "AC2",
+      "given": "the scope is open",
+      "when": "the developer checks several signals",
+      "then": "each checked signal draws in its own stacked lane as a scrolling waveform updated every animation frame, with lane label but no numeric readout"
+    },
+    {
+      "id": "AC3",
+      "given": "two signals are checked",
+      "when": "the developer pins one onto the other's lane",
+      "then": "both draw in one lane in distinct colors on a shared scale, and can be split back into separate lanes"
+    },
+    {
+      "id": "AC4",
+      "given": "event-type signals (onsets, beat and downbeat counters, kick count, section change)",
+      "when": "they occur",
+      "then": "they draw as ticks or impulses at the moment of the event rather than as a rising counter"
+    },
+    {
+      "id": "AC5",
+      "given": "the scope is open",
+      "when": "the developer moves the time-window slider between about 1 and 15 s",
+      "then": "every lane rescales to that history, defaulting to 4 s, with beat and bar markers drawn across all lanes"
+    },
+    {
+      "id": "AC6",
+      "given": "a layout with chosen lanes, order, panel size and window",
+      "when": "the page reloads, or the developer saves and later loads a named preset",
+      "then": "the same layout is restored from localStorage; corrupt or unknown entries are ignored without errors"
+    },
+    {
+      "id": "AC7",
+      "given": "the production build",
+      "when": "npm run build completes",
+      "then": "build/client contains no scope code or catalog strings and the e2e suite shows no scope"
+    },
+    {
+      "id": "AC8",
+      "given": "the scope shows layer or bass-frame lanes",
+      "when": "those lanes are unchecked or the scope closes or the visualizer unmounts",
+      "then": "any opt-in reader the scope acquired is released and no WebGL, audio node or timer leaks (StrictMode double mount clean)"
+    },
+    {
+      "id": "AC9",
+      "given": "a visualizer that registers telemetry probes",
+      "when": "the scope is open",
+      "then": "its probe values appear as catalog signals in a Visualizer probes group and the old DevTelemetryOverlay text window no longer renders"
+    },
+    {
+      "id": "AC10",
+      "given": "the landing page with an audio source chosen and no visualizer",
+      "when": "the developer clicks the dev scope toggle",
+      "then": "the scope opens and hub lanes scroll; probe lanes show as unavailable"
+    },
+    {
+      "id": "AC11",
+      "given": "lanes from groups on different clocks (render-time hub values, unshifted gateBass.pulse, recorder-row probes)",
+      "when": "they are shown together",
+      "then": "each such lane carries a visible clock badge (render, raw, or probe) so timing comparisons across clocks are not misread"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "Where does the expanded view live?",
+      "answer": "A resizable, collapsible dev-only overlay over the visualizer, like today but larger",
+      "decided_by": "user",
+      "rationale": "See the scene and its candidate signals at the same time"
+    },
+    {
+      "id": "D2",
+      "question": "How is the view customized so traces do not overlap?",
+      "answer": "A grouped checklist of every hub signal; each checked signal gets its own stacked lane, with the option to pin two signals into one lane for comparison",
+      "decided_by": "user",
+      "rationale": "Scales to many signals while keeping comparisons possible"
+    },
+    {
+      "id": "D3",
+      "question": "Is the setup remembered?",
+      "answer": "Yes: selection, lane order and panel size persist in localStorage, plus named presets",
+      "decided_by": "user",
+      "rationale": "Avoid re-picking signals each reload"
+    },
+    {
+      "id": "D4",
+      "question": "How much history per lane?",
+      "answer": "Adjustable window, about 4 s default (slider about 1 to 15 s), with beat and bar markers on every lane",
+      "decided_by": "user",
+      "rationale": "Judge timing against the music"
+    },
+    {
+      "id": "D5",
+      "question": "Raw numbers?",
+      "answer": "No numeric readouts beyond what a lane label needs; waveforms only",
+      "decided_by": "user",
+      "rationale": "Stated in the request"
+    },
+    {
+      "id": "D6",
+      "question": "Framing confirmed?",
+      "answer": "Yes, the goals, non-goals and AC1 to AC8 as written",
+      "decided_by": "user",
+      "rationale": "Full-lane checkpoint"
+    },
+    {
+      "id": "D7",
+      "question": "Fate of the existing DevTelemetryOverlay",
+      "answer": "Absorb it: visualizer telemetry probes (in, out, gain and the recorder columns) become catalog signals and the old text window is removed",
+      "decided_by": "user",
+      "rationale": "One dev surface, waveforms only"
+    },
+    {
+      "id": "D8",
+      "question": "Where is the scope available?",
+      "answer": "On any page once the hub runs, opened by a small dev toggle; it samples the hub in its own animation-frame loop rather than depending on a visualizer loop",
+      "decided_by": "user",
+      "rationale": "Signals can be watched on the landing page too; decoupled from visualizer loops"
+    },
+    {
+      "id": "D9",
+      "question": "Which in-flight plan defines the hub fields?",
+      "answer": "bass-isolation-r3 (docs/plans/bass-isolation-r3); expect tracker bass fields such as bass note onset, pitch and confidence. The catalog completeness test flags any new field",
+      "decided_by": "user",
+      "rationale": "Other session is executing that plan"
+    },
+    {
+      "id": "D10",
+      "question": "How does the scope get history when the hub ring is private?",
+      "answer": "The scope keeps its own preallocated per-signal ring buffers sized for 15 s at display rate and samples the hub snapshot each animation frame",
+      "decided_by": "repo-fact",
+      "rationale": "audioHub.ts ring is private and holds 256 frames (brief)"
+    },
+    {
+      "id": "D11",
+      "question": "How does the scope read the hub and opt-in readers without disturbing visualizers?",
+      "answer": "Passive first. Each tick reads audioHub.snapshot; it calls audioHub.update() with no argument (never rAF time) only when snapshot.time has not advanced since its previous tick, so on a visualizer page the visualizer stays the only driver and on the landing page the scope is. It never acquires a reader someone else holds; it reads that reader's current values. It acquires and steps a reader only while it has no other holder",
+      "decided_by": "planner-assumption",
+      "rationale": "layerReader.acquire() restarts the reader and hub update() is idempotent only for identical times (critic F1, F5)"
+    },
+    {
+      "id": "D12",
+      "question": "Where do probe lane values come from?",
+      "answer": "The latest recorder row via getTelemetryView(), never the probe read callbacks; a row older than 250 ms shows the lane as unavailable. Base columns bassRaw, bassPost and onsetKick, onsetMid, onsetHigh and the layers probe are excluded as duplicates of hub and layer lanes",
+      "decided_by": "planner-assumption",
+      "rationale": "Probe callbacks are stateful (layers probe clears updatedSinceProbe) and debug:viz relies on them (critic F2)"
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "One lazy DEV-only DevScope component with a data-driven signal catalog, a Float32Array ring per signal sampled in its own rAF loop, a single canvas per lane, and localStorage persistence; it replaces DevTelemetryOverlay.",
+      "approach": [
+        "Add app/features/devscope/signalCatalog.ts: array of {id, group, label, kind: 'level'|'event'|'counter', read(snap, layers, bass, out)} entries plus an explicit EXCLUDED list; a unit test walks the AudioHubSnapshot, HubLayers and BassFrame fields on the fakes and fails on any field without an entry or exclusion.",
+        "Add app/features/devscope/useScopeSampler.ts: its own rAF loop calls audioHub.update(now) and writes one sample per enabled signal into preallocated Float32Array rings (15 s at 120 Hz). Counters are converted to impulses by diffing against the previous value. Ring heads live in refs, with no per-frame allocation.",
+        "Acquire the layers and bass readers only while a layer or bass-frame lane is checked, and release them on uncheck, close and unmount (reuse the useAudioHubLayers and useBassSource acquire paths).",
+        "Add app/features/devscope/DevScope.tsx: a single draggable and resizable panel with a grouped checklist, a pin-to-lane select per lane, a window slider (1 to 15 s, default 4 s), and one canvas drawn per lane in the same rAF loop. Beat and bar markers come from the beat phase ring. Inline styles only.",
+        "Add app/features/devscope/scopeStorage.ts: a small try/catch load and save of {selected, order, pins, size, windowSec, presets}, with unknown signal ids filtered out and corrupt JSON ignored.",
+        "Feed probe values into the catalog through subscribeTelemetryProbes as a 'Visualizer probes' group. Lanes show unavailable when no probe is registered. Add a dev toggle button that works on any page.",
+        "Swap the lazy import in app/root.tsx from DevTelemetryOverlay to DevScope, and delete DevTelemetryOverlay and its spec. Add a build string check for the production bundle."
+      ],
+      "components": [
+        {
+          "name": "signalCatalog",
+          "responsibility": "Declares every signal, its group, kind and reader",
+          "location": "app/features/devscope/signalCatalog.ts"
+        },
+        {
+          "name": "useScopeSampler",
+          "responsibility": "rAF sampling into ring buffers and reader lifecycle",
+          "location": "app/features/devscope/useScopeSampler.ts"
+        },
+        {
+          "name": "DevScope",
+          "responsibility": "Panel UI, lane canvases, toggle, presets",
+          "location": "app/features/devscope/DevScope.tsx"
+        },
+        {
+          "name": "scopeStorage",
+          "responsibility": "Persistence and validation of layout and presets",
+          "location": "app/features/devscope/scopeStorage.ts"
+        }
+      ],
+      "contracts": [
+        "SignalDef { id; group; label; kind; read(ctx, outIndex): number } with an EXCLUDED id list",
+        "localStorage key av.dev.scope: { v:1, selected:string[], pins:Record<string,string>, size, windowSec, presets:Record<string,Layout> }",
+        "root.tsx lazy-mounts DevScope instead of DevTelemetryOverlay under import.meta.env.DEV"
+      ],
+      "pros": [
+        "Few files, all under one dev folder",
+        "Reuses the existing DEV lazy mount and the existing hub, layers and bass readers",
+        "The catalog test makes future hub fields a one-entry change"
+      ],
+      "cons": [
+        "Hand-written catalog entries for each field",
+        "Per-lane canvases across 12 or more lanes could cost frame time",
+        "Removes the old overlay's text readout, as D7 decided"
+      ],
+      "risks": [
+        "Statically imported devTelemetry and bassSource code could leak into the production bundle; verify with a build string check",
+        "Reader acquire and release may leak under StrictMode double mount",
+        "The 95% coverage threshold needs canvas stubs and DOM tests",
+        "Layer and bass readers may bind analysers when acquired"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 3,
+        "effort": 4,
+        "ux": 3,
+        "reversibility": 5
+      },
+      "total": 4
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "A fully DEV-isolated scope under app/dev/scope with a typed signal catalog (derived-from-type completeness test), zero-allocation SoA ring buffers sampled by its own rAF loop, ref-counted opt-in reader leases, and a versioned, validated localStorage store.",
+      "approach": [
+        "Catalog (catalog.ts): readonly SignalDef[] {id, group, label, kind: 'level'|'event'|'counter'|'index', range, read(ctx)->number}; counters become per-frame deltas (events), index (dominant) maps to a step. Probes are added dynamically from subscribeTelemetryProbes into a 'Visualizer probes' group, marked unavailable when absent (AC9, AC10).",
+        "Completeness test: build a fully-populated FakeAudioHub snapshot, layers and BassFrame, flatten keys recursively, assert each leaf path is in the catalog or an EXCLUDED map with a reason; fails on any new field from bass-isolation-r3 (D9).",
+        "History (ringStore.ts): one Float32Array per signal, capacity 15 s x 144 Hz, plus a shared Float64 time ring; write head index only; events stored as impulse magnitude; draw reads by index with no slicing. Sizing allocated once on enabling a signal, never per frame.",
+        "Sampler (useScopeSampler.ts): own rAF loop calls audioHub.update(now) once, reads enabled signals, writes rings; dt-based window mapping so display-rate changes do not distort the time axis. Pauses on document.hidden to avoid ring gaps and catch-up work.",
+        "Reader leases (readerLease.ts): ref-counted acquire/release for layers and bass frame, keyed by source, driven by an effect on the set of enabled signals; cleanup releases on uncheck, close and unmount; StrictMode test asserts balanced counts (AC8).",
+        "UI (ScopePanel.tsx, LaneCanvas.tsx, SignalChecklist.tsx): a single canvas per lane, drawn imperatively from refs, draw only for visible lanes; beat/bar markers from beat-phase ring; pin/split overlay lanes with shared scale; resize/collapse; toggle button on any page; DevTelemetryOverlay removed.",
+        "Persistence (scopeStore.ts): versioned schema {v, lanes, order, size, windowSec, presets}; hand-written validator drops unknown ids and clamps values; try/catch around every storage call; debounced write. Root.tsx lazy DEV mount; build check script greps build/client for catalog marker strings (AC7)."
+      ],
+      "components": [
+        {
+          "name": "signalCatalog",
+          "responsibility": "Typed definitions of every hub, layer, bass and probe signal plus excluded fields",
+          "location": "app/dev/scope/catalog.ts"
+        },
+        {
+          "name": "ringStore",
+          "responsibility": "Preallocated typed-array rings and read helpers",
+          "location": "app/dev/scope/ringStore.ts"
+        },
+        {
+          "name": "useScopeSampler",
+          "responsibility": "rAF sampling loop and lifecycle",
+          "location": "app/dev/scope/useScopeSampler.ts"
+        },
+        {
+          "name": "readerLease",
+          "responsibility": "Ref-counted acquisition of opt-in readers",
+          "location": "app/dev/scope/readerLease.ts"
+        },
+        {
+          "name": "scopeStore",
+          "responsibility": "Versioned, validated persistence and presets",
+          "location": "app/dev/scope/scopeStore.ts"
+        },
+        {
+          "name": "ScopePanel",
+          "responsibility": "Overlay, checklist, lanes, window slider",
+          "location": "app/dev/scope/ScopePanel.tsx"
+        }
+      ],
+      "contracts": [
+        "SignalDef {id, group, label, kind, range, read(ctx: SampleCtx): number}",
+        "RingStore {write(frameTime, values), view(signalId): {data, head, len}}",
+        "ScopeLayoutV1 {v:1, lanes:{ids:string[]}[], windowSec, size, presets:Record<string,Layout>}",
+        "acquireReader(source): release()"
+      ],
+      "pros": [
+        "Completeness test makes future hub fields fail loudly instead of silently missing",
+        "Leak-safe reader lifecycle and allocation-free hot path are directly testable",
+        "Versioned storage tolerates schema change and corruption",
+        "Whole subtree under one DEV-only directory simplifies the production string check"
+      ],
+      "cons": [
+        "Largest option: about 6 modules plus tests to hit 95% coverage",
+        "Recursive type-leaf test needs a populated fixture kept in sync with the types",
+        "Ring memory for many signals at 144 Hz (small, about 8 KB per signal)"
+      ],
+      "risks": [
+        "Statically imported devTelemetry and bassSource may still leak strings to production; need build check and possibly a dynamic import seam",
+        "Lease on layers/bass readers may require mounting consumer analysers not designed for a standalone caller",
+        "Field renames by the in-flight plan change catalog ids and break saved presets (validator drops them silently)"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 4,
+        "effort": 2,
+        "ux": 3,
+        "reversibility": 5
+      },
+      "total": 3.55
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "experience",
+      "summary": "A dev-only Scope overlay with a grouped signal checklist, stacked canvas lanes (single or paired), event ticks, beat/bar markers, a time slider, explicit empty/unavailable states, and persisted layouts and presets.",
+      "approach": [
+        "Add a signal catalog (id, label, group, kind: level|event|phase|index, range, source: hub|layers|bass|probe) with a completeness test over AudioHubSnapshot, HubLayers and BassFrame.",
+        "Add a sampler: one rAF loop writes each visible signal into a preallocated Float32Array ring (15 s at display rate), plus beat and bar marker ring. Event kinds store impulses (count delta or onset time), not counters. Layer and bass readers are acquired only while a lane needs them and released on uncheck, close or unmount.",
+        "Add a lane renderer: one canvas per lane, drawn imperatively from refs. Levels as lines, events as vertical ticks, phase as sawtooth, with beat and bar lines on every lane. Pair lanes share a scale and use two colors with a legend in the label.",
+        "Add the panel UI: a small dev toggle (works on the landing page) opens a draggable, resizable, collapsible panel. It has a left grouped checklist with search, group collapse, and Show all and Clear in each group. Lanes are reorderable by drag handle and by Move up and Move down buttons. Each lane has Pin onto lane, Split, and Remove. A 1 to 15 s slider defaults to 4 s, and Pause freezes the scroll for inspection.",
+        "State messages: before audio, show 'Choose an audio source to see signals'. Lanes with no source, such as probes on the landing page, show a dimmed 'unavailable: no visualizer' lane. With nothing checked, show a short starter hint and a 'Starter set' button.",
+        "Persist layout (lanes, order, pairs, size, window) and named presets with a versioned, try/catch, validated localStorage store that drops unknown ids. Presets can be saved, loaded, renamed and deleted. A Reset layout control is included.",
+        "Absorb the DevTelemetryOverlay probes as the Visualizer probes group. Mount the scope lazily in root.tsx under DEV only, and add a build string check."
+      ],
+      "components": [
+        {
+          "name": "signalCatalog",
+          "responsibility": "Signal definitions, groups, kinds and a completeness test",
+          "location": "app/features/devScope/signalCatalog.ts"
+        },
+        {
+          "name": "scopeSampler",
+          "responsibility": "rAF sampling into preallocated rings, reader acquire and release",
+          "location": "app/features/devScope/scopeSampler.ts"
+        },
+        {
+          "name": "scopeLayoutStore",
+          "responsibility": "Validated persistence of layouts and presets",
+          "location": "app/features/devScope/scopeLayoutStore.ts"
+        },
+        {
+          "name": "DevScope",
+          "responsibility": "Panel, checklist, lanes, toggle",
+          "location": "app/components/DevScope/DevScope.tsx"
+        }
+      ],
+      "contracts": [
+        "SignalDef { id, label, group, kind, range, read(ctx, out) }",
+        "ScopeLayout v1 { lanes: { ids: string[] }[], windowSec, size, collapsed }",
+        "Presets are stored under the key av.dev.scope.v1 and unknown ids are dropped on load"
+      ],
+      "pros": [
+        "Every state is handled: no audio, no visualizer, nothing checked, and a corrupt layout",
+        "Keyboard-free reordering via buttons as well as drag",
+        "Pause and presets make comparing signals practical",
+        "A new hub field needs only a catalog entry"
+      ],
+      "cons": [
+        "More UI surface than a minimal scope, so more tests to reach 95% coverage",
+        "Drag and resize add interaction code",
+        "Dev-only, so the investment is limited to one user"
+      ],
+      "risks": [
+        "Canvas per lane at 12 lanes may cost frame time, so measure and fall back to a single shared canvas",
+        "The pause button, if misused, could leave reader acquisition in a stale state",
+        "bass-isolation-r3 may rename fields",
+        "gateBass.pulse is not sync-shifted, so label it"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 5
+      },
+      "total": 3.6
+    },
+    {
+      "id": "O4",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "O1's small single-folder scope, plus O2's leaf-path completeness test, ref-counted reader leases and versioned validated store, plus O3's explicit empty and unavailable states, button reordering and starter set. No drag reorder, no pause.",
+      "approach": [
+        "Sources: O1 for structure and file count, O2 for the completeness test, leases and storage validation, O3 for states and lane controls",
+        "app/features/dev-scope/signalCatalog.ts: SignalDef entries for every AudioHubSnapshot, HubLayers and BassFrame leaf, with kinds level, event, counter (drawn as impulses on change), phase and index, a fixed range, and an EXCLUDED map with reasons (time, lastTime and similar). Probe signals are added at runtime",
+        "signalCatalog.test.ts flattens fully populated fake snapshot, layers and bass frame objects and fails on any leaf path that is neither cataloged nor excluded, so new bass-isolation-r3 fields fail loudly",
+        "scopeSampler.ts: framework-free class with one Float64 time ring and one Float32Array ring per enabled signal (15 s at up to 144 Hz), allocated when a signal is enabled, never per frame. It is driven by the scope's own requestAnimationFrame loop, calls audioHub.update() (idempotent per time), and reads the opt-in readers only while leased. It pauses while document.hidden",
+        "Reader leases: the sampler acquires the layers reader and bass source through their existing acquire() only while a lane from that group is enabled, and calls the returned release on uncheck, close and unmount",
+        "DevScope.tsx plus LaneCanvas.tsx: a dev toggle button on every page, and a resizable and collapsible panel with a grouped checklist (Show all and Clear per group, plus a Starter set button). Lanes are stacked canvases drawn imperatively from refs, with Move up, Move down, Pin onto and Split. Beat and bar markers are drawn on every lane, a 1 to 15 s slider defaults to 4 s, and there are no-audio, nothing-checked and unavailable-probe states. Inline styles",
+        "scopeStore.ts: versioned key av.dev.scope.v1 holding the current layout and named presets, with a hand-written validator that drops unknown ids and clamps values, and try/catch on every storage call",
+        "app/root.tsx lazily mounts DevScope under import.meta.env.DEV in place of DevTelemetryOverlay. Probes come in through subscribeTelemetryProbes, and the old overlay and its spec are deleted. An e2e spec asserts that the production build has no scope marker"
+      ],
+      "components": [
+        {
+          "name": "signalCatalog",
+          "responsibility": "Every plottable signal and its reader, kind and range, plus explicit exclusions",
+          "location": "app/features/dev-scope/signalCatalog.ts"
+        },
+        {
+          "name": "ScopeSampler",
+          "responsibility": "rAF-driven sampling into preallocated rings and reader leases",
+          "location": "app/features/dev-scope/scopeSampler.ts"
+        },
+        {
+          "name": "scopeStore",
+          "responsibility": "Versioned, validated layout and preset persistence",
+          "location": "app/features/dev-scope/scopeStore.ts"
+        },
+        {
+          "name": "DevScope and LaneCanvas",
+          "responsibility": "Toggle, panel, checklist, lanes, markers and slider",
+          "location": "app/features/dev-scope/DevScope.tsx"
+        }
+      ],
+      "contracts": [
+        "C1 SignalDef and catalog",
+        "C2 ScopeSampler ring API",
+        "C3 ScopeLayout v1 storage"
+      ],
+      "pros": [
+        "Covers every AC with the fewest new patterns",
+        "Future hub fields fail a test instead of silently missing",
+        "Leak-safe and allocation-free hot path, testable with existing fakes"
+      ],
+      "cons": [
+        "About 5 modules plus tests to keep 95% coverage",
+        "Catalog entries are hand-written per field"
+      ],
+      "risks": [
+        "An extra hub update from the scope loop could perturb visualizer reactions",
+        "Per-lane canvases may cost frame time at many lanes"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "high",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 3,
+        "ux": 4,
+        "reversibility": 5
+      },
+      "total": 4.2
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O4",
+  "decision_rationale": "O4 keeps O1's small, single-folder shape that fits the repo, adds only the robust parts that protect the stated goals (the completeness test for the in-flight bass-isolation-r3 fields, leak-safe leases for AC8, a validated store for AC6), and takes O3's state handling without its drag and pause extras, which the user did not choose. It scores highest.",
+  "design": {
+    "overview": "A dev-only scope under app/features/dev-scope replaces DevTelemetryOverlay. A signal catalog declares every hub, layer, bass-frame and probe value with a kind and range. A framework-free ScopeSampler, driven by the scope's own requestAnimationFrame loop, writes enabled signals into preallocated typed-array rings and leases the opt-in readers only while their lanes are shown. DevScope renders a toggle and a resizable panel with a grouped checklist and stacked lane canvases drawn imperatively from refs. Layout and presets persist through a versioned, validated localStorage store. root.tsx mounts it lazily under import.meta.env.DEV, so production never loads it.",
+    "components": [
+      {
+        "name": "signalCatalog",
+        "responsibility": "SignalDef list and EXCLUDED map; probe signals added at runtime",
+        "location": "app/features/dev-scope/signalCatalog.ts"
+      },
+      {
+        "name": "ScopeSampler",
+        "responsibility": "rAF sampling, time and value rings, counter-to-impulse conversion, reader leases, pause while hidden",
+        "location": "app/features/dev-scope/scopeSampler.ts"
+      },
+      {
+        "name": "scopeStore",
+        "responsibility": "Load, validate, save layout and named presets",
+        "location": "app/features/dev-scope/scopeStore.ts"
+      },
+      {
+        "name": "DevScope",
+        "responsibility": "Toggle, panel, checklist, lane list, slider, presets UI, empty and unavailable states",
+        "location": "app/features/dev-scope/DevScope.tsx"
+      },
+      {
+        "name": "LaneCanvas",
+        "responsibility": "Draws one lane (one or two signals) with beat and bar markers from the rings; levels as lines, events as ticks, phase as sawtooth, index as steps",
+        "location": "app/features/dev-scope/LaneCanvas.tsx"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "SignalDef catalog",
+        "kind": "module interface",
+        "definition": "SignalDef { id: string (dot path, e.g. hub.bands.kick, layers.bassline, bass.gateInput, probe.<viz>.<name>); group; label; kind: level|event|counter|phase|index; range: [min,max]; source: hub|layers|bass|probe; read(ctx): number }. EXCLUDED: Record<path, reason>. Every leaf of AudioHubSnapshot, HubLayers and BassFrame is in one of the two."
+      },
+      {
+        "id": "C2",
+        "name": "ScopeSampler",
+        "kind": "class API",
+        "definition": "new ScopeSampler(deps: {hub, layers, bass, telemetry}); setEnabled(ids: readonly string[]); tick(); view(id): {data: Float32Array, times: Float64Array, head, length}; beatMarks(): same shape; dispose(). tick() takes no time: it reads hub.snapshot and calls hub.update() with no argument only when snapshot.time did not advance since the last tick. Layers and bass are read passively while another holder exists (C4) and acquired and stepped by the scope only while unheld. Probe values come from getTelemetryView() latest row with a 250 ms staleness limit. Rings hold 15 s at 240 Hz and clamp; allocation only in setEnabled; tick allocates nothing."
+      },
+      {
+        "id": "C3",
+        "name": "ScopeLayout v1 storage",
+        "kind": "localStorage schema",
+        "definition": "Key av.dev.scope.v1: { v: 1, current: Layout, presets: Record<name, Layout> }, Layout = { lanes: { ids: string[] (1 or 2) }[], windowSec: 1..15, size: {w,h}, collapsed: boolean, open: boolean }. Type frozen in S1. Ids that fail the id format check are dropped; well-formed but unresolved ids (probes not registered yet, renamed fields) are kept and render as dimmed unavailable lanes. Values clamped; storage errors fall back to defaults."
+      },
+      {
+        "id": "C4",
+        "name": "Reader holder count",
+        "kind": "module interface",
+        "definition": "Read-only getter holders: number on the layer reader and the bass source, returning the current acquire count. No behavior change; used only by the scope to decide passive versus owning reads."
+      }
+    ],
+    "data": "Rings: per enabled signal 15 s x 144 Hz floats (about 8.6 KB each) plus one shared time ring. Nothing leaves the browser.",
+    "ux": "Toggle button pinned to a corner on every page. Panel: left grouped checklist (Show all, Clear per group, Starter set), right stacked lanes with label, color legend for paired lanes, Move up, Move down, Pin onto, Split, Remove. Slider 1 to 15 s, default 4 s. States: no audio source, nothing checked, probe unavailable (dimmed). gateBass.pulse labelled as not sync-shifted. No numeric readouts.",
+    "accessibility": "Dev-only, but controls are real buttons, checkboxes and a range input with labels so the e2e axe check stays clean in dev runs.",
+    "security_privacy": "No new data leaves the browser; only layout ids stored in localStorage under a dev key.",
+    "observability": "The scope itself is the observability tool; frame cost can be checked with the existing PerformanceStats.",
+    "rollout": "Dev-only by construction (lazy import behind import.meta.env.DEV). Ship as a refactor PR; revert by restoring DevTelemetryOverlay in root.tsx."
+  },
+  "test_strategy": {
+    "unit": "Completeness test derives leaf paths from a real AudioHub snapshot at rest and real reader initial values (not hand-filled fakes), and must be re-run after bass-isolation-r3 merges. ScopeSampler: passive versus driving update, no lease while holders above zero, lease release balance, probe staleness, ring wrap and clamp at 240 Hz and after a stall, counter to impulse. scopeStore: malformed ids dropped, unresolved ids kept, clamping, corrupt JSON, throwing storage.",
+    "integration": "jsdom DevScope spec with the recording canvas stub from DevTelemetryOverlay.test.tsx: toggle opens panel, checking signals adds lanes, pin and split, slider changes window, layout restored after remount, presets save and load, StrictMode double mount leaves zero leases and no rAF handles.",
+    "e2e": "Production-build spec asserts no scope toggle renders and no build/client asset contains any of several markers (av.dev.scope, hub.bands.kick, DevScope); it runs with the e2e suite on every PR, so every slice is gated.",
+    "manual": "npm run dev: open the scope on / and on cubes and trio-color-wave with a real source, check lanes, pin two, change the window, reload, compare a debug:viz recording with the scope open and closed using npm run debug:repeat to confirm no change in reactions.",
+    "non_functional": "Median scope tick plus draw under 2 ms at 12 lanes over 30 s (dev counter); debug:repeat comparison scope open versus closed shows no reaction change; 95% coverage kept."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "The scope's hub reads could perturb visualizer reactions",
+      "likelihood": "low",
+      "impact": "medium",
+      "mitigation": "D11 passive-first rule; required debug:repeat comparison of a debug:viz recording with the scope open versus closed before S4 merges"
+    },
+    {
+      "id": "K2",
+      "description": "Owning a reader on the landing page then a visualizer mounting causes one restart, as any new mount does",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Scope releases its own lease as soon as holders exceeds its own lease, and the restart on mount is existing behavior"
+    },
+    {
+      "id": "K3",
+      "description": "bass-isolation-r3 renames or adds fields after this lands, breaking catalog ids and saved presets",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Completeness test fails on new fields; validator drops unknown ids silently; ids follow field paths"
+    },
+    {
+      "id": "K4",
+      "description": "Many lane canvases cost frame time and skew what the developer sees",
+      "likelihood": "low",
+      "impact": "medium",
+      "mitigation": "Gate: median scope tick plus draw under 2 ms at 12 lanes over 30 s, measured with a dev-only performance.now counter in S2; implementer falls back to one shared canvas if over"
+    },
+    {
+      "id": "K5",
+      "description": "Removing DevTelemetryOverlay breaks the debug:viz harness if it reads the overlay DOM",
+      "likelihood": "low",
+      "impact": "medium",
+      "mitigation": "Check scripts for overlay selectors before deleting; devTelemetry recorder and tickTelemetry stay untouched"
+    },
+    {
+      "id": "K6",
+      "description": "Adding the C4 getter touches hub files the bass-isolation-r3 session is editing, risking merge conflicts",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Start S3 after that work merges; the change is two getters"
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Catalog, sampler and basic scope for hub snapshot signals",
+      "objective": "Contract-defining slice: SignalDef catalog with completeness test for AudioHubSnapshot, ScopeSampler with rings and the passive-first update rule, frozen Layout type, DevScope toggle and panel with grouped checklist and stacked level lanes, mounted DEV-only next to the old overlay, eslint UI guard exemption extended to app/features/dev-scope, plus the multi-marker production-absence e2e check",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC1",
+        "AC2",
+        "AC7"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/dev-scope/signalCatalog.ts",
+        "app/features/dev-scope/signalCatalog.test.ts",
+        "app/features/dev-scope/scopeSampler.ts",
+        "app/features/dev-scope/scopeSampler.test.ts",
+        "app/features/dev-scope/scopeLayout.ts",
+        "app/features/dev-scope/DevScope.tsx",
+        "app/features/dev-scope/DevScope.test.tsx",
+        "app/features/dev-scope/LaneCanvas.tsx",
+        "app/root.tsx",
+        "app/root.test.tsx",
+        "eslint.config.js",
+        "e2e/dev-scope.spec.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Event ticks, beat and bar markers, window slider, paired lanes",
+      "objective": "Draw counters and onsets as impulses, phase as sawtooth, beat and bar markers on every lane, clock badges per group, the 1 to 15 s slider, pin and split of two signals into one lane, and the dev frame-cost counter for the 2 ms gate",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC11"
+      ],
+      "contracts": [
+        "C2"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/dev-scope/LaneCanvas.tsx",
+        "app/features/dev-scope/LaneCanvas.test.tsx",
+        "app/features/dev-scope/DevScope.tsx",
+        "app/features/dev-scope/scopeSampler.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Layers and bass frame signals with reader leases",
+      "objective": "After bass-isolation-r3 merges: add the holders getter to the layer reader and bass source, catalog HubLayers and BassFrame, extend the completeness test, read held readers passively and own unheld ones only while their lanes are enabled",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC8"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C4"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/audio/hub/layers/layerReader.ts",
+        "app/features/audio/hub/bassSource.ts",
+        "app/features/dev-scope/signalCatalog.ts",
+        "app/features/dev-scope/signalCatalog.test.ts",
+        "app/features/dev-scope/scopeSampler.ts",
+        "app/features/dev-scope/scopeSampler.test.ts"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Absorb visualizer probes and remove the old overlay",
+      "objective": "Add probe signals from the latest getTelemetryView() row as the Visualizer probes group with staleness and unavailable state, exclude duplicate base columns and the layers probe, run the required debug:repeat scope open versus closed check, then delete DevTelemetryOverlay, its spec, its root.tsx mount and its eslint exemption, and update the root.test.tsx mock",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC9",
+        "AC10"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "app/features/dev-scope/signalCatalog.ts",
+        "app/features/dev-scope/scopeSampler.ts",
+        "app/features/dev-scope/DevScope.tsx",
+        "app/components/DevTelemetryOverlay.tsx",
+        "app/components/DevTelemetryOverlay.test.tsx",
+        "app/root.tsx",
+        "app/root.test.tsx",
+        "eslint.config.js"
+      ]
+    },
+    {
+      "id": "S5",
+      "title": "Persisted layout and named presets",
+      "objective": "Versioned store for current layout, panel size and window, keeping unresolved ids as unavailable lanes, plus save, load, rename, delete of named presets and Reset layout; test save with a probe lane, reload on the landing page, then on the visualizer, and the lane is restored",
+      "depends_on": [
+        "S2",
+        "S4"
+      ],
+      "acceptance_refs": [
+        "AC6"
+      ],
+      "contracts": [
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "app/features/dev-scope/scopeStore.ts",
+        "app/features/dev-scope/scopeStore.test.ts",
+        "app/features/dev-scope/DevScope.tsx"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Which exact field names does bass-isolation-r3 add to the hub when it lands (bass note onset, pitch, confidence)?",
+      "owner": "implementer, after the other session merges",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 1,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "high",
+        "area": "design",
+        "finding": "S3/AC8/K2: the scope leases the layers reader as if acquire() were passive, but layerReader.acquire() calls this.restart() on every acquire (layerReader.ts:190). Checking a layer lane while a visualizer is running therefore resets the visualizer's own layer state, so the scope disturbs what it measures. Also, the reader only produces values when something calls its update(); the plan never says who steps the reader once the scope holds a lease. With no step, layer lanes freeze or read zero. With a second step, the reader is stepped twice per frame with a different dt. K2 only covers the tracker binding, and 'acquire without a tracker' gives a reader that cannot bind on the landing page, where no visualizer holds one.",
+        "suggestion": "State in C2 how layer values are read: either step the reader only when no visualizer holds it, or read its last values without stepping. Say what the lane shows when the reader is unbound. Add a test and a manual check that a scope lease does not reset a held reader, or accept the reset and label layer lanes 'resets layers on enable'.",
+        "resolution": "Fixed: D11 and C4. The scope never acquires a held reader; it reads its values passively and only owns and steps an unheld one. Tests for no lease while held; K2 updated."
+      },
+      {
+        "id": "F2",
+        "severity": "high",
+        "area": "design",
+        "finding": "AC9/S4/C2: the source of probe values is unspecified. subscribeTelemetryProbes only reports that the probe set changed. Values come from the recorder, written by tickTelemetry from the visualizer's rAF loop at 120 rows/s (devTelemetry.ts:113-139). Probe read callbacks are stateful. The layers probe clears an updatedSinceProbe flag (layerReader.ts:195-200). Reading probes from the scope would steal or zero data that debug:viz recording needs, and recorder rows are on a different clock from the scope's per-frame samples. The base columns (bassRaw, bassPost, gain, onsetKick/Mid/High) also duplicate hub lanes, and the 'layers' probe duplicates the layer lanes.",
+        "suggestion": "Specify that probe lanes read the latest row via getTelemetryView() without calling probe read callbacks, and that they sample on the scope tick with a stated staleness limit. Decide which base and probe columns are exposed and which are excluded as duplicates.",
+        "resolution": "Fixed: D12 and C2. Probe lanes read the latest getTelemetryView() row with a 250 ms staleness limit; callbacks are never called; duplicate base columns and the layers probe excluded."
+      },
+      {
+        "id": "F3",
+        "severity": "high",
+        "area": "data",
+        "finding": "AC6/C3/S5: the validator 'drops unknown ids and clamps', but probe ids (probe.<viz>.<name>) exist only after a visualizer registers its probes, and the catalog is static at load. On reload, every saved probe lane is dropped as unknown. The next save then writes the loss back to storage and to presets, so probe lanes are never restored. The same silent drop erases any lane renamed by bass-isolation-r3 (K3). No visible signal tells the developer a lane was dropped.",
+        "suggestion": "Keep unresolved ids in storage and render them as dimmed 'unavailable' lanes (as AC10 already does for probes). Drop only ids that fail the format check. Test: save with a probe lane, reload on the landing page, reload on the visualizer, and the lane is restored.",
+        "resolution": "Fixed: C3 keeps well-formed unresolved ids as dimmed unavailable lanes and drops only malformed ids; S5 has the reload round-trip test."
+      },
+      {
+        "id": "F4",
+        "severity": "high",
+        "area": "delivery",
+        "finding": "S4 and K5: the plan's check for removing DevTelemetryOverlay covers scripts only. eslint.config.js:85 exempts app/components/DevTelemetryOverlay.tsx from the UI guard that bans raw <button>, <select> and <input type=range> and color literals (eslint.config.js:42-66). The plan's own accessibility note says the scope will use real buttons and a range input, so every new dev-scope file fails npm run lint unless the exemption moves to the new folder. app/root.test.tsx:71-84 mocks the overlay import and would break on deletion. Neither file is in any slice's draft_paths.",
+        "suggestion": "Add eslint.config.js and app/root.test.tsx to the S1 and S4 draft_paths. In S1, extend UI_GUARD_EXEMPT to app/features/dev-scope/**. In S4, remove the stale overlay entry and update the root.test.tsx mock to DevScope.",
+        "resolution": "Fixed: eslint.config.js and app/root.test.tsx added to S1 and S4; S1 extends the UI guard exemption, S4 removes the overlay entry and updates the mock."
+      },
+      {
+        "id": "F5",
+        "severity": "medium",
+        "area": "design",
+        "finding": "K1/C2: the time basis for audioHub.update() is ambiguous. O1 passes the rAF timestamp, but C2's tick(nowMs) does not say whether the scope passes it or calls update() with no argument. hub update() is idempotent only for an identical time value (audioHub.ts:173). If the scope passes performance.now(), it runs on a different clock from tracker.renderTimeNow() and perturbs envelopes and onset reveal. The K1 mitigation relies on rAF callback ordering ('a later rAF callback'), which is not guaranteed because visualizer loops re-register each frame. The 'only call update when no visualizer updated this frame' guard is also redundant with the idempotency check.",
+        "suggestion": "Pin C2: the scope calls audioHub.update() with no argument and never passes rAF time. Drop the ordering claim and make the debug:repeat comparison of scope open versus closed a required gate before the last slice, not only a manual note. Also state that on the landing page the scope is the only caller of update().",
+        "resolution": "Fixed: C2 tick takes no time and calls update() with no argument only when snapshot.time did not advance; debug:repeat open versus closed is required before S4 merges."
+      },
+      {
+        "id": "F6",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "AC7/S1/success metric: the production check greps for one marker, av.dev.scope, but the real leak risk (brief constraints) is code the shipped bundle imports statically. If the scope later imports devTelemetry or bassSource, shipped modules are not new strings. The marker proves only that the lazy chunk was dropped. AC7 also says 'no catalog strings', but the check names one key. Placing the e2e spec in S1, before the catalog, probes and leases exist, means it is never rerun against the later slices' imports as a gate.",
+        "suggestion": "Make the check a build-time script run in every slice. It greps build/client for several markers (the storage key, a catalog id such as hub.bands.kick, the component name) and fails if any is found. Keep the e2e assertion on the absence of the toggle.",
+        "resolution": "Fixed: the e2e spec checks several markers and runs with the e2e suite on every PR, so each slice is gated; a separate script is not needed."
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "delivery",
+        "finding": "Slice and AC mapping: S1 claims AC10 but probe unavailable states arrive in S4 (S4 also claims AC10). AC1 (a grouped list of every signal, including layers and bass) is mapped only to S3, and AC9's removal of the old window rides on S4 after S1 mounts both overlays side by side. C3 (storage) is frozen in S5, after the S2 pin and lane model it must serialize, so the layout type is likely to change in S5. S5 depends on S2 but not S4, so a probe or index signal added in S4 can be persisted before ids are resolved (F3).",
+        "suggestion": "Move the Layout type into C2/C3 in S1 and freeze it there. Assign AC1 across S1 and S3 and AC10 only to S4. Make S5 depend on S4.",
+        "resolution": "Fixed: Layout type frozen in S1 (C3), AC1 across S1 and S3, AC10 only in S4, S5 depends on S4."
+      },
+      {
+        "id": "F8",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "Success metric and non_functional: 'no per-frame allocation' and 'frame rate within a few percent with 12 lanes' are not observable as written. The unit plan spies on typed-array constructors, which does not catch the closures, array iteration or canvas path objects that dominate a draw loop. 'A few percent' of PerformanceStats frame time has no baseline or method, and per-lane canvases at 12+ lanes are called out as a risk (K4) with no pass or fail threshold or an owner for the fallback. The rings are sized for 144 Hz regardless of the display's rate, with no behavior stated for 240 Hz or a stalled tab, so a 15 s window can silently truncate.",
+        "suggestion": "State a measurable gate, for example median scope-tick plus draw time under a fixed ms budget at 12 lanes, or the frame-time delta against a recorded baseline over N seconds. Size rings from measured dt or clamp to capacity, and test the over-rate case.",
+        "resolution": "Fixed: 2 ms median tick plus draw gate at 12 lanes over 30 s in S2 (K4); rings sized for 240 Hz with clamping and a stall test."
+      },
+      {
+        "id": "F9",
+        "severity": "low",
+        "area": "assumption",
+        "finding": "D9/Q1/K3: ids are 'dot paths of field names' for fields that the other session is still renaming or adding (bassNoteOnset, bassPitchHz and bassConfidence are not yet in code). The completeness test over fully populated fakes depends on app/test/fakeAudioHub.ts and the other fakes being extended by that session. Otherwise the new fields never appear in the fixture, so the test passes without flagging them. The plan treats Q1 as non-blocking, which hides that the metric 'fails when a field has no entry' is only as good as the fixtures.",
+        "suggestion": "Derive the leaf paths from the real hub objects (audioHub.getSnapshot(), the reader's initial value) rather than hand-populated fakes. Or add a note in S1 and S3 to re-run the completeness test after the bass-isolation-r3 merge.",
+        "resolution": "Fixed: completeness test derives paths from a real AudioHub at rest and real reader initial values; re-run after bass-isolation-r3 merges; S3 waits for that merge."
+      },
+      {
+        "id": "F10",
+        "severity": "low",
+        "area": "problem",
+        "finding": "AC4/AC5 and the problem statement: the goal is to compare candidate signals by eye, yet event signals such as kickCount and beatCount are drawn from per-frame diffs. The probe rows, the sync-shifted hub values and the unshifted gateBass.pulse all appear on one shared time axis. Only a label notes that gateBass.pulse is not sync-shifted. Judging timing across lanes, the stated purpose, would be misread for any lane that is not on the render clock (the F2 recorder-row probes too).",
+        "suggestion": "Add an on-lane marker or a group-level badge for signals off the render clock, and put an AC on it. Alternatively state that lane alignment is only guaranteed within the hub group.",
+        "resolution": "Fixed: AC11 adds per-group clock badges, delivered in S2."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "2ba62eb95f2f66a1756ec72066e6c3c38865e1157b44f09883ccde4b3ac63d29",
+    "cards": {
+      "O1": "afe23451a4eeacb93e43e276924a3d8bb5e4967c8f5e82cfc7d5ce3020eb93e6",
+      "O2": "8da91f84412f690dcd2f5b957158a8c877d93dd151a882a013970fd59ebad2cc",
+      "O3": "19bb2a41815ccbf1de49f46419c098068c176d3194fa97db268258df7110686d"
+    },
+    "critic_sha256": "a908370a287dbd403072ffbd051385c45c8a76e066312804ec3af6cd8c6391dc",
+    "critic_basis": {
+      "chosen_option": "O4",
+      "risk": "R1",
+      "contracts_sha256": "52527a96efdf6bc2",
+      "acs_sha256": "cd2fd2013990989b"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "adb1536fed598cbe",
+      "base_revision": "14c0c34d83cac3d980c25c4665a984b1d88e3f55",
+      "risk": "R1",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "SignalDef catalog",
+          "kind": "module interface",
+          "definition": "SignalDef { id: string (dot path, e.g. hub.bands.kick, layers.bassline, bass.gateInput, probe.<viz>.<name>); group; label; kind: level|event|counter|phase|index; range: [min,max]; source: hub|layers|bass|probe; read(ctx): number }. EXCLUDED: Record<path, reason>. Every leaf of AudioHubSnapshot, HubLayers and BassFrame is in one of the two."
+        },
+        {
+          "id": "C2",
+          "name": "ScopeSampler",
+          "kind": "class API",
+          "definition": "new ScopeSampler(deps: {hub, layers, bass, telemetry}); setEnabled(ids: readonly string[]); tick(); view(id): {data: Float32Array, times: Float64Array, head, length}; beatMarks(): same shape; dispose(). tick() takes no time: it reads hub.snapshot and calls hub.update() with no argument only when snapshot.time did not advance since the last tick. Layers and bass are read passively while another holder exists (C4) and acquired and stepped by the scope only while unheld. Probe values come from getTelemetryView() latest row with a 250 ms staleness limit. Rings hold 15 s at 240 Hz and clamp; allocation only in setEnabled; tick allocates nothing."
+        },
+        {
+          "id": "C3",
+          "name": "ScopeLayout v1 storage",
+          "kind": "localStorage schema",
+          "definition": "Key av.dev.scope.v1: { v: 1, current: Layout, presets: Record<name, Layout> }, Layout = { lanes: { ids: string[] (1 or 2) }[], windowSec: 1..15, size: {w,h}, collapsed: boolean, open: boolean }. Type frozen in S1. Ids that fail the id format check are dropped; well-formed but unresolved ids (probes not registered yet, renamed fields) are kept and render as dimmed unavailable lanes. Values clamped; storage errors fall back to defaults."
+        },
+        {
+          "id": "C4",
+          "name": "Reader holder count",
+          "kind": "module interface",
+          "definition": "Read-only getter holders: number on the layer reader and the bass source, returning the current acquire count. No behavior change; used only by the scope to decide passive versus owning reads."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Catalog, sampler and basic scope for hub snapshot signals: Contract-defining slice: SignalDef catalog with completeness test for AudioHubSnapshot, ScopeSampler with rings and the passive-first update rule, frozen Layout type, DevScope toggle and panel with grouped checklist and stacked level lanes, mounted DEV-only next to the old overlay, eslint UI guard exemption extended to app/features/dev-scope, plus the multi-marker production-absence e2e check",
+          "dependencies": [],
+          "base_revision": "14c0c34d83cac3d980c25c4665a984b1d88e3f55",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/dev-scope/signalCatalog.ts",
+            "app/features/dev-scope/signalCatalog.test.ts",
+            "app/features/dev-scope/scopeSampler.ts",
+            "app/features/dev-scope/scopeSampler.test.ts",
+            "app/features/dev-scope/scopeLayout.ts",
+            "app/features/dev-scope/DevScope.tsx",
+            "app/features/dev-scope/DevScope.test.tsx",
+            "app/features/dev-scope/LaneCanvas.tsx",
+            "app/root.tsx",
+            "app/root.test.tsx",
+            "eslint.config.js",
+            "e2e/dev-scope.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 SignalDef catalog (module interface): SignalDef { id: string (dot path, e.g. hub.bands.kick, layers.bassline, bass.gateInput, probe.<viz>.<name>); group; label; kind: level|event|counter|phase|index; range: [min,max]; source: hub|layers|bass|probe; read(ctx): number }. EXCLUDED: Record<path, reason>. Every leaf of AudioHubSnapshot, HubLayers and BassFrame is in one of the two.",
+            "C2 ScopeSampler (class API): new ScopeSampler(deps: {hub, layers, bass, telemetry}); setEnabled(ids: readonly string[]); tick(); view(id): {data: Float32Array, times: Float64Array, head, length}; beatMarks(): same shape; dispose(). tick() takes no time: it reads hub.snapshot and calls hub.update() with no argument only when snapshot.time did not advance since the last tick. Layers and bass are read passively while another holder exists (C4) and acquired and stepped by the scope only while unheld. Probe values come from getTelemetryView() latest row with a 250 ms staleness limit. Rings hold 15 s at 240 Hz and clamp; allocation only in setEnabled; tick allocates nothing.",
+            "C3 ScopeLayout v1 storage (localStorage schema): Key av.dev.scope.v1: { v: 1, current: Layout, presets: Record<name, Layout> }, Layout = { lanes: { ids: string[] (1 or 2) }[], windowSec: 1..15, size: {w,h}, collapsed: boolean, open: boolean }. Type frozen in S1. Ids that fail the id format check are dropped; well-formed but unresolved ids (probes not registered yet, renamed fields) are kept and render as dimmed unavailable lanes. Values clamped; storage errors fall back to defaults."
+          ],
+          "acceptance": [
+            "AC1: Given npm run dev with an audio source chosen and any visualizer open, when the developer opens the scope, then a resizable, collapsible overlay lists every catalog signal grouped by source (bands, onsets, beat, section, gate bass, bass presence, tracker bass, layers, bass frame)",
+            "AC2: Given the scope is open, when the developer checks several signals, then each checked signal draws in its own stacked lane as a scrolling waveform updated every animation frame, with lane label but no numeric readout",
+            "AC7: Given the production build, when npm run build completes, then build/client contains no scope code or catalog strings and the e2e suite shows no scope"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "Event ticks, beat and bar markers, window slider, paired lanes: Draw counters and onsets as impulses, phase as sawtooth, beat and bar markers on every lane, clock badges per group, the 1 to 15 s slider, pin and split of two signals into one lane, and the dev frame-cost counter for the 2 ms gate",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "14c0c34d83cac3d980c25c4665a984b1d88e3f55",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/dev-scope/LaneCanvas.tsx",
+            "app/features/dev-scope/LaneCanvas.test.tsx",
+            "app/features/dev-scope/DevScope.tsx",
+            "app/features/dev-scope/scopeSampler.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 ScopeSampler (class API): new ScopeSampler(deps: {hub, layers, bass, telemetry}); setEnabled(ids: readonly string[]); tick(); view(id): {data: Float32Array, times: Float64Array, head, length}; beatMarks(): same shape; dispose(). tick() takes no time: it reads hub.snapshot and calls hub.update() with no argument only when snapshot.time did not advance since the last tick. Layers and bass are read passively while another holder exists (C4) and acquired and stepped by the scope only while unheld. Probe values come from getTelemetryView() latest row with a 250 ms staleness limit. Rings hold 15 s at 240 Hz and clamp; allocation only in setEnabled; tick allocates nothing."
+          ],
+          "acceptance": [
+            "AC3: Given two signals are checked, when the developer pins one onto the other's lane, then both draw in one lane in distinct colors on a shared scale, and can be split back into separate lanes",
+            "AC4: Given event-type signals (onsets, beat and downbeat counters, kick count, section change), when they occur, then they draw as ticks or impulses at the moment of the event rather than as a rising counter",
+            "AC5: Given the scope is open, when the developer moves the time-window slider between about 1 and 15 s, then every lane rescales to that history, defaulting to 4 s, with beat and bar markers drawn across all lanes",
+            "AC11: Given lanes from groups on different clocks (render-time hub values, unshifted gateBass.pulse, recorder-row probes), when they are shown together, then each such lane carries a visible clock badge (render, raw, or probe) so timing comparisons across clocks are not misread"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Layers and bass frame signals with reader leases: After bass-isolation-r3 merges: add the holders getter to the layer reader and bass source, catalog HubLayers and BassFrame, extend the completeness test, read held readers passively and own unheld ones only while their lanes are enabled",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "14c0c34d83cac3d980c25c4665a984b1d88e3f55",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/audio/hub/layers/layerReader.ts",
+            "app/features/audio/hub/bassSource.ts",
+            "app/features/dev-scope/signalCatalog.ts",
+            "app/features/dev-scope/signalCatalog.test.ts",
+            "app/features/dev-scope/scopeSampler.ts",
+            "app/features/dev-scope/scopeSampler.test.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 SignalDef catalog (module interface): SignalDef { id: string (dot path, e.g. hub.bands.kick, layers.bassline, bass.gateInput, probe.<viz>.<name>); group; label; kind: level|event|counter|phase|index; range: [min,max]; source: hub|layers|bass|probe; read(ctx): number }. EXCLUDED: Record<path, reason>. Every leaf of AudioHubSnapshot, HubLayers and BassFrame is in one of the two.",
+            "C2 ScopeSampler (class API): new ScopeSampler(deps: {hub, layers, bass, telemetry}); setEnabled(ids: readonly string[]); tick(); view(id): {data: Float32Array, times: Float64Array, head, length}; beatMarks(): same shape; dispose(). tick() takes no time: it reads hub.snapshot and calls hub.update() with no argument only when snapshot.time did not advance since the last tick. Layers and bass are read passively while another holder exists (C4) and acquired and stepped by the scope only while unheld. Probe values come from getTelemetryView() latest row with a 250 ms staleness limit. Rings hold 15 s at 240 Hz and clamp; allocation only in setEnabled; tick allocates nothing.",
+            "C4 Reader holder count (module interface): Read-only getter holders: number on the layer reader and the bass source, returning the current acquire count. No behavior change; used only by the scope to decide passive versus owning reads."
+          ],
+          "acceptance": [
+            "AC1: Given npm run dev with an audio source chosen and any visualizer open, when the developer opens the scope, then a resizable, collapsible overlay lists every catalog signal grouped by source (bands, onsets, beat, section, gate bass, bass presence, tracker bass, layers, bass frame)",
+            "AC8: Given the scope shows layer or bass-frame lanes, when those lanes are unchecked or the scope closes or the visualizer unmounts, then any opt-in reader the scope acquired is released and no WebGL, audio node or timer leaks (StrictMode double mount clean)"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Absorb visualizer probes and remove the old overlay: Add probe signals from the latest getTelemetryView() row as the Visualizer probes group with staleness and unavailable state, exclude duplicate base columns and the layers probe, run the required debug:repeat scope open versus closed check, then delete DevTelemetryOverlay, its spec, its root.tsx mount and its eslint exemption, and update the root.test.tsx mock",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "14c0c34d83cac3d980c25c4665a984b1d88e3f55",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/dev-scope/signalCatalog.ts",
+            "app/features/dev-scope/scopeSampler.ts",
+            "app/features/dev-scope/DevScope.tsx",
+            "app/components/DevTelemetryOverlay.tsx",
+            "app/components/DevTelemetryOverlay.test.tsx",
+            "app/root.tsx",
+            "app/root.test.tsx",
+            "eslint.config.js"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 SignalDef catalog (module interface): SignalDef { id: string (dot path, e.g. hub.bands.kick, layers.bassline, bass.gateInput, probe.<viz>.<name>); group; label; kind: level|event|counter|phase|index; range: [min,max]; source: hub|layers|bass|probe; read(ctx): number }. EXCLUDED: Record<path, reason>. Every leaf of AudioHubSnapshot, HubLayers and BassFrame is in one of the two."
+          ],
+          "acceptance": [
+            "AC9: Given a visualizer that registers telemetry probes, when the scope is open, then its probe values appear as catalog signals in a Visualizer probes group and the old DevTelemetryOverlay text window no longer renders",
+            "AC10: Given the landing page with an audio source chosen and no visualizer, when the developer clicks the dev scope toggle, then the scope opens and hub lanes scroll; probe lanes show as unavailable"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S5",
+          "objective": "Persisted layout and named presets: Versioned store for current layout, panel size and window, keeping unresolved ids as unavailable lanes, plus save, load, rename, delete of named presets and Reset layout; test save with a probe lane, reload on the landing page, then on the visualizer, and the lane is restored",
+          "dependencies": [
+            "S2",
+            "S4"
+          ],
+          "base_revision": "14c0c34d83cac3d980c25c4665a984b1d88e3f55",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/dev-scope/scopeStore.ts",
+            "app/features/dev-scope/scopeStore.test.ts",
+            "app/features/dev-scope/DevScope.tsx"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C3 ScopeLayout v1 storage (localStorage schema): Key av.dev.scope.v1: { v: 1, current: Layout, presets: Record<name, Layout> }, Layout = { lanes: { ids: string[] (1 or 2) }[], windowSec: 1..15, size: {w,h}, collapsed: boolean, open: boolean }. Type frozen in S1. Ids that fail the id format check are dropped; well-formed but unresolved ids (probes not registered yet, renamed fields) are kept and render as dimmed unavailable lanes. Values clamped; storage errors fall back to defaults."
+          ],
+          "acceptance": [
+            "AC6: Given a layout with chosen lanes, order, panel size and window, when the page reloads, or the developer saves and later loads a named preset, then the same layout is restored from localStorage; corrupt or unknown entries are ignored without errors"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 2,
+    "lane_changes": []
+  }
+}

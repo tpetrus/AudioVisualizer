@@ -77,13 +77,8 @@ const UI_RESTRICTED = [
         message: COLOR_MESSAGE,
     },
 ];
-// The primitives are where raw controls and colors live; specs, fakes and the dev overlay are not product UI.
-const UI_GUARD_EXEMPT = [
-    'app/components/ui/**',
-    '**/*.test.{ts,tsx}',
-    'app/test/**',
-    'app/components/DevTelemetryOverlay.tsx',
-];
+// The primitives are where raw controls and colors live; specs, fakes and the dev scope are not product UI.
+const UI_GUARD_EXEMPT = ['app/components/ui/**', '**/*.test.{ts,tsx}', 'app/test/**', 'app/features/dev-scope/**'];
 
 export default tseslint.config(
     {
