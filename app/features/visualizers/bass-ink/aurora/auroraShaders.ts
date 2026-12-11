@@ -106,8 +106,9 @@ void main() {
         float fi = float(i);
         float depth = uLayers > 1 ? fi / float(uLayers - 1) : 1.0;
         float period = layerPeriod(i);
-        // The horizontal lattice coordinate: screen x, scaled, shifted by parallax times a whole period, by the sway and by the drift: drift times one whole period, so the
-        // wrap at 1 is seamless too, and nearer layers (longer periods) flow faster than far ones.
+        // The horizontal lattice coordinate: screen x, scaled, shifted by parallax times a whole period, by the sway
+        // and by the drift: drift times one whole period, so the wrap at 1 is seamless too, and nearer layers
+        // (longer periods) flow faster than far ones.
         // The fold ripple below moves with the sway phase, so it needs no clock and wraps seamlessly.
         float cell = ndc.x * uAspect * layerCells(i) + uParallax * period + uDrift * period;
         cell += ${glslFloat(config.swayAmplitude)} * sin(sway + fi * 1.9);

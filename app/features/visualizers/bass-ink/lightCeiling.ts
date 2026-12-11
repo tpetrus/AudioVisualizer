@@ -9,7 +9,7 @@ export interface LightCeilingConfig {
 }
 
 // The points are drawn additively into a half-float target, so wherever many of them stack (a ring seen along its
-// length, the galaxy disc near edge-on, a kick flash on a dense formation) the light sums to several times white. The
+// length, a kick flash on a dense formation) the light sums to several times white. The
 // output pass clips that to white anyway, but the bloom sees the full sum and spreads it into a blinding haze, and the
 // trails hold it. This curve caps what reaches them: unchanged up to the knee, then an exponential approach to the
 // ceiling whose slope at the knee is 1, so there is no visible edge where it starts. It is a fixed function of the
