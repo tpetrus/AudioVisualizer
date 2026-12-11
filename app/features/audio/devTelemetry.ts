@@ -23,7 +23,7 @@ export interface VizTelemetryHook {
     setNormalize(enabled: boolean): void;
 }
 
-// The part of the rhythm tracker's state the recorder reads. Passed in by the overlay rather than imported, so this
+// The part of the rhythm tracker's state the recorder reads. Passed in by the dev scope rather than imported, so this
 // module keeps depending on the audio engine alone.
 export interface TelemetryOnsets {
     readonly bandOnsets: ArrayLike<number>;
@@ -35,7 +35,7 @@ declare global {
     }
 }
 
-// A live, uncopied view of the recorder, for the overlay.
+// A live, uncopied view of the recorder, for the dev scope.
 export interface TelemetryView {
     readonly columns: readonly string[];
     readonly rows: Float32Array;
@@ -178,7 +178,7 @@ export function attachTelemetry(engine: AudioEngine, onsets?: TelemetryOnsets): 
     };
 }
 
-// For the overlay: a live view of the rows, or undefined when nothing is attached.
+// For the dev scope: a live view of the rows, or undefined when nothing is attached.
 export function getTelemetryView(): TelemetryView | undefined {
     if (!import.meta.env.DEV || !recorder) return undefined;
     return { columns, rows, rowCount };
@@ -188,7 +188,7 @@ export function telemetryProbeCount(): number {
     return probes.length;
 }
 
-// Called when a probe registers or unregisters, so the overlay can show or hide itself.
+// Called when a probe registers or unregisters, so the dev scope can show or hide itself.
 export function subscribeTelemetryProbes(listener: () => void): () => void {
     probeListeners.add(listener);
     return () => {
