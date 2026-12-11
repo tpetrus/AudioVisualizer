@@ -4,6 +4,9 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { bassInkConfig, type BeatTrustConfig } from '../../app/features/visualizers/bass-ink/bassInkConfig';
+import { recordBounce } from './bounce';
+import { bounceFailures, scoreBounce } from './bounceScoring';
 import { parseBassSidecar } from '../ground-truth/bassSidecar';
 import { readWav } from '../rhythm-tools/wav';
 import { applyOverrides, FIXTURE_DIR, parseArgs, USAGE } from './args';
@@ -49,12 +52,42 @@ function loadFromFixture(file: string): Loaded {
     return { features: decodeFixture(fixture), labels: fixture.labels, drops: fixture.dropStarts };
 }
 
+function bounceMain(args: ReturnType<typeof parseArgs>): number {
+    const trustKeys = new Set(Object.keys(bassInkConfig.bounce.trust));
+    const trust: Partial<BeatTrustConfig> = {};
+    for (const [key, value] of Object.entries(args.overrides)) {
+        if (trustKeys.has(key)) (trust as Record<string, number>)[key] = value;
+    }
+    const names = [...args.tracks, ...args.beatless.filter((n) => !args.tracks.includes(n))];
+    const failures: string[] = [];
+    const fmt = (n: number | null, digits = 1) => (n === null ? 'n/a' : n.toFixed(digits));
+    for (const file of names) {
+        const name = trackName(file);
+        const beatless = args.beatless.includes(file);
+        const { sampleRate, samples } = readWav(readFileSync(join(args.dir, file)));
+        const beatsPath = join(args.dir, `${name}.beats.json`);
+        const labels: number[] = existsSync(beatsPath)
+            ? (JSON.parse(readFileSync(beatsPath, 'utf8')) as { beats: number[] }).beats
+            : [];
+        const score = scoreBounce(recordBounce(samples, sampleRate, trust), labels);
+        console.log(
+            `${name}${beatless ? ' (beatless)' : ''}: peaks ${score.peaks}, error median ${fmt(score.medianErrorMs)} ms, p90 ${fmt(score.p90ErrorMs)} ms, ` +
+                `beats coverage ${fmt(score.beatsCoverage === null ? null : score.beatsCoverage * 100)}%, ` +
+                `mode changes ${fmt(score.modeChangesPerMinute)}/min, beats ticks ${score.beatsTicks}/${score.ticks}`,
+        );
+        failures.push(...bounceFailures(name, score, beatless));
+    }
+    for (const failure of failures) console.log(`FAIL ${failure}`);
+    return failures.length === 0 ? 0 : 1;
+}
+
 function main(): number {
     const args = parseArgs(process.argv.slice(2));
     if (args.help) {
         console.log(USAGE);
         return 0;
     }
+    if (args.bounce) return bounceMain(args);
     const config = applyOverrides(args.overrides);
     const reports: TrackReport[] = [];
     for (const file of args.tracks) {

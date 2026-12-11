@@ -296,7 +296,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(46);
+    const out = new Float32Array(50);
     probeRead()(out);
     return out;
 }
@@ -415,6 +415,8 @@ function scroll(element: HTMLElement, deltaY: number): void {
 
 describe('useBassInkScene', () => {
     beforeEach(() => {
+        // The specs below read the plain swell; the section phase scale has its own describe.
+        bassInkConfig.sectionPhase.enabled = false;
         clouds.instances = [];
         posts.instances = [];
         gateScript.pulse = false;
@@ -1647,6 +1649,10 @@ describe('useBassInkScene', () => {
                     'songEnergy',
                     'tempoRate',
                     'drift',
+                    'secLevel',
+                    'secTrend',
+                    'secPhase',
+                    'bounceMode',
                 ],
                 expect.any(Function),
             );
@@ -2330,27 +2336,27 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('drift');
-            expect(columns.at(-2)).toBe('tempoRate');
-            expect(columns.at(-3)).toBe('songEnergy');
-            expect(columns.at(-4)).toBe('swellBump');
-            expect(columns.at(-5)).toBe('rawSwell');
-            expect(columns.at(-6)).toBe('auroraCalm');
-            expect(columns.at(-7)).toBe('auroraSway');
-            expect(columns.at(-8)).toBe('aurora');
-            expect(columns.at(-9)).toBe('coreSwell');
-            expect(columns.at(-10)).toBe('stars');
-            expect(columns.at(-11)).toBe('detail');
-            expect(columns.at(-12)).toBe('field');
-            expect(columns.at(-13)).toBe('focused');
-            expect(columns.at(-14)).toBe('renderScale');
-            expect(columns.at(-15)).toBe('enhancedActive');
-            expect(columns.at(-16)).toBe('orbitSpeed');
-            expect(columns.at(-17)).toBe('orbitAngle');
-            expect(columns.at(-18)).toBe('viewYaw');
-            expect(columns.at(-19)).toBe('viewTilt');
-            expect(columns.at(-20)).toBe('postActive');
-            expect(columns.at(-21)).toBe('sprayLive');
+            expect(columns.at(-5)).toBe('drift');
+            expect(columns.at(-6)).toBe('tempoRate');
+            expect(columns.at(-7)).toBe('songEnergy');
+            expect(columns.at(-8)).toBe('swellBump');
+            expect(columns.at(-9)).toBe('rawSwell');
+            expect(columns.at(-10)).toBe('auroraCalm');
+            expect(columns.at(-11)).toBe('auroraSway');
+            expect(columns.at(-12)).toBe('aurora');
+            expect(columns.at(-13)).toBe('coreSwell');
+            expect(columns.at(-14)).toBe('stars');
+            expect(columns.at(-15)).toBe('detail');
+            expect(columns.at(-16)).toBe('field');
+            expect(columns.at(-17)).toBe('focused');
+            expect(columns.at(-18)).toBe('renderScale');
+            expect(columns.at(-19)).toBe('enhancedActive');
+            expect(columns.at(-20)).toBe('orbitSpeed');
+            expect(columns.at(-21)).toBe('orbitAngle');
+            expect(columns.at(-22)).toBe('viewYaw');
+            expect(columns.at(-23)).toBe('viewTilt');
+            expect(columns.at(-24)).toBe('postActive');
+            expect(columns.at(-25)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2517,6 +2523,80 @@ describe('useBassInkScene', () => {
         });
     });
 
+    describe('the section phase and the beat-trusted bounce', () => {
+        const mountBounce = () => {
+            const { analyser, node } = createAnalyser();
+            analyser.setByteFrequencyData(120);
+            const mounted = mountScene({ analyser: node });
+            mounted.tracker.state.beatPhase = undefined;
+            return mounted;
+        };
+        const lastSwell = () => currentCloud().setSwell.mock.calls.at(-1)![0] as number;
+
+        it('appends secLevel, secTrend, secPhase and bounceMode after drift, in the swell mode with no tempo', () => {
+            const { frame } = mountBounce();
+            frame();
+            const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
+            expect(columns.slice(-5)).toEqual(['drift', 'secLevel', 'secTrend', 'secPhase', 'bounceMode']);
+            const out = readProbe();
+            expect(out[48]).toBe(0);
+            expect(out[49]).toBe(2);
+        });
+
+        it('pulses the cloud on every beat count increment once the tempo is trusted, and reports the beats mode', () => {
+            const { frame, tracker } = mountBounce();
+            tracker.state.bpm = 120;
+            tracker.state.tempoConfidence = 0.9;
+            const swells: number[] = [];
+            let next = 0;
+            for (let i = 0; i < 360; i++) {
+                if (i >= next) {
+                    tracker.state.beatCount++;
+                    next += 30;
+                }
+                frame(1000 / 60);
+                swells.push(lastSwell());
+            }
+            expect(readProbe()[49]).toBe(0);
+            const tail = swells.slice(240);
+            expect(Math.max(...tail)).toBeGreaterThan(0.9);
+            expect(Math.min(...tail)).toBeLessThan(0.1);
+        });
+
+        it('follows the beat phase when the counter is untrusted but a phase exists', () => {
+            const { frame, tracker } = mountBounce();
+            tracker.state.beatPhase = 0;
+            for (let i = 0; i < 120; i++) frame(1000 / 60);
+            expect(readProbe()[49]).toBe(1);
+            expect(lastSwell()).toBeGreaterThan(0.9);
+        });
+
+        it('scales the bounce by the section phase and not at all when the kill switch is off', () => {
+            const { frame } = mountBounce();
+            for (let i = 0; i < 300; i++) frame(1000 / 60);
+            const plain = lastSwell();
+            bassInkConfig.sectionPhase.enabled = true;
+            for (let i = 0; i < 600; i++) frame(1000 / 60);
+            const phase = readProbe()[48];
+            expect(lastSwell()).toBeCloseTo(plain * bassInkConfig.bounce.phaseScale[phase], 2);
+        });
+
+        it('writes the readout each frame, resets on source loss and leaves the focused look on the plain swell', () => {
+            const { frame, result, rerender, valuesRef, tracker } = mountBounce();
+            tracker.state.beatPhase = 0;
+            for (let i = 0; i < 120; i++) frame(1000 / 60);
+            expect(result.current.section.bounceMode).toBe(1);
+            expect(result.current.section.phase).toBe(readProbe()[48]);
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame(1000 / 60);
+            expect(lastSwell()).toBeLessThan(0.9);
+            rerender({ analyser: undefined, cameraLocked: true });
+            frame(1000 / 60);
+            expect(readProbe()[46]).toBe(0);
+            expect(result.current.section.level).toBe(0);
+        });
+    });
+
     describe('the focused look', () => {
         // The newest row of the field texture the cloud was last given, as 0..1 levels.
         function newestRow(): number[] {
@@ -2678,7 +2758,9 @@ describe('useBassInkScene', () => {
         });
 
         it('gives the core more weight in the focused look: the same swell, reached later, and raw in the standard look', () => {
-            const { frame, valuesRef } = mountFocused();
+            const { frame, valuesRef, tracker } = mountFocused();
+            // No beat phase: the standard look's bounce is the plain swell (a phase would blend its pulse in).
+            tracker.state.beatPhase = undefined;
             let swellNow = 0;
             const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = swellNow;
