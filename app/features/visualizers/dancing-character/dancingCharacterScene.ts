@@ -8,6 +8,7 @@ import {
     CALM_DANCE_WEIGHT,
     CAMERA_ELEVATION,
     CLUB_REDUCED_MOTION_FLASH_STRENGTH,
+    ROOM_TUBE_LAYER,
     DANCE_CLOCK_SECONDS,
     DANCE_REQUIRED_BONES,
     DANCES,
@@ -170,7 +171,12 @@ export class DancingCharacterScene {
 
         // The club owns the background and the haze; the lights below keep the dancer clearly lit in the dark room.
         this.club = new ClubSet(scene);
-        if (options.reducedMotion) this.club.setFlashStrength(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
+        if (options.reducedMotion) {
+            this.club.setFlashStrength(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
+            this.club.setReducedMotion(true);
+        }
+        // The room's LED tubes render on their own layer, which the floor mirror's camera leaves out.
+        camera.layers.enable(ROOM_TUBE_LAYER);
 
         // Dim, so the room reads as dark; the key light does the work on the dancer.
         const hemisphere = new THREE.HemisphereLight(0xffffff, 0x223344, HEMISPHERE_INTENSITY);
