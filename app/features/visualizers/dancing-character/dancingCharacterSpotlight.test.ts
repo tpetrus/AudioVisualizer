@@ -47,6 +47,26 @@ describe('createSpotlightGeometry', () => {
         for (let i = 0; i < index.count; i++) expect(index.getX(i)).toBeLessThan(position.count);
     });
 
+    it('faces every pool triangle up, so the one-sided material draws the whole pool from above', () => {
+        const index = geometry.getIndex()!;
+        const a = new THREE.Vector3();
+        const b = new THREE.Vector3();
+        const c = new THREE.Vector3();
+        let pool = 0;
+        for (let i = 0; i < index.count; i += 3) {
+            a.fromBufferAttribute(position, index.getX(i));
+            b.fromBufferAttribute(position, index.getX(i + 1));
+            c.fromBufferAttribute(position, index.getX(i + 2));
+            // The pool's triangles lie flat on the floor; the beam's reach up to the source.
+            if (Math.max(a.y, b.y, c.y) > 0.05) continue;
+            pool++;
+            const normal = b.clone().sub(a).cross(c.clone().sub(a));
+            expect(normal.y).toBeGreaterThan(0);
+        }
+        // The middle fan and the two bands out to the feathered edge.
+        expect(pool).toBe(8 * 5);
+    });
+
     it('tints the light with the color it is given', () => {
         const red = createSpotlightGeometry([0, 5, 0], 0.1, 0.5, 6, new THREE.Color(1, 0, 0));
         const colors = red.getAttribute('color');

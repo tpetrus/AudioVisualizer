@@ -52,7 +52,8 @@ export function createSpotlightGeometry(
         }
         return first;
     };
-    // Joins two rings of `segments` vertices with a band of quads.
+    // Joins two rings of `segments` vertices with a band of quads. The material draws one side only, so the order
+    // matters: from ring a out to a wider ring b on the floor, the faces point down.
     const band = (a: number, b: number): void => {
         for (let i = 0; i < segments; i++) {
             const j = (i + 1) % segments;
@@ -71,7 +72,8 @@ export function createSpotlightGeometry(
         if (inner < 0) {
             for (let i = 0; i < segments; i++) indices.push(center, outer + ((i + 1) % segments), outer + i);
         } else {
-            band(inner, outer);
+            // Outer ring first, so the faces point up at the camera like the middle fan.
+            band(outer, inner);
         }
         inner = outer;
     }
