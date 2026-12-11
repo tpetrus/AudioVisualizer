@@ -543,7 +543,8 @@ full while its running peak is empty, and the kick matcher sums its window energ
 
 How to switch (DEV build only): `?bass=tracker` for every reader, `?bass=cubes:tracker` or a comma list such as
 `?bass=cubes:tracker,bass-ink:tracker`, or the local-storage key `av.dev.bassSource`. `debug:viz` records each reader's
-backing in its `bassSource.<reader>` column and the tracker's `trackerKicks` and `trackerKickStrength` in the `bass` probe.
+backing in its `bassSource.<reader>` column and the tracker's `trackerKicks` and `trackerKickStrength` in the `bass` probe. (The switch, `av.dev.bassSource`, `debug:viz --bass` and the `bassSource.<reader>`
+column were retired in S10, PR 216; the `trackerKicks` probe columns remain.)
 
 What changes under `tracker`, from what each reader reads:
 
@@ -600,7 +601,7 @@ for the side-by-side review of S9.
 
 `DEFAULT_BASS_SOURCE_KIND` is `tracker` (`app/features/audio/hub/bassSource.ts`), in production too. Every reader takes
 the kick, its strength and the bass level from the BassTracker, and presence, low end and gate input from the legacy
-signals, as the tracker backing always did. `?bass=legacy` (DEV) brings the legacy signals back until S10.
+signals, as the tracker backing always did. `?bass=legacy` (DEV) brought the legacy signals back until S10 (retired in S10, PR 216).
 
 **What changes.** Cubes, bass-ink and trio with Focused on (their default). Focused off and the dancer read only
 `presence`, `lowEnd` and `gateInput`, which are legacy under both backings, so they cannot change; `sweep:gate` and
@@ -610,7 +611,7 @@ change rather than one per PR: they share the one source, and Trevor reviewed th
 **AC18 review.** 2026-12-10, Trevor, with the DEV switch on his own sets (cubes, bass-ink and trio, Focused on): the
 tracker preferred ("the new tracker looks good"). Before it, the legacy detector "only catches maybe 50% of the beats".
 
-**AC8 recordings** (`debug:viz --bass legacy|tracker`, headless, Focused on, fredagain1 0 to 86 s and the generated house
+**AC8 recordings** (`debug:viz --bass legacy|tracker`, a flag retired in S10, PR 216; headless, Focused on, fredagain1 0 to 86 s and the generated house
 held-out mix 0 to 75 s; reactions scored by the live scorecard's `hitShare` and `falseFireShare` against the labelled
 kicks, F from the two; fires per beat inside the kick-absent spans; mean of the runs n):
 
@@ -681,4 +682,43 @@ everywhere (fredagain2 0.075 to 0.050 per beat). The bass level moves by at most
 What is left on dubstep is mostly 808 bass notes that start like a kick. The synthetic ratchet (`scripts/scorecard/bass-synthetic-baseline.json`) is rewritten on
 purpose for it: on the short held-out mixes kickF goes 0.55 to 0.68 (drum-and-bass), 0.71 to 0.68 (house), 0.52 to 0.50
 (dubstep) and 0.38 to 0.37 (trap), and every kick leak cell falls.
+
+## Dancer gate with a sync offset (FU9)
+
+Since r3 (D24) the dancer's gate input, `BassFrame.gateInput`, is read at the render time, which includes the user's
+sync offset. The offline replay used to step the gate at offset 0 only. `replayPcm` now takes `syncOffsetMs`: the shipped
+gate's pulse is recorded at the audio time and read back at audio time minus the offset through a `TimeRing`, as
+`BassSource` does. Only that input moves; the tracker, the dancer's lock (which never reads the gate input), the
+comparison gates and every output at offset 0 are unchanged. Run it with
+`npm run probe:gate-inputs -- --dir <folder> --sync-offset-ms 100`. Seconds from the dancer's lock to the shipped gate's
+first opening on every kick track of `.debug-in`:
+
+| Track | Lock (s) | Offset 0 | Offset 100 ms |
+|---|---|---|---|
+| drifting-tempo | 3.17 | 3.40 | 3.50 |
+| drums-100 | 3.13 | 3.38 | 3.48 |
+| drums-128 | 3.13 | 2.82 | 2.92 |
+| drums-150 | 3.13 | 3.00 | 3.10 |
+| half-time-shuffle | 11.40 | 7.18 | 7.65 |
+| high-bpm-dnb | 8.17 | 1.72 | 1.82 |
+| imyourgirl | 3.13 | 0.15 | 0.25 |
+| lonley | 8.13 | 5.37 | 10.93 |
+| low-bpm-rnb | 3.13 | 14.92 | 24.13 |
+| summer2000 | 8.13 | 6.10 | 6.20 |
+| syncopationbass | 3.13 | 1.73 | 1.83 |
+| syncopationbass2 | 3.13 | 1.80 | 2.35 |
+| trap-2to1-double-90 | 3.13 | 3.07 | 3.17 |
+| trap-2to1-half-140 | 3.18 | 0.77 | 0.87 |
+| trap-4to3-120 | 8.13 | 0.77 | 0.87 |
+| bassline-kick-120 | 3.13 | 3.83 | 2.85 |
+| **Sum** | | **60.0** | **75.9** |
+
+Reading: a 100 ms offset delays the opening but does not prevent it on any kick track. On 11 of 16 tracks the delay is
+the offset itself (0.10 s), as the shifted input reaches the same gate rule 100 ms later. Four tracks lose more:
+half-time-shuffle (+0.47 s), syncopationbass2 (+0.55 s), lonley (+5.6 s) and low-bpm-rnb (+9.2 s), where the shifted
+pulse misses a beat window the gate needed once and waits for the next qualifying beat; the last two were already the
+slowest to open at offset 0. bassline-kick-120 opens 1.0 s earlier, so the shift can also move a first qualifying beat
+earlier. The sum rises by 15.9 s, of which 14.8 s is lonley and low-bpm-rnb. The dancer's lock times are identical at
+both offsets. Whether a gate retune should absorb the offset (for example by judging the pulse on the beat clock shifted
+by the same offset) is not decided here.
 
