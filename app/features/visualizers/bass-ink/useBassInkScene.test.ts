@@ -298,7 +298,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(41);
+    const out = new Float32Array(43);
     probeRead()(out);
     return out;
 }
@@ -798,8 +798,10 @@ describe('useBassInkScene', () => {
             hub.setGateBass(0.1);
             for (let i = 0; i < 600; i++) frame(16);
             expect(gateScript.calls.at(-1)!.locked).toBe(false);
-            // The bump has decayed to (almost) nothing on a steady bass, so the cloud is at rest.
-            expect(currentCloud().setSwell.mock.calls.at(-1)![0]).toBeLessThan(1e-6);
+            // The bump has decayed to (almost) nothing on a steady bass, so the cloud is at rest: at the floor the swell
+            // gives a bass that is really there (presence 1), and the glow, which is unshaped, at 0.
+            const rest = bassInkSceneConfig.swell.floor;
+            expect(currentCloud().setSwell.mock.calls.at(-1)![0]).toBeCloseTo(rest, 3);
 
             hub.setGateBass(0.16);
             const swells: number[] = [];
@@ -810,17 +812,21 @@ describe('useBassInkScene', () => {
             expect(Math.max(...swells)).toBeGreaterThan(0.3);
             expect(gateScript.calls.at(-1)!.locked).toBe(false);
             const probe = readProbe();
+            // The swell column is the shaped swell; the glow and the raw swell are the gate bump, unshaped, and the
+            // swell bump column is the envelope the shaped swell comes from.
             expect(probe[20]).toBeCloseTo(swells[2], 6);
-            expect(probe[21]).toBeCloseTo(swells[2], 6);
+            expect(probe[21]).toBeCloseTo(probe[41], 6);
+            expect(probe[42]).toBeGreaterThan(0.3);
+            expect(probe[20]).toBeGreaterThan(probe[41]);
         });
 
-        it('follows the shared bump as it is, with no shaper of its own, and reports it in telemetry', () => {
+        it('shapes the swell from its own bump, leaves the glow on the gate bump, and reports both in telemetry', () => {
             const { node } = createAnalyser();
             const { frame, hub } = mountScene({ analyser: node });
             hub.setGateBass(0.1);
             for (let i = 0; i < 600; i++) frame(16);
-            // The swell is the bump itself (like the cubes), with no running level of its own: instant feedback matters
-            // more than accuracy, so only the shared envelope shapes it and it follows the bump down as well as up.
+            // No running level of its own: instant feedback matters more than accuracy, so only the envelopes shape it
+            // and it follows them down as well as up, the swell down to its floor and the glow to 0.
             hub.setGateBass(0.3);
             let peak = 0;
             for (let i = 0; i < 20; i++) {
@@ -828,11 +834,13 @@ describe('useBassInkScene', () => {
                 peak = Math.max(peak, currentCloud().setSwell.mock.calls.at(-1)![0] as number);
             }
             expect(peak).toBeGreaterThan(0.3);
-            for (let i = 0; i < 300; i++) frame(16);
+            for (let i = 0; i < 1500; i++) frame(16);
             const held = currentCloud().setSwell.mock.calls.at(-1)![0] as number;
             expect(held).toBeLessThan(peak);
+            expect(held).toBeCloseTo(bassInkSceneConfig.swell.floor, 2);
             expect(readProbe()[20]).toBeCloseTo(held, 6);
-            expect(readProbe()[21]).toBeCloseTo(held, 6);
+            expect(readProbe()[21]).toBeLessThan(0.01);
+            expect(readProbe()[41]).toBeCloseTo(readProbe()[21], 6);
         });
 
         it('advances the disc flow each frame in 0..1, faster while the bass swells', () => {
@@ -841,7 +849,7 @@ describe('useBassInkScene', () => {
             const flow = () => currentCloud().setFlow.mock.calls.at(-1)![0] as number;
             hub.setGateBass(0.1);
             for (let i = 0; i < 600; i++) frame(16);
-            expect(currentCloud().setSwell.mock.calls.at(-1)![0]).toBeLessThan(1e-6);
+            expect(currentCloud().setSwell.mock.calls.at(-1)![0]).toBeCloseTo(bassInkSceneConfig.swell.floor, 3);
             // At rest it moves at the configured speed (wrapped, so compare the step modulo 1).
             const step = () => {
                 const before = flow();
@@ -849,7 +857,8 @@ describe('useBassInkScene', () => {
                 return (((flow() - before) % 1) + 1) % 1;
             };
             const { speed, swellGain } = bassInkSceneConfig.discFlow;
-            expect(step()).toBeCloseTo(speed * 0.016, 6);
+            // The swell floor is part of the rest (a bass that is there), so the speed is the idle one plus its share.
+            expect(step()).toBeCloseTo((speed + swellGain * bassInkSceneConfig.swell.floor) * 0.016, 3);
 
             hub.setGateBass(0.3);
             let fastest = 0;
@@ -1032,6 +1041,37 @@ describe('useBassInkScene', () => {
             rerender({ analyser: node, cameraLocked: true });
             frame();
             expect(gateScript.calls.at(-1)!.bass).toBeCloseTo(firstFrame, 9);
+        });
+
+        it('replaces the swell bump with the gate bump when the source changes or goes away', () => {
+            const first = createAnalyser();
+            const second = createAnalyser();
+            const { frame, hub, rerender } = mountScene({ analyser: first.node });
+            const swellBump = () => readProbe()[42];
+            hub.setGateBass(0.5);
+            const start = () => {
+                for (let i = 0; i < 3; i++) frame();
+            };
+            start();
+            const firstFrame = swellBump();
+            expect(firstFrame).toBeGreaterThan(0);
+            for (let i = 0; i < 90; i++) frame();
+            expect(swellBump()).not.toBeCloseTo(firstFrame, 6);
+
+            // A new source starts from nothing, like the gate's envelope.
+            rerender({ analyser: second.node, cameraLocked: true });
+            start();
+            expect(swellBump()).toBeCloseTo(firstFrame, 9);
+
+            // So does the same source coming back after it went away, and nothing shows while it is away.
+            for (let i = 0; i < 90; i++) frame();
+            rerender({ analyser: undefined, cameraLocked: true });
+            frame();
+            expect(swellBump()).toBe(0);
+            expect(readProbe()[20]).toBe(0);
+            rerender({ analyser: second.node, cameraLocked: true });
+            start();
+            expect(swellBump()).toBeCloseTo(firstFrame, 9);
         });
 
         it('brings the hub up to date at build and once per frame', () => {
@@ -1635,6 +1675,8 @@ describe('useBassInkScene', () => {
                     'aurora',
                     'auroraSway',
                     'auroraCalm',
+                    'rawSwell',
+                    'swellBump',
                 ],
                 expect.any(Function),
             );
@@ -2309,22 +2351,24 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('auroraCalm');
-            expect(columns.at(-2)).toBe('auroraSway');
-            expect(columns.at(-3)).toBe('aurora');
-            expect(columns.at(-4)).toBe('coreSwell');
-            expect(columns.at(-5)).toBe('stars');
-            expect(columns.at(-6)).toBe('detail');
-            expect(columns.at(-7)).toBe('field');
-            expect(columns.at(-8)).toBe('focused');
-            expect(columns.at(-9)).toBe('renderScale');
-            expect(columns.at(-10)).toBe('enhancedActive');
-            expect(columns.at(-11)).toBe('orbitSpeed');
-            expect(columns.at(-12)).toBe('orbitAngle');
-            expect(columns.at(-13)).toBe('viewYaw');
-            expect(columns.at(-14)).toBe('viewTilt');
-            expect(columns.at(-15)).toBe('postActive');
-            expect(columns.at(-16)).toBe('sprayLive');
+            expect(columns.at(-1)).toBe('swellBump');
+            expect(columns.at(-2)).toBe('rawSwell');
+            expect(columns.at(-3)).toBe('auroraCalm');
+            expect(columns.at(-4)).toBe('auroraSway');
+            expect(columns.at(-5)).toBe('aurora');
+            expect(columns.at(-6)).toBe('coreSwell');
+            expect(columns.at(-7)).toBe('stars');
+            expect(columns.at(-8)).toBe('detail');
+            expect(columns.at(-9)).toBe('field');
+            expect(columns.at(-10)).toBe('focused');
+            expect(columns.at(-11)).toBe('renderScale');
+            expect(columns.at(-12)).toBe('enhancedActive');
+            expect(columns.at(-13)).toBe('orbitSpeed');
+            expect(columns.at(-14)).toBe('orbitAngle');
+            expect(columns.at(-15)).toBe('viewYaw');
+            expect(columns.at(-16)).toBe('viewTilt');
+            expect(columns.at(-17)).toBe('postActive');
+            expect(columns.at(-18)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2575,8 +2619,9 @@ describe('useBassInkScene', () => {
 
         it('draws no outline from the layers alone: the shell takes its shape from the swell, like the core', () => {
             const { frame, layers } = mountFocused();
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 0;
+                out.raw = 0;
                 out.glow = 0;
             });
             layers.set({ bassline: 1, kick: 1, snare: 1, hats: 1, mid: 1, high: 1, lead: 1, low: 1 });
@@ -2632,8 +2677,9 @@ describe('useBassInkScene', () => {
 
         it("runs the shell's kickwave faster by how much more the core swells, so the fronts meet the rims together", () => {
             const { frame } = mountFocused();
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 1;
+                out.raw = 1;
                 out.glow = 0;
             });
             frame();
@@ -2651,8 +2697,9 @@ describe('useBassInkScene', () => {
         it('gives the core more weight in the focused look: the same swell, reached later, and raw in the standard look', () => {
             const { frame, valuesRef } = mountFocused();
             let swellNow = 0;
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = swellNow;
+                out.raw = swellNow;
                 out.glow = 0;
             });
             for (let i = 0; i < 10; i++) frame();
@@ -2786,11 +2833,13 @@ describe('useBassInkScene', () => {
 
         it('moves the shell and the core as one body in focused mode, and each on its own in the standard look', () => {
             const { frame, valuesRef } = mountFocused();
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 0;
+                out.raw = 0;
                 out.glow = 0;
             });
-            frame();
+            // Past the core's follower settling from the floor the first, unmocked frames left it at.
+            for (let i = 0; i < 400; i++) frame();
             // The shell's kickwave runs faster by the core's size, so both fronts reach their rims together; only the
             // shell ripples.
             expect(currentCloud().setResponse).toHaveBeenLastCalledWith(1 / bassInkSceneConfig.core.radiusScale, 1);
@@ -2832,8 +2881,9 @@ describe('useBassInkScene', () => {
             const { frame, layers, valuesRef } = mountFocused();
             layers.rest();
             let swellNow = 0;
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = swellNow;
+                out.raw = swellNow;
                 out.glow = 0;
             });
             // Past the ease that follows the switch to the focused look.
@@ -2928,8 +2978,9 @@ describe('useBassInkScene', () => {
 
         it('fades the field with no source, in both modes', () => {
             const { frame, rerender, valuesRef } = mountFocused();
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, out) => {
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 1;
+                out.raw = 1;
                 out.glow = 0;
             });
             for (let i = 0; i < 20; i++) frame();
