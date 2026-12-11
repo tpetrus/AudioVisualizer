@@ -1,10 +1,10 @@
 # Scorecard
 
-Targets version 14, revision 2fc788f, created 2026-12-10T21:24:06.824Z.
+Targets version 14, revision 7466268, created 2026-12-10T23:38:22.212Z.
 
 Pre-hub is the same metric with the gate fed the pre-hub input; where it is blank the rhythm DSP is unchanged since the commit before the hub merge, so the pre-hub value equals the value shown.
 
-Applicable cells 1765: 1177 passing, 448 failing, 140 unavailable. Blocking failures: 185.
+Applicable cells 1765: 1178 passing, 447 failing, 140 unavailable. Blocking failures: 185.
 
 ## ac9
 
@@ -24,7 +24,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.bassLeakPerBeat | bass-dnb-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.045 | 0.100 | pass |
 | bass.bassLeakPerBeat | bass-dnb-heldout-short.wav | bass:hubBassline | synthetic | 0.082 | 0.100 | pass |
 | bass.bassLeakPerBeat | bass-dnb-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | 0.055 | 0.100 | pass |
-| bass.bassLeakPerBeat | bass-dnb-heldout-short.wav | bass:tracker.bassline | synthetic | 0.041 | 0.100 | pass |
+| bass.bassLeakPerBeat | bass-dnb-heldout-short.wav | bass:tracker.bassline | synthetic | 0.055 | 0.100 | pass |
 | bass.bassLeakPerBeat | bass-dnb-heldout.wav | bass:hubBassline | synthetic | 0.099 | 0.100 | pass |
 | bass.bassLeakPerBeat | bass-dnb-heldout.wav | bass:legacyNormalized.bassline | synthetic | 0.045 | 0.100 | pass |
 | bass.bassLeakPerBeat | bass-dnb-heldout.wav | bass:tracker.bassline | synthetic | 0.054 | 0.100 | pass |
@@ -63,7 +63,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.bassLeakPerBeat | bass-house-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.081 | 0.100 | pass |
 | bass.bassLeakPerBeat | bass-house-tuning.wav | bass:hubBassline | synthetic | 0.121 | 0.100 | fail |
 | bass.bassLeakPerBeat | bass-house-tuning.wav | bass:legacyNormalized.bassline | synthetic | 0.030 | 0.100 | pass |
-| bass.bassLeakPerBeat | bass-house-tuning.wav | bass:tracker.bassline | synthetic | 0.051 | 0.100 | pass |
+| bass.bassLeakPerBeat | bass-house-tuning.wav | bass:tracker.bassline | synthetic | 0.061 | 0.100 | pass |
 | bass.bassLeakPerBeat | bass-trap-heldout-loud.wav | bass:hubBassline | synthetic | 0.082 | 0.100 | pass |
 | bass.bassLeakPerBeat | bass-trap-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.062 | 0.100 | pass |
 | bass.bassLeakPerBeat | bass-trap-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.124 | 0.100 | fail |
@@ -87,7 +87,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.bassLeakPerBeat | fredagain2.wav | bass:tracker.bassline | tapped | 0.025 | 0.100 | pass (report-only) |
 | bass.bassLeakPerBeat | genre:drum-and-bass:heldout | bass:hubBassline | synthetic | 0.097 | 0.100 | pass (report-only) |
 | bass.bassLeakPerBeat | genre:drum-and-bass:heldout | bass:legacyNormalized.bassline | synthetic | 0.045 | 0.100 | pass (report-only) |
-| bass.bassLeakPerBeat | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 0.047 | 0.100 | pass (report-only) |
+| bass.bassLeakPerBeat | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 0.051 | 0.100 | pass (report-only) |
 | bass.bassLeakPerBeat | genre:drum-and-bass:real | bass:hubBassline | tapped | - | 0.100 | unavailable (report-only) |
 | bass.bassLeakPerBeat | genre:drum-and-bass:real | bass:legacyNormalized.bassline | tapped | - | 0.100 | unavailable (report-only) |
 | bass.bassLeakPerBeat | genre:drum-and-bass:real | bass:tracker.bassline | tapped | - | 0.100 | unavailable (report-only) |
@@ -120,67 +120,67 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.bassLeakPerBeat | genre:house-techno:real | bass:tracker.bassline | tapped | 0.027 | 0.100 | pass (report-only) |
 | bass.bassLeakPerBeat | genre:house-techno:tuning | bass:hubBassline | synthetic | 0.111 | 0.100 | fail (report-only) |
 | bass.bassLeakPerBeat | genre:house-techno:tuning | bass:legacyNormalized.bassline | synthetic | 0.025 | 0.100 | pass (report-only) |
-| bass.bassLeakPerBeat | genre:house-techno:tuning | bass:tracker.bassline | synthetic | 0.066 | 0.100 | pass (report-only) |
+| bass.bassLeakPerBeat | genre:house-techno:tuning | bass:tracker.bassline | synthetic | 0.071 | 0.100 | pass (report-only) |
 | bass.envCorr | bass-dnb-heldout-loud.wav | bass:hubBassline | synthetic | -0.153 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dnb-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.089 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-dnb-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.780 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dnb-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.779 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dnb-heldout-short.wav | bass:hubBassline | synthetic | -0.033 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dnb-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | 0.309 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-dnb-heldout-short.wav | bass:tracker.bassline | synthetic | 0.816 | 0.800 | pass (report-only) |
+| bass.envCorr | bass-dnb-heldout-short.wav | bass:tracker.bassline | synthetic | 0.806 | 0.800 | pass (report-only) |
 | bass.envCorr | bass-dnb-heldout.wav | bass:hubBassline | synthetic | -0.167 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dnb-heldout.wav | bass:legacyNormalized.bassline | synthetic | 0.101 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-dnb-heldout.wav | bass:tracker.bassline | synthetic | 0.798 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dnb-heldout.wav | bass:tracker.bassline | synthetic | 0.802 | 0.800 | pass (report-only) |
 | bass.envCorr | bass-dnb-tuning-loud.wav | bass:hubBassline | synthetic | -0.148 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dnb-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.151 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-dnb-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.761 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-dnb-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.759 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dnb-tuning.wav | bass:hubBassline | synthetic | -0.149 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dnb-tuning.wav | bass:legacyNormalized.bassline | synthetic | 0.166 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dnb-tuning.wav | bass:tracker.bassline | synthetic | 0.758 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dubstep-heldout-loud.wav | bass:hubBassline | synthetic | -0.137 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dubstep-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.339 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-dubstep-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.816 | 0.800 | pass (report-only) |
+| bass.envCorr | bass-dubstep-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.813 | 0.800 | pass (report-only) |
 | bass.envCorr | bass-dubstep-heldout-short.wav | bass:hubBassline | synthetic | -0.066 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dubstep-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | 0.438 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-dubstep-heldout-short.wav | bass:tracker.bassline | synthetic | 0.809 | 0.800 | pass (report-only) |
+| bass.envCorr | bass-dubstep-heldout-short.wav | bass:tracker.bassline | synthetic | 0.814 | 0.800 | pass (report-only) |
 | bass.envCorr | bass-dubstep-heldout.wav | bass:hubBassline | synthetic | -0.152 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dubstep-heldout.wav | bass:legacyNormalized.bassline | synthetic | 0.297 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-dubstep-heldout.wav | bass:tracker.bassline | synthetic | 0.829 | 0.800 | pass (report-only) |
+| bass.envCorr | bass-dubstep-heldout.wav | bass:tracker.bassline | synthetic | 0.830 | 0.800 | pass (report-only) |
 | bass.envCorr | bass-dubstep-tuning-loud.wav | bass:hubBassline | synthetic | -0.174 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.339 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-dubstep-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.812 | 0.800 | pass (report-only) |
+| bass.envCorr | bass-dubstep-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.817 | 0.800 | pass (report-only) |
 | bass.envCorr | bass-dubstep-tuning.wav | bass:hubBassline | synthetic | -0.173 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-dubstep-tuning.wav | bass:legacyNormalized.bassline | synthetic | 0.321 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-dubstep-tuning.wav | bass:tracker.bassline | synthetic | 0.821 | 0.800 | pass (report-only) |
+| bass.envCorr | bass-dubstep-tuning.wav | bass:tracker.bassline | synthetic | 0.828 | 0.800 | pass (report-only) |
 | bass.envCorr | bass-house-heldout-loud.wav | bass:hubBassline | synthetic | -0.103 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.147 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-house-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.613 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-house-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.604 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-heldout-short.wav | bass:hubBassline | synthetic | -0.093 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | 0.246 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-house-heldout-short.wav | bass:tracker.bassline | synthetic | 0.623 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-house-heldout-short.wav | bass:tracker.bassline | synthetic | 0.606 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-heldout.wav | bass:hubBassline | synthetic | -0.117 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-heldout.wav | bass:legacyNormalized.bassline | synthetic | 0.131 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-house-heldout.wav | bass:tracker.bassline | synthetic | 0.627 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-house-heldout.wav | bass:tracker.bassline | synthetic | 0.625 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-tuning-loud.wav | bass:hubBassline | synthetic | -0.117 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.215 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.583 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-tuning.wav | bass:hubBassline | synthetic | -0.117 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-house-tuning.wav | bass:legacyNormalized.bassline | synthetic | 0.198 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-house-tuning.wav | bass:tracker.bassline | synthetic | 0.593 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-house-tuning.wav | bass:tracker.bassline | synthetic | 0.594 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-trap-heldout-loud.wav | bass:hubBassline | synthetic | -0.131 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-trap-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.278 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-trap-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.714 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-trap-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.696 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-trap-heldout-short.wav | bass:hubBassline | synthetic | -0.097 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-trap-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | 0.516 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-trap-heldout-short.wav | bass:tracker.bassline | synthetic | 0.774 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-trap-heldout-short.wav | bass:tracker.bassline | synthetic | 0.784 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-trap-heldout.wav | bass:hubBassline | synthetic | -0.160 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-trap-heldout.wav | bass:legacyNormalized.bassline | synthetic | 0.275 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-trap-heldout.wav | bass:tracker.bassline | synthetic | 0.844 | 0.800 | pass (report-only) |
+| bass.envCorr | bass-trap-heldout.wav | bass:tracker.bassline | synthetic | 0.854 | 0.800 | pass (report-only) |
 | bass.envCorr | bass-trap-tuning-loud.wav | bass:hubBassline | synthetic | -0.241 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-trap-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.282 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-trap-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.764 | 0.800 | fail (report-only) |
+| bass.envCorr | bass-trap-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.770 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-trap-tuning.wav | bass:hubBassline | synthetic | -0.256 | 0.800 | fail (report-only) |
 | bass.envCorr | bass-trap-tuning.wav | bass:legacyNormalized.bassline | synthetic | 0.268 | 0.800 | fail (report-only) |
-| bass.envCorr | bass-trap-tuning.wav | bass:tracker.bassline | synthetic | 0.802 | 0.800 | pass (report-only) |
+| bass.envCorr | bass-trap-tuning.wav | bass:tracker.bassline | synthetic | 0.812 | 0.800 | pass (report-only) |
 | bass.envCorr | fredagain1.wav | bass:hubBassline | tapped | - | 0.800 | n/a |
 | bass.envCorr | fredagain1.wav | bass:legacyNormalized.bassline | tapped | - | 0.800 | n/a |
 | bass.envCorr | fredagain1.wav | bass:tracker.bassline | tapped | - | 0.800 | n/a |
@@ -189,22 +189,22 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.envCorr | fredagain2.wav | bass:tracker.bassline | tapped | - | 0.800 | n/a |
 | bass.envCorr | genre:drum-and-bass:heldout | bass:hubBassline | synthetic | -0.117 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:drum-and-bass:heldout | bass:legacyNormalized.bassline | synthetic | 0.166 | 0.800 | fail (report-only) |
-| bass.envCorr | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 0.798 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 0.796 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:drum-and-bass:real | bass:hubBassline | tapped | - | 0.800 | unavailable (report-only) |
 | bass.envCorr | genre:drum-and-bass:real | bass:legacyNormalized.bassline | tapped | - | 0.800 | unavailable (report-only) |
 | bass.envCorr | genre:drum-and-bass:real | bass:tracker.bassline | tapped | - | 0.800 | unavailable (report-only) |
 | bass.envCorr | genre:drum-and-bass:tuning | bass:hubBassline | synthetic | -0.149 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:drum-and-bass:tuning | bass:legacyNormalized.bassline | synthetic | 0.158 | 0.800 | fail (report-only) |
-| bass.envCorr | genre:drum-and-bass:tuning | bass:tracker.bassline | synthetic | 0.760 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:drum-and-bass:tuning | bass:tracker.bassline | synthetic | 0.759 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:dubstep-bass:heldout | bass:hubBassline | synthetic | -0.118 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:dubstep-bass:heldout | bass:legacyNormalized.bassline | synthetic | 0.358 | 0.800 | fail (report-only) |
-| bass.envCorr | genre:dubstep-bass:heldout | bass:tracker.bassline | synthetic | 0.818 | 0.800 | pass (report-only) |
+| bass.envCorr | genre:dubstep-bass:heldout | bass:tracker.bassline | synthetic | 0.819 | 0.800 | pass (report-only) |
 | bass.envCorr | genre:dubstep-bass:real | bass:hubBassline | tapped | - | 0.800 | unavailable (report-only) |
 | bass.envCorr | genre:dubstep-bass:real | bass:legacyNormalized.bassline | tapped | - | 0.800 | unavailable (report-only) |
 | bass.envCorr | genre:dubstep-bass:real | bass:tracker.bassline | tapped | - | 0.800 | unavailable (report-only) |
 | bass.envCorr | genre:dubstep-bass:tuning | bass:hubBassline | synthetic | -0.173 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:dubstep-bass:tuning | bass:legacyNormalized.bassline | synthetic | 0.330 | 0.800 | fail (report-only) |
-| bass.envCorr | genre:dubstep-bass:tuning | bass:tracker.bassline | synthetic | 0.816 | 0.800 | pass (report-only) |
+| bass.envCorr | genre:dubstep-bass:tuning | bass:tracker.bassline | synthetic | 0.823 | 0.800 | pass (report-only) |
 | bass.envCorr | genre:hiphop-trap:heldout | bass:hubBassline | synthetic | -0.129 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:hiphop-trap:heldout | bass:legacyNormalized.bassline | synthetic | 0.356 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:hiphop-trap:heldout | bass:tracker.bassline | synthetic | 0.778 | 0.800 | fail (report-only) |
@@ -213,10 +213,10 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.envCorr | genre:hiphop-trap:real | bass:tracker.bassline | tapped | - | 0.800 | unavailable (report-only) |
 | bass.envCorr | genre:hiphop-trap:tuning | bass:hubBassline | synthetic | -0.249 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:hiphop-trap:tuning | bass:legacyNormalized.bassline | synthetic | 0.275 | 0.800 | fail (report-only) |
-| bass.envCorr | genre:hiphop-trap:tuning | bass:tracker.bassline | synthetic | 0.783 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:hiphop-trap:tuning | bass:tracker.bassline | synthetic | 0.791 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:house-techno:heldout | bass:hubBassline | synthetic | -0.104 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:house-techno:heldout | bass:legacyNormalized.bassline | synthetic | 0.175 | 0.800 | fail (report-only) |
-| bass.envCorr | genre:house-techno:heldout | bass:tracker.bassline | synthetic | 0.621 | 0.800 | fail (report-only) |
+| bass.envCorr | genre:house-techno:heldout | bass:tracker.bassline | synthetic | 0.612 | 0.800 | fail (report-only) |
 | bass.envCorr | genre:house-techno:real | bass:hubBassline | tapped | - | 0.800 | n/a |
 | bass.envCorr | genre:house-techno:real | bass:legacyNormalized.bassline | tapped | - | 0.800 | n/a |
 | bass.envCorr | genre:house-techno:real | bass:tracker.bassline | tapped | - | 0.800 | n/a |
@@ -228,139 +228,139 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickF | bass-dnb-heldout-loud.wav | bass:hubKick | synthetic | 0.207 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout-loud.wav | bass:legacyNormalized.bump | synthetic | 0.178 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout-loud.wav | bass:legacyNormalized.kick | synthetic | 0.274 | 0.900 | fail |
-| bass.kickF | bass-dnb-heldout-loud.wav | bass:tracker.kick | synthetic | 0.586 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout-loud.wav | bass:tracker.kick | synthetic | 0.716 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout-short.wav | bass:bassBump | synthetic | 0.235 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout-short.wav | bass:gateInput | synthetic | 0.727 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout-short.wav | bass:hubKick | synthetic | 0.065 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 0.333 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 0.195 | 0.900 | fail |
-| bass.kickF | bass-dnb-heldout-short.wav | bass:tracker.kick | synthetic | 0.554 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout-short.wav | bass:tracker.kick | synthetic | 0.676 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout.wav | bass:bassBump | synthetic | 0.175 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout.wav | bass:gateInput | synthetic | 0.778 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout.wav | bass:hubKick | synthetic | 0.067 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout.wav | bass:legacyNormalized.bump | synthetic | 0.182 | 0.900 | fail |
 | bass.kickF | bass-dnb-heldout.wav | bass:legacyNormalized.kick | synthetic | 0.104 | 0.900 | fail |
-| bass.kickF | bass-dnb-heldout.wav | bass:tracker.kick | synthetic | 0.579 | 0.900 | fail |
+| bass.kickF | bass-dnb-heldout.wav | bass:tracker.kick | synthetic | 0.713 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning-loud.wav | bass:bassBump | synthetic | 0.210 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning-loud.wav | bass:gateInput | synthetic | 0.735 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning-loud.wav | bass:hubKick | synthetic | 0.592 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 0.159 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 0.838 | 0.900 | fail |
-| bass.kickF | bass-dnb-tuning-loud.wav | bass:tracker.kick | synthetic | 0.704 | 0.900 | fail |
+| bass.kickF | bass-dnb-tuning-loud.wav | bass:tracker.kick | synthetic | 0.791 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning.wav | bass:bassBump | synthetic | 0.225 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning.wav | bass:gateInput | synthetic | 0.745 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning.wav | bass:hubKick | synthetic | 0.612 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning.wav | bass:legacyNormalized.bump | synthetic | 0.188 | 0.900 | fail |
 | bass.kickF | bass-dnb-tuning.wav | bass:legacyNormalized.kick | synthetic | 0.872 | 0.900 | fail |
-| bass.kickF | bass-dnb-tuning.wav | bass:tracker.kick | synthetic | 0.700 | 0.900 | fail |
+| bass.kickF | bass-dnb-tuning.wav | bass:tracker.kick | synthetic | 0.787 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-loud.wav | bass:bassBump | synthetic | 0.282 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-loud.wav | bass:gateInput | synthetic | 0.308 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-loud.wav | bass:hubKick | synthetic | 0.184 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-loud.wav | bass:legacyNormalized.bump | synthetic | 0.263 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-loud.wav | bass:legacyNormalized.kick | synthetic | 0.380 | 0.900 | fail |
-| bass.kickF | bass-dubstep-heldout-loud.wav | bass:tracker.kick | synthetic | 0.553 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout-loud.wav | bass:tracker.kick | synthetic | 0.530 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-short.wav | bass:bassBump | synthetic | 0.258 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-short.wav | bass:gateInput | synthetic | 0.267 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-short.wav | bass:hubKick | synthetic | 0.100 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 0.323 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 0.256 | 0.900 | fail |
-| bass.kickF | bass-dubstep-heldout-short.wav | bass:tracker.kick | synthetic | 0.525 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout-short.wav | bass:tracker.kick | synthetic | 0.500 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout.wav | bass:bassBump | synthetic | 0.306 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout.wav | bass:gateInput | synthetic | 0.348 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout.wav | bass:hubKick | synthetic | 0.134 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout.wav | bass:legacyNormalized.bump | synthetic | 0.371 | 0.900 | fail |
 | bass.kickF | bass-dubstep-heldout.wav | bass:legacyNormalized.kick | synthetic | 0.304 | 0.900 | fail |
-| bass.kickF | bass-dubstep-heldout.wav | bass:tracker.kick | synthetic | 0.544 | 0.900 | fail |
+| bass.kickF | bass-dubstep-heldout.wav | bass:tracker.kick | synthetic | 0.521 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning-loud.wav | bass:bassBump | synthetic | 0.410 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning-loud.wav | bass:gateInput | synthetic | 0.286 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning-loud.wav | bass:hubKick | synthetic | 0.500 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 0.341 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 0.660 | 0.900 | fail |
-| bass.kickF | bass-dubstep-tuning-loud.wav | bass:tracker.kick | synthetic | 0.510 | 0.900 | fail |
+| bass.kickF | bass-dubstep-tuning-loud.wav | bass:tracker.kick | synthetic | 0.474 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning.wav | bass:bassBump | synthetic | 0.452 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning.wav | bass:gateInput | synthetic | 0.308 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning.wav | bass:hubKick | synthetic | 0.544 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning.wav | bass:legacyNormalized.bump | synthetic | 0.425 | 0.900 | fail |
 | bass.kickF | bass-dubstep-tuning.wav | bass:legacyNormalized.kick | synthetic | 0.667 | 0.900 | fail |
-| bass.kickF | bass-dubstep-tuning.wav | bass:tracker.kick | synthetic | 0.514 | 0.900 | fail |
+| bass.kickF | bass-dubstep-tuning.wav | bass:tracker.kick | synthetic | 0.478 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-loud.wav | bass:bassBump | synthetic | 0.231 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-loud.wav | bass:gateInput | synthetic | 0.667 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-loud.wav | bass:hubKick | synthetic | 0.115 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-loud.wav | bass:legacyNormalized.bump | synthetic | 0.181 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-loud.wav | bass:legacyNormalized.kick | synthetic | 0.159 | 0.900 | fail |
-| bass.kickF | bass-house-heldout-loud.wav | bass:tracker.kick | synthetic | 0.763 | 0.900 | fail |
+| bass.kickF | bass-house-heldout-loud.wav | bass:tracker.kick | synthetic | 0.731 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-short.wav | bass:bassBump | synthetic | 0.188 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-short.wav | bass:gateInput | synthetic | 0.659 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-short.wav | bass:hubKick | synthetic | 0.073 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 0.167 | 0.900 | fail |
 | bass.kickF | bass-house-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 0.075 | 0.900 | fail |
-| bass.kickF | bass-house-heldout-short.wav | bass:tracker.kick | synthetic | 0.714 | 0.900 | fail |
+| bass.kickF | bass-house-heldout-short.wav | bass:tracker.kick | synthetic | 0.684 | 0.900 | fail |
 | bass.kickF | bass-house-heldout.wav | bass:bassBump | synthetic | 0.238 | 0.900 | fail |
 | bass.kickF | bass-house-heldout.wav | bass:gateInput | synthetic | 0.752 | 0.900 | fail |
 | bass.kickF | bass-house-heldout.wav | bass:hubKick | synthetic | 0.072 | 0.900 | fail |
 | bass.kickF | bass-house-heldout.wav | bass:legacyNormalized.bump | synthetic | 0.199 | 0.900 | fail |
 | bass.kickF | bass-house-heldout.wav | bass:legacyNormalized.kick | synthetic | 0.109 | 0.900 | fail |
-| bass.kickF | bass-house-heldout.wav | bass:tracker.kick | synthetic | 0.763 | 0.900 | fail |
+| bass.kickF | bass-house-heldout.wav | bass:tracker.kick | synthetic | 0.731 | 0.900 | fail |
 | bass.kickF | bass-house-tuning-loud.wav | bass:bassBump | synthetic | 0.287 | 0.900 | fail |
 | bass.kickF | bass-house-tuning-loud.wav | bass:gateInput | synthetic | 0.626 | 0.900 | fail |
 | bass.kickF | bass-house-tuning-loud.wav | bass:hubKick | synthetic | 0.745 | 0.900 | fail |
 | bass.kickF | bass-house-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 0.185 | 0.900 | fail |
 | bass.kickF | bass-house-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 0.767 | 0.900 | fail |
-| bass.kickF | bass-house-tuning-loud.wav | bass:tracker.kick | synthetic | 0.741 | 0.900 | fail |
+| bass.kickF | bass-house-tuning-loud.wav | bass:tracker.kick | synthetic | 0.726 | 0.900 | fail |
 | bass.kickF | bass-house-tuning.wav | bass:bassBump | synthetic | 0.326 | 0.900 | fail |
 | bass.kickF | bass-house-tuning.wav | bass:gateInput | synthetic | 0.618 | 0.900 | fail |
 | bass.kickF | bass-house-tuning.wav | bass:hubKick | synthetic | 0.752 | 0.900 | fail |
 | bass.kickF | bass-house-tuning.wav | bass:legacyNormalized.bump | synthetic | 0.229 | 0.900 | fail |
 | bass.kickF | bass-house-tuning.wav | bass:legacyNormalized.kick | synthetic | 0.808 | 0.900 | fail |
-| bass.kickF | bass-house-tuning.wav | bass:tracker.kick | synthetic | 0.738 | 0.900 | fail |
+| bass.kickF | bass-house-tuning.wav | bass:tracker.kick | synthetic | 0.726 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-loud.wav | bass:bassBump | synthetic | 0.480 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-loud.wav | bass:gateInput | synthetic | 0.696 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-loud.wav | bass:hubKick | synthetic | 0.271 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-loud.wav | bass:legacyNormalized.bump | synthetic | 0.466 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-loud.wav | bass:legacyNormalized.kick | synthetic | 0.379 | 0.900 | fail |
-| bass.kickF | bass-trap-heldout-loud.wav | bass:tracker.kick | synthetic | 0.506 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout-loud.wav | bass:tracker.kick | synthetic | 0.526 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-short.wav | bass:bassBump | synthetic | 0.375 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-short.wav | bass:gateInput | synthetic | 0.733 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-short.wav | bass:hubKick | synthetic | 0.197 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 0.333 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 0.400 | 0.900 | fail |
-| bass.kickF | bass-trap-heldout-short.wav | bass:tracker.kick | synthetic | 0.379 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout-short.wav | bass:tracker.kick | synthetic | 0.367 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout.wav | bass:bassBump | synthetic | 0.475 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout.wav | bass:gateInput | synthetic | 0.743 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout.wav | bass:hubKick | synthetic | 0.262 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout.wav | bass:legacyNormalized.bump | synthetic | 0.400 | 0.900 | fail |
 | bass.kickF | bass-trap-heldout.wav | bass:legacyNormalized.kick | synthetic | 0.357 | 0.900 | fail |
-| bass.kickF | bass-trap-heldout.wav | bass:tracker.kick | synthetic | 0.525 | 0.900 | fail |
+| bass.kickF | bass-trap-heldout.wav | bass:tracker.kick | synthetic | 0.545 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning-loud.wav | bass:bassBump | synthetic | 0.313 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning-loud.wav | bass:gateInput | synthetic | 0.790 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning-loud.wav | bass:hubKick | synthetic | 0.714 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 0.283 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 0.808 | 0.900 | fail |
-| bass.kickF | bass-trap-tuning-loud.wav | bass:tracker.kick | synthetic | 0.743 | 0.900 | fail |
+| bass.kickF | bass-trap-tuning-loud.wav | bass:tracker.kick | synthetic | 0.810 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning.wav | bass:bassBump | synthetic | 0.354 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning.wav | bass:gateInput | synthetic | 0.770 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning.wav | bass:hubKick | synthetic | 0.775 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning.wav | bass:legacyNormalized.bump | synthetic | 0.306 | 0.900 | fail |
 | bass.kickF | bass-trap-tuning.wav | bass:legacyNormalized.kick | synthetic | 0.816 | 0.900 | fail |
-| bass.kickF | bass-trap-tuning.wav | bass:tracker.kick | synthetic | 0.750 | 0.900 | fail |
+| bass.kickF | bass-trap-tuning.wav | bass:tracker.kick | synthetic | 0.818 | 0.900 | fail |
 | bass.kickF | fredagain1.wav | bass:bassBump | tapped | 0.338 | 0.900 | fail (report-only) |
 | bass.kickF | fredagain1.wav | bass:gateInput | tapped | 0.249 | 0.900 | fail (report-only) |
 | bass.kickF | fredagain1.wav | bass:hubKick | tapped | 0.406 | 0.900 | fail (report-only) |
 | bass.kickF | fredagain1.wav | bass:legacyNormalized.bump | tapped | 0.337 | 0.900 | fail (report-only) |
 | bass.kickF | fredagain1.wav | bass:legacyNormalized.kick | tapped | 0.427 | 0.900 | fail (report-only) |
-| bass.kickF | fredagain1.wav | bass:tracker.kick | tapped | 0.787 | 0.900 | fail (report-only) |
+| bass.kickF | fredagain1.wav | bass:tracker.kick | tapped | 0.795 | 0.900 | fail (report-only) |
 | bass.kickF | fredagain2.wav | bass:bassBump | tapped | 0.653 | 0.900 | fail (report-only) |
 | bass.kickF | fredagain2.wav | bass:gateInput | tapped | 0.528 | 0.900 | fail (report-only) |
 | bass.kickF | fredagain2.wav | bass:hubKick | tapped | 0.364 | 0.900 | fail (report-only) |
 | bass.kickF | fredagain2.wav | bass:legacyNormalized.bump | tapped | 0.645 | 0.900 | fail (report-only) |
 | bass.kickF | fredagain2.wav | bass:legacyNormalized.kick | tapped | 0.667 | 0.900 | fail (report-only) |
-| bass.kickF | fredagain2.wav | bass:tracker.kick | tapped | 0.677 | 0.900 | fail (report-only) |
+| bass.kickF | fredagain2.wav | bass:tracker.kick | tapped | 0.737 | 0.900 | fail (report-only) |
 | bass.kickF | genre:drum-and-bass:heldout | bass:bassBump | synthetic | 0.195 | 0.900 | fail (report-only) |
 | bass.kickF | genre:drum-and-bass:heldout | bass:gateInput | synthetic | 0.767 | 0.900 | fail (report-only) |
 | bass.kickF | genre:drum-and-bass:heldout | bass:hubKick | synthetic | 0.113 | 0.900 | fail (report-only) |
 | bass.kickF | genre:drum-and-bass:heldout | bass:legacyNormalized.bump | synthetic | 0.231 | 0.900 | fail (report-only) |
 | bass.kickF | genre:drum-and-bass:heldout | bass:legacyNormalized.kick | synthetic | 0.191 | 0.900 | fail (report-only) |
-| bass.kickF | genre:drum-and-bass:heldout | bass:tracker.kick | synthetic | 0.573 | 0.900 | fail (report-only) |
+| bass.kickF | genre:drum-and-bass:heldout | bass:tracker.kick | synthetic | 0.702 | 0.900 | fail (report-only) |
 | bass.kickF | genre:drum-and-bass:real | bass:bassBump | tapped | - | 0.900 | unavailable (report-only) |
 | bass.kickF | genre:drum-and-bass:real | bass:gateInput | tapped | - | 0.900 | unavailable (report-only) |
 | bass.kickF | genre:drum-and-bass:real | bass:hubKick | tapped | - | 0.900 | unavailable (report-only) |
@@ -372,13 +372,13 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickF | genre:drum-and-bass:tuning | bass:hubKick | synthetic | 0.602 | 0.900 | fail (report-only) |
 | bass.kickF | genre:drum-and-bass:tuning | bass:legacyNormalized.bump | synthetic | 0.174 | 0.900 | fail (report-only) |
 | bass.kickF | genre:drum-and-bass:tuning | bass:legacyNormalized.kick | synthetic | 0.855 | 0.900 | fail (report-only) |
-| bass.kickF | genre:drum-and-bass:tuning | bass:tracker.kick | synthetic | 0.702 | 0.900 | fail (report-only) |
+| bass.kickF | genre:drum-and-bass:tuning | bass:tracker.kick | synthetic | 0.789 | 0.900 | fail (report-only) |
 | bass.kickF | genre:dubstep-bass:heldout | bass:bassBump | synthetic | 0.282 | 0.900 | fail (report-only) |
 | bass.kickF | genre:dubstep-bass:heldout | bass:gateInput | synthetic | 0.307 | 0.900 | fail (report-only) |
 | bass.kickF | genre:dubstep-bass:heldout | bass:hubKick | synthetic | 0.139 | 0.900 | fail (report-only) |
 | bass.kickF | genre:dubstep-bass:heldout | bass:legacyNormalized.bump | synthetic | 0.319 | 0.900 | fail (report-only) |
 | bass.kickF | genre:dubstep-bass:heldout | bass:legacyNormalized.kick | synthetic | 0.313 | 0.900 | fail (report-only) |
-| bass.kickF | genre:dubstep-bass:heldout | bass:tracker.kick | synthetic | 0.540 | 0.900 | fail (report-only) |
+| bass.kickF | genre:dubstep-bass:heldout | bass:tracker.kick | synthetic | 0.517 | 0.900 | fail (report-only) |
 | bass.kickF | genre:dubstep-bass:real | bass:bassBump | tapped | - | 0.900 | unavailable (report-only) |
 | bass.kickF | genre:dubstep-bass:real | bass:gateInput | tapped | - | 0.900 | unavailable (report-only) |
 | bass.kickF | genre:dubstep-bass:real | bass:hubKick | tapped | - | 0.900 | unavailable (report-only) |
@@ -390,13 +390,13 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickF | genre:dubstep-bass:tuning | bass:hubKick | synthetic | 0.522 | 0.900 | fail (report-only) |
 | bass.kickF | genre:dubstep-bass:tuning | bass:legacyNormalized.bump | synthetic | 0.383 | 0.900 | fail (report-only) |
 | bass.kickF | genre:dubstep-bass:tuning | bass:legacyNormalized.kick | synthetic | 0.663 | 0.900 | fail (report-only) |
-| bass.kickF | genre:dubstep-bass:tuning | bass:tracker.kick | synthetic | 0.512 | 0.900 | fail (report-only) |
+| bass.kickF | genre:dubstep-bass:tuning | bass:tracker.kick | synthetic | 0.476 | 0.900 | fail (report-only) |
 | bass.kickF | genre:hiphop-trap:heldout | bass:bassBump | synthetic | 0.443 | 0.900 | fail (report-only) |
 | bass.kickF | genre:hiphop-trap:heldout | bass:gateInput | synthetic | 0.724 | 0.900 | fail (report-only) |
 | bass.kickF | genre:hiphop-trap:heldout | bass:hubKick | synthetic | 0.244 | 0.900 | fail (report-only) |
 | bass.kickF | genre:hiphop-trap:heldout | bass:legacyNormalized.bump | synthetic | 0.400 | 0.900 | fail (report-only) |
 | bass.kickF | genre:hiphop-trap:heldout | bass:legacyNormalized.kick | synthetic | 0.379 | 0.900 | fail (report-only) |
-| bass.kickF | genre:hiphop-trap:heldout | bass:tracker.kick | synthetic | 0.470 | 0.900 | fail (report-only) |
+| bass.kickF | genre:hiphop-trap:heldout | bass:tracker.kick | synthetic | 0.480 | 0.900 | fail (report-only) |
 | bass.kickF | genre:hiphop-trap:real | bass:bassBump | tapped | - | 0.900 | unavailable (report-only) |
 | bass.kickF | genre:hiphop-trap:real | bass:gateInput | tapped | - | 0.900 | unavailable (report-only) |
 | bass.kickF | genre:hiphop-trap:real | bass:hubKick | tapped | - | 0.900 | unavailable (report-only) |
@@ -408,25 +408,25 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickF | genre:hiphop-trap:tuning | bass:hubKick | synthetic | 0.745 | 0.900 | fail (report-only) |
 | bass.kickF | genre:hiphop-trap:tuning | bass:legacyNormalized.bump | synthetic | 0.295 | 0.900 | fail (report-only) |
 | bass.kickF | genre:hiphop-trap:tuning | bass:legacyNormalized.kick | synthetic | 0.812 | 0.900 | fail (report-only) |
-| bass.kickF | genre:hiphop-trap:tuning | bass:tracker.kick | synthetic | 0.746 | 0.900 | fail (report-only) |
+| bass.kickF | genre:hiphop-trap:tuning | bass:tracker.kick | synthetic | 0.814 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:heldout | bass:bassBump | synthetic | 0.219 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:heldout | bass:gateInput | synthetic | 0.693 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:heldout | bass:hubKick | synthetic | 0.087 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:heldout | bass:legacyNormalized.bump | synthetic | 0.182 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:heldout | bass:legacyNormalized.kick | synthetic | 0.114 | 0.900 | fail (report-only) |
-| bass.kickF | genre:house-techno:heldout | bass:tracker.kick | synthetic | 0.747 | 0.900 | fail (report-only) |
+| bass.kickF | genre:house-techno:heldout | bass:tracker.kick | synthetic | 0.715 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:real | bass:bassBump | tapped | 0.495 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:real | bass:gateInput | tapped | 0.388 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:real | bass:hubKick | tapped | 0.385 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:real | bass:legacyNormalized.bump | tapped | 0.491 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:real | bass:legacyNormalized.kick | tapped | 0.547 | 0.900 | fail (report-only) |
-| bass.kickF | genre:house-techno:real | bass:tracker.kick | tapped | 0.732 | 0.900 | fail (report-only) |
+| bass.kickF | genre:house-techno:real | bass:tracker.kick | tapped | 0.766 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:tuning | bass:bassBump | synthetic | 0.307 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:tuning | bass:gateInput | synthetic | 0.622 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:tuning | bass:hubKick | synthetic | 0.748 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:tuning | bass:legacyNormalized.bump | synthetic | 0.207 | 0.900 | fail (report-only) |
 | bass.kickF | genre:house-techno:tuning | bass:legacyNormalized.kick | synthetic | 0.787 | 0.900 | fail (report-only) |
-| bass.kickF | genre:house-techno:tuning | bass:tracker.kick | synthetic | 0.739 | 0.900 | fail (report-only) |
+| bass.kickF | genre:house-techno:tuning | bass:tracker.kick | synthetic | 0.726 | 0.900 | fail (report-only) |
 | bass.kickLeakPerBeat | bass-dnb-heldout-loud.wav | bass:bassBump | synthetic | 0.104 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-dnb-heldout-loud.wav | bass:gateInput | synthetic | 0.118 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-dnb-heldout-loud.wav | bass:hubKick | synthetic | 0.770 | 0.100 | fail |
@@ -438,7 +438,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickLeakPerBeat | bass-dnb-heldout-short.wav | bass:hubKick | synthetic | 0.912 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-dnb-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 0.039 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-dnb-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 0.000 | 0.100 | pass |
-| bass.kickLeakPerBeat | bass-dnb-heldout-short.wav | bass:tracker.kick | synthetic | 0.019 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dnb-heldout-short.wav | bass:tracker.kick | synthetic | 0.000 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-dnb-heldout.wav | bass:bassBump | synthetic | 0.133 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-dnb-heldout.wav | bass:gateInput | synthetic | 0.118 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-dnb-heldout.wav | bass:hubKick | synthetic | 0.844 | 0.100 | fail |
@@ -450,13 +450,13 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickLeakPerBeat | bass-dnb-tuning-loud.wav | bass:hubKick | synthetic | 0.964 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-dnb-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 0.013 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-dnb-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 0.039 | 0.100 | pass |
-| bass.kickLeakPerBeat | bass-dnb-tuning-loud.wav | bass:tracker.kick | synthetic | 0.026 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dnb-tuning-loud.wav | bass:tracker.kick | synthetic | 0.013 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:bassBump | synthetic | 0.091 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:gateInput | synthetic | 0.104 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:hubKick | synthetic | 1.003 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:legacyNormalized.bump | synthetic | 0.026 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:legacyNormalized.kick | synthetic | 0.026 | 0.100 | pass |
-| bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:tracker.kick | synthetic | 0.026 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-dnb-tuning.wav | bass:tracker.kick | synthetic | 0.013 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-dubstep-heldout-loud.wav | bass:bassBump | synthetic | 0.093 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-dubstep-heldout-loud.wav | bass:gateInput | synthetic | 0.078 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-dubstep-heldout-loud.wav | bass:hubKick | synthetic | 1.198 | 0.100 | fail |
@@ -510,13 +510,13 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickLeakPerBeat | bass-house-tuning-loud.wav | bass:hubKick | synthetic | 0.229 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-house-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 0.053 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-house-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 0.018 | 0.100 | pass |
-| bass.kickLeakPerBeat | bass-house-tuning-loud.wav | bass:tracker.kick | synthetic | 0.035 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-house-tuning-loud.wav | bass:tracker.kick | synthetic | 0.018 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-house-tuning.wav | bass:bassBump | synthetic | 0.088 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-house-tuning.wav | bass:gateInput | synthetic | 0.035 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-house-tuning.wav | bass:hubKick | synthetic | 0.229 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-house-tuning.wav | bass:legacyNormalized.bump | synthetic | 0.018 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-house-tuning.wav | bass:legacyNormalized.kick | synthetic | 0.018 | 0.100 | pass |
-| bass.kickLeakPerBeat | bass-house-tuning.wav | bass:tracker.kick | synthetic | 0.035 | 0.100 | pass |
+| bass.kickLeakPerBeat | bass-house-tuning.wav | bass:tracker.kick | synthetic | 0.018 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-trap-heldout-loud.wav | bass:bassBump | synthetic | 0.212 | 0.100 | fail |
 | bass.kickLeakPerBeat | bass-trap-heldout-loud.wav | bass:gateInput | synthetic | 0.061 | 0.100 | pass |
 | bass.kickLeakPerBeat | bass-trap-heldout-loud.wav | bass:hubKick | synthetic | 0.999 | 0.100 | fail |
@@ -558,13 +558,13 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickLeakPerBeat | fredagain2.wav | bass:hubKick | tapped | 0.524 | 0.100 | fail (report-only) |
 | bass.kickLeakPerBeat | fredagain2.wav | bass:legacyNormalized.bump | tapped | 0.031 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | fredagain2.wav | bass:legacyNormalized.kick | tapped | 0.062 | 0.100 | pass (report-only) |
-| bass.kickLeakPerBeat | fredagain2.wav | bass:tracker.kick | tapped | 0.075 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | fredagain2.wav | bass:tracker.kick | tapped | 0.050 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:bassBump | synthetic | 0.118 | 0.100 | fail (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:gateInput | synthetic | 0.098 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:hubKick | synthetic | 0.842 | 0.100 | fail (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:legacyNormalized.bump | synthetic | 0.038 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:legacyNormalized.kick | synthetic | 0.015 | 0.100 | pass (report-only) |
-| bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:tracker.kick | synthetic | 0.006 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:heldout | bass:tracker.kick | synthetic | 0.000 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:real | bass:bassBump | tapped | - | 0.100 | unavailable (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:real | bass:gateInput | tapped | - | 0.100 | unavailable (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:real | bass:hubKick | tapped | - | 0.100 | unavailable (report-only) |
@@ -576,7 +576,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickLeakPerBeat | genre:drum-and-bass:tuning | bass:hubKick | synthetic | 0.983 | 0.100 | fail (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:tuning | bass:legacyNormalized.bump | synthetic | 0.020 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:drum-and-bass:tuning | bass:legacyNormalized.kick | synthetic | 0.033 | 0.100 | pass (report-only) |
-| bass.kickLeakPerBeat | genre:drum-and-bass:tuning | bass:tracker.kick | synthetic | 0.026 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:drum-and-bass:tuning | bass:tracker.kick | synthetic | 0.013 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:dubstep-bass:heldout | bass:bassBump | synthetic | 0.078 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:dubstep-bass:heldout | bass:gateInput | synthetic | 0.052 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:dubstep-bass:heldout | bass:hubKick | synthetic | 1.268 | 0.100 | fail (report-only) |
@@ -624,13 +624,13 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.kickLeakPerBeat | genre:house-techno:real | bass:hubKick | tapped | 0.719 | 0.100 | fail (report-only) |
 | bass.kickLeakPerBeat | genre:house-techno:real | bass:legacyNormalized.bump | tapped | 0.030 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:house-techno:real | bass:legacyNormalized.kick | tapped | 0.045 | 0.100 | pass (report-only) |
-| bass.kickLeakPerBeat | genre:house-techno:real | bass:tracker.kick | tapped | 0.052 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:real | bass:tracker.kick | tapped | 0.039 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:house-techno:tuning | bass:bassBump | synthetic | 0.088 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:house-techno:tuning | bass:gateInput | synthetic | 0.035 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:house-techno:tuning | bass:hubKick | synthetic | 0.229 | 0.100 | fail (report-only) |
 | bass.kickLeakPerBeat | genre:house-techno:tuning | bass:legacyNormalized.bump | synthetic | 0.035 | 0.100 | pass (report-only) |
 | bass.kickLeakPerBeat | genre:house-techno:tuning | bass:legacyNormalized.kick | synthetic | 0.018 | 0.100 | pass (report-only) |
-| bass.kickLeakPerBeat | genre:house-techno:tuning | bass:tracker.kick | synthetic | 0.035 | 0.100 | pass (report-only) |
+| bass.kickLeakPerBeat | genre:house-techno:tuning | bass:tracker.kick | synthetic | 0.018 | 0.100 | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:bassBump | synthetic | 31.6 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:gateInput | synthetic | 25.2 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -638,7 +638,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 23.6 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:legacyNormalized.bump | synthetic | 42.2 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:legacyNormalized.kick | synthetic | 33.7 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:tracker.bassline | synthetic | 12.6 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:tracker.bassline | synthetic | 8.6 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-loud.wav | bass:tracker.kick | synthetic | 30.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:bassBump | synthetic | 38.8 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:gateInput | synthetic | 22.3 | - | pass (report-only) |
@@ -647,8 +647,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 35.7 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 25.8 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:tracker.bassline | synthetic | 13.5 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:tracker.kick | synthetic | 30.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:tracker.bassline | synthetic | 13.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout-short.wav | bass:tracker.kick | synthetic | 30.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout.wav | bass:bassBump | synthetic | 31.6 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout.wav | bass:gateInput | synthetic | 24.4 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -656,8 +656,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dnb-heldout.wav | bass:legacyNormalized.bassline | synthetic | 23.6 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout.wav | bass:legacyNormalized.bump | synthetic | 39.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-heldout.wav | bass:legacyNormalized.kick | synthetic | 34.7 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dnb-heldout.wav | bass:tracker.bassline | synthetic | 15.8 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dnb-heldout.wav | bass:tracker.kick | synthetic | 30.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout.wav | bass:tracker.bassline | synthetic | 15.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-heldout.wav | bass:tracker.kick | synthetic | 30.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:bassBump | synthetic | 25.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:gateInput | synthetic | 23.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -666,7 +666,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 42.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 35.6 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:tracker.bassline | synthetic | 28.3 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:tracker.kick | synthetic | 35.7 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning-loud.wav | bass:tracker.kick | synthetic | 35.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning.wav | bass:bassBump | synthetic | 27.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning.wav | bass:gateInput | synthetic | 21.8 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -675,7 +675,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dnb-tuning.wav | bass:legacyNormalized.bump | synthetic | 44.8 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning.wav | bass:legacyNormalized.kick | synthetic | 35.6 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dnb-tuning.wav | bass:tracker.bassline | synthetic | 30.7 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dnb-tuning.wav | bass:tracker.kick | synthetic | 36.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dnb-tuning.wav | bass:tracker.kick | synthetic | 35.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:bassBump | synthetic | 33.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:gateInput | synthetic | 20.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -684,7 +684,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:legacyNormalized.bump | synthetic | 36.4 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:legacyNormalized.kick | synthetic | 42.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
-| bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:tracker.kick | synthetic | 29.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-loud.wav | bass:tracker.kick | synthetic | 29.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:bassBump | synthetic | 35.7 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:gateInput | synthetic | 19.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:hubBassline | synthetic | 16.2 | - | pass (report-only) |
@@ -693,7 +693,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 38.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 32.9 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:tracker.bassline | synthetic | -43.1 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:tracker.kick | synthetic | 28.1 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout-short.wav | bass:tracker.kick | synthetic | 28.9 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout.wav | bass:bassBump | synthetic | 33.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout.wav | bass:gateInput | synthetic | 20.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -702,7 +702,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dubstep-heldout.wav | bass:legacyNormalized.bump | synthetic | 34.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout.wav | bass:legacyNormalized.kick | synthetic | 42.6 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-heldout.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
-| bass.lagMedianMs | bass-dubstep-heldout.wav | bass:tracker.kick | synthetic | 29.5 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-heldout.wav | bass:tracker.kick | synthetic | 29.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:bassBump | synthetic | 26.2 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:hubBassline | synthetic | 14.3 | - | pass (report-only) |
@@ -710,8 +710,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 14.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 35.7 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 38.1 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:tracker.bassline | synthetic | 2.9 | - | pass (report-only) |
-| bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:tracker.kick | synthetic | 35.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning-loud.wav | bass:tracker.kick | synthetic | 35.7 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning.wav | bass:bassBump | synthetic | 26.2 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning.wav | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning.wav | bass:hubBassline | synthetic | 14.3 | - | pass (report-only) |
@@ -720,7 +720,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-dubstep-tuning.wav | bass:legacyNormalized.bump | synthetic | 35.7 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning.wav | bass:legacyNormalized.kick | synthetic | 36.9 | - | pass (report-only) |
 | bass.lagMedianMs | bass-dubstep-tuning.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
-| bass.lagMedianMs | bass-dubstep-tuning.wav | bass:tracker.kick | synthetic | 35.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-dubstep-tuning.wav | bass:tracker.kick | synthetic | 35.7 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-loud.wav | bass:bassBump | synthetic | 42.7 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-loud.wav | bass:gateInput | synthetic | 27.4 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -728,8 +728,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-house-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 16.1 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-loud.wav | bass:legacyNormalized.bump | synthetic | 43.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-loud.wav | bass:legacyNormalized.kick | synthetic | 32.3 | - | pass (report-only) |
-| bass.lagMedianMs | bass-house-heldout-loud.wav | bass:tracker.bassline | synthetic | 15.8 | - | pass (report-only) |
-| bass.lagMedianMs | bass-house-heldout-loud.wav | bass:tracker.kick | synthetic | 30.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-loud.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-loud.wav | bass:tracker.kick | synthetic | 30.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-short.wav | bass:bassBump | synthetic | 32.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-short.wav | bass:gateInput | synthetic | 27.2 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-short.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -737,8 +737,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-house-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | 29.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 32.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 36.8 | - | pass (report-only) |
-| bass.lagMedianMs | bass-house-heldout-short.wav | bass:tracker.bassline | synthetic | 17.7 | - | pass (report-only) |
-| bass.lagMedianMs | bass-house-heldout-short.wav | bass:tracker.kick | synthetic | 30.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-short.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout-short.wav | bass:tracker.kick | synthetic | 30.6 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout.wav | bass:bassBump | synthetic | 42.7 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout.wav | bass:gateInput | synthetic | 26.1 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -746,8 +746,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-house-heldout.wav | bass:legacyNormalized.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout.wav | bass:legacyNormalized.bump | synthetic | 43.0 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-heldout.wav | bass:legacyNormalized.kick | synthetic | 36.6 | - | pass (report-only) |
-| bass.lagMedianMs | bass-house-heldout.wav | bass:tracker.bassline | synthetic | 12.6 | - | pass (report-only) |
-| bass.lagMedianMs | bass-house-heldout.wav | bass:tracker.kick | synthetic | 30.2 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-heldout.wav | bass:tracker.kick | synthetic | 30.5 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning-loud.wav | bass:bassBump | synthetic | 32.1 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning-loud.wav | bass:gateInput | synthetic | 23.8 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -755,7 +755,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-house-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 26.2 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 39.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 38.1 | - | pass (report-only) |
-| bass.lagMedianMs | bass-house-tuning-loud.wav | bass:tracker.bassline | synthetic | 20.0 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning-loud.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning-loud.wav | bass:tracker.kick | synthetic | 34.8 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning.wav | bass:bassBump | synthetic | 33.3 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning.wav | bass:gateInput | synthetic | 21.4 | - | pass (report-only) |
@@ -765,7 +765,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | bass-house-tuning.wav | bass:legacyNormalized.bump | synthetic | 45.2 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning.wav | bass:legacyNormalized.kick | synthetic | 35.7 | - | pass (report-only) |
 | bass.lagMedianMs | bass-house-tuning.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
-| bass.lagMedianMs | bass-house-tuning.wav | bass:tracker.kick | synthetic | 34.3 | - | pass (report-only) |
+| bass.lagMedianMs | bass-house-tuning.wav | bass:tracker.kick | synthetic | 34.8 | - | pass (report-only) |
 | bass.lagMedianMs | bass-trap-heldout-loud.wav | bass:bassBump | synthetic | 36.9 | - | pass (report-only) |
 | bass.lagMedianMs | bass-trap-heldout-loud.wav | bass:gateInput | synthetic | 23.8 | - | pass (report-only) |
 | bass.lagMedianMs | bass-trap-heldout-loud.wav | bass:hubBassline | synthetic | 19.0 | - | pass (report-only) |
@@ -836,8 +836,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | genre:drum-and-bass:heldout | bass:legacyNormalized.bassline | synthetic | 23.6 | - | pass (report-only) |
 | bass.lagMedianMs | genre:drum-and-bass:heldout | bass:legacyNormalized.bump | synthetic | 39.1 | - | pass (report-only) |
 | bass.lagMedianMs | genre:drum-and-bass:heldout | bass:legacyNormalized.kick | synthetic | 31.4 | - | pass (report-only) |
-| bass.lagMedianMs | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 14.0 | - | pass (report-only) |
-| bass.lagMedianMs | genre:drum-and-bass:heldout | bass:tracker.kick | synthetic | 30.2 | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 12.3 | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:heldout | bass:tracker.kick | synthetic | 30.0 | - | pass (report-only) |
 | bass.lagMedianMs | genre:drum-and-bass:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
 | bass.lagMedianMs | genre:drum-and-bass:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
 | bass.lagMedianMs | genre:drum-and-bass:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
@@ -855,7 +855,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | genre:drum-and-bass:tuning | bass:legacyNormalized.bump | synthetic | 43.4 | - | pass (report-only) |
 | bass.lagMedianMs | genre:drum-and-bass:tuning | bass:legacyNormalized.kick | synthetic | 35.6 | - | pass (report-only) |
 | bass.lagMedianMs | genre:drum-and-bass:tuning | bass:tracker.bassline | synthetic | 29.5 | - | pass (report-only) |
-| bass.lagMedianMs | genre:drum-and-bass:tuning | bass:tracker.kick | synthetic | 35.9 | - | pass (report-only) |
+| bass.lagMedianMs | genre:drum-and-bass:tuning | bass:tracker.kick | synthetic | 35.5 | - | pass (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:heldout | bass:bassBump | synthetic | 34.1 | - | pass (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:heldout | bass:gateInput | synthetic | 20.0 | - | pass (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:heldout | bass:hubBassline | synthetic | 16.2 | - | pass (report-only) |
@@ -864,7 +864,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | genre:dubstep-bass:heldout | bass:legacyNormalized.bump | synthetic | 36.2 | - | pass (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:heldout | bass:legacyNormalized.kick | synthetic | 39.3 | - | pass (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:heldout | bass:tracker.bassline | synthetic | -43.1 | - | pass (report-only) |
-| bass.lagMedianMs | genre:dubstep-bass:heldout | bass:tracker.kick | synthetic | 29.0 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:heldout | bass:tracker.kick | synthetic | 29.2 | - | pass (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
@@ -881,8 +881,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | genre:dubstep-bass:tuning | bass:legacyNormalized.bassline | synthetic | 16.1 | - | pass (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:tuning | bass:legacyNormalized.bump | synthetic | 35.7 | - | pass (report-only) |
 | bass.lagMedianMs | genre:dubstep-bass:tuning | bass:legacyNormalized.kick | synthetic | 37.5 | - | pass (report-only) |
-| bass.lagMedianMs | genre:dubstep-bass:tuning | bass:tracker.bassline | synthetic | 2.9 | - | pass (report-only) |
-| bass.lagMedianMs | genre:dubstep-bass:tuning | bass:tracker.kick | synthetic | 35.0 | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:tuning | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | genre:dubstep-bass:tuning | bass:tracker.kick | synthetic | 35.7 | - | pass (report-only) |
 | bass.lagMedianMs | genre:hiphop-trap:heldout | bass:bassBump | synthetic | 34.5 | - | pass (report-only) |
 | bass.lagMedianMs | genre:hiphop-trap:heldout | bass:gateInput | synthetic | 22.6 | - | pass (report-only) |
 | bass.lagMedianMs | genre:hiphop-trap:heldout | bass:hubBassline | synthetic | 15.9 | - | pass (report-only) |
@@ -917,8 +917,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | genre:house-techno:heldout | bass:legacyNormalized.bassline | synthetic | 22.6 | - | pass (report-only) |
 | bass.lagMedianMs | genre:house-techno:heldout | bass:legacyNormalized.bump | synthetic | 39.6 | - | pass (report-only) |
 | bass.lagMedianMs | genre:house-techno:heldout | bass:legacyNormalized.kick | synthetic | 35.2 | - | pass (report-only) |
-| bass.lagMedianMs | genre:house-techno:heldout | bass:tracker.bassline | synthetic | 15.4 | - | pass (report-only) |
-| bass.lagMedianMs | genre:house-techno:heldout | bass:tracker.kick | synthetic | 30.2 | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:heldout | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:heldout | bass:tracker.kick | synthetic | 30.5 | - | pass (report-only) |
 | bass.lagMedianMs | genre:house-techno:real | bass:bassBump | tapped | 21.0 | - | pass (report-only) |
 | bass.lagMedianMs | genre:house-techno:real | bass:gateInput | tapped | 1.7 | - | pass (report-only) |
 | bass.lagMedianMs | genre:house-techno:real | bass:hubBassline | tapped | - | - | pass (report-only) |
@@ -935,8 +935,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagMedianMs | genre:house-techno:tuning | bass:legacyNormalized.bassline | synthetic | 26.2 | - | pass (report-only) |
 | bass.lagMedianMs | genre:house-techno:tuning | bass:legacyNormalized.bump | synthetic | 42.3 | - | pass (report-only) |
 | bass.lagMedianMs | genre:house-techno:tuning | bass:legacyNormalized.kick | synthetic | 36.9 | - | pass (report-only) |
-| bass.lagMedianMs | genre:house-techno:tuning | bass:tracker.bassline | synthetic | 20.0 | - | pass (report-only) |
-| bass.lagMedianMs | genre:house-techno:tuning | bass:tracker.kick | synthetic | 34.5 | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:tuning | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
+| bass.lagMedianMs | genre:house-techno:tuning | bass:tracker.kick | synthetic | 34.8 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:gateInput | synthetic | 33.7 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -944,8 +944,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 23.6 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:legacyNormalized.bump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:legacyNormalized.kick | synthetic | 45.0 | - | pass (report-only) |
-| bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:tracker.bassline | synthetic | 33.3 | - | pass (report-only) |
-| bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:tracker.kick | synthetic | 36.5 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:tracker.bassline | synthetic | 30.5 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-loud.wav | bass:tracker.kick | synthetic | 35.8 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:bassBump | synthetic | 49.2 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -954,7 +954,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 49.2 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 27.9 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:tracker.bassline | synthetic | 34.7 | - | pass (report-only) |
-| bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:tracker.kick | synthetic | 36.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout-short.wav | bass:tracker.kick | synthetic | 34.7 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout.wav | bass:gateInput | synthetic | 32.9 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -962,8 +962,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-dnb-heldout.wav | bass:legacyNormalized.bassline | synthetic | 23.6 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout.wav | bass:legacyNormalized.bump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-heldout.wav | bass:legacyNormalized.kick | synthetic | 45.0 | - | pass (report-only) |
-| bass.lagP95Ms | bass-dnb-heldout.wav | bass:tracker.bassline | synthetic | 34.2 | - | pass (report-only) |
-| bass.lagP95Ms | bass-dnb-heldout.wav | bass:tracker.kick | synthetic | 36.5 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout.wav | bass:tracker.bassline | synthetic | 30.5 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-heldout.wav | bass:tracker.kick | synthetic | 35.8 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:bassBump | synthetic | 48.9 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:gateInput | synthetic | 31.6 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -972,7 +972,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 46.6 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:tracker.bassline | synthetic | 39.3 | - | pass (report-only) |
-| bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:tracker.kick | synthetic | 40.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning-loud.wav | bass:tracker.kick | synthetic | 40.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning.wav | bass:bassBump | synthetic | 48.9 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning.wav | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -981,7 +981,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-dnb-tuning.wav | bass:legacyNormalized.bump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning.wav | bass:legacyNormalized.kick | synthetic | 46.6 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dnb-tuning.wav | bass:tracker.bassline | synthetic | 37.9 | - | pass (report-only) |
-| bass.lagP95Ms | bass-dnb-tuning.wav | bass:tracker.kick | synthetic | 40.3 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dnb-tuning.wav | bass:tracker.kick | synthetic | 40.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dubstep-heldout-loud.wav | bass:bassBump | synthetic | 46.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dubstep-heldout-loud.wav | bass:gateInput | synthetic | 31.2 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dubstep-heldout-loud.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -1016,7 +1016,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 21.4 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 47.6 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 47.6 | - | pass (report-only) |
-| bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:tracker.bassline | synthetic | 2.9 | - | pass (report-only) |
+| bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagP95Ms | bass-dubstep-tuning-loud.wav | bass:tracker.kick | synthetic | 40.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dubstep-tuning.wav | bass:bassBump | synthetic | 47.6 | - | pass (report-only) |
 | bass.lagP95Ms | bass-dubstep-tuning.wav | bass:gateInput | synthetic | 35.7 | - | pass (report-only) |
@@ -1034,7 +1034,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-house-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 16.1 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout-loud.wav | bass:legacyNormalized.bump | synthetic | 48.4 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout-loud.wav | bass:legacyNormalized.kick | synthetic | 50.0 | - | pass (report-only) |
-| bass.lagP95Ms | bass-house-heldout-loud.wav | bass:tracker.bassline | synthetic | 22.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-loud.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout-loud.wav | bass:tracker.kick | synthetic | 35.8 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout-short.wav | bass:bassBump | synthetic | 45.2 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout-short.wav | bass:gateInput | synthetic | 33.3 | - | pass (report-only) |
@@ -1043,7 +1043,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-house-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | 35.5 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout-short.wav | bass:legacyNormalized.bump | synthetic | 48.4 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout-short.wav | bass:legacyNormalized.kick | synthetic | 41.4 | - | pass (report-only) |
-| bass.lagP95Ms | bass-house-heldout-short.wav | bass:tracker.bassline | synthetic | 17.7 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout-short.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout-short.wav | bass:tracker.kick | synthetic | 36.1 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout.wav | bass:bassBump | synthetic | 47.3 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout.wav | bass:gateInput | synthetic | 33.3 | - | pass (report-only) |
@@ -1052,7 +1052,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-house-heldout.wav | bass:legacyNormalized.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout.wav | bass:legacyNormalized.bump | synthetic | 48.4 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout.wav | bass:legacyNormalized.kick | synthetic | 50.0 | - | pass (report-only) |
-| bass.lagP95Ms | bass-house-heldout.wav | bass:tracker.bassline | synthetic | 12.6 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-heldout.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-heldout.wav | bass:tracker.kick | synthetic | 35.8 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-tuning-loud.wav | bass:bassBump | synthetic | 47.6 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-tuning-loud.wav | bass:gateInput | synthetic | 33.3 | - | pass (report-only) |
@@ -1061,8 +1061,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-house-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 42.9 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-tuning-loud.wav | bass:legacyNormalized.bump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-tuning-loud.wav | bass:legacyNormalized.kick | synthetic | 47.6 | - | pass (report-only) |
-| bass.lagP95Ms | bass-house-tuning-loud.wav | bass:tracker.bassline | synthetic | 20.0 | - | pass (report-only) |
-| bass.lagP95Ms | bass-house-tuning-loud.wav | bass:tracker.kick | synthetic | 40.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning-loud.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning-loud.wav | bass:tracker.kick | synthetic | 40.5 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-tuning.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-tuning.wav | bass:gateInput | synthetic | 31.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-tuning.wav | bass:hubBassline | synthetic | - | - | pass (report-only) |
@@ -1071,7 +1071,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | bass-house-tuning.wav | bass:legacyNormalized.bump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-tuning.wav | bass:legacyNormalized.kick | synthetic | 47.6 | - | pass (report-only) |
 | bass.lagP95Ms | bass-house-tuning.wav | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
-| bass.lagP95Ms | bass-house-tuning.wav | bass:tracker.kick | synthetic | 40.0 | - | pass (report-only) |
+| bass.lagP95Ms | bass-house-tuning.wav | bass:tracker.kick | synthetic | 40.5 | - | pass (report-only) |
 | bass.lagP95Ms | bass-trap-heldout-loud.wav | bass:bassBump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | bass-trap-heldout-loud.wav | bass:gateInput | synthetic | 33.3 | - | pass (report-only) |
 | bass.lagP95Ms | bass-trap-heldout-loud.wav | bass:hubBassline | synthetic | 40.5 | - | pass (report-only) |
@@ -1142,8 +1142,8 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | genre:drum-and-bass:heldout | bass:legacyNormalized.bassline | synthetic | 23.6 | - | pass (report-only) |
 | bass.lagP95Ms | genre:drum-and-bass:heldout | bass:legacyNormalized.bump | synthetic | 49.7 | - | pass (report-only) |
 | bass.lagP95Ms | genre:drum-and-bass:heldout | bass:legacyNormalized.kick | synthetic | 39.3 | - | pass (report-only) |
-| bass.lagP95Ms | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 34.0 | - | pass (report-only) |
-| bass.lagP95Ms | genre:drum-and-bass:heldout | bass:tracker.kick | synthetic | 36.4 | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 31.9 | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:heldout | bass:tracker.kick | synthetic | 35.4 | - | pass (report-only) |
 | bass.lagP95Ms | genre:drum-and-bass:real | bass:bassBump | tapped | - | - | unavailable (report-only) |
 | bass.lagP95Ms | genre:drum-and-bass:real | bass:gateInput | tapped | - | - | unavailable (report-only) |
 | bass.lagP95Ms | genre:drum-and-bass:real | bass:hubBassline | tapped | - | - | unavailable (report-only) |
@@ -1161,7 +1161,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | genre:drum-and-bass:tuning | bass:legacyNormalized.bump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | genre:drum-and-bass:tuning | bass:legacyNormalized.kick | synthetic | 46.6 | - | pass (report-only) |
 | bass.lagP95Ms | genre:drum-and-bass:tuning | bass:tracker.bassline | synthetic | 38.6 | - | pass (report-only) |
-| bass.lagP95Ms | genre:drum-and-bass:tuning | bass:tracker.kick | synthetic | 40.3 | - | pass (report-only) |
+| bass.lagP95Ms | genre:drum-and-bass:tuning | bass:tracker.kick | synthetic | 40.0 | - | pass (report-only) |
 | bass.lagP95Ms | genre:dubstep-bass:heldout | bass:bassBump | synthetic | 43.3 | - | pass (report-only) |
 | bass.lagP95Ms | genre:dubstep-bass:heldout | bass:gateInput | synthetic | 32.0 | - | pass (report-only) |
 | bass.lagP95Ms | genre:dubstep-bass:heldout | bass:hubBassline | synthetic | 16.2 | - | pass (report-only) |
@@ -1187,7 +1187,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | genre:dubstep-bass:tuning | bass:legacyNormalized.bassline | synthetic | 21.4 | - | pass (report-only) |
 | bass.lagP95Ms | genre:dubstep-bass:tuning | bass:legacyNormalized.bump | synthetic | 47.6 | - | pass (report-only) |
 | bass.lagP95Ms | genre:dubstep-bass:tuning | bass:legacyNormalized.kick | synthetic | 47.6 | - | pass (report-only) |
-| bass.lagP95Ms | genre:dubstep-bass:tuning | bass:tracker.bassline | synthetic | 2.9 | - | pass (report-only) |
+| bass.lagP95Ms | genre:dubstep-bass:tuning | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagP95Ms | genre:dubstep-bass:tuning | bass:tracker.kick | synthetic | 40.0 | - | pass (report-only) |
 | bass.lagP95Ms | genre:hiphop-trap:heldout | bass:bassBump | synthetic | 46.0 | - | pass (report-only) |
 | bass.lagP95Ms | genre:hiphop-trap:heldout | bass:gateInput | synthetic | 31.7 | - | pass (report-only) |
@@ -1223,7 +1223,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | genre:house-techno:heldout | bass:legacyNormalized.bassline | synthetic | 25.8 | - | pass (report-only) |
 | bass.lagP95Ms | genre:house-techno:heldout | bass:legacyNormalized.bump | synthetic | 48.4 | - | pass (report-only) |
 | bass.lagP95Ms | genre:house-techno:heldout | bass:legacyNormalized.kick | synthetic | 47.1 | - | pass (report-only) |
-| bass.lagP95Ms | genre:house-techno:heldout | bass:tracker.bassline | synthetic | 17.6 | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:heldout | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
 | bass.lagP95Ms | genre:house-techno:heldout | bass:tracker.kick | synthetic | 35.9 | - | pass (report-only) |
 | bass.lagP95Ms | genre:house-techno:real | bass:bassBump | tapped | 57.0 | - | pass (report-only) |
 | bass.lagP95Ms | genre:house-techno:real | bass:gateInput | tapped | 33.7 | - | pass (report-only) |
@@ -1241,20 +1241,20 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.lagP95Ms | genre:house-techno:tuning | bass:legacyNormalized.bassline | synthetic | 34.5 | - | pass (report-only) |
 | bass.lagP95Ms | genre:house-techno:tuning | bass:legacyNormalized.bump | synthetic | 50.0 | - | pass (report-only) |
 | bass.lagP95Ms | genre:house-techno:tuning | bass:legacyNormalized.kick | synthetic | 47.6 | - | pass (report-only) |
-| bass.lagP95Ms | genre:house-techno:tuning | bass:tracker.bassline | synthetic | 20.0 | - | pass (report-only) |
-| bass.lagP95Ms | genre:house-techno:tuning | bass:tracker.kick | synthetic | 40.0 | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:tuning | bass:tracker.bassline | synthetic | - | - | pass (report-only) |
+| bass.lagP95Ms | genre:house-techno:tuning | bass:tracker.kick | synthetic | 40.5 | - | pass (report-only) |
 | bass.noteF | bass-dnb-heldout-loud.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.027 | 0.850 | fail (report-only) |
-| bass.noteF | bass-dnb-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.607 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dnb-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.557 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-heldout-short.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
-| bass.noteF | bass-dnb-heldout-short.wav | bass:tracker.bassline | synthetic | 0.737 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dnb-heldout-short.wav | bass:tracker.bassline | synthetic | 0.595 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-heldout.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-heldout.wav | bass:legacyNormalized.bassline | synthetic | 0.027 | 0.850 | fail (report-only) |
-| bass.noteF | bass-dnb-heldout.wav | bass:tracker.bassline | synthetic | 0.579 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dnb-heldout.wav | bass:tracker.bassline | synthetic | 0.581 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-tuning-loud.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.058 | 0.850 | fail (report-only) |
-| bass.noteF | bass-dnb-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.480 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dnb-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.484 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-tuning.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-tuning.wav | bass:legacyNormalized.bassline | synthetic | 0.057 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dnb-tuning.wav | bass:tracker.bassline | synthetic | 0.464 | 0.850 | fail (report-only) |
@@ -1269,22 +1269,22 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.noteF | bass-dubstep-heldout.wav | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dubstep-tuning-loud.wav | bass:hubBassline | synthetic | 0.025 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dubstep-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.087 | 0.850 | fail (report-only) |
-| bass.noteF | bass-dubstep-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.027 | 0.850 | fail (report-only) |
+| bass.noteF | bass-dubstep-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dubstep-tuning.wav | bass:hubBassline | synthetic | 0.024 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dubstep-tuning.wav | bass:legacyNormalized.bassline | synthetic | 0.056 | 0.850 | fail (report-only) |
 | bass.noteF | bass-dubstep-tuning.wav | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-heldout-loud.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-heldout-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.031 | 0.850 | fail (report-only) |
-| bass.noteF | bass-house-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.056 | 0.850 | fail (report-only) |
+| bass.noteF | bass-house-heldout-loud.wav | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-heldout-short.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-heldout-short.wav | bass:legacyNormalized.bassline | synthetic | 0.133 | 0.850 | fail (report-only) |
-| bass.noteF | bass-house-heldout-short.wav | bass:tracker.bassline | synthetic | 0.063 | 0.850 | fail (report-only) |
+| bass.noteF | bass-house-heldout-short.wav | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-heldout.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-heldout.wav | bass:legacyNormalized.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
-| bass.noteF | bass-house-heldout.wav | bass:tracker.bassline | synthetic | 0.029 | 0.850 | fail (report-only) |
+| bass.noteF | bass-house-heldout.wav | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-tuning-loud.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-tuning-loud.wav | bass:legacyNormalized.bassline | synthetic | 0.078 | 0.850 | fail (report-only) |
-| bass.noteF | bass-house-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.022 | 0.850 | fail (report-only) |
+| bass.noteF | bass-house-tuning-loud.wav | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-tuning.wav | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-tuning.wav | bass:legacyNormalized.bassline | synthetic | 0.052 | 0.850 | fail (report-only) |
 | bass.noteF | bass-house-tuning.wav | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
@@ -1311,13 +1311,13 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.noteF | fredagain2.wav | bass:tracker.bassline | tapped | - | 0.850 | n/a |
 | bass.noteF | genre:drum-and-bass:heldout | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | genre:drum-and-bass:heldout | bass:legacyNormalized.bassline | synthetic | 0.018 | 0.850 | fail (report-only) |
-| bass.noteF | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 0.641 | 0.850 | fail (report-only) |
+| bass.noteF | genre:drum-and-bass:heldout | bass:tracker.bassline | synthetic | 0.577 | 0.850 | fail (report-only) |
 | bass.noteF | genre:drum-and-bass:real | bass:hubBassline | tapped | - | 0.850 | unavailable (report-only) |
 | bass.noteF | genre:drum-and-bass:real | bass:legacyNormalized.bassline | tapped | - | 0.850 | unavailable (report-only) |
 | bass.noteF | genre:drum-and-bass:real | bass:tracker.bassline | tapped | - | 0.850 | unavailable (report-only) |
 | bass.noteF | genre:drum-and-bass:tuning | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | genre:drum-and-bass:tuning | bass:legacyNormalized.bassline | synthetic | 0.058 | 0.850 | fail (report-only) |
-| bass.noteF | genre:drum-and-bass:tuning | bass:tracker.bassline | synthetic | 0.472 | 0.850 | fail (report-only) |
+| bass.noteF | genre:drum-and-bass:tuning | bass:tracker.bassline | synthetic | 0.474 | 0.850 | fail (report-only) |
 | bass.noteF | genre:dubstep-bass:heldout | bass:hubBassline | synthetic | 0.017 | 0.850 | fail (report-only) |
 | bass.noteF | genre:dubstep-bass:heldout | bass:legacyNormalized.bassline | synthetic | 0.009 | 0.850 | fail (report-only) |
 | bass.noteF | genre:dubstep-bass:heldout | bass:tracker.bassline | synthetic | 0.017 | 0.850 | fail (report-only) |
@@ -1326,7 +1326,7 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.noteF | genre:dubstep-bass:real | bass:tracker.bassline | tapped | - | 0.850 | unavailable (report-only) |
 | bass.noteF | genre:dubstep-bass:tuning | bass:hubBassline | synthetic | 0.025 | 0.850 | fail (report-only) |
 | bass.noteF | genre:dubstep-bass:tuning | bass:legacyNormalized.bassline | synthetic | 0.071 | 0.850 | fail (report-only) |
-| bass.noteF | genre:dubstep-bass:tuning | bass:tracker.bassline | synthetic | 0.013 | 0.850 | fail (report-only) |
+| bass.noteF | genre:dubstep-bass:tuning | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | genre:hiphop-trap:heldout | bass:hubBassline | synthetic | 0.248 | 0.850 | fail (report-only) |
 | bass.noteF | genre:hiphop-trap:heldout | bass:legacyNormalized.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | genre:hiphop-trap:heldout | bass:tracker.bassline | synthetic | 0.022 | 0.850 | fail (report-only) |
@@ -1335,16 +1335,16 @@ The legacy bass pipelines against the .bass.json labels; genre:<genre>:<split> r
 | bass.noteF | genre:hiphop-trap:real | bass:tracker.bassline | tapped | - | 0.850 | unavailable (report-only) |
 | bass.noteF | genre:hiphop-trap:tuning | bass:hubBassline | synthetic | 0.152 | 0.850 | fail (report-only) |
 | bass.noteF | genre:hiphop-trap:tuning | bass:legacyNormalized.bassline | synthetic | 0.055 | 0.850 | fail (report-only) |
-| bass.noteF | genre:hiphop-trap:tuning | bass:tracker.bassline | synthetic | 0.040 | 0.850 | fail (report-only) |
+| bass.noteF | genre:hiphop-trap:tuning | bass:tracker.bassline | synthetic | 0.041 | 0.850 | fail (report-only) |
 | bass.noteF | genre:house-techno:heldout | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | genre:house-techno:heldout | bass:legacyNormalized.bassline | synthetic | 0.055 | 0.850 | fail (report-only) |
-| bass.noteF | genre:house-techno:heldout | bass:tracker.bassline | synthetic | 0.049 | 0.850 | fail (report-only) |
+| bass.noteF | genre:house-techno:heldout | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | genre:house-techno:real | bass:hubBassline | tapped | - | 0.850 | n/a |
 | bass.noteF | genre:house-techno:real | bass:legacyNormalized.bassline | tapped | - | 0.850 | n/a |
 | bass.noteF | genre:house-techno:real | bass:tracker.bassline | tapped | - | 0.850 | n/a |
 | bass.noteF | genre:house-techno:tuning | bass:hubBassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 | bass.noteF | genre:house-techno:tuning | bass:legacyNormalized.bassline | synthetic | 0.065 | 0.850 | fail (report-only) |
-| bass.noteF | genre:house-techno:tuning | bass:tracker.bassline | synthetic | 0.011 | 0.850 | fail (report-only) |
+| bass.noteF | genre:house-techno:tuning | bass:tracker.bassline | synthetic | 0.000 | 0.850 | fail (report-only) |
 
 ## beat
 
