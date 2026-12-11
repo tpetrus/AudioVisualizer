@@ -52,9 +52,45 @@ describe('layoutTubes', () => {
         expect(enh.count).toBeGreaterThan(std.count);
         expect(build('enhanced', 50).count).toBe(50);
         expect(build('standard', 10).count).toBe(10);
-        expect(build('standard', 130).count).toBe(130);
-        // Capacity that cuts the ceiling grid short.
-        expect(build('standard', 125).count).toBe(125);
+        // Capacity that cuts the ceiling lines short.
+        expect(build('standard', std.count - 3).count).toBe(std.count - 3);
+    });
+
+    it('keeps the room sparse: about 50 tubes in standard, about 80 in enhanced, 8 to 14 per wall', () => {
+        for (const [detail, low, high, perWallMax] of [
+            ['standard', 40, 60, 12],
+            ['enhanced', 70, 100, 14],
+        ] as const) {
+            const { layout, count } = build(detail);
+            expect(count).toBeGreaterThanOrEqual(low);
+            expect(count).toBeLessThanOrEqual(high);
+            const perWall = [0, 0, 0, 0];
+            let ceiling = 0;
+            for (let i = 0; i < count; i++) {
+                if (layout.group[i] === TUBE_GROUP_CEILING) ceiling++;
+                else perWall[Math.floor(layout.u[i] * 4)]++;
+            }
+            for (const n of perWall) {
+                expect(n).toBeGreaterThanOrEqual(8);
+                expect(n).toBeLessThanOrEqual(perWallMax);
+            }
+            expect(ceiling).toBeGreaterThan(0);
+            expect(ceiling).toBeLessThanOrEqual(24);
+        }
+    });
+
+    it('leaves clear gaps between neighboring sticks on a wall', () => {
+        const { layout, count } = build('standard');
+        // Wall 0 is at +x, so its sticks differ along z; the closest pair must be well clear of the stick's width.
+        const along: number[] = [];
+        for (let i = 0; i < count; i++) {
+            if (layout.group[i] === TUBE_GROUP_WALL && layout.position[i * 3] > ROOM_HALF_EXTENT - 0.2) {
+                along.push(layout.position[i * 3 + 2]);
+            }
+        }
+        along.sort((a, b) => a - b);
+        expect(along.length).toBeGreaterThanOrEqual(8);
+        for (let i = 1; i < along.length; i++) expect(along[i] - along[i - 1]).toBeGreaterThan(1);
     });
 
     it('keeps every tube and both its ends inside the room', () => {
@@ -103,15 +139,33 @@ describe('layoutTubes', () => {
         }
     });
 
-    it('mixes vertical, slanted and flat wall tubes', () => {
+    it('mixes full-height, hanging, standing and slightly leaning wall tubes, and no flat ones', () => {
         const { layout, count } = build('standard');
         const tilts = new Set<number>();
+        const lengths = new Set<number>();
         for (let i = 0; i < count; i++) {
-            if (layout.group[i] === TUBE_GROUP_WALL) {
-                tilts.add(Math.round((Math.abs(layout.rotation[i * 3]) + Math.abs(layout.rotation[i * 3 + 2])) * 100));
-            }
+            if (layout.group[i] !== TUBE_GROUP_WALL) continue;
+            const tilt = Math.abs(layout.rotation[i * 3]) + Math.abs(layout.rotation[i * 3 + 2]);
+            // Nothing lies flat, and a lean stays slight.
+            expect(tilt).toBeLessThan(0.3);
+            tilts.add(Math.round(tilt * 100));
+            lengths.add(Math.round(layout.length[i] * 10));
         }
+        expect(tilts.has(0)).toBe(true);
         expect(tilts.size).toBeGreaterThanOrEqual(3);
+        expect(lengths.size).toBeGreaterThanOrEqual(4);
+    });
+
+    it('runs the ceiling tubes along x in lines, a few segments each', () => {
+        const { layout, count } = build('standard');
+        const rows = new Set<number>();
+        for (let i = 0; i < count; i++) {
+            if (layout.group[i] !== TUBE_GROUP_CEILING) continue;
+            expect(layout.rotation[i * 3]).toBe(0);
+            expect(layout.rotation[i * 3 + 2]).toBeCloseTo(-Math.PI / 2, 5);
+            rows.add(Math.round(layout.position[i * 3 + 2] * 100));
+        }
+        expect(rows.size).toBeGreaterThanOrEqual(3);
     });
 
     it('is deterministic', () => {

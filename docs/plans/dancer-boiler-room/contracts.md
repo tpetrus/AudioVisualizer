@@ -181,3 +181,15 @@ camera's layers, so ROOM_TUBE_LAYER does not keep the tubes out of the enhanced 
 the LED walls on the glass floor reads as a real club, and the enhanced look stays at 49 to 50 draws per frame (limit
 56), so the tubes stay in the mirror. The "Reflector excludes the tube layer" clause of AC6 and C2 is withdrawn. A
 follow-up decides whether to drop the now unneeded layer.
+
+## D15 (2026-12-04, user feedback on the screenshots): sparser tubes, a warehouse, a textured floor
+
+The user compared the room with Boiler Room set photos and asked for fewer tubes, a more warehouse-like room and a
+floor with texture. Within the frozen contracts (the tube counts are ceilings, so fewer is allowed; the props stay one
+InstancedMesh; the shell stays one mesh):
+- Tubes: sparse vertical sticks with clear gaps between them, about 8 to 12 per wall and a few on the ceiling
+  (roughly 50 in standard and 80 in enhanced instead of 156 and 400). Slanted and flat runs mostly go.
+- Warehouse: steel roof trusses (top chord, bottom chord and diagonals) across the ceiling and steel columns along
+  the walls, in the props InstancedMesh; rougher concrete wall panels.
+- Floor: a procedural concrete texture (generated once from a seeded noise, no asset) on the room's ground around the
+  LED floor, and a panel texture on the walls. Built once, disposed with the room, no per-frame work.
