@@ -56,10 +56,7 @@ export interface DancingCharacterFrame {
 const RAINBOW_SATURATION = 0.9;
 const RAINBOW_LIGHTNESS = 0.6;
 // The hemisphere light is only a faint fill: the club is dark.
-const HEMISPHERE_INTENSITY = 0.15;
-// The key light models the dancer's shape; it is low because the club's spotlight (from the same direction) is what
-// lights the dancer, so the rest of the room stays dark.
-const KEY_INTENSITY = 0.7;
+const HEMISPHERE_INTENSITY = 0.35;
 // Rim light: a dim base so the accent color always tints the edges, plus a flash on the bass (point light units).
 const RIM_BASE_INTENSITY = 12;
 const RIM_FLASH_INTENSITY = 40;
@@ -178,9 +175,9 @@ export class DancingCharacterScene {
             this.club.setReducedMotion(true);
         }
 
-        // Dim, so the room reads as dark; the club's spotlight and the key light do the work on the dancer.
+        // Dim, so the room reads as dark; the key light does the work on the dancer.
         const hemisphere = new THREE.HemisphereLight(0xffffff, 0x223344, HEMISPHERE_INTENSITY);
-        const key = new THREE.DirectionalLight(0xffffff, KEY_INTENSITY);
+        const key = new THREE.DirectionalLight(0xffffff, 2);
         key.position.set(3, 6, 4);
         // Behind and to the side of the default view, so the accent color outlines the dancer.
         this.rimLight = new THREE.PointLight(0xffffff, RIM_BASE_INTENSITY, 0, 2);

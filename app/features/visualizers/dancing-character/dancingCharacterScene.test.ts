@@ -211,10 +211,10 @@ describe('constructor', () => {
         const { scene, camera, dancing } = setup();
         expect((scene.background as THREE.Color).getHexString()).toBe(new THREE.Color(CLUB_BACKGROUND).getHexString());
         expect(scene.fog).toBeInstanceOf(THREE.Fog);
-        // Hemisphere, key and rim, plus the club's two color-spill lights and its spotlight on the dancer.
-        expect(scene.children.filter((child) => (child as THREE.Light).isLight)).toHaveLength(6);
-        // The LED floor (one instanced mesh), the plane under its seams, its frame's four bars four spotlight cones, and the beam and pool of the spotlight on the dancer.
-        expect(scene.children.filter((child) => (child as THREE.Mesh).isMesh)).toHaveLength(11);
+        // Hemisphere, key and rim, plus the club's two color-spill lights.
+        expect(scene.children.filter((child) => (child as THREE.Light).isLight)).toHaveLength(5);
+        // The LED floor (one instanced mesh), the plane under its seams, its frame's four bars and four spotlight cones.
+        expect(scene.children.filter((child) => (child as THREE.Mesh).isMesh)).toHaveLength(10);
         expect(scene.children.filter((child) => (child as THREE.InstancedMesh).isInstancedMesh)).toHaveLength(1);
         expect(dancing.lookTarget.toArray()).toEqual([0, 0, 0]);
 
