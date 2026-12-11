@@ -386,8 +386,11 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
             keyLight.shadow.normalBias = ENHANCED_SHADOW_NORMAL_BIAS;
             keyLight.shadow.radius = ENHANCED_SHADOW_RADIUS;
 
-            // The boiler room swaps to its enhanced layout (more tubes) in place of the sky the look used to draw.
+            // The boiler room swaps to its enhanced layout (more tubes) in place of the sky the look used to draw, and
+            // the tubes get their additive halo. The halo, not a bloom pass, is the glow: bloom's full-screen passes
+            // would push the draws per frame past the plan's bound (docs/plans/dancer-boiler-room/contracts.md, Q1).
             club.room.setDetail('enhanced');
+            club.room.setGlow('halo');
 
             // The self-lit materials keep their exact colors: tone mapping would desaturate the rainbow floor, the
             // beams and the room's LED tubes (and their halo). The lit frame and the character are tone mapped.

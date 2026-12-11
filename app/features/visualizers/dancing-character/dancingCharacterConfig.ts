@@ -288,8 +288,8 @@ export const ROOM_MAX_LUMA_STEP = 0.01;
 export const FLASH_JUMP_THRESHOLD = 0.1;
 // Under reduced motion a kick still lifts the tubes' total level by at least this ratio from trough to peak.
 export const ROOM_REDUCED_MOTION_MIN_RATIO = 1.3;
-// The tubes (and their halo) render on this layer only: the main camera enables it, the floor's Reflector camera does
-// not, so the mirror skips them.
+// The tubes (and their halo) render on this layer only, and the main camera enables it. The enhanced floor's mirror
+// shows them too: three r186's Reflector clones the main camera, layers included (contracts.md, Q1 note).
 export const ROOM_TUBE_LAYER = 1;
 
 // ---- The boiler room's tube layout and patterns (dancingCharacterRoomPatterns.ts) ----
