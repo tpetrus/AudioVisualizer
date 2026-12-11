@@ -1,5 +1,4 @@
 import { lazy, Suspense } from "react";
-import { redirect } from "react-router";
 
 // DEV only: the visualizer concept lab (docs/plans/visualizer-lab). The lab is loaded through an
 // `import.meta.env.DEV`-guarded lazy import, as root.tsx loads the dev scope, so the production build has none of it;
@@ -8,9 +7,11 @@ const LabPage = import.meta.env.DEV
   ? lazy(() => import("~/features/visualizers-lab/LabPage").then((m) => ({ default: m.LabPage })))
   : null;
 
+// A plain redirect Response rather than react-router's `redirect`: importing that here splits react-router into a new
+// shared chunk and grows the production JS by more than this whole route (measured with size-limit).
 export function clientLoader() {
   if (!import.meta.env.DEV) {
-    return redirect("/");
+    return new Response(null, { status: 302, headers: { Location: "/" } });
   }
   return null;
 }
