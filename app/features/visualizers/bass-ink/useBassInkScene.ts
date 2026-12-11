@@ -14,6 +14,7 @@ import { formationOuterRadius, grownFitScale } from './framing';
 import { createInertia, holdInertia, stepInertia } from './coreInertia';
 import { DUST_SPARK_GROUPS, DustField } from './dustField';
 import { AuroraCurtain } from './aurora/auroraCurtain';
+import { createAuroraDriveState, stepAuroraDrive } from './aurora/auroraDrive';
 import { auroraCap, createAuroraState, createAuroraUniforms, mapAurora, readAuroraBands } from './aurora/auroraMapping';
 import type { AuroraInput } from './aurora/auroraTypes';
 import { richLevelFor } from './aurora/auroraCurtainConfig';
@@ -131,7 +132,14 @@ export function useBassInkScene(
             dt: 0,
             reducedMotion: false,
             percussive: 0,
+            energy: 0,
+            tempoRate: 0.5,
         };
+        // The aurora's own song-energy drive reads absolute mid and high levels (not the hub's peak-scaled bands), with its
+        // own preallocated buffers so it does not disturb the ink's band reading.
+        const auroraDrive = createAuroraDriveState();
+        const auroraBandState = createBandLevelState(bassInkSceneConfig.orbit.columns);
+        const auroraBandLevels: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
         const auroraState = createAuroraState();
         const auroraUniforms = createAuroraUniforms();
         const silentBands = new Float32Array(hub.snapshot.bands.length);
@@ -452,6 +460,9 @@ export function useBassInkScene(
                     'auroraCalm',
                     'rawSwell',
                     'swellBump',
+                    'songEnergy',
+                    'tempoRate',
+                    'drift',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -516,6 +527,11 @@ export function useBassInkScene(
                     // The gate bump's unshaped value (what the glow, the ripple and the spray read) and the swell bump.
                     out[41] = swellOut.raw;
                     out[42] = lastSwellBump;
+                    // The aurora's song energy, tempo rate and drift phase (0 while it is off).
+                    const auroraShown = valuesRef.current.aurora;
+                    out[43] = auroraShown ? auroraInput.energy : 0;
+                    out[44] = auroraShown ? auroraInput.tempoRate : 0;
+                    out[45] = auroraShown ? auroraUniforms.drift : 0;
                 },
             );
         }
@@ -658,6 +674,9 @@ export function useBassInkScene(
                     source.getByteFrequencyData(spectrum);
                     lastLevel = bassLevel(spectrum, bassBins);
                     const binHz = source.context.sampleRate / source.fftSize;
+                    // Both looks: the aurora's drive needs the absolute mid and high levels.
+                    if (values.aurora)
+                        readBandLevels(spectrum, binHz, orbitConfig.bandEdges, auroraBandState, auroraBandLevels);
                     if (focused) {
                         // The spectrum above is read only for the bass level the set director's energy follows. The
                         // field is written below, once this frame's swell is known.
@@ -669,6 +688,8 @@ export function useBassInkScene(
                 } else {
                     lastLevel = 0;
                     bandLevels.combined = 0;
+                    auroraBandLevels.mids = 0;
+                    auroraBandLevels.highs = 0;
                     field.fade(dt);
                     if (bumpHasSource) {
                         // The old source's levels must not seed the envelope of whatever comes next.
@@ -797,6 +818,15 @@ export function useBassInkScene(
                     // The percussive balance, which tells a drum groove from a calm passage. With no source it is 0, so
                     // the aurora turns calm, as the other inputs go to zero.
                     auroraInput.percussive = source ? layersReader.layers.percussive : 0;
+                    stepAuroraDrive(
+                        auroraBandLevels.mids,
+                        auroraBandLevels.highs,
+                        state.bpm,
+                        state.tempoConfidence,
+                        dt,
+                        auroraDrive,
+                        auroraInput,
+                    );
                     mapAurora(auroraInput, auroraState, auroraUniforms);
                     aurora.setTints(paletteShown);
                     aurora.update(auroraUniforms);

@@ -1,29 +1,26 @@
 import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
 import type { AuroraInput, AuroraUniforms } from './auroraTypes';
 import {
-    AURORA_BREATHE,
-    AURORA_BUSY_FLOOR,
     AURORA_BUSY_PERCUSSIVE,
     AURORA_CALM_FALL_SECONDS,
-    AURORA_CALM_LEVEL,
     AURORA_CALM_PERCUSSIVE,
     AURORA_CALM_RISE_SECONDS,
     AURORA_CAP_ENHANCED,
     AURORA_CAP_STANDARD,
-    AURORA_FALL_SECONDS,
+    AURORA_DRIFT_IDLE,
+    AURORA_DRIFT_MAX,
+    AURORA_DRIFT_TEMPO_FAST,
+    AURORA_DRIFT_TEMPO_SLOW,
+    AURORA_ENERGY_CURVE,
+    AURORA_FULL_INTENSITY,
     AURORA_FREE_SWAY_SECONDS,
     AURORA_HEIGHT_SECONDS,
     AURORA_HEIGHT_MID_SHARE,
-    AURORA_HIGH_WEIGHT,
     AURORA_HUE_RANGE,
     AURORA_HUE_SECONDS,
-    AURORA_MID_WEIGHT,
-    AURORA_PEAK_DECAY_SECONDS,
-    AURORA_PEAK_FLOOR,
     AURORA_PERCUSSIVE_SECONDS,
     AURORA_REST_INTENSITY,
     AURORA_RIPPLE_SECONDS,
-    AURORA_RISE_SECONDS,
     AURORA_SECTION_DIP,
     AURORA_SECTION_FADE_SECONDS,
     AURORA_SWAY_BARS_PER_CYCLE,
@@ -41,10 +38,8 @@ const TWO_PI = Math.PI * 2;
 
 // The mapper's own memory between frames. Preallocated once; mapAurora only overwrites its fields.
 export interface AuroraState {
-    // Slow adaptive peak of the raw energy.
-    peak: number;
-    // Normalized energy after the asymmetric slew, 0..1.
-    slewed: number;
+    // Drift phase in cycles, kept in [0, 1).
+    drift: number;
     smoothedMid: number;
     smoothedHigh: number;
     // Smoothed (brightness - 0.5) * 2, -1..1.
@@ -71,8 +66,7 @@ export interface AuroraState {
 
 export function createAuroraState(): AuroraState {
     return {
-        peak: AURORA_PEAK_FLOOR,
-        slewed: 0,
+        drift: 0,
         smoothedMid: 0,
         smoothedHigh: 0,
         smoothedTilt: 0,
@@ -105,6 +99,7 @@ export function createAuroraUniforms(): AuroraUniforms {
         hueShift: 0,
         tintMix: 1,
         parallax: 0,
+        drift: 0,
     };
 }
 
@@ -155,12 +150,10 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
     const high = clamp01(finiteOr0(input.highBand));
     const brightness = Number.isFinite(input.brightness) ? clamp01(input.brightness) : 0.5;
 
-    // Energy against a slow peak that decays after loud passages but never below the floor.
-    const energy = AURORA_MID_WEIGHT * mid + AURORA_HIGH_WEIGHT * high;
-    state.peak = Math.max(AURORA_PEAK_FLOOR, energy, state.peak * Math.exp(-dt / AURORA_PEAK_DECAY_SECONDS));
-    const normalized = clamp01(energy / state.peak);
-    const tau = normalized > state.slewed ? AURORA_RISE_SECONDS : AURORA_FALL_SECONDS;
-    state.slewed = follow(state.slewed, normalized, tau, dt);
+    // The song's energy (already slowly smoothed by stepAuroraDrive) and tempo; a missing one reads as 0 and 0.5.
+    const energy = clamp01(finiteOr0(input.energy));
+    const tempoRate = Number.isFinite(input.tempoRate) ? clamp01(input.tempoRate) : 0.5;
+    const shaped = Math.pow(energy, AURORA_ENERGY_CURVE);
 
     state.smoothedMid = follow(state.smoothedMid, mid, AURORA_HEIGHT_SECONDS, dt);
     state.smoothedHigh = follow(state.smoothedHigh, high, AURORA_RIPPLE_SECONDS, dt);
@@ -196,14 +189,10 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
     // Smoothstep, so the cross-fade starts and ends gently.
     const tintMix = fade * fade * (3 - 2 * fade);
 
-    // Calm sets the brightness (a dim floor in a busy groove, bright in a calm passage) and the normalized mid and high
-    // energy breathes around it. Both inputs are already slewed, so the sum needs no further slew. The dip gives up part
-    // of the lift above rest while the palette changes.
-    const target = clamp01(
-        AURORA_BUSY_FLOOR +
-            (AURORA_CALM_LEVEL - AURORA_BUSY_FLOOR) * state.calm +
-            AURORA_BREATHE * (state.slewed - 0.5),
-    );
+    // The song's energy sets the brightness, from the dim rest (energy 0) to the full level, and calm no longer pulls it
+    // down: a loud, intense section is brighter than a quiet one. The dip gives up part of the lift above rest while the
+    // palette changes.
+    const target = AURORA_REST_INTENSITY + (AURORA_FULL_INTENSITY - AURORA_REST_INTENSITY) * shaped;
     out.intensity = clamp01(
         AURORA_REST_INTENSITY + (target - AURORA_REST_INTENSITY) * (1 - AURORA_SECTION_DIP * (1 - tintMix)),
     );
@@ -243,6 +232,15 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
         }
     }
     out.sway = state.sway;
+
+    // Drift: the pattern's flow, faster with energy and tempo, never 0 (the idle rate), held still under reduced motion.
+    if (!input.reducedMotion) {
+        const rate =
+            (AURORA_DRIFT_IDLE + (AURORA_DRIFT_MAX - AURORA_DRIFT_IDLE) * shaped) *
+            (AURORA_DRIFT_TEMPO_SLOW + (AURORA_DRIFT_TEMPO_FAST - AURORA_DRIFT_TEMPO_SLOW) * tempoRate);
+        state.drift = wrapPositive(state.drift + rate * dt, 1);
+    }
+    out.drift = state.drift;
     out.hueShift = state.smoothedTilt * AURORA_HUE_RANGE;
 
     // Parallax: unwrap the azimuth's jumps at +-pi and keep the running total bounded, since only its value modulo
