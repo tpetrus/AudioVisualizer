@@ -170,7 +170,10 @@ export class DancingCharacterScene {
 
         // The club owns the background and the haze; the lights below keep the dancer clearly lit in the dark room.
         this.club = new ClubSet(scene);
-        if (options.reducedMotion) this.club.setFlashStrength(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
+        if (options.reducedMotion) {
+            this.club.setFlashStrength(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
+            this.club.setReducedMotion(true);
+        }
 
         // Dim, so the room reads as dark; the key light does the work on the dancer.
         const hemisphere = new THREE.HemisphereLight(0xffffff, 0x223344, HEMISPHERE_INTENSITY);

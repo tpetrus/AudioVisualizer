@@ -169,12 +169,9 @@ export const FADE_IN_SECONDS = 0.5;
 
 // ---- The club set (dancingCharacterClub.ts) ----
 
-// Background and fog share one near-black blue, so whatever fades out (the floor's edge, distant tiles) turns into the
-// background exactly, with no visible seam.
+// Background and fog share one near-black blue: it is the room's haze, so whatever fades out (the far walls, distant
+// tiles) turns into the background exactly, with no visible seam. The fog distances are ROOM_FOG_NEAR and ROOM_FOG_FAR.
 export const CLUB_BACKGROUND = '#07080f';
-// Linear fog: clear until the dancer's distance plus some margin, then a light haze toward the background color.
-export const CLUB_FOG_NEAR = 6;
-export const CLUB_FOG_FAR = 24;
 // The LED floor: a square grid of tiles in a raised light frame, like a rented event dance floor. The pitch is the
 // distance between tile centers and the fill is the share of it the lit tile takes, so the gaps read as thin dark seams.
 export const CLUB_TILE_GRID = 10;
@@ -278,8 +275,8 @@ export const ROOM_MIN_ASPECT = 0.5;
 export const ROOM_FOG_NEAR = 8;
 export const ROOM_FOG_FAR = 36;
 // Most tubes each graphics mode may lay out; enhanced has more, thinner tubes.
-export const ROOM_TUBES_STANDARD = 160;
-export const ROOM_TUBES_ENHANCED = 400;
+export const ROOM_TUBES_STANDARD = 60;
+export const ROOM_TUBES_ENHANCED = 100;
 // A tube's level never settles below ROOM_IDLE_MIN, and on silence it breathes inside ROOM_IDLE_MIN..ROOM_IDLE_MAX.
 export const ROOM_IDLE_MIN = 0.05;
 export const ROOM_IDLE_MAX = 0.2;
@@ -291,9 +288,6 @@ export const ROOM_MAX_LUMA_STEP = 0.01;
 export const FLASH_JUMP_THRESHOLD = 0.1;
 // Under reduced motion a kick still lifts the tubes' total level by at least this ratio from trough to peak.
 export const ROOM_REDUCED_MOTION_MIN_RATIO = 1.3;
-// The tubes (and their halo) render on this layer only: the main camera enables it, the floor's Reflector camera does
-// not, so the mirror skips them.
-export const ROOM_TUBE_LAYER = 1;
 
 // ---- The boiler room's tube layout and patterns (dancingCharacterRoomPatterns.ts) ----
 
@@ -303,22 +297,30 @@ export const ROOM_TUBE_CEILING_INSET = 0.08;
 // Wall tubes span from half a meter above the feet to a little under the ceiling.
 export const ROOM_WALL_TUBE_BOTTOM = 0.5;
 export const ROOM_WALL_TUBE_TOP_GAP = 0.3;
-// Tubes per wall. Enhanced has more of them, packed closer, at the same length.
-export const ROOM_WALL_TUBES_STANDARD = 30;
-export const ROOM_WALL_TUBES_ENHANCED = 75;
-// The ceiling is a square grid of cells, one tube per cell, alternating along x and along z so the tubes read as a
-// crossing lattice. 6 x 6 and 10 x 10 keep each mode under its ROOM_TUBES_* ceiling together with the walls.
-export const ROOM_CEILING_GRID_STANDARD = 6;
-export const ROOM_CEILING_GRID_ENHANCED = 10;
-// A ceiling tube fills this much of its cell's length, leaving a gap between neighbors.
+// Sticks per wall: a handful with wide gaps between them, like the LED sticks of a real warehouse set. Enhanced has a few
+// more, and its tubes are thinner.
+export const ROOM_WALL_TUBES_STANDARD = 10;
+export const ROOM_WALL_TUBES_ENHANCED = 14;
+// Each stick sits within this fraction of its slot of where an even spacing would put it (a golden-ratio step, so the
+// spacing never repeats), which leaves every gap at least half a slot wide.
+export const ROOM_TUBE_JITTER = 0.5;
+// Ceiling tubes run along x in the bays between the roof trusses: this many lines across the depth and this many
+// segments along each line. 4 lines sit in the 4 bays of the 5 trusses (ROOM_TRUSS_COUNT).
+export const ROOM_CEILING_LINES_STANDARD = 4;
+export const ROOM_CEILING_SEGMENTS_STANDARD = 3;
+export const ROOM_CEILING_LINES_ENHANCED = 6;
+export const ROOM_CEILING_SEGMENTS_ENHANCED = 4;
+// A ceiling tube fills this much of its segment's length, leaving a gap between neighbors.
 export const ROOM_CEILING_FILL = 0.8;
-// Wall interest: every ROOM_SLANT_EVERY-th tube (offset 2) leans by ROOM_SLANT_ANGLE radians (alternating sides) and is
-// shorter, and every ROOM_HORIZONTAL_EVERY-th (offset 3) lies flat. Lengths in meters.
-export const ROOM_SLANT_EVERY = 5;
-export const ROOM_SLANT_ANGLE = 0.35;
+// Wall rhythm: of every five slots two sticks are full height, and the rest vary. One hangs from the top at a length of
+// ROOM_HANGING_LENGTH_MIN plus up to ROOM_HANGING_LENGTH_RANGE, one stands on the floor at ROOM_STANDING_LENGTH, one
+// leans a little (ROOM_SLANT_MIN plus up to ROOM_SLANT_RANGE radians, alternating sides) at ROOM_SLANT_LENGTH. Meters.
+export const ROOM_HANGING_LENGTH_MIN = 3;
+export const ROOM_HANGING_LENGTH_RANGE = 2;
+export const ROOM_STANDING_LENGTH = 4.5;
 export const ROOM_SLANT_LENGTH = 6.5;
-export const ROOM_HORIZONTAL_EVERY = 7;
-export const ROOM_HORIZONTAL_LENGTH = 4;
+export const ROOM_SLANT_MIN = 0.08;
+export const ROOM_SLANT_RANGE = 0.1;
 // One idle breathe takes this long. Slow enough to read as ambience, not as a pulse.
 export const ROOM_BREATHE_SECONDS = 8;
 // What a known beat adds to every tube's base, so a dancing room sits near 0.3 on average, modest enough that the
@@ -345,3 +347,65 @@ export const ROOM_HUE_DRIFT = 0.02;
 // How much of the flash lifts a tube. With a dancing mean base near 0.3, a full flash lifts the total well over 2x and a
 // reduced-motion flash (CLUB_REDUCED_MOTION_FLASH_STRENGTH, 0.3) over ROOM_REDUCED_MOTION_MIN_RATIO.
 export const ROOM_FLASH_GAIN = 0.7;
+
+// ---- The boiler room's look and build (dancingCharacterRoom.ts) ----
+
+// The concrete shell: rough and dark, lit by the club's lights. The color multiplies the concrete texture (mean about 0.75),
+// so it is a little lighter than a plain dark gray to let the mottling read; the small emissive keeps the walls faintly
+// readable far from the two spill lights and stays well under the haze color's brightness so the room stays dark.
+export const ROOM_SHELL_COLOR = '#45474d';
+export const ROOM_SHELL_EMISSIVE = '#0d0e12';
+export const ROOM_SHELL_ROUGHNESS = 0.95;
+// The procedural concrete texture: its pixel size (a power of two, so it mipmaps), the real-world size one tile covers
+// in meters (every face of the shell is mapped by meters, so floor and walls share one texel density), and the seed of
+// its noise, so the room looks the same every time.
+export const ROOM_TEXTURE_SIZE = 256;
+export const ROOM_TEXTURE_TILE = 6;
+export const ROOM_TEXTURE_SEED = 20261204;
+// The walls' procedural brick (dancingCharacterRoomSurfaces.ts), on the same meter mapping as the concrete: one tile of
+// ROOM_TEXTURE_TILE meters holds ROOM_BRICK_COLUMNS bricks across and ROOM_BRICK_ROWS courses up (big, 0.375 by 0.19 m
+// bricks, so they still read across the room), with mortar joints ROOM_BRICK_MORTAR pixels wide. A power-of-two size.
+export const ROOM_BRICK_SIZE = 512;
+export const ROOM_BRICK_COLUMNS = 16;
+export const ROOM_BRICK_ROWS = 32;
+export const ROOM_BRICK_MORTAR = 2;
+// The room falls into darkness away from the dancer, so it reads as a dark hall lit by the club rather than a lit
+// building: the walls, ceiling, ground and steel keep all their light only within ROOM_DARKNESS_NEAR meters of the
+// dancer's feet, a tight pool on the dancer, and fade to ROOM_DARKNESS_FLOOR of it by ROOM_DARKNESS_FAR, just past the LED
+// floor's frame (CLUB_FLOOR_HALF 3 m), so the ground around the floor is already dark. Heights count
+// ROOM_DARKNESS_HEIGHT_WEIGHT times, so the ceiling sinks into the dark. The tubes are self-lit and stay bright.
+export const ROOM_DARKNESS_NEAR = 1;
+export const ROOM_DARKNESS_FAR = 5;
+export const ROOM_DARKNESS_FLOOR = 0.12;
+export const ROOM_DARKNESS_HEIGHT_WEIGHT = 1.5;
+// The walls keep a little more of their light than the ground and ceiling, just enough for the brick to show in the dark.
+export const ROOM_DARKNESS_WALL_FLOOR = 0.4;
+// Steel: dark, rough metal with a touch of emissive for the same reason as the shell.
+export const ROOM_PROPS_COLOR = '#2a2c32';
+export const ROOM_PROPS_EMISSIVE = '#08090c';
+export const ROOM_PROPS_ROUGHNESS = 0.6;
+export const ROOM_PROPS_METALNESS = 0.4;
+// Roof trusses span the room along x, evenly spaced along z. Each has a top and a bottom chord ROOM_TRUSS_DEPTH apart,
+// the top one ROOM_TRUSS_DROP below the ceiling (clear of the tubes at ROOM_TUBE_CEILING_INSET), and diagonal web members
+// zigzagging between them over ROOM_TRUSS_PANELS panels. Thicknesses are the members' square section in meters.
+export const ROOM_TRUSS_COUNT = 5;
+export const ROOM_TRUSS_PANELS = 12;
+export const ROOM_TRUSS_DEPTH = 1.1;
+export const ROOM_TRUSS_DROP = 0.35;
+export const ROOM_TRUSS_CHORD = 0.18;
+export const ROOM_TRUSS_WEB = 0.09;
+// The truss ends and the columns under them sit this far in from the walls; the columns are square steel posts.
+export const ROOM_TRUSS_INSET = 0.5;
+export const ROOM_COLUMN_WIDTH = 0.42;
+// A few pipes: this many stand against each wall (diameter as a square section, and how far from the wall).
+export const ROOM_PIPES_PER_WALL = 2;
+export const ROOM_PIPE_DIAMETER = 0.22;
+export const ROOM_PIPE_OFFSET = 0.3;
+// Tube radius for each mode (enhanced tubes are thinner and more numerous) and the sides of the tube cylinder: six is
+// round enough for a thin line and keeps the triangle count small.
+export const ROOM_TUBE_RADIUS_STANDARD = 0.04;
+export const ROOM_TUBE_RADIUS_ENHANCED = 0.028;
+export const ROOM_TUBE_SEGMENTS = 6;
+// The halo: a wider additive cylinder around each tube (radius multiple) at this opacity.
+export const ROOM_HALO_RADIUS_SCALE = 3;
+export const ROOM_HALO_OPACITY = 0.18;

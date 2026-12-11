@@ -1119,8 +1119,12 @@ describe('club', () => {
         setup();
         expect(setFlashStrength).not.toHaveBeenCalled();
 
+        const setReducedMotion = vi.spyOn(ClubSet.prototype, 'setReducedMotion');
+        expect(setReducedMotion).not.toHaveBeenCalled();
+
         new DancingCharacterScene(new THREE.Scene(), makeCamera(), settings(), { reducedMotion: true });
         expect(setFlashStrength).toHaveBeenCalledWith(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
+        expect(setReducedMotion).toHaveBeenCalledWith(true);
     });
 });
 
