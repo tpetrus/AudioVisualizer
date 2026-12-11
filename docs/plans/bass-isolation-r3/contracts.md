@@ -22,13 +22,15 @@ The types and their comments are in `app/features/audio/hub/bassTypes.ts`; that 
   at or before, the oldest when the time precedes all of them). Same render time, same values. No allocation per read.
   Deviation from the plan's wording: `audioNow` is optional (the bound source's clock when absent), because today's
   readers call `hub.update()` without a time.
-- `activeKind` reports the backing in use (`legacy` or `tracker`; `tracker` falls back to `legacy` until S8).
+- `activeKind` reports the backing in use (`legacy` or `tracker`; `tracker` falls back to `legacy` until S8). (`activeKind` and
+  `BassSourceKind` were retired in S10, PR 216.)
 - Readers get it from a hook `useBassSource(reader: BassReaderId)` in `app/features/audio/hub/`, which acquires the
   layer reader for the component's lifetime. Specs use a fake in `app/test/`.
 - The DEV switch: only under `import.meta.env.DEV`, a query parameter `bass` or the localStorage key
   `av.dev.bassSource`, value `legacy` or `tracker` for every reader, or a comma list of `<reader>:<kind>` pairs. The
   production build contains neither key string (an e2e check reads the built assets). debug:viz records each reader's
-  `activeKind` as a probe column, `syncOffsetMs` stays the last column.
+  `activeKind` as a probe column, `syncOffsetMs` stays the last column. The whole switch, the key and the probe column
+  were retired in S10 (PR 216).
 - C1 (full) is frozen by the orchestrator at S8 after the stage decision: the fields above unchanged, plus
   `bassNoteOnset`, `bassPitchHz`, `bassConfidence`, reserved `nextKickDeltaMs`, `predictedKickValid`, `section`,
   `sectionAgeBeats` and two spare slots, all 0 until filled, under one `FEATURE_MESSAGE_VERSION` 2 to 3 bump.

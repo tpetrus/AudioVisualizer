@@ -202,6 +202,20 @@ describe('BassSource', () => {
         expect(frame.kickOnset).toBe(0);
     });
 
+    // Negative control: the hub's own kick onsets are the retired legacy detector; only the tracker's count may drive it.
+    it('ignores the hub kick onsets while the tracker kick count stays put', () => {
+        const { hub, tracker, source } = setup(false);
+        const reader = source.reader('cubes');
+        const frame = createBassFrame();
+        reader.read(frame);
+        for (let i = 0; i < 4; i++) {
+            hub.fireOnset('kick');
+            tracker.now = 10.1 + i * 0.1;
+            reader.read(frame);
+            expect(frame.kickOnset).toBe(0);
+        }
+    });
+
     it('counts a tracker kick once when a render tick skips frames, and keeps most of its strength at 30 fps', () => {
         const { hub, tracker, source } = setup(false);
         const reader = source.reader('cubes');
