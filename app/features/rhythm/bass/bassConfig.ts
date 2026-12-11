@@ -64,7 +64,10 @@ export const BASS_KICK_SWEEP_FROM_HZ = 120;
 export const BASS_KICK_SWEEP_TO_HZ = 55;
 export const BASS_KICK_SWEEP_TAU_S = 0.02;
 export const BASS_KICK_DECAY_TAU_S = 0.035;
-export const BASS_KICK_REFRACTORY_S = 0.1;
+// The least time between two kicks. Most extra kicks came 100 to 250 ms after a real one: the matcher firing again on
+// the kick's own ringing or on a bass note right behind it. 0.15 s kept every real kick of the tuning mixes and the tapped
+// clips and cut a third of the extra ones; 0.2 s and more began to drop real kicks.
+export const BASS_KICK_REFRACTORY_S = 0.15;
 // A window quieter than this share of the running RMS peak (which falls back with BASS_PEAK_TAU_S) is not a kick.
 export const BASS_KICK_LEVEL_FLOOR = 0.1;
 export const BASS_PEAK_TAU_S = 8;
