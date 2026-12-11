@@ -14,7 +14,9 @@ import type { TargetRig } from './rig';
 import { MANIFESTS } from './manifests';
 import { FOOT_SKATE_MAX_METERS, validateClip } from './validate';
 
-const MODEL = new URL('../../app/features/visualizers/dancing-character/assets/MakeHumanDancer.glb', import.meta.url);
+// The default character's rig (any converted character has the same 44 C-BONES bones).
+const CHARACTER = '../../app/features/visualizers/dancing-character/assets/characters/cowboy/';
+const MODEL = new URL(`${CHARACTER}model.glb`, import.meta.url);
 
 let rig: TargetRig;
 let torso: Torso;
@@ -238,10 +240,7 @@ describe('validation rules', () => {
 
 describe('committed dances file', () => {
     // The same hard rules build.ts applies to a fresh build, run on the GLB that ships, with no network and no CMU inputs.
-    const DANCES_FILE = new URL(
-        '../../app/features/visualizers/dancing-character/assets/MakeHumanDances.glb',
-        import.meta.url,
-    );
+    const DANCES_FILE = new URL(`${CHARACTER}dances.glb`, import.meta.url);
 
     it('has exactly the manifest clips and every one passes validateClip', async () => {
         const gltf = await loadGlb(fileURLToPath(DANCES_FILE));

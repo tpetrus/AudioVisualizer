@@ -1,5 +1,4 @@
-// Loads a character GLB in node with GLTFLoader (the way scripts/dancing-character-model/check.ts does) and
-// exposes its bones by the names GLTFLoader gives them.
+// Loads a character GLB in node with GLTFLoader and exposes its bones by the names GLTFLoader gives them.
 
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';

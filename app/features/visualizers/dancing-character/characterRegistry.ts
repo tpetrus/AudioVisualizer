@@ -1,14 +1,12 @@
 import { BODY_MATERIAL_NAMES, DANCES, type DanceId } from './dancingCharacterConfig';
-import dancesUrl from './assets/MakeHumanDances.glb?url';
-import modelUrl from './assets/MakeHumanDancer.glb?url';
 import warioDancesUrl from './assets/characters/wario/dances.glb?url';
 import warioModelUrl from './assets/characters/wario/model.glb?url';
 import mrIncredibleDancesUrl from './assets/characters/mr-incredible/dances.glb?url';
 import mrIncredibleModelUrl from './assets/characters/mr-incredible/model.glb?url';
 import cowboyDancesUrl from './assets/characters/cowboy/dances.glb?url';
 import cowboyModelUrl from './assets/characters/cowboy/model.glb?url';
-import manInCoatDancesUrl from './assets/characters/man-in-coat/dances.glb?url';
-import manInCoatModelUrl from './assets/characters/man-in-coat/model.glb?url';
+import detectiveDancesUrl from './assets/characters/detective/dances.glb?url';
+import detectiveModelUrl from './assets/characters/detective/model.glb?url';
 
 // Where a character comes from. "fan-art" is someone else's rendition of a character they do not own, shipped only with a
 // trademark note and an honest note on the source's own license terms, and removed on request. "ai-generated" is an
@@ -67,22 +65,23 @@ export interface CharacterEntry {
     bodyMaterialNames: readonly string[];
 }
 
-export const DEFAULT_CHARACTER_ID = 'makehuman';
+export const DEFAULT_CHARACTER_ID = 'cowboy';
 
-// MakeHuman first: it is the default and the fallback when another character fails to load.
+// The default first: it is the character a first visit shows and the fallback when another character fails to load.
 export const CHARACTER_REGISTRY: readonly CharacterEntry[] = [
     {
         id: DEFAULT_CHARACTER_ID,
-        title: 'MakeHuman',
+        title: 'Cowboy',
         kind: 'sourced',
-        author: '',
-        license: 'CC0',
-        licenseVersion: '1.0',
-        sourceUrl: 'https://github.com/makehumancommunity/makehuman',
+        author: 'human being (stevedaman)',
+        license: 'CC-BY',
+        licenseVersion: '4.0',
+        sourceUrl: 'https://sketchfab.com/3d-models/western-cowboy-rigged-160bf043b71c458984c81c717b7483c9',
         modifiedNote:
-            'Converted to glTF, fitted with an outfit, skinned to one skeleton, materials rebuilt. Dances retargeted from CMU motion capture.',
-        urls: { model: modelUrl, dances: dancesUrl },
-        bodyMaterialNames: BODY_MATERIAL_NAMES,
+            'Converted to glTF, rig rebuilt on the MakeHuman skeleton, texture downscaled. Dances retargeted from CMU motion capture.',
+        urls: { model: cowboyModelUrl, dances: cowboyDancesUrl },
+        // One texture atlas paints the whole figure, so the Skin tint would repaint his clothes too; he is not tinted.
+        bodyMaterialNames: [],
     },
     {
         id: 'mr-incredible',
@@ -117,31 +116,18 @@ export const CHARACTER_REGISTRY: readonly CharacterEntry[] = [
         bodyMaterialNames: BODY_MATERIAL_NAMES,
     },
     {
-        id: 'cowboy',
-        title: 'Cowboy',
-        kind: 'sourced',
-        author: 'human being (stevedaman)',
-        license: 'CC-BY',
-        licenseVersion: '4.0',
-        sourceUrl: 'https://sketchfab.com/3d-models/western-cowboy-rigged-160bf043b71c458984c81c717b7483c9',
-        modifiedNote:
-            'Converted to glTF, rig rebuilt on the MakeHuman skeleton, texture downscaled. Dances retargeted from CMU motion capture.',
-        urls: { model: cowboyModelUrl, dances: cowboyDancesUrl },
-        // One texture atlas paints the whole figure, so the Skin tint would repaint his clothes too; he is not tinted.
-        bodyMaterialNames: [],
-    },
-    {
-        id: 'man-in-coat',
-        title: 'Man in Coat',
+        id: 'detective',
+        title: 'Detective',
         kind: 'sourced',
         author: 'Saitam',
         license: 'CC-BY',
         licenseVersion: '4.0',
-        licenseNote: 'Made with the Adobe Fuse character creator, as its author says.',
+        licenseNote:
+            'Originally "Man In Coat - Human Rigged Model", made with the Adobe Fuse character creator, as its author says.',
         sourceUrl: 'https://sketchfab.com/3d-models/man-in-coat-human-rigged-model-cd71038373d5427099a7970f1a1af2df',
         modifiedNote:
             'Converted to glTF, rig rebuilt on the MakeHuman skeleton, mesh simplified, textures downscaled. Dances retargeted from CMU motion capture.',
-        urls: { model: manInCoatModelUrl, dances: manInCoatDancesUrl },
+        urls: { model: detectiveModelUrl, dances: detectiveDancesUrl },
         // His body material (face and hands) is the Skin the tint colors; the coat, trousers, hat and shoes keep theirs.
         bodyMaterialNames: BODY_MATERIAL_NAMES,
     },

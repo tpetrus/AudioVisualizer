@@ -183,8 +183,14 @@ describe('loadDancingCharacterAssets', () => {
 
         await loadDancingCharacterAssets(new AbortController().signal);
 
-        expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('MakeHumanDancer'), expect.anything());
-        expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('MakeHumanDances'), expect.anything());
+        expect(fetchMock).toHaveBeenCalledWith(
+            expect.stringContaining('characters/cowboy/model.glb'),
+            expect.anything(),
+        );
+        expect(fetchMock).toHaveBeenCalledWith(
+            expect.stringContaining('characters/cowboy/dances.glb'),
+            expect.anything(),
+        );
     });
 
     it('rejects immediately and starts no load when already aborted', async () => {
