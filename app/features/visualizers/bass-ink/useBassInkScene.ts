@@ -134,6 +134,8 @@ export function useBassInkScene(
             percussive: 0,
             energy: 0,
             tempoRate: 0.5,
+            phaseTarget: 0,
+            phaseWeight: 0,
         };
         // The aurora's own song-energy drive reads absolute mid and high levels (not the hub's peak-scaled bands), with its
         // own preallocated buffers so it does not disturb the ink's band reading.

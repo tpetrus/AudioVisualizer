@@ -38,6 +38,12 @@ export interface AuroraInput {
     // 0..1: the tempo mapped over the configured BPM range, held while the tracker is not confident, 0.5 until known.
     // Speeds the drift up and slows it down by a modest factor.
     tempoRate: number;
+    // 0..1: the section phase's target level, glided over a few seconds (stepAuroraDrive). Holds its last value while
+    // no phase is given.
+    phaseTarget: number;
+    // 0..AURORA_PHASE_WEIGHT: how far the phase target outweighs the band-driven level. Glides to 0 while no phase is
+    // given, so without one the aurora behaves as it did before phases existed.
+    phaseWeight: number;
 }
 
 // What mapAurora writes in place each frame and AuroraCurtain.update reads. Every field is finite and in its range.

@@ -19,6 +19,8 @@ import {
     AURORA_HUE_RANGE,
     AURORA_HUE_SECONDS,
     AURORA_PERCUSSIVE_SECONDS,
+    AURORA_PHASE_SPEED_FAST,
+    AURORA_PHASE_SPEED_SLOW,
     AURORA_REST_INTENSITY,
     AURORA_RIPPLE_SECONDS,
     AURORA_SECTION_DIP,
@@ -144,6 +146,11 @@ export function readAuroraBands(bands: ArrayLike<number>, out: AuroraInput): voi
     out.brightness = mid + high < TILT_EPSILON ? 0.5 : high / (mid + high);
 }
 
+// The drift-speed multiplier of a phase target: slow at 0, fastest at 1.
+function phaseSpeed(target: number): number {
+    return AURORA_PHASE_SPEED_SLOW + (AURORA_PHASE_SPEED_FAST - AURORA_PHASE_SPEED_SLOW) * target;
+}
+
 export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out: AuroraUniforms): void {
     const dt = Number.isFinite(input.dt) && input.dt > 0 ? input.dt : 0;
     const mid = clamp01(finiteOr0(input.midBand));
@@ -154,6 +161,9 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
     const energy = clamp01(finiteOr0(input.energy));
     const tempoRate = Number.isFinite(input.tempoRate) ? clamp01(input.tempoRate) : 0.5;
     const shaped = Math.pow(energy, AURORA_ENERGY_CURVE);
+    // The section phase's glided target and weight (stepAuroraDrive); 0 weight means no phase, so nothing changes.
+    const phaseWeight = clamp01(finiteOr0(input.phaseWeight));
+    const phaseTarget = clamp01(finiteOr0(input.phaseTarget));
 
     state.smoothedMid = follow(state.smoothedMid, mid, AURORA_HEIGHT_SECONDS, dt);
     state.smoothedHigh = follow(state.smoothedHigh, high, AURORA_RIPPLE_SECONDS, dt);
@@ -193,9 +203,14 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
     // down: a loud, intense section is brighter than a quiet one. The dip gives up part of the lift above rest while the
     // palette changes.
     const target = AURORA_REST_INTENSITY + (AURORA_FULL_INTENSITY - AURORA_REST_INTENSITY) * shaped;
-    out.intensity = clamp01(
+    const banded = clamp01(
         AURORA_REST_INTENSITY + (target - AURORA_REST_INTENSITY) * (1 - AURORA_SECTION_DIP * (1 - tintMix)),
     );
+    // The phase target is placed between rest and full, so a low phase never dims below the rest level. Intensity stays
+    // in the same 0..1 pre-cap space as before: the shader's luminance cap (auroraCap) still bounds what is drawn, so
+    // the phase can never push the aurora past it.
+    const phaseLevel = AURORA_REST_INTENSITY + (AURORA_FULL_INTENSITY - AURORA_REST_INTENSITY) * phaseTarget;
+    out.intensity = clamp01(banded + (phaseLevel - banded) * phaseWeight);
     out.tintMix = tintMix;
     out.height = clamp01(AURORA_HEIGHT_MID_SHARE * state.smoothedMid + (1 - AURORA_HEIGHT_MID_SHARE) * state.calm);
     // The shader's fold frequency follows the ripple, so under reduced motion it holds its last value (out keeps it
@@ -237,7 +252,8 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
     if (!input.reducedMotion) {
         const rate =
             (AURORA_DRIFT_IDLE + (AURORA_DRIFT_MAX - AURORA_DRIFT_IDLE) * shaped) *
-            (AURORA_DRIFT_TEMPO_SLOW + (AURORA_DRIFT_TEMPO_FAST - AURORA_DRIFT_TEMPO_SLOW) * tempoRate);
+            (AURORA_DRIFT_TEMPO_SLOW + (AURORA_DRIFT_TEMPO_FAST - AURORA_DRIFT_TEMPO_SLOW) * tempoRate) *
+            (1 + (phaseSpeed(phaseTarget) - 1) * phaseWeight);
         state.drift = wrapPositive(state.drift + rate * dt, 1);
     }
     out.drift = state.drift;
