@@ -8,7 +8,7 @@ import { createBeatTrust, dominantMode, type BounceWeights } from '../../app/fea
 import type { BounceSeries } from './bounceScoring';
 import { PHASE_CHECK_HZ, replayTicks } from './pipeline';
 
-// Runs the bounce exactly as the scene's frame does (BeatTrust, BeatPulse and the composer, with the phase scale at 1
+// Runs the core's beat bounce exactly as the scene's frame does (BeatTrust, BeatPulse and the composer, with the phase scale at 1
 // and no swell, so the peaks are the beats' own) over a replay of one WAV, and records the per-tick series that
 // bounceScoring.ts scores. Overrides may replace trust constants for a tuning run.
 export function recordBounce(
@@ -31,7 +31,7 @@ export function recordBounce(
     replayTicks(pcm, sampleRate, (tick) => {
         const rhythm = tick.rhythm;
         trust.step(rhythm, tick.dt, weights);
-        const hit = pulse.step(rhythm.beatCount, tick.dt);
+        const hit = pulse.step(rhythm.beatCount, tick.dt, rhythm.bpm > 0 ? 60 / rhythm.bpm : undefined);
         const i = tick.index;
         series.time[i] = tick.time;
         series.value[i] = composeBassInkBounce(weights, hit, phasePulseFrom(rhythm.beatPhase), tick.presence, 0, 1);

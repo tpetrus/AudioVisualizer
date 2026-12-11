@@ -16,6 +16,7 @@ import {
     type SectionReadout,
 } from './bassInkBounce';
 import { createBeatTrust, dominantMode, type BounceWeights } from './beatTrust';
+import { createPresenceShaper } from './presenceShaper';
 import { createBassInkBump, createBassInkSwellBump, LayerKicks, swellFromBump, type BassSwell } from './bassInkBass';
 import { BrightnessMix } from './brightnessMix';
 import { advanceHuePhase, writeCustomPalette } from './bassInkColor';
@@ -169,6 +170,12 @@ export function useBassInkScene(
         };
         const beatTrust = createBeatTrust();
         const beatPulse = createBeatPulse();
+        // The standard look's shell: the tuned presence-gated swell, but gated by a smoothed presence so the shape does
+        // not jitter with the hub's frame-to-frame presence. Its own swell, so the focused look and the glow, spray and
+        // ripple keep reading the unsmoothed one.
+        const presenceShaper = createPresenceShaper();
+        const shellSwellOut: BassSwell = { swell: 0, glow: 0, raw: 0 };
+        let shapedPresence = 0;
         const bounceWeights: BounceWeights = { beats: 0, phase: 0, swell: 1 };
         const sectionReadout = section;
         // The scale shown, glided toward the section phase's value so a phase change never steps the bounce.
@@ -499,6 +506,7 @@ export function useBassInkScene(
                     'secTrend',
                     'secPhase',
                     'bounceMode',
+                    'presenceSmooth',
                 ],
                 (out) => {
                     out[0] = lastLevel;
@@ -572,6 +580,8 @@ export function useBassInkScene(
                     out[47] = sectionTracker.state.trend;
                     out[48] = sectionTracker.state.phase;
                     out[49] = dominantMode(bounceWeights);
+                    // The smoothed presence the standard shell is gated by, beside the hub's own (bass-source `presence`).
+                    out[50] = shapedPresence;
                 },
             );
         }
@@ -739,6 +749,7 @@ export function useBassInkScene(
                         onsetRate.reset();
                         beatTrust.reset();
                         beatPulse.reset();
+                        presenceShaper.reset();
                     }
                 }
                 energy.update(lastLevel, dt);
@@ -762,6 +773,8 @@ export function useBassInkScene(
                 lastGateBass = source ? bump.step(lastGateRaw, dt) : 0;
                 lastSwellBump = source ? swellBump.step(lastGateRaw, dt) : 0;
                 swellFromBump(lastGateBass, lastSwellBump, source ? bassFrame.presence : 0, swellOut);
+                shapedPresence = source ? presenceShaper.step(bassFrame.presence, dt) : 0;
+                swellFromBump(lastGateBass, lastSwellBump, shapedPresence, shellSwellOut);
                 // The section energy and the bounce. The tracker hears the analyser's absolute levels only while there
                 // is a source; the beat trust and pulse follow the app-wide tracker, but the bounce is 0 without one.
                 const presence = source ? bassFrame.presence : 0;
@@ -776,7 +789,7 @@ export function useBassInkScene(
                     sectionTracker.step(sectionInput, dt);
                 }
                 beatTrust.step(state, dt, bounceWeights);
-                const pulse = beatPulse.step(state.beatCount, dt);
+                const pulse = beatPulse.step(state.beatCount, dt, state.bpm > 0 ? 60 / state.bpm : undefined);
                 phaseScaleShown = glidePhaseScale(
                     phaseScaleShown,
                     phaseScaleFor(sectionTracker.state.phase, bassInkConfig.sectionPhase.enabled),
@@ -787,7 +800,7 @@ export function useBassInkScene(
                           bounceWeights,
                           pulse,
                           phasePulseFrom(state.beatPhase),
-                          presence,
+                          shapedPresence,
                           swellOut.swell,
                           phaseScaleShown,
                       )
@@ -850,7 +863,7 @@ export function useBassInkScene(
                     builtTotal = wantedPoints;
                     enhancedLook?.setMaterials(currentMaterials());
                     cloud.setViewport(pixelHeight(viewHeight), cameraConfig.fov);
-                    cloud.setSwell(swellOut.swell);
+                    cloud.setSwell(focused ? swellOut.swell : shellSwellOut.swell);
                     cloud.object.rotation.set(
                         bassInkSceneConfig.cloud.tilt + viewAngles.tilt,
                         drift + viewAngles.yaw,
@@ -946,9 +959,10 @@ export function useBassInkScene(
                 punchShare = focused ? Math.max(0, punchShare - punchStep) : Math.min(1, punchShare + punchStep);
                 const punch = punchShare > 0 ? beatPunch(clock) * Math.min(1, energy.ratio) * punchShare : 0;
                 // The core takes the same swell with more weight in the focused look, so the two shapes move in step but
-                // look like two materials. The standard look keeps the core on the raw swell, and holds the body there so
-                // the focused look picks up without a jump; for the ease after a switch the body keeps following, so the
-                // core settles onto the raw swell rather than snapping to it. (The focused look has no beat punch.)
+                // look like two materials. The standard look puts the core on the beat bounce, so the inner sphere expands
+                // and falls back on every tracked beat, and holds the body there so the focused look picks up without a
+                // jump; for the ease after a switch the body keeps following, so the core settles onto the bounce rather
+                // than snapping to it. (The focused look has no beat punch.)
                 if (focused || switchEaseSeconds > 0) {
                     coreSwell = stepInertia(coreSwellBody, focused ? swellOut.swell : bounce, dt);
                 } else {
@@ -957,7 +971,8 @@ export function useBassInkScene(
                 }
                 cloud.setPunch(punch);
                 core.setPunch(punch);
-                cloud.setSwell(focused ? swellOut.swell : bounce);
+                // The shell keeps the tuned swell (smoothed presence, no phase scale); the core above takes the beats.
+                cloud.setSwell(focused ? swellOut.swell : shellSwellOut.swell);
                 core.setSwell(coreSwell);
                 // One body in the focused look: the shell's kickwave runs faster by the core's size, and a little slower
                 // by how much more the core swells than the shell right now, so the two rims as drawn this frame (the

@@ -162,8 +162,23 @@ export const bassInkConfig = {
     // The kill switch of the section phase (warm-up, build-up, peak, cool-down) scaling the standard look's bounce. Off,
     // the phase scale is 1 and the bounce is only the beat-trusted one below.
     sectionPhase: { enabled: true },
-    // The standard look's bounce: the cloud and core swell as one blend of a pulse on every tracked beat, the beat
-    // phase, and the bass swell, scaled by where the set is.
+    // The bass presence that gates the standard look's shell, smoothed (presenceShaper.ts) so the shape follows the
+    // bass without frame-to-frame jitter.
+    presenceShaper: {
+        // The shell's own gate starts at presenceLo (0.06): under it the shell is at rest anyway, so the shaper treats it
+        // as no bass and the trough stays flat at 0.
+        floor: 0.06,
+        // Fast enough that a bass entry reaches the shell within two or three frames, so the peaks stay on the music.
+        attackSeconds: 0.03,
+        // About a sixteenth note at 128 bpm: the small dips inside a held bass note are bridged instead of shown.
+        holdSeconds: 0.1,
+        // The fall after a peak is a smooth curve that reaches a flat 0 about half a second after the bass goes (a beat
+        // at 128 bpm), not a ripple and not a tail that drags into the next note.
+        releaseSeconds: 0.2,
+    },
+    // The standard look's beat bounce, given to the core (the inner sphere): a pulse on every tracked beat, the beat
+    // phase, and the bass swell blended by the trust weights, scaled by where the set is. The shell keeps the tuned
+    // presence-gated swell instead.
     bounce: {
         // The bounce's size per section phase (warm-up, build-up, peak, cool-down): a set breathes small at the start and
         // end and hits full at the peak, so the same beat reads bigger in a drop than in an intro.
@@ -172,11 +187,14 @@ export const bassInkConfig = {
         // bounce over a few seconds and never a step (the tracker's phase can change within one frame).
         phaseGlideSeconds: 1.5,
         beatPulse: {
-            // A short attack, not an instant jump, so the pulse is a hit and not a flicker, yet its peak stays within
-            // two frames of the beat count's increment.
-            attackSeconds: 0.02,
-            // Exponential decay time constant: the hit has mostly fallen by the next beat even at 150 bpm.
+            // An eased attack of about three frames, so the core visibly expands on the beat instead of jumping a size in
+            // one frame, while its peak still lands well within a beat's first tenth.
+            attackSeconds: 0.05,
+            // Exponential decay time constant, at most this ...
             decaySeconds: 0.16,
+            // ... and at most this share of the beat period, so the core is back under 5% before the next beat and each
+            // beat reads as its own expand and fall, even at 175 bpm.
+            decayShare: 0.22,
         },
         // Sharpness of the phase pulse, a raised cosine around the beat: higher is a narrower hit.
         phasePulseSharpness: 3,

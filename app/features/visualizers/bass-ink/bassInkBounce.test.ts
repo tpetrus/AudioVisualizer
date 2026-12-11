@@ -63,19 +63,70 @@ describe('phasePulseFrom', () => {
 describe('createBeatPulse', () => {
     const DT = 1 / 60;
 
-    it('treats the first counter as a start, fires on increments with a short attack and decays', () => {
+    it('treats the first counter as a start, expands over an eased attack and decays without a period', () => {
         const pulse = createBeatPulse();
         expect(pulse.step(7, DT)).toBe(0);
         expect(pulse.step(7, DT)).toBe(0);
+        // An eased expand, not a one-frame jump: the first frame is part of the way up, then it reaches 1.
         const first = pulse.step(8, DT);
-        expect(first).toBeGreaterThan(0.5);
+        expect(first).toBeGreaterThan(0.2);
+        expect(first).toBeLessThan(0.9);
         let peak = first;
-        for (let i = 0; i < 3; i++) peak = Math.max(peak, pulse.step(8, DT));
+        for (let i = 0; i < 4; i++) peak = Math.max(peak, pulse.step(8, DT));
         expect(peak).toBe(1);
+        // Without a period the decay uses its own time constant.
         const decay = bassInkConfig.bounce.beatPulse.decaySeconds;
         const before = pulse.value;
         pulse.step(8, decay);
         expect(pulse.value).toBeCloseTo(before * Math.exp(-1), 6);
+    });
+
+    it('expands after each beat and is back near rest before the next one, at slow and fast tempos', () => {
+        for (const bpm of [90, 120, 175]) {
+            const period = 60 / bpm;
+            const pulse = createBeatPulse();
+            pulse.step(0, DT, period);
+            let count = 0;
+            let sinceBeat = 0;
+            let peakAt = -1;
+            let peak = 0;
+            for (let frame = 0; frame < Math.round(8 * period * 60); frame++) {
+                sinceBeat += DT;
+                if (sinceBeat >= period) {
+                    // Just before each new beat, the last one has fallen back.
+                    if (count > 0) expect(pulse.value).toBeLessThan(0.05);
+                    sinceBeat -= period;
+                    count++;
+                    peak = 0;
+                    peakAt = -1;
+                }
+                const value = pulse.step(count, DT, period);
+                if (value > peak) {
+                    peak = value;
+                    peakAt = sinceBeat;
+                }
+                if (count > 0 && sinceBeat + DT >= period) {
+                    // One full expand per beat, peaking 0.03 to 0.08 s after it.
+                    expect(peak).toBe(1);
+                    expect(peakAt).toBeGreaterThanOrEqual(0.03);
+                    expect(peakAt).toBeLessThanOrEqual(0.08);
+                }
+            }
+            expect(count).toBeGreaterThan(5);
+        }
+    });
+
+    it('restarts the expand from where it is when a beat comes early, without a step', () => {
+        const pulse = createBeatPulse();
+        pulse.step(0, DT, 0.5);
+        for (let i = 0; i < 6; i++) pulse.step(1, DT, 0.5);
+        const before = pulse.value;
+        expect(pulse.step(2, DT, 0.5)).toBeGreaterThanOrEqual(before);
+        // A bad period is ignored, and a 0 attack reaches the top at once.
+        expect(Number.isFinite(pulse.step(2, DT, Number.NaN))).toBe(true);
+        const instant = createBeatPulse({ ...bassInkConfig.bounce.beatPulse, attackSeconds: 0 });
+        instant.step(0, DT);
+        expect(instant.step(1, DT)).toBe(1);
     });
 
     it('ignores a rewound counter and a bad dt, and resets', () => {
