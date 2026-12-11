@@ -661,6 +661,28 @@ plan's goal is met without them.
 - The dancer's gate input on the tracker (needs a `sweep:gate` retune; today it is the hub's `BassPulse`).
 - Bundle headroom: 404.8 of 405 kB.
 
+## Fewer extra kicks: a longer refractory
+
+Most of the tracker's extra kicks came 100 to 250 ms after a real one: the matcher firing again on the kick's own ringing,
+or on a bass note right behind it (on dubstep about half of them sit on a labelled bass note). The kick strength cannot
+tell them apart (both at the 0.6 floor). `BASS_KICK_REFRACTORY_S` goes from 0.1 to 0.15 s, chosen on the tuning mixes and
+the tapped clips (0.15, 0.2, 0.25, 0.3 swept; from 0.2 s real kicks start to drop), then the held-out mixes checked once.
+
+| Recall / precision, -70 to +130 ms | dnb | dubstep | house | trap | fredagain1 | fredagain2 |
+|---|---|---|---|---|---|---|
+| tuning, 0.1 s | 83 / 60 | 73 / 40 | 74 / 73 | 75 / 75 | 89 / 92 | 88 / 64 |
+| tuning, 0.15 s | 83 / 74 | 73 / 46 | 74 / 83 | 75 / 90 | 89 / 94 | 88 / 74 |
+| held-out, 0.1 s | 84 / 48 | 71 / 44 | 71 / 82 | 50 / 55 | | |
+| held-out, 0.15 s | 84 / 65 | 71 / 48 | 71 / 90 | 50 / 60 | | |
+
+In the scorecard's tighter kickF (50 ms on generated mixes, 70 ms on tapped ones) drum-and-bass rises the most (held-out
+0.58 to 0.71), trap tuning 0.75 to 0.82 and fredagain2 0.68 to 0.74, while house (held-out 0.76 to 0.73) and dubstep (0.54
+to 0.52) dip: an early extra kick now sometimes holds off the real one right behind it. Kicks in kick-absent spans fall
+everywhere (fredagain2 0.075 to 0.050 per beat). The bass level moves by at most 0.01 (its kick hold starts on fewer kicks).
+What is left on dubstep is mostly 808 bass notes that start like a kick. The synthetic ratchet (`scripts/scorecard/bass-synthetic-baseline.json`) is rewritten on
+purpose for it: on the short held-out mixes kickF goes 0.55 to 0.68 (drum-and-bass), 0.71 to 0.68 (house), 0.52 to 0.50
+(dubstep) and 0.38 to 0.37 (trap), and every kick leak cell falls.
+
 ## Dancer gate with a sync offset (FU9)
 
 Since r3 (D24) the dancer's gate input, `BassFrame.gateInput`, is read at the render time, which includes the user's
