@@ -29,8 +29,10 @@ export const bassInkSceneConfig = {
         beatPunch: 0.09,
         // Every bass bump swells the whole cloud outward by up to this fraction, at once and with no tempo lock needed.
         // It is the pre-lock reaction (the lock takes seconds), so it is deliberately larger than beatPunch: the user
-        // asked for instant, clearly visible feedback. Like the punch it moves points apart without adding light.
-        swellAmplitude: 0.12,
+        // asked for instant, clearly visible feedback. Like the punch it moves points apart without adding light. It was
+        // 0.12; the fit shrinks the rest radius as this grows (framing.ts), so 0.26 is what gives about twice the old
+        // peak in world units (framing.test.ts checks the ratio), at the cost of a rest shape about 10 percent smaller.
+        swellAmplitude: 0.26,
         // The cloud is tipped toward the camera by this angle (radians). Seen exactly from the side, the flat disc and the
         // ring-shaped formations collapse into a bright line.
         tilt: 0.5,
@@ -54,8 +56,29 @@ export const bassInkSceneConfig = {
         // the real points the way the shader does). The scene blends them across a transition as it blends the fits.
         formationAlpha: [1, 0.7, 0.56, 0.63] as readonly number[],
     },
+    // The swell that sizes the cloud (swellFromBump). The glow, the Focused ripple and the spray still read the gate's
+    // own bump, so these tunables move only the cloud's size.
+    swell: {
+        // The swell has its own bump envelope (createBassInkSwellBump). The gate's margin of 1.15 and gain of 1.5 are for
+        // a loud bass: a soft bassline's fast level hardly clears that over its slow one, so the cloud stayed still. A
+        // margin of 1.02 lets a rise of a couple of percent of the fast level over the slow one start a pulse (and keeps a
+        // steady bass's own wobble from doing so), and the gain makes a small rise a large one: a soft bassline whose
+        // notes lift its level by a third swings the swell by about 0.42.
+        bumpMargin: 1.02,
+        bumpGain: 4,
+        // The swell is weighted by BassFrame.presence (the bass's share of the music, 1 at its usual share), with a
+        // smooth step between these two. Below the lower one the swell is exactly 0, so silence and mids alone leave the
+        // cloud at rest; the upper one is under the share a muted bass has, so it counts as really there.
+        presenceLo: 0.06,
+        presenceHi: 0.22,
+        // Share of the swell a pulse of any size gives once the bass is there, so a soft note is a confident bounce and
+        // not a twitch; the bump supplies the rest.
+        floor: 0.1,
+        // Exponent on the bump, below 1 so a mid-sized pulse already reaches most of the swell.
+        curve: 0.8,
+    },
     bass: {
-        // The swell and the glow are the bump itself (see swellFromBump), so there is nothing to tune for the swell.
+        // The glow's own bump (not the swell's shaped one) keeps the levels below, which were tuned on it.
         // The glow arms at this swell and re-arms only below the lower one, so a pulse that wobbles around one level
         // is one flash, not several.
         glowArm: 0.6,
