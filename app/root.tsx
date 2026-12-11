@@ -8,8 +8,8 @@ import { AudioProvider } from "./features/audio/AudioProvider";
 import { RhythmProvider } from "./features/rhythm/RhythmProvider";
 
 // DEV only: the guard lets the production build drop both the import and the component.
-const DevTelemetryOverlay = import.meta.env.DEV
-  ? lazy(() => import("./components/DevTelemetryOverlay").then((m) => ({ default: m.DevTelemetryOverlay })))
+const DevScope = import.meta.env.DEV
+  ? lazy(() => import("./features/dev-scope/DevScope").then((m) => ({ default: m.DevScope })))
   : null;
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -24,9 +24,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <body>
         <AudioProvider>
           <RhythmProvider>{children}</RhythmProvider>
-          {DevTelemetryOverlay && (
+          {DevScope && (
             <Suspense fallback={null}>
-              <DevTelemetryOverlay />
+              <DevScope />
             </Suspense>
           )}
         </AudioProvider>

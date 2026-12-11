@@ -150,6 +150,12 @@ export class LayerReader implements AudioHubLayersReader {
         }
     }
 
+    // DEV scope contract C4 (docs/plans/dev-hub-scope): how many consumers hold the reader now. Read only; the scope
+    // uses it to read a held reader passively instead of acquiring it, since an acquire restarts the gates.
+    public get holders(): number {
+        return this.acquireCount;
+    }
+
     public update(now?: number): void {
         this.updatedSinceProbe = true;
         this.hub.update(now);
