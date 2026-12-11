@@ -33,7 +33,7 @@ export function createBassInkSwellBump(frame: Readonly<Pick<BassFrame, 'presence
 // through the more sensitive envelope (createBassInkSwellBump), so no envelope is kept here.
 export interface BassSwell {
     // Radial swell of the cloud, 0..1, shaped so quiet bass still moves it (swellFromBump). Only the cloud's size
-    // follows it: the shell, the core, the wave's scale and the disc flow.
+    // follows it: the shell, the core and the wave's scale.
     swell: number;
     // Strength of the brightness glow, 0..1 (it still goes through BrightnessMix). Unshaped, so the glow behaves as it
     // always did.

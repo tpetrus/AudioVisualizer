@@ -60,7 +60,8 @@ the hit (p95 80 to 95 ms) in all eight recordings. That misses the target by 2 t
    at bass-ink's swell gain of 3 the swell sits near full most of the time instead of pulsing (mean 0.52 on
    `beatless`, 0.74 on `drums-128`). That was a bass-ink tuning question, not a hub fault. bass-ink now measures the
    bump against its own running level (`BassSwellShaper` in `bassInkBass.ts`), so a plateau rests at 0 and a rise
-   stands out. Re-measured the same way on 2026-11-26: mean swell 0.11 on `beatless`, 0.18 on `drums-128` and
+   stands out. (Since bass-ink-energy the swell has its own, more sensitive bump and a presence-gated floor:
+   `createBassInkSwellBump` and `swellFromBump` in `bassInkBass.ts`; `BassSwellShaper` no longer exists.) Re-measured the same way on 2026-11-26: mean swell 0.11 on `beatless`, 0.18 on `drums-128` and
    `low-bpm-rnb`, 0.14 on `syncopation-no-kick`; upward crossings of 0.6 per 20 s were 15, 19, 24 and 21. Open: the hub's
    gate bass carries bursts of the same size on tracks without a kick, so `syncopation-no-kick` pulses about as often
    as `drums-128`. Separating them needs a better gate input from the hub, which bass-ink-refine did not change.
@@ -252,8 +253,9 @@ causes, both in the focused look only:
   field's own release, while the core followed only the swell.
 
 Now the shell's front runs faster by the core's size, and a little slower by how much more the core swells than the
-shell at that moment (the core's `swellAmplitude` is 0.35 against the shell's 0.12, so at a full swell the core's rim is
-relatively further out): `InkCloud.setResponse((1 + 0.12 s) / ((1 + 0.35 s) * radiusScale), 1)` for swell `s`. Both
+shell at that moment (the core's `swellAmplitude` is 0.35 against the shell's, 0.12 then and 0.26 since bass-ink-energy, so at a full
+swell the core's rim is relatively further out): `InkCloud.setResponse((1 + a s) / ((1 + 0.35 s) * radiusScale), 1)`
+for swell `s` and the shell's amplitude `a`. Both
 fronts then reach their rims at the same moment at any swell, at the core's old timing, and pass in the same time. A
 wider front would tint the whole shell at once, so `setResponse` lowers the shell's kick tint by as much as it widens
 the front, and a kick moves no more of the cloud's color than the thin ring did (the red-flash concern in
