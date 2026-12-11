@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KICK_SLOTS } from '~/features/visualizers/bass-ink/bassInkTypes';
 import { bassInkSceneConfig } from '~/features/visualizers/bass-ink/bassInkSceneConfig';
-import { writeFormation } from '~/features/visualizers/bass-ink/formations';
-import { INK_KICK_SLOTS, bandColor, depthFade, flowDiscPoint, inkFragmentShader, inkVertexShader } from './inkShaders';
+import { INK_KICK_SLOTS, bandColor, depthFade, inkFragmentShader, inkVertexShader, shellBreath } from './inkShaders';
 
 describe('ink shaders', () => {
     it('sum as many shockwaves as the kick ring holds', () => {
@@ -24,7 +23,7 @@ describe('ink shaders', () => {
 
     it('scales the radius by the bass swell, as displacement only', () => {
         expect(inkVertexShader).toContain('uSwell');
-        expect(inkVertexShader).toContain('(1.0 + uSwellAmp * uSwell)');
+        expect(inkVertexShader).toContain('(1.0 + uSwellAmp * uSwell * (1.0 - shell * uShellSwellLag))');
         expect(inkFragmentShader).not.toContain('uSwell');
     });
 
@@ -307,94 +306,44 @@ describe('bandColor', () => {
     });
 });
 
-describe('flowDiscPoint', () => {
-    const TWIST = 3;
-    const TAU = Math.PI * 2;
-    // Angle around the disc's axis, in -pi..pi.
-    const angleOf = (p: ArrayLike<number>) => Math.atan2(p[2], p[0]);
-    // An angle wrapped into -pi..pi.
-    const wrap = (a: number) => a - TAU * Math.round(a / TAU);
+describe('shellBreath', () => {
+    const { breathingAmplitude, swellAmplitude } = bassInkSceneConfig.cloud;
+    const today = (breathing: number, swell: number) =>
+        (1 + breathingAmplitude * Math.sin(2 * Math.PI * breathing)) * (1 + swellAmplitude * swell);
 
-    it('leaves the point where it is at phase 0 and at any whole phase', () => {
-        const rest = [0.3, 0.02, -0.4];
-        for (const phase of [0, 1, 7]) {
-            const out = [0, 0, 0];
-            flowDiscPoint(rest, phase, TWIST, out);
-            for (let k = 0; k < 3; k++) expect(out[k]).toBeCloseTo(rest[k], 6);
+    it('is exactly the unshelled breathing and swell at shell 0', () => {
+        for (const b of [0, 0.13, 0.25, 0.5, 0.77, 1.4]) {
+            for (const swell of [0, 0.2, 0.6, 1]) expect(shellBreath(0, b, swell)).toBe(today(b, swell));
         }
     });
 
-    it('shifts the squared radius inward by the phase, wrapping in at the rim, and keeps the height', () => {
-        const rest = [0.6, -0.025, 0];
-        const out = [0, 0, 0];
-        flowDiscPoint(rest, 0.1, TWIST, out);
-        expect(Math.hypot(out[0], out[2]) ** 2).toBeCloseTo(0.36 - 0.1, 9);
-        expect(out[1]).toBe(-0.025);
-        // Past the center it comes back in at the rim.
-        flowDiscPoint(rest, 0.4, TWIST, out);
-        expect(Math.hypot(out[0], out[2]) ** 2).toBeCloseTo(0.96, 9);
-        expect(Math.hypot(out[0], out[2])).toBeLessThanOrEqual(1);
+    it('differs per shell at the same breathing and swell', () => {
+        const values = [0, 1 / 3, 2 / 3, 1].map((shell) => shellBreath(shell, 0.2, 0.5));
+        expect(new Set(values).size).toBe(values.length);
     });
 
-    it('moves a point along its arm: the angle less the twist times the radius stays the same', () => {
-        const rest = [0.5 * Math.cos(1), 0, 0.5 * Math.sin(1)];
-        const out = [0, 0, 0];
-        for (const phase of [0.05, 0.2, 0.6]) {
-            flowDiscPoint(rest, phase, TWIST, out);
-            const radius = Math.hypot(out[0], out[2]);
-            expect(wrap(angleOf(out) - TWIST * radius - (1 - TWIST * 0.5))).toBeCloseTo(0, 6);
-        }
-    });
-
-    it('turns the center faster than the rim', () => {
-        const turn = (radius: number) => {
-            const out = [0, 0, 0];
-            flowDiscPoint([radius, 0, 0], 0.01, TWIST, out);
-            return Math.abs(wrap(angleOf(out)));
-        };
-        expect(turn(0.3)).toBeGreaterThan(2 * turn(0.9));
-        expect(turn(0.9)).toBeGreaterThan(0);
-    });
-
-    it('keeps the disc spread as it was, at any phase', () => {
-        const count = 20000;
-        const points = new Float32Array(count * 3);
-        writeFormation(3, 7, points, count, 0, count);
-        const bins = 10;
-        const histogram = (phase: number) => {
-            const counts = new Array<number>(bins).fill(0);
-            const out = [0, 0, 0];
-            for (let i = 0; i < count; i++) {
-                flowDiscPoint(points.subarray(i * 3, i * 3 + 3), phase, TWIST, out);
-                const u = out[0] * out[0] + out[2] * out[2];
-                counts[Math.min(bins - 1, Math.floor(u * bins))]++;
+    it('never exceeds the shell-0 envelope, so the framing worst case holds', () => {
+        const peak = (1 + breathingAmplitude) * (1 + swellAmplitude);
+        for (const shell of [0, 1 / 3, 2 / 3, 1]) {
+            for (let i = 0; i <= 40; i++) {
+                for (const swell of [0, 0.5, 1]) {
+                    expect(shellBreath(shell, i / 40, swell)).toBeLessThanOrEqual(peak + 1e-12);
+                    expect(shellBreath(shell, i / 40, swell)).toBeLessThanOrEqual(
+                        (1 + breathingAmplitude) * (1 + swellAmplitude * swell) + 1e-12,
+                    );
+                }
             }
-            return counts;
-        };
-        // The points are spread evenly in squared radius, so every bin holds about a tenth of them, before and after.
-        for (const phase of [0, 0.37, 0.81]) {
-            for (const n of histogram(phase)) expect(Math.abs(n - count / bins)).toBeLessThan(0.1 * (count / bins));
         }
     });
 
-    it('leaves a point on the axis alone, and works with the output as the input', () => {
-        const out = [9, 9, 9];
-        flowDiscPoint([0, 0.03, 0], 0.3, TWIST, out);
-        expect(out).toEqual([0, 0.03, 0]);
-        const same = new Float32Array([0.4, 0.01, 0.2]);
-        const copy = [0, 0, 0];
-        flowDiscPoint(Array.from(same), 0.25, TWIST, copy);
-        flowDiscPoint(same, 0.25, TWIST, same);
-        for (let k = 0; k < 3; k++) expect(same[k]).toBeCloseTo(copy[k], 6);
-    });
-
-    it('is what the vertex shader does to each flowing side before the blend', () => {
-        for (const name of ['uFlowA', 'uFlowB', 'uFlowPhase', 'uDiscTwist']) {
-            expect(inkVertexShader).toContain('uniform float ' + name + ';');
+    it('is the GLSL the vertex shaders carry, and the disc flow is gone', () => {
+        for (const shader of [inkVertexShader]) {
+            expect(shader).toContain('attribute float aShellA;');
+            expect(shader).toContain('attribute float aShellB;');
+            expect(shader).toContain('uBreathAmp * sin(6.2831853 * (uBreath - shell * uShellPhase))');
+            expect(shader).toContain('uSwellAmp * uSwell * (1.0 - shell * uShellSwellLag)');
+            expect(shader).not.toContain('uFlowPhase');
+            expect(shader).not.toContain('flowDisc');
         }
-        expect(inkVertexShader).toContain('sqrt(fract(radius * radius - uFlowPhase))');
-        expect(inkVertexShader).toContain('atan(r.z, r.x) + uDiscTwist * (radius2 - radius)');
-        expect(inkVertexShader).toContain('flowDisc(position, uFlowA)');
-        expect(inkVertexShader).toContain('flowDisc(restB, uFlowB)');
     });
 });

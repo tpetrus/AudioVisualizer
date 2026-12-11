@@ -16,20 +16,10 @@ export function hash01(i: number, seed: number, salt: number): number {
 
 const TAU = Math.PI * 2;
 
-// Index of the galaxy disc in FORMATION_NAMES, the one formation whose points flow (flowDiscPoint in inkShaders.ts).
-export const GALAXY_DISC_INDEX = 3;
-
-// True when `index` picks the galaxy disc in writeFormation (the index wraps the same way there); false for -1, a baked
-// blend of two formations.
-export function isGalaxyDisc(index: number): boolean {
-    if (index < 0 || !Number.isFinite(index)) {
-        return false;
-    }
-    return Math.trunc(index) % FORMATION_COUNT === GALAXY_DISC_INDEX;
-}
-
 // Writes xyz for points [start, end) of a cloud of `pointCount` into `out` (length pointCount * 3). Every formation is
-// roughly unit radius so the scene can scale them alike.
+// roughly unit radius so the scene can scale them alike. When `shells` is given, it also gets each point's shell
+// factor (0 breathes with the whole cloud, see shellBreath in inkShaders.ts); no formation has shells yet, so
+// every point writes 0.
 export function writeFormation(
     index: number,
     seed: number,
@@ -38,6 +28,7 @@ export function writeFormation(
     start: number,
     end: number,
     config: FormationsConfig = bassInkConfig.formations,
+    shells?: Float32Array,
 ): void {
     const kind = (((Math.trunc(index) % FORMATION_COUNT) + FORMATION_COUNT) % FORMATION_COUNT) as 0 | 1 | 2 | 3;
     for (let i = start; i < end; i++) {
@@ -45,6 +36,9 @@ export function writeFormation(
         const a = hash01(i, seed, 1);
         const b = hash01(i, seed, 2);
         const c = hash01(i, seed, 3);
+        if (shells) {
+            shells[i] = 0;
+        }
         switch (kind) {
             case 0: {
                 // Uniform direction on the sphere (uniform height, uniform angle), pushed into a thick shell.

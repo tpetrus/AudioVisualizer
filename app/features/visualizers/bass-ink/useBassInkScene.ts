@@ -407,8 +407,6 @@ export function useBassInkScene(
         let lastGateRaw = 0;
         // Followed mid and high band levels for the swirl and the glints.
         let midLevel = 0;
-        // The galaxy disc's inward flow, in units of squared radius (InkCloud.setFlow).
-        let flowPhase = 0;
         let highLevel = 0;
 
         // DEV only: reports the set logic's latest values to the telemetry recorder.
@@ -878,12 +876,6 @@ export function useBassInkScene(
                 core.setPunch(punch);
                 cloud.setSwell(swellOut.swell);
                 core.setSwell(coreSwell);
-                // The galaxy disc streams inward along its arms, faster while the bass swells. Only the fractional part
-                // matters, so the phase stays in 0..1 and keeps its float precision however long the page runs.
-                const { discFlow } = bassInkSceneConfig;
-                const flowSwell = Number.isFinite(swellOut.swell) ? Math.max(0, swellOut.swell) : 0;
-                flowPhase = (flowPhase + (discFlow.speed + discFlow.swellGain * flowSwell) * dt) % 1;
-                cloud.setFlow(flowPhase);
                 // One body in the focused look: the shell's kickwave runs faster by the core's size, and a little slower
                 // by how much more the core swells than the shell right now, so the two rims as drawn this frame (the
                 // core's at its own, heavier swell) are reached at the same moment; only the shell ripples. The scale is

@@ -5,8 +5,7 @@ import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { KICK_SLOTS, type DirectorCue, type PalettePair } from './bassInkTypes';
 import { writeFormation } from './formations';
 import { InkCloud } from './inkCloud';
-import { depthFade, flowDiscPoint, inkVertexShader } from '../meshes/inkShaders';
-import { bassInkConfig } from './bassInkConfig';
+import { depthFade, inkVertexShader } from '../meshes/inkShaders';
 import { KickRing } from './kickRing';
 
 const POINTS = 50000;
@@ -428,9 +427,10 @@ describe('InkCloud', () => {
 
         it('computes the surface scale from its uniforms, matching the vertex shader line', () => {
             const { cloud, cue, kicks } = setup();
-            // The same factors in the same order as the shader's `breath` and `scale` lines.
+            // The same factors in the same order as the shader's `breath` and `scale` lines, at shell 0 (the surface
+            // the spray leaves from, whose phase and swell share are not shifted).
             expect(inkVertexShader).toContain(
-                'float breath = (1.0 + uBreathAmp * sin(6.2831853 * uBreath)) * (1.0 + uPunchAmp * uPunch) * (1.0 + uSwellAmp * uSwell);',
+                'float breath = (1.0 + uBreathAmp * sin(6.2831853 * (uBreath - shell * uShellPhase))) * (1.0 + uPunchAmp * uPunch) * (1.0 + uSwellAmp * uSwell * (1.0 - shell * uShellSwellLag));',
             );
             expect(inkVertexShader).toContain('float scale = uRadius * (1.0 - uTension * uSqueeze) * breath;');
 
@@ -519,82 +519,28 @@ describe('InkCloud', () => {
         }
     });
 
-    describe('galaxy disc flow', () => {
-        const TWIST = bassInkConfig.formations.discTwist;
-        const flowed = (point: ArrayLike<number>, phase: number) => {
-            const out = [0, 0, 0];
-            flowDiscPoint(point, phase, TWIST, out);
-            return out;
-        };
+    describe('shell factors', () => {
+        const attributeOf = (cloud: InkCloud, name: string) =>
+            cloud.object.geometry.getAttribute(name) as BufferAttribute;
 
-        it('flows only the side that holds the disc, and keeps it with that side through a fade', () => {
+        it('has one per point per side, 0 for every current formation, and no flow', () => {
             const { cloud, frame } = setup();
-            expect(uniformOf(cloud, 'uFlowA')).toBe(0);
-            expect(uniformOf(cloud, 'uFlowB')).toBe(0);
-            expect(uniformOf(cloud, 'uDiscTwist')).toBe(TWIST);
-
-            cloud.prepareFormation(3, SEED);
-            expect(uniformOf(cloud, 'uFlowB')).toBe(1);
-            for (let i = 0; i < FILL_UPDATES; i++) frame(0);
-            cloud.beginTransition(0, 2);
-            frame(2);
-            expect(cloud.activeIndex).toBe(3);
-            expect(uniformOf(cloud, 'uFlowB')).toBe(1);
-            expect(uniformOf(cloud, 'uFlowA')).toBe(0);
-
-            // The next formation goes to side A, which flows only when it holds the disc.
-            cloud.prepareFormation(1, SEED);
-            expect(uniformOf(cloud, 'uFlowA')).toBe(0);
-            cloud.showFormation(0, SEED);
-            expect(uniformOf(cloud, 'uFlowB')).toBe(0);
-            cloud.showFormation(3, SEED);
-            expect(uniformOf(cloud, 'uFlowB')).toBe(1);
-        });
-
-        it('takes the phase through setFlow and gives the spray the flowed disc point', () => {
-            const { cloud, formation, rest } = setup();
-            cloud.showFormation(3, SEED);
-            cloud.setFlow(0.3);
-            expect(uniformOf(cloud, 'uFlowPhase')).toBe(0.3);
-            const disc = formation(3);
-            for (const point of [0, 17, POINTS - 1]) {
-                const expected = flowed(disc.subarray(point * 3, point * 3 + 3), 0.3);
-                const got = rest(point);
-                for (let k = 0; k < 3; k++) expect(got[k]).toBeCloseTo(expected[k], 6);
+            for (const name of ['aShellA', 'aShellB']) {
+                const attribute = attributeOf(cloud, name);
+                expect(attribute.itemSize).toBe(1);
+                expect(attribute.count).toBe(POINTS);
             }
-        });
-
-        it('leaves every other formation where it is, whatever the phase', () => {
-            const { cloud, formation, rest } = setup();
-            cloud.setFlow(0.3);
-            const sphere = formation(0);
-            expect(rest(17)).toEqual(Array.from(sphere.subarray(51, 54)));
-        });
-
-        it('bakes the flow in with the blend when a new target arrives mid-fade from the disc', () => {
-            const { cloud, frame, positions, rest } = setup();
-            cloud.showFormation(3, SEED);
-            cloud.setFlow(0.42);
-            cloud.prepareFormation(1, SEED);
+            cloud.prepareFormation(2, SEED);
             for (let i = 0; i < FILL_UPDATES; i++) frame(0);
             cloud.beginTransition(0, 2);
-            frame(0.7);
-            const points = [0, 17, 999, POINTS - 1];
-            const before = points.map(rest);
-
-            cloud.prepareFormation(2, SEED);
-
-            // The baked side no longer flows, and holds exactly what was drawn.
-            expect(cloud.activeIndex).toBe(-1);
-            expect(uniformOf(cloud, 'uFlowA')).toBe(0);
-            const baked = positions('position');
-            points.forEach((point, i) => {
-                for (let k = 0; k < 3; k++) expect(baked[point * 3 + k]).toBeCloseTo(before[i][k], 6);
-            });
-            // A later phase leaves the frozen picture alone.
-            cloud.setFlow(0.9);
-            const after = rest(17);
-            for (let k = 0; k < 3; k++) expect(after[k]).toBeCloseTo(before[1][k], 6);
+            frame(1);
+            cloud.prepareFormation(1, SEED);
+            for (const name of ['aShellA', 'aShellB']) {
+                expect(Math.max(...Array.from(attributeOf(cloud, name).array))).toBe(0);
+            }
+            expect('setFlow' in cloud).toBe(false);
+            expect(uniformOf(cloud, 'uShellPhase')).toBe(bassInkSceneConfig.cloud.shellPhase);
+            expect(uniformOf(cloud, 'uShellSwellLag')).toBe(bassInkSceneConfig.cloud.shellSwellLag);
         });
     });
 

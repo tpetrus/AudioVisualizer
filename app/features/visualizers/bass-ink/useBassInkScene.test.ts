@@ -125,7 +125,6 @@ interface FakeCloud {
     setTexture: ReturnType<typeof vi.fn>;
     setPunch: ReturnType<typeof vi.fn>;
     setSwell: ReturnType<typeof vi.fn>;
-    setFlow: ReturnType<typeof vi.fn>;
     setSpectrum: ReturnType<typeof vi.fn>;
     setResponse: ReturnType<typeof vi.fn>;
     setViewport: ReturnType<typeof vi.fn>;
@@ -159,7 +158,6 @@ vi.mock('./inkCloud', async () => {
             setTexture = vi.fn();
             setPunch = vi.fn();
             setSwell = vi.fn();
-            setFlow = vi.fn();
             setSpectrum = vi.fn();
             setResponse = vi.fn();
             setViewport = vi.fn();
@@ -841,37 +839,6 @@ describe('useBassInkScene', () => {
             expect(readProbe()[20]).toBeCloseTo(held, 6);
             expect(readProbe()[21]).toBeLessThan(0.01);
             expect(readProbe()[41]).toBeCloseTo(readProbe()[21], 6);
-        });
-
-        it('advances the disc flow each frame in 0..1, faster while the bass swells', () => {
-            const { node } = createAnalyser();
-            const { frame, hub } = mountScene({ analyser: node });
-            const flow = () => currentCloud().setFlow.mock.calls.at(-1)![0] as number;
-            hub.setGateBass(0.1);
-            for (let i = 0; i < 600; i++) frame(16);
-            expect(currentCloud().setSwell.mock.calls.at(-1)![0]).toBeCloseTo(bassInkSceneConfig.swell.floor, 3);
-            // At rest it moves at the configured speed (wrapped, so compare the step modulo 1).
-            const step = () => {
-                const before = flow();
-                frame(16);
-                return (((flow() - before) % 1) + 1) % 1;
-            };
-            const { speed, swellGain } = bassInkSceneConfig.discFlow;
-            // The swell floor is part of the rest (a bass that is there), so the speed is the idle one plus its share.
-            expect(step()).toBeCloseTo((speed + swellGain * bassInkSceneConfig.swell.floor) * 0.016, 3);
-
-            hub.setGateBass(0.3);
-            let fastest = 0;
-            for (let i = 0; i < 20; i++) {
-                const swell = currentCloud().setSwell.mock.calls.at(-1)![0] as number;
-                fastest = Math.max(fastest, step());
-                expect(flow()).toBeGreaterThanOrEqual(0);
-                expect(flow()).toBeLessThan(1);
-                expect(Number.isFinite(swell)).toBe(true);
-            }
-            expect(fastest).toBeGreaterThan(speed * 0.016 + swellGain * 0.3 * 0.016);
-            // The core is a sphere and never flows, so it is never given the phase.
-            expect(currentCore().setFlow).not.toHaveBeenCalled();
         });
 
         it('lights the cloud on a bass pulse through the brightness mix, and not at intensity 0', () => {
