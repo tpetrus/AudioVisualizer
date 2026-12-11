@@ -375,6 +375,23 @@ describe('DevScope', () => {
             expect(loadScopeState().current.size).toEqual({ w: 910, h: 500 });
         });
 
+        it('does not save when a resize settles at the size already in the layout', () => {
+            vi.useFakeTimers();
+            stored({ size: { w: 720, h: 420 } });
+            const { unmount } = renderWithProviders(<DevScope />);
+            const panel = screen.getByRole('region', { name: 'Dev scope panel' });
+            const observer = resizes.instances.find((o) => o.observe.mock.calls[0]?.[0] === panel)!;
+            const write = vi.spyOn(Storage.prototype, 'setItem');
+
+            act(() => observer.resize(720, 420));
+            act(() => {
+                vi.advanceTimersByTime(1000);
+            });
+            unmount();
+
+            expect(write).not.toHaveBeenCalled();
+        });
+
         it('ignores a resize to the same size, to nothing, or while collapsed', () => {
             vi.useFakeTimers();
             stored({ size: { w: 720, h: 420 } });

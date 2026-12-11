@@ -171,7 +171,9 @@ export function DevScope() {
         (action) =>
             setEdited((previous) => {
                 const base = previous ?? saved;
-                return typeof action === 'function' ? action(base) : action;
+                const next = typeof action === 'function' ? action(base) : action;
+                // An unchanged result keeps the previous state, so nothing re-renders or gets saved.
+                return next === base ? previous : next;
             }),
         [saved],
     );
@@ -221,7 +223,11 @@ function ScopePanel({ store, setStore }: ScopePanelProps) {
     const [draws] = useState(() => new Set<DrawFn>());
 
     const updateLayout = useCallback(
-        (change: (current: ScopeLayout) => ScopeLayout) => setStore((s) => ({ ...s, current: change(s.current) })),
+        (change: (current: ScopeLayout) => ScopeLayout) =>
+            setStore((s) => {
+                const current = change(s.current);
+                return current === s.current ? s : { ...s, current };
+            }),
         [setStore],
     );
     const setLanes = (change: (current: ScopeLane[]) => ScopeLane[]) =>
