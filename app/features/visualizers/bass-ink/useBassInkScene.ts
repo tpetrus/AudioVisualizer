@@ -903,6 +903,10 @@ export function useBassInkScene(
                         dt,
                         auroraDrive,
                         auroraInput,
+                        // The set's phase leads the aurora (dim and slow in warm-up and cool-down, brightest at the
+                        // peak). With no source, or with the kill switch off, no phase is given and the aurora fades
+                        // back to following the music's energy alone.
+                        source && bassInkConfig.sectionPhase.enabled ? sectionTracker.state.phase : undefined,
                     );
                     mapAurora(auroraInput, auroraState, auroraUniforms);
                     aurora.setTints(paletteShown);
