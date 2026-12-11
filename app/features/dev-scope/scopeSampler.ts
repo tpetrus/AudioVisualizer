@@ -58,8 +58,8 @@ export class ScopeSampler implements ScopeSamplerApi {
     private wantBass = false;
 
     // The hub time at the end of the previous tick, after the scope's own drive, so the scope's update never counts as
-    // someone else's. NaN at first, which counts as advanced: the first tick does not drive.
-    private lastHubTime = NaN;
+    // someone else's. Seeded with the snapshot time in the constructor, so a stale snapshot never reads as advanced.
+    private lastHubTime: number;
 
     private hasPrevKick = false;
     private prevKickCount = 0;
@@ -72,12 +72,18 @@ export class ScopeSampler implements ScopeSamplerApi {
     private lastRows: Float32Array | undefined;
     private lastGrowMs = 0;
 
+    // The columns array (and its length) seen at the last setEnabled, which is when probe ids were resolved. A different
+    // array means the recorder re-registered its columns and the resolved indexes may be wrong until the next setEnabled.
+    private resolvedColumns: readonly string[] | undefined;
+    private resolvedColumnCount = -1;
+
     private disposed = false;
 
     constructor(deps: ScopeSamplerDeps) {
         this.deps = deps;
         this.now = deps.now ?? (() => performance.now());
         this.marks = this.createRing();
+        this.lastHubTime = deps.hub.snapshot.time;
         this.ctx = {
             hub: deps.hub.snapshot,
             layers: deps.layers.layers,
@@ -120,6 +126,9 @@ export class ScopeSampler implements ScopeSamplerApi {
             entry.def = this.deps.resolve(entry.id);
             entry.source = entry.def?.source;
         }
+        const view = this.deps.telemetry();
+        this.resolvedColumns = view?.columns;
+        this.resolvedColumnCount = view ? view.columns.length : -1;
         this.updateLeases();
     }
 
@@ -167,6 +176,9 @@ export class ScopeSampler implements ScopeSamplerApi {
             this.bassFrame.kickOnset = this.hasPrevKick && count > this.prevKickCount ? 1 : 0;
             this.prevKickCount = count;
             this.hasPrevKick = true;
+        } else {
+            // Kicks during a gap are not onsets: the first valid read afterwards writes 0.
+            this.hasPrevKick = false;
         }
         this.lastHubTime = hub.snapshot.time;
 
@@ -282,7 +294,9 @@ export class ScopeSampler implements ScopeSamplerApi {
             this.lastRows = view.rows;
             this.lastGrowMs = nowMs;
         }
-        if (view.rowCount > 0 && nowMs - this.lastGrowMs <= PROBE_STALE_MS) {
+        const columnsChanged =
+            view.columns !== this.resolvedColumns || view.columns.length !== this.resolvedColumnCount;
+        if (!columnsChanged && view.rowCount > 0 && nowMs - this.lastGrowMs <= PROBE_STALE_MS) {
             this.ctx.probeRows = view.rows;
             this.ctx.probeRowStart = (view.rowCount - 1) * view.columns.length;
         } else {

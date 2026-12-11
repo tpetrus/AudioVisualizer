@@ -84,7 +84,6 @@ describe('ScopeSampler driving', () => {
     it('does not drive when the hub time moved since the last tick', () => {
         const t = setup([def('hub.a', 'hub', () => 1)]);
         t.sampler.setEnabled(['hub.a']);
-        t.sampler.tick();
         t.hub.snapshot.time = 1;
         t.sampler.tick();
         t.hub.snapshot.time = 2;
@@ -95,8 +94,6 @@ describe('ScopeSampler driving', () => {
     it('drives the hub when nobody else does, without an argument', () => {
         const t = setup([def('hub.a', 'hub', () => 1)]);
         t.sampler.setEnabled(['hub.a']);
-        t.sampler.tick();
-        expect(t.hub.update).not.toHaveBeenCalled();
         t.sampler.tick();
         expect(t.hub.update).toHaveBeenCalledWith();
     });
@@ -143,6 +140,8 @@ describe('ScopeSampler driving', () => {
         ]);
         t.sampler.setEnabled(['layers.bassline', 'bass.env']);
         t.sampler.tick();
+        t.layers.update.mockClear();
+        t.bass.fill.mockClear();
         t.hub.snapshot.time = 3;
         t.sampler.tick();
         expect(t.layers.update).toHaveBeenCalledWith(3);
@@ -161,7 +160,24 @@ describe('ScopeSampler driving', () => {
         t.sampler.tick();
         t.sampler.tick();
         t.sampler.tick();
-        expect(t.hub.update).toHaveBeenCalledTimes(2);
+        expect(t.hub.update).toHaveBeenCalledTimes(3);
+    });
+
+    it('drives an owned layer reader with no time on the first tick of a stale snapshot', () => {
+        const t = setup([def('layers.bassline', 'layers', (c) => c.layers.bassline)]);
+        t.hub.snapshot.time = 123;
+        const sampler = new ScopeSampler({
+            hub: t.hub,
+            layers: t.layers,
+            bass: t.bass,
+            telemetry: () => undefined,
+            resolve: (id) => t.table.get(id),
+        });
+        sampler.setEnabled(['layers.bassline']);
+        sampler.tick();
+        expect(t.layers.update).toHaveBeenCalledTimes(1);
+        expect(t.layers.update).toHaveBeenCalledWith();
+        expect(t.layers.update).not.toHaveBeenCalledWith(123);
     });
 });
 
@@ -260,9 +276,10 @@ describe('ScopeSampler probes', () => {
 
     it('reads the latest row while the row count grows and goes NaN after the stale limit', () => {
         const t = setup([probe]);
-        t.sampler.setEnabled(['probe.v.x']);
+        const columns = ['a', 'x'];
         const rows = new Float32Array([1, 2, 3, 4, 5, 6]);
-        t.setView({ columns: ['a', 'x'], rows, rowCount: 3 });
+        t.setView({ columns, rows, rowCount: 3 });
+        t.sampler.setEnabled(['probe.v.x']);
         t.sampler.tick();
         expect(newest(t.sampler.view('probe.v.x')!)).toBe(5);
 
@@ -274,19 +291,19 @@ describe('ScopeSampler probes', () => {
         t.sampler.tick();
         expect(Number.isNaN(newest(t.sampler.view('probe.v.x')!))).toBe(true);
 
-        t.setView({ columns: ['a', 'x'], rows: new Float32Array([1, 2, 3, 4, 5, 6, 7, 0]), rowCount: 4 });
+        t.setView({ columns, rows: new Float32Array([1, 2, 3, 4, 5, 6, 7, 0]), rowCount: 4 });
         t.sampler.tick();
         expect(newest(t.sampler.view('probe.v.x')!)).toBe(7);
     });
 
     it('is NaN with no recorder or no rows and fresh again when it comes back', () => {
         const t = setup([probe]);
+        const columns = ['x'];
+        t.setView({ columns, rows: new Float32Array(4), rowCount: 0 });
         t.sampler.setEnabled(['probe.v.x']);
         t.sampler.tick();
-        t.setView({ columns: ['x'], rows: new Float32Array(4), rowCount: 0 });
-        t.sampler.tick();
         expect(Number.isNaN(newest(t.sampler.view('probe.v.x')!))).toBe(true);
-        t.setView({ columns: ['x'], rows: new Float32Array([8]), rowCount: 1 });
+        t.setView({ columns, rows: new Float32Array([8]), rowCount: 1 });
         t.sampler.tick();
         expect(newest(t.sampler.view('probe.v.x')!)).toBe(8);
         t.setView(undefined);
@@ -296,15 +313,52 @@ describe('ScopeSampler probes', () => {
 
     it('treats a new rows array with the same count as growth', () => {
         const t = setup([probe]);
+        const columns = ['x'];
+        t.setView({ columns, rows: new Float32Array([1]), rowCount: 1 });
         t.sampler.setEnabled(['probe.v.x']);
-        t.setView({ columns: ['x'], rows: new Float32Array([1]), rowCount: 1 });
         t.sampler.tick();
         t.setNow(5000);
-        t.setView({ columns: ['x'], rows: new Float32Array([2]), rowCount: 1 });
+        t.setView({ columns, rows: new Float32Array([2]), rowCount: 1 });
         t.sampler.tick();
         expect(newest(t.sampler.view('probe.v.x')!)).toBe(2);
     });
 });
+
+describe('ScopeSampler probe column race', () => {
+    it('writes NaN without reading when the columns changed since setEnabled, until it re-resolves', () => {
+        const read = vi.fn((c: { probeRows: Float32Array; probeRowStart: number }) => c.probeRows[c.probeRowStart]);
+        const t = setup([def('probe.v.x', 'probe', read, 'level')]);
+        const first = ['x'];
+        t.setView({ columns: first, rows: new Float32Array([4]), rowCount: 1 });
+        t.sampler.setEnabled(['probe.v.x']);
+        t.sampler.tick();
+        expect(newest(t.sampler.view('probe.v.x')!)).toBe(4);
+
+        read.mockClear();
+        t.setView({ columns: ['y', 'x'], rows: new Float32Array([1, 2]), rowCount: 1 });
+        t.sampler.tick();
+        expect(read).not.toHaveBeenCalled();
+        expect(Number.isNaN(newest(t.sampler.view('probe.v.x')!))).toBe(true);
+
+        t.sampler.setEnabled(['probe.v.x']);
+        t.sampler.tick();
+        expect(newest(t.sampler.view('probe.v.x')!)).toBe(1);
+    });
+
+    it('treats the same array grown in place as changed', () => {
+        const t = setup([probe0()]);
+        const columns = ['x'];
+        t.setView({ columns, rows: new Float32Array([4]), rowCount: 1 });
+        t.sampler.setEnabled(['probe.v.x']);
+        columns.push('z');
+        t.sampler.tick();
+        expect(Number.isNaN(newest(t.sampler.view('probe.v.x')!))).toBe(true);
+    });
+});
+
+function probe0(): SignalDef {
+    return def('probe.v.x', 'probe', (c) => c.probeRows[c.probeRowStart]);
+}
 
 describe('ScopeSampler rings', () => {
     it('uses performance.now when no clock is given', () => {
@@ -416,6 +470,25 @@ describe('ScopeSampler counters and marks', () => {
         expect(out.slice(0, 4)).toEqual([0, 0, 3, 0]);
         expect(Number.isNaN(out[4])).toBe(true);
         expect(out.slice(5)).toEqual([0, 1]);
+    });
+
+    it('writes no kick onset for the kicks of a gap on the first valid read after it', () => {
+        const t = setup([def('bass.kick', 'bass', (c) => c.bass.kickOnset)]);
+        t.bass.holders = 1;
+        t.bass.kickCount = 1;
+        t.sampler.setEnabled(['bass.kick']);
+        t.sampler.tick();
+        t.bass.holders = 0;
+        t.bass.kickCount = 4;
+        t.hub.snapshot.time = 1;
+        t.sampler.tick();
+        expect(newest(t.sampler.view('bass.kick')!)).toBeNaN();
+        // The scope owns the source now and nobody advances the hub, so it fills the frame itself.
+        t.sampler.tick();
+        expect(newest(t.sampler.view('bass.kick')!)).toBe(0);
+        t.bass.kickCount = 5;
+        t.sampler.tick();
+        expect(newest(t.sampler.view('bass.kick')!)).toBe(1);
     });
 
     it('resets a counter after its source goes unavailable', () => {
