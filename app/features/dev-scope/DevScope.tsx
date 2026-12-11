@@ -88,7 +88,7 @@ function medianCost(): number {
 // The toggle sits at the right edge, halfway down: the back arrow is top left, a visualizer's settings and fullscreen
 // buttons top right, the performance stats bottom left and the rhythm stats bottom right, so that edge is free on every
 // page. The panel opens top left below the back arrow's box (12px from the top, 56px tall, plus the same 12px gap), where
-// the old telemetry overlay sat, so the settings stay reachable while signals are watched.
+// the old telemetry readout sat, so the settings stay reachable while signals are watched.
 const TOGGLE_STYLE: CSSProperties = {
     position: 'fixed',
     top: '50%',

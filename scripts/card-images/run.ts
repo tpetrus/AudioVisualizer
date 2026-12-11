@@ -96,7 +96,7 @@ async function moveCamera(page: Page, camera: CardRecipe['camera']): Promise<voi
     await sleep(APPLY_MS);
 }
 
-// Hides everything but the scene's canvas (the largest one; the dev overlay draws small sparkline canvases).
+// Hides everything but the scene's canvas (the largest one; the dev scope draws small signal canvases).
 async function showSceneOnly(page: Page): Promise<void> {
     const found = await page.evaluate(() => {
         const canvases = Array.from(document.querySelectorAll('canvas'));
