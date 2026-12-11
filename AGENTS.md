@@ -137,6 +137,8 @@ Full detail and the reasons are in the docs below; these are the ones most often
   later fix must beat. `docs/agents/audio-presentation-audit.md` has each visualizer's inputs, smoothing and reaction delay.
 - `docs/agents/tap-along.md`: making beat ground truth for a local track by tapping along.
 - `docs/agents/capture-delay.md`: estimating how late captured audio arrives, and what the sync offset is for.
+- `docs/agents/character-sourcing.md`: finding or making a dancing-character character (licenses, AI tools, `convert.py`,
+  dances build, registry entry and credits).
 - `.agents/skills/add-visualizer/SKILL.md`: step-by-step for adding a new visualizer (the most common task).
 - `.agents/skills/react-router/SKILL.md`: React Router framework-mode reference.
 

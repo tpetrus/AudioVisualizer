@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, liveWebGLContexts, test, trackWebGLContexts } from './fixtures';
 import { VISUALIZERS_UNDER_TEST, openAllSections, openSettings, startVisualizer } from './visualizers';
 
 // How many of the panel's sliders each test exercises. Taken from the panel itself, so no labels or values are
@@ -128,8 +128,10 @@ test.describe('Dancing character dance select', () => {
 
     // The options come from the page, not the registry module (its `?url` imports do not load under Node), so a
     // character added to the registry is covered without editing this spec. A character that fails to load logs a
-    // console error, which the fixtures turn into a test failure.
+    // console error, which the fixtures turn into a test failure. A character swap reuses the scene's renderer, so the
+    // page keeps exactly one live WebGL context throughout, and none once it leaves the visualizer.
     test('switches through every character, keeps the choice and keeps the scene rendering', async ({ page }) => {
+        await trackWebGLContexts(page);
         await startVisualizer(page, dancer);
         await openSettings(page);
 
@@ -148,6 +150,15 @@ test.describe('Dancing character dance select', () => {
             // Only non-empty messages count: the fullscreen hint's empty live region is always present.
             await expect(page.getByRole('status').filter({ hasText: /\S/ })).toHaveCount(0);
             await expect(page.locator('canvas')).toHaveCount(1);
+            await expect
+                .poll(() => liveWebGLContexts(page), { message: `live contexts with character ${value}` })
+                .toBe(1);
         }
+
+        await page.goBack();
+        await expect(page.locator('canvas')).toHaveCount(0);
+        await expect
+            .poll(() => liveWebGLContexts(page), { message: 'live contexts after leaving the visualizer' })
+            .toBe(0);
     });
 });
