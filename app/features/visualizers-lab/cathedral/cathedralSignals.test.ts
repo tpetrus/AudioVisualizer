@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
-import { createCathedralValues, mapCathedralSignals, RIB_SPACING } from './cathedralSignals';
+import { createCathedralValues, KICK_GLOW_MAX, mapCathedralSignals, RIB_SPACING } from './cathedralSignals';
 
 function map(values: Parameters<typeof labTestSignals>[0]) {
     return mapCathedralSignals(labTestSignals(values), createCathedralValues());
@@ -44,7 +44,8 @@ describe('mapCathedralSignals', () => {
     it('pushes the ribs and glows locally on a kick but never strobes', () => {
         const v = map({ kickStrength: 1 });
         expect(v.ribPush).toBeGreaterThan(0);
-        expect(v.kickGlow).toBe(1);
+        expect(v.kickGlow).toBe(KICK_GLOW_MAX);
+        expect(KICK_GLOW_MAX).toBeLessThanOrEqual(0.15);
         expect(v.strobe).toBe(0);
     });
 

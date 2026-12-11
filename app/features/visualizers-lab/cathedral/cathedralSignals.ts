@@ -29,6 +29,9 @@ export interface CathedralValues {
     variant: CathedralVariantBlend;
 }
 
+// The largest kick glow, see mapCathedralSignals.
+export const KICK_GLOW_MAX = 0.12;
+
 export function createCathedralValues(): CathedralValues {
     return {
         travel: 0,
@@ -60,7 +63,10 @@ export function mapCathedralSignals(signals: Readonly<LabSignals>, out: Cathedra
     out.swayX = 0.2 * Math.sin(barAngle);
     out.swayY = 0.1 * Math.cos(barAngle * 2);
     out.ribPush = 0.35 * signals.kickStrength;
-    out.kickGlow = signals.kickStrength;
+    // The camera sits inside the nave, so the near walls this glow reaches fill much of the frame. Kicks are not
+    // flash-capped, so the glow stays a faint local lift (well under a tenth of the lit wall's brightness); the rib
+    // strobe across the frame comes from `flash` alone (AC9).
+    out.kickGlow = KICK_GLOW_MAX * signals.kickStrength;
     out.strobe = signals.flash;
     out.fissure = signals.snareStrength;
     out.frost = signals.hats;
