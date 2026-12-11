@@ -26,13 +26,12 @@ function jpegSize(bytes: Buffer): { width: number; height: number } {
 }
 
 describe('enhanced graphics assets', () => {
-    it('has the five expected files', () => {
+    it('has the four expected files', () => {
         expect(FILES).toEqual([
             'concrete_floor_worn_001_diff_2k.jpg',
             'concrete_floor_worn_001_nor_gl_2k.jpg',
             'concrete_floor_worn_001_rough_2k.jpg',
             'ferndale_studio_02_2k.hdr',
-            'qwantani_night_puresky_4k.jpg',
         ]);
     });
 
@@ -53,7 +52,6 @@ describe('enhanced graphics assets', () => {
 
     it('has the documented pixel sizes on the JPGs', () => {
         const read = (file: string) => jpegSize(readFileSync(join(ASSET_DIRECTORY, file)));
-        expect(read('qwantani_night_puresky_4k.jpg')).toEqual({ width: 4096, height: 2048 });
         for (const kind of ['diff', 'nor_gl', 'rough']) {
             expect(read(`concrete_floor_worn_001_${kind}_2k.jpg`)).toEqual({ width: 2048, height: 2048 });
         }
@@ -70,8 +68,8 @@ describe('enhanced graphics assets', () => {
     });
 
     it('exposes a non-empty URL for every asset', () => {
-        const { environmentHdr, skyTexture, frame } = ENHANCED_ASSET_URLS;
-        for (const url of [environmentHdr, skyTexture, frame.map, frame.normalMap, frame.roughnessMap]) {
+        const { environmentHdr, frame } = ENHANCED_ASSET_URLS;
+        for (const url of [environmentHdr, frame.map, frame.normalMap, frame.roughnessMap]) {
             expect(typeof url).toBe('string');
             expect(url.length).toBeGreaterThan(0);
         }
