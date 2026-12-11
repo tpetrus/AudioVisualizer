@@ -68,8 +68,8 @@ describe('Layout', () => {
 });
 
 describe('Layout dev overlay', () => {
-    it('resolves the lazy DevTelemetryOverlay import while developing', async () => {
-        vi.doMock('./components/DevTelemetryOverlay', () => ({ DevTelemetryOverlay: () => <p>overlay</p> }));
+    it('resolves the lazy DevScope import while developing', async () => {
+        vi.doMock('./features/dev-scope/DevScope', () => ({ DevScope: () => <p>overlay</p> }));
         vi.resetModules();
         const { Layout: FreshLayout } = await import('./root');
         // Mounting <html> inside the test container logs a nesting warning that does not matter here.
@@ -81,7 +81,7 @@ describe('Layout dev overlay', () => {
         );
 
         expect(await screen.findByText('overlay')).toBeInTheDocument();
-        vi.doUnmock('./components/DevTelemetryOverlay');
+        vi.doUnmock('./features/dev-scope/DevScope');
     });
 });
 

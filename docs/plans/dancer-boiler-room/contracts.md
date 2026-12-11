@@ -191,3 +191,16 @@ InstancedMesh; the shell stays one mesh):
   the walls, in the props InstancedMesh; rougher concrete wall panels.
 - Floor: a procedural concrete texture (generated once from a seeded noise, no asset) on the room's ground around the
   LED floor, and a panel texture on the walls. Built once, disposed with the room, no per-frame work.
+
+## D16 (2026-12-10, user feedback): brick walls, and a room that falls into the dark
+
+The user found the warehouse too evenly lit ("like the lights are on in the building"), and asked for walls that differ
+from the floor and a darker, more dramatic look. The key and hemisphere lights that model the dancer were lighting
+every wall equally.
+
+- The shell and props materials get a shader patch (`darkenRoomMaterial`, `dancingCharacterRoomSurfaces.ts`): their
+  light, emissive included, stays full within ROOM_DARKNESS_NEAR of the dancer's feet and fades to ROOM_DARKNESS_FLOOR
+  (walls: ROOM_DARKNESS_WALL_FLOOR) by ROOM_DARKNESS_FAR, with heights weighted by ROOM_DARKNESS_HEIGHT_WEIGHT. The
+  dancer, the LED floor, the beams and the self-lit tubes are unchanged, so AC3 and AC4 are untouched.
+- Walls sample a seeded procedural brick texture; the ground and ceiling keep the concrete. The choice is per face in
+  the same shader, so the shell stays one draw (C3's draw bounds unchanged).
