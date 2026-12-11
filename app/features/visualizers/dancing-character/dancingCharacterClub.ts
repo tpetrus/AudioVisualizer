@@ -51,6 +51,7 @@ import {
 } from './dancingCharacterConfig';
 import { paletteColor, type ClubPalette } from './dancingCharacterPalette';
 import { BoilerRoom } from './dancingCharacterRoom';
+import { DancerSpotlight } from './dancingCharacterSpotlight';
 
 // ---- The flash limiter (pure, plain numbers) ----
 
@@ -201,6 +202,7 @@ export class ClubSet {
         accent: new THREE.Color(),
     };
     private readonly boilerRoom: BoilerRoom;
+    private readonly spotlight: DancerSpotlight;
     private reducedMotion = false;
     private readonly scratch = new THREE.Color();
     private readonly scratchNext = new THREE.Color();
@@ -224,6 +226,7 @@ export class ClubSet {
         scene.background = this.background;
         scene.fog = this.fog;
         this.boilerRoom = new BoilerRoom(scene);
+        this.spotlight = new DancerSpotlight(scene);
 
         // Every tile of the square grid, row by row.
         const count = CLUB_TILE_GRID * CLUB_TILE_GRID;
@@ -354,6 +357,11 @@ export class ClubSet {
         return this.boilerRoom;
     }
 
+    // The spotlight on the dancer, read-only for tests.
+    get spot(): DancerSpotlight {
+        return this.spotlight;
+    }
+
     // The world y of the tops of the LED tiles, which move with the dancer's feet (setFloorY).
     get floorSurfaceY(): number {
         return this.tiles.position.y;
@@ -375,6 +383,7 @@ export class ClubSet {
         this.seams.position.y = y + CLUB_FLOOR_LIFT / 2;
         for (const bar of this.frame) bar.position.y = y;
         this.boilerRoom.setFloorY(y);
+        this.spotlight.setFloorY(y);
         for (const cone of this.cones) {
             const angle = cone.userData.angle as number;
             cone.position.set(
@@ -514,6 +523,7 @@ export class ClubSet {
         this.frameMaterial.dispose();
         this.coneGeometry.dispose();
         this.boilerRoom.dispose();
+        this.spotlight.dispose();
         for (const cone of this.cones) cone.material.dispose();
         this.scene.remove(this.tiles, this.seams, ...this.frame, ...this.cones, ...this.spill);
         // Only clear what this set put there.

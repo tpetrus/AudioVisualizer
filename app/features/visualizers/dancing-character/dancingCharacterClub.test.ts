@@ -133,7 +133,7 @@ describe('ClubSet construction', () => {
         expect(fog.far).toBeGreaterThan(fog.near);
     });
 
-    it('adds one instanced mesh of square tiles with a color per tile, four cones and two spill lights', () => {
+    it('adds one instanced mesh of square tiles with a color per tile, four cones, two spill lights and the spotlight', () => {
         const { scene, club, floor, cones } = setup();
         expect(scene.children.filter((child) => (child as THREE.InstancedMesh).isInstancedMesh)).toHaveLength(1);
         expect(club.tileCount).toBe(floor.count);
@@ -148,9 +148,11 @@ describe('ClubSet construction', () => {
             expect(cone.castShadow).toBe(false);
         }
         expect(scene.children.filter((child) => (child as THREE.PointLight).isPointLight)).toHaveLength(2);
-        expect(scene.children.filter((child) => (child as THREE.Light).isLight)).toHaveLength(2);
-        // The tiles, the dark plane under their seams and the frame's four bars, plus the cones.
-        expect(scene.children.filter((child) => (child as THREE.Mesh).isMesh)).toHaveLength(10);
+        // The two spills and the spotlight on the dancer.
+        expect(scene.children.filter((child) => (child as THREE.Light).isLight)).toHaveLength(3);
+        expect(scene.children.filter((child) => (child as THREE.SpotLight).isSpotLight)).toHaveLength(1);
+        // The tiles, the dark plane under their seams and the frame's four bars, plus the cones and the spotlight's beam and pool.
+        expect(scene.children.filter((child) => (child as THREE.Mesh).isMesh)).toHaveLength(11);
     });
 
     it('lays the tiles out as a full square inside a raised frame', () => {

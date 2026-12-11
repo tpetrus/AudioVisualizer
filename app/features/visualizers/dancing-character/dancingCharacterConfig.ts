@@ -194,11 +194,12 @@ export const CLUB_SEAM_COLOR = '#05060a';
 export const CLUB_TILE_FACET_FRONT = 0.78;
 export const CLUB_TILE_FACET_SIDE = 0.6;
 // Tile colors: saturation and lightness of the rainbow, and the tile brightness while the dancer is calm and at full
-// dance (it rises with the dance weight, slowly, as the weight does).
+// dance (it rises with the dance weight, slowly, as the weight does). Kept low, so the floor glows under the spotlight's
+// pool instead of competing with it.
 export const CLUB_TILE_SATURATION = 0.95;
 export const CLUB_TILE_LIGHTNESS = 0.55;
-export const CLUB_TILE_CALM_LEVEL = 0.45;
-export const CLUB_TILE_DANCE_LEVEL = 0.9;
+export const CLUB_TILE_CALM_LEVEL = 0.22;
+export const CLUB_TILE_DANCE_LEVEL = 0.5;
 // The floor shows one of several patterns (diagonal bands, square rings, columns, a two-tone checkerboard). Each pattern
 // spreads this much of the color wheel across the floor and drifts by this many cycles per second.
 export const CLUB_PATTERN_HUE_SPREAD = 0.7;
@@ -259,6 +260,28 @@ export const CLUB_CONE_FLASH_OPACITY = 0.4;
 export const CLUB_SPILL_BASE_INTENSITY = 5;
 export const CLUB_SPILL_FLASH_INTENSITY = 14;
 export const CLUB_SPILL_COLORS = ['#ff3da0', '#31d7ff'] as const;
+
+// ---- The spotlight on the dancer (dancingCharacterSpotlight.ts) ----
+
+// One narrow, steady warm-white spotlight picks the dancer out of the dark room. Its source hangs nearly overhead, a
+// little behind the default view, so the beam leans only slightly and never comes near the orbiting camera. The key
+// light, from the front, still models the dancer, and its enhanced shadow falls inside the pool. Meters from the
+// dancer's feet, below the ceiling (ROOM_HEIGHT).
+export const SPOT_SOURCE = [1.2, 7.5, -1.6] as const;
+export const SPOT_COLOR = '#ffe8c4';
+// The pool on the floor: about the dancer's reach. The light's cone is a little wider than the pool (with a soft
+// penumbra), so the light and the drawn pool agree. Candela, decaying with distance (about 7.8 m to the feet).
+export const SPOT_POOL_RADIUS = 0.85;
+export const SPOT_ANGLE = 0.13;
+export const SPOT_PENUMBRA = 0.35;
+export const SPOT_INTENSITY = 150;
+// The visible beam: the radius of its narrow end at the source and its additive brightness there and at the floor (a
+// faint shaft that grows a little toward the pool), the pool's brightness at its middle, and the rings' segments.
+export const SPOT_SOURCE_RADIUS = 0.08;
+export const SPOT_BEAM_TOP = 0.015;
+export const SPOT_BEAM_BOTTOM = 0.07;
+export const SPOT_POOL_GAIN = 0.4;
+export const SPOT_SEGMENTS = 48;
 
 // ---- The boiler room (dancingCharacterRoom.ts, dancingCharacterRoomPatterns.ts) ----
 
