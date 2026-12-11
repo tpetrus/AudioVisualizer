@@ -1,10 +1,6 @@
 import * as THREE from 'three';
 import {
-    ROOM_BEAM_COUNT,
-    ROOM_BEAM_DIAMETER,
-    ROOM_BEAM_DROP,
-    ROOM_COLUMN_DIAMETER,
-    ROOM_COLUMN_INSET,
+    ROOM_COLUMN_WIDTH,
     ROOM_HALF_EXTENT,
     ROOM_HALO_OPACITY,
     ROOM_HALO_RADIUS_SCALE,
@@ -21,6 +17,16 @@ import {
     ROOM_SHELL_COLOR,
     ROOM_SHELL_EMISSIVE,
     ROOM_SHELL_ROUGHNESS,
+    ROOM_TEXTURE_SEED,
+    ROOM_TEXTURE_SIZE,
+    ROOM_TEXTURE_TILE,
+    ROOM_TRUSS_CHORD,
+    ROOM_TRUSS_COUNT,
+    ROOM_TRUSS_DEPTH,
+    ROOM_TRUSS_DROP,
+    ROOM_TRUSS_INSET,
+    ROOM_TRUSS_PANELS,
+    ROOM_TRUSS_WEB,
     ROOM_TUBE_LAYER,
     ROOM_TUBE_RADIUS_ENHANCED,
     ROOM_TUBE_RADIUS_STANDARD,
@@ -49,7 +55,7 @@ export interface RoomMaterials {
     readonly halo: THREE.MeshBasicMaterial | null;
     // Walls and ceiling, lit by the club's lights.
     readonly shell: THREE.MeshStandardMaterial;
-    // Beams, pipes and columns.
+    // Roof trusses, columns and pipes.
     readonly props: THREE.MeshStandardMaterial;
 }
 
@@ -60,17 +66,20 @@ const SHIFT_TOLERANCE = 1e-6;
 // The floor face of the shell sits this far under the feet so it never z-fights with the club's floor.
 const SHELL_FLOOR_DROP = 0.02;
 
-// The boiler room: a dark concrete box around the floor (walls and ceiling), beams, pipes and columns, and RGB LED tube
-// sticks on the walls and ceiling that take the floor's palette and move with the beat. Three draw calls in standard
-// graphics (shell, props, tubes), one more for the halo. Everything is built in a group whose origin is the dancer's
+// The boiler room: a dark concrete warehouse around the floor (a textured box for the walls, ceiling and ground), steel
+// roof trusses, columns and pipes, and RGB LED tube sticks on the walls and ceiling that take the floor's palette and
+// move with the beat. Three draw calls in standard graphics (shell, props, tubes), one more for the halo. Everything is built in a group whose origin is the dancer's
 // feet, so setFloorY moves the whole room with them.
 export class BoilerRoom {
     private readonly scene: THREE.Scene;
     private readonly root = new THREE.Group();
     private readonly shellGeometry: THREE.BoxGeometry;
     private readonly shell: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>;
-    private readonly propsGeometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1);
-    private readonly props: THREE.InstancedMesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial>;
+    // A unit box shared by every steel member: its length runs along +y, and each instance's scale gives its section and
+    // length.
+    private readonly propsGeometry = new THREE.BoxGeometry(1, 1, 1);
+    private readonly concrete: THREE.DataTexture;
+    private readonly props: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>;
     // A unit-radius, unit-length cylinder along +y shared by every tube; each instance's scale gives its radius and
     // length. The halo has its own, wider one.
     private readonly tubeGeometry = new THREE.CylinderGeometry(1, 1, 1, ROOM_TUBE_SEGMENTS, 1, true);
@@ -100,10 +109,13 @@ export class BoilerRoom {
             ROOM_HEIGHT + SHELL_FLOOR_DROP,
             ROOM_HALF_EXTENT * 2,
         ).translate(0, (ROOM_HEIGHT - SHELL_FLOOR_DROP) / 2, 0);
+        mapWorldUvs(this.shellGeometry, ROOM_TEXTURE_TILE);
+        this.concrete = createConcreteTexture(ROOM_TEXTURE_SIZE, ROOM_TEXTURE_SEED);
         this.shell = new THREE.Mesh(
             this.shellGeometry,
             new THREE.MeshStandardMaterial({
                 color: ROOM_SHELL_COLOR,
+                map: this.concrete,
                 emissive: ROOM_SHELL_EMISSIVE,
                 roughness: ROOM_SHELL_ROUGHNESS,
                 metalness: 0,
@@ -337,6 +349,7 @@ export class BoilerRoom {
         this.props.dispose();
         this.shellGeometry.dispose();
         this.shell.material.dispose();
+        this.concrete.dispose();
         this.propsGeometry.dispose();
         this.props.material.dispose();
         this.tubeGeometry.dispose();
@@ -344,36 +357,152 @@ export class BoilerRoom {
     }
 }
 
-// Ceiling beams along x, wall pipes standing at the walls and four corner columns, as matrices of one unit cylinder
-// (radius 0.5, length 1) scaled to the diameter and length. Built once.
+// Fills the geometry's uv attribute so a texture tile covers `tile` meters on every face: each vertex takes the two
+// world coordinates that lie in its face's plane (picked by the dominant axis of its normal), divided by the tile. The
+// floor and the walls then share one texel density although the box is not a cube. Runs once at build.
+export function mapWorldUvs(geometry: THREE.BufferGeometry, tile: number): void {
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const uv = geometry.getAttribute('uv');
+    for (let i = 0; i < position.count; i++) {
+        const nx = Math.abs(normal.getX(i));
+        const ny = Math.abs(normal.getY(i));
+        const nz = Math.abs(normal.getZ(i));
+        if (nx >= ny && nx >= nz) uv.setXY(i, position.getZ(i) / tile, position.getY(i) / tile);
+        else if (nz >= ny) uv.setXY(i, position.getX(i) / tile, position.getY(i) / tile);
+        else uv.setXY(i, position.getX(i) / tile, position.getZ(i) / tile);
+    }
+    uv.needsUpdate = true;
+}
+
+// A small deterministic PRNG (mulberry32), so the concrete is the same every time.
+function seededRandom(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// Smooth value noise that tiles with period `cells`: a random lattice, wrapped, blended with a smoothstep.
+function valueNoise(lattice: Float32Array, cells: number, x: number, y: number): number {
+    const fx = x * cells;
+    const fy = y * cells;
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const tx = fx - x0;
+    const ty = fy - y0;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const at = (cx: number, cy: number): number => lattice[(cy % cells) * cells + (cx % cells)];
+    const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
+    const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
+    return top + (bottom - top) * sy;
+}
+
+// Octaves of the concrete's noise: lattice cells per tile and how much each adds.
+const CONCRETE_OCTAVES = [
+    { cells: 4, weight: 0.35 },
+    { cells: 8, weight: 0.25 },
+    { cells: 16, weight: 0.2 },
+    { cells: 32, weight: 0.12 },
+    { cells: 64, weight: 0.08 },
+] as const;
+// Pixels either side of a panel joint that the joint darkens, and by how much.
+const JOINT_HALF_WIDTH = 1;
+const JOINT_DARKEN = 0.22;
+
+// Mottled concrete with soft stains and faint panel joints, as a square tileable sRGB texture, from a seeded noise. Built
+// once in the constructor, so nothing here runs per frame. A joint runs along each tile edge and one through the middle.
+export function createConcreteTexture(size: number, seed: number): THREE.DataTexture {
+    const random = seededRandom(seed);
+    const lattices = CONCRETE_OCTAVES.map(({ cells }) => Float32Array.from({ length: cells * cells }, random));
+    // One extra coarse layer for the stains.
+    const stains = Float32Array.from({ length: 3 * 3 }, random);
+    const half = size / 2;
+    // Whether a pixel coordinate lies within a joint's width of a joint (at 0 and half a tile).
+    const nearJoint = (p: number): boolean => Math.min(p % half, half - (p % half)) <= JOINT_HALF_WIDTH;
+    const data = new Uint8Array(size * size * 4);
+    for (let py = 0; py < size; py++) {
+        for (let px = 0; px < size; px++) {
+            const x = px / size;
+            const y = py / size;
+            let value = 0;
+            for (let k = 0; k < CONCRETE_OCTAVES.length; k++) {
+                const { cells, weight } = CONCRETE_OCTAVES[k];
+                value += weight * valueNoise(lattices[k], cells, x, y);
+            }
+            // The noise averages about 0.5; map it to a mid gray (the material color darkens it) and let the stains
+            // darken the low parts of a very slow noise.
+            let shade = 0.75 + 0.9 * (value - 0.5);
+            shade *= 1 - 0.7 * Math.max(0, 0.5 - valueNoise(stains, 3, x, y));
+            if (nearJoint(px) || nearJoint(py)) shade *= 1 - JOINT_DARKEN;
+            const byte = Math.round(255 * Math.min(1, Math.max(0, shade)));
+            const o = (py * size + px) * 4;
+            data[o] = byte;
+            data[o + 1] = byte;
+            data[o + 2] = byte;
+            data[o + 3] = 255;
+        }
+    }
+    const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.needsUpdate = true;
+    return texture;
+}
+
+// Steel members as matrices of one unit box (length along +y) scaled to a square section and a length. Built once.
 function buildPropMatrices(): THREE.Matrix4[] {
     const matrices: THREE.Matrix4[] = [];
-    const upright = new THREE.Quaternion();
-    const alongX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
-    const add = (x: number, y: number, z: number, q: THREE.Quaternion, diameter: number, length: number): void => {
-        matrices.push(
-            new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(diameter, length, diameter)),
-        );
+    const up = new THREE.Vector3(0, 1, 0);
+    const direction = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    // A member between two points, `section` meters thick.
+    const member = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, section: number): void => {
+        direction.set(bx - ax, by - ay, bz - az);
+        const length = direction.length();
+        center.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+        quaternion.setFromUnitVectors(up, direction.divideScalar(length));
+        matrices.push(new THREE.Matrix4().compose(center, quaternion, scale.set(section, length, section)));
     };
     const half = ROOM_HALF_EXTENT;
-    // Beams hang below the ceiling tubes, one row across the depth.
-    for (let i = 0; i < ROOM_BEAM_COUNT; i++) {
-        const z = ((i + 0.5) / ROOM_BEAM_COUNT - 0.5) * 2 * (half - ROOM_COLUMN_INSET);
-        add(0, ROOM_HEIGHT - ROOM_BEAM_DROP, z, alongX, ROOM_BEAM_DIAMETER, half * 2);
+    const xEnd = half - ROOM_TRUSS_INSET;
+    const topY = ROOM_HEIGHT - ROOM_TRUSS_DROP;
+    const bottomY = topY - ROOM_TRUSS_DEPTH;
+    // Trusses span the room along x, evenly along z: top chord, bottom chord and zigzag diagonals between them. A column
+    // stands under each end, from the floor to the bottom chord.
+    for (let k = 0; k < ROOM_TRUSS_COUNT; k++) {
+        const z = (k / (ROOM_TRUSS_COUNT - 1) - 0.5) * 2 * xEnd;
+        member(-xEnd, topY, z, xEnd, topY, z, ROOM_TRUSS_CHORD);
+        member(-xEnd, bottomY, z, xEnd, bottomY, z, ROOM_TRUSS_CHORD);
+        for (let j = 0; j < ROOM_TRUSS_PANELS; j++) {
+            const x0 = -xEnd + (j / ROOM_TRUSS_PANELS) * 2 * xEnd;
+            const x1 = -xEnd + ((j + 1) / ROOM_TRUSS_PANELS) * 2 * xEnd;
+            // Alternate the lean so the web reads as triangles.
+            if (j % 2 === 0) member(x0, bottomY, z, x1, topY, z, ROOM_TRUSS_WEB);
+            else member(x0, topY, z, x1, bottomY, z, ROOM_TRUSS_WEB);
+        }
+        for (const sx of [-1, 1]) member(sx * xEnd, 0, z, sx * xEnd, bottomY, z, ROOM_COLUMN_WIDTH);
     }
-    // Pipes stand against the walls between the corner columns: walls 0 and 1 at +x and +z, walls 2 and 3 at -x and -z.
+    // A girder along each side wall ties the truss ends together at the bottom chords' height.
+    for (const sx of [-1, 1]) member(sx * xEnd, bottomY, -xEnd, sx * xEnd, bottomY, xEnd, ROOM_TRUSS_CHORD);
+    // A few pipes stand against each wall: walls 0 and 1 at +x and +z, walls 2 and 3 at -x and -z.
     for (let wall = 0; wall < 4; wall++) {
         const offset = (wall < 2 ? 1 : -1) * (half - ROOM_PIPE_OFFSET);
         for (let i = 0; i < ROOM_PIPES_PER_WALL; i++) {
-            const along = ((i + 0.5) / ROOM_PIPES_PER_WALL - 0.5) * 2 * (half - ROOM_COLUMN_INSET * 2);
-            if (wall % 2 === 0) add(offset, ROOM_HEIGHT / 2, along, upright, ROOM_PIPE_DIAMETER, ROOM_HEIGHT);
-            else add(along, ROOM_HEIGHT / 2, offset, upright, ROOM_PIPE_DIAMETER, ROOM_HEIGHT);
-        }
-    }
-    for (const sx of [-1, 1]) {
-        for (const sz of [-1, 1]) {
-            const c = half - ROOM_COLUMN_INSET;
-            add(sx * c, ROOM_HEIGHT / 2, sz * c, upright, ROOM_COLUMN_DIAMETER, ROOM_HEIGHT);
+            const along = ((i + 0.5) / ROOM_PIPES_PER_WALL - 0.5) * 2 * (half - ROOM_TRUSS_INSET * 3);
+            if (wall % 2 === 0) member(offset, 0, along, offset, ROOM_HEIGHT, along, ROOM_PIPE_DIAMETER);
+            else member(along, 0, offset, along, ROOM_HEIGHT, offset, ROOM_PIPE_DIAMETER);
         }
     }
     return matrices;
