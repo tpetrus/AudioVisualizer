@@ -156,6 +156,40 @@ hashed under `/assets/` with immutable caching.
   196968 bytes sha256 `906344d44f8758c4238a526a9cc437c8d301ab61e2fa592196a6eb121df818ca`.
 - Rebuild: as for Mr Incredible.
 
+## Characters/cowboy (Cowboy)
+
+- Files: `characters/cowboy/model.glb`, `dances.glb`, `bone-map.json`, `tuning.json`.
+- Source: "Western Cowboy (Rigged)" by human being (stevedaman), https://sketchfab.com/3d-models/western-cowboy-rigged-160bf043b71c458984c81c717b7483c9,
+  the Sketchfab GLB download `western_cowboy_rigged.glb` (3401512 bytes), snapshot 2026-12-11, sha256
+  `3359852842cd2e5ef0fa83127ce0d0c6f0fa1751eacd524bb9e896b4edd0a1d3`. Published 2022-04-24.
+- License: CC-BY 4.0, as declared by the uploader (Sketchfab does not verify it). The page names no other source.
+- Modified: converted with `scripts/blender-characters/convert.py` (Blender 5.3) and `bone-map.json`, a Mixamo map with
+  Sketchfab's numbered bone names; his hands have no pinky bones, so the ring finger stands in for it. Texture kept at
+  1024 px (`--keep-textures`), scaled to 1.68 m. The dances are the CMU clips above, retargeted with `tuning.json` (Mr
+  Incredible's: arm amplitude, legs in the twist, mirrored elbow cap, sole clearance).
+- Results: `model.glb` 3046332 bytes sha256 `2c1c7bbdaf92743938d021ece0ba678db249861c3353971bab212b43bacbfadc`; `dances.glb`
+  196968 bytes sha256 `f13c61b217c80256101178e2778b967ab2bd503580c854b420ccb089d9fed4d0`.
+- Rebuild: `blender --factory-startup --disable-autoexec --background --python scripts/blender-characters/convert.py --
+  --input western_cowboy_rigged.glb --map bone-map.json --out model.glb --keep-textures --max-mb 3`, then the dance build
+  with `--model <model.glb>`.
+
+## Characters/man-in-coat (Man in Coat)
+
+- Files: `characters/man-in-coat/model.glb`, `dances.glb`, `bone-map.json`, `tuning.json`.
+- Source: "Man In Coat - Human Rigged Model" by Saitam (saitam_ha),
+  https://sketchfab.com/3d-models/man-in-coat-human-rigged-model-cd71038373d5427099a7970f1a1af2df, the Sketchfab GLB
+  download `man_in_coat_-_human_rigged_model.glb` (7217776 bytes), snapshot 2026-12-11, sha256
+  `51f7dda3807ba6da8cc3402177ab93c2b20657ac4bbfe908a3f3986ff01976ab`. Published 2022-11-27.
+- License: CC-BY 4.0, as declared by the uploader (Sketchfab does not verify it). The page says it was made with the
+  Adobe Fuse character creator and carries a Mixamo rig.
+- Modified: converted with `scripts/blender-characters/convert.py` (Blender 5.3) and `bone-map.json` (the Mixamo map with
+  Sketchfab's numbered bone names; `Bodymat`, his face and hands, becomes the tinted `Skin`). Mesh decimated to 0.4 and
+  textures kept at 1024 px to fit 3 MB, scaled to 1.68 m. The dances are the CMU clips above, retargeted with
+  `tuning.json` (Mr Incredible's, with the legs in the twist at 0.85 to keep the foot skate under its limit).
+- Results: `model.glb` 3052732 bytes sha256 `d2a093c3cce4961c5ee209ab35539fb90dc33912df5d14d746f22289fed8f004`;
+  `dances.glb` 196968 bytes sha256 `ed7612aea01cbdfb8e75ba51e22e57333f32ec3e5ac3fc96e9de408d1c0b965b`.
+- Rebuild: as for the cowboy, with `--input man_in_coat_-_human_rigged_model.glb --decimate 0.4`.
+
 # Enhanced graphics assets
 
 The files in `enhanced/` are CC0 1.0 (public domain) assets from Poly Haven (https://polyhaven.com); no attribution is

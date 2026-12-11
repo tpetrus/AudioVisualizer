@@ -5,6 +5,10 @@ import warioDancesUrl from './assets/characters/wario/dances.glb?url';
 import warioModelUrl from './assets/characters/wario/model.glb?url';
 import mrIncredibleDancesUrl from './assets/characters/mr-incredible/dances.glb?url';
 import mrIncredibleModelUrl from './assets/characters/mr-incredible/model.glb?url';
+import cowboyDancesUrl from './assets/characters/cowboy/dances.glb?url';
+import cowboyModelUrl from './assets/characters/cowboy/model.glb?url';
+import manInCoatDancesUrl from './assets/characters/man-in-coat/dances.glb?url';
+import manInCoatModelUrl from './assets/characters/man-in-coat/model.glb?url';
 
 // Where a character comes from. "fan-art" is someone else's rendition of a character they do not own, shipped only with a
 // trademark note and an honest note on the source's own license terms, and removed on request. "ai-generated" is an
@@ -110,6 +114,35 @@ export const CHARACTER_REGISTRY: readonly CharacterEntry[] = [
             'Converted to glTF, rig rebuilt on the MakeHuman skeleton, materials rebuilt. Dances retargeted from CMU motion capture.',
         trademarkNote: 'Wario is a character of Nintendo; this is unofficial fan art.',
         urls: { model: warioModelUrl, dances: warioDancesUrl },
+        bodyMaterialNames: BODY_MATERIAL_NAMES,
+    },
+    {
+        id: 'cowboy',
+        title: 'Cowboy',
+        kind: 'sourced',
+        author: 'human being (stevedaman)',
+        license: 'CC-BY',
+        licenseVersion: '4.0',
+        sourceUrl: 'https://sketchfab.com/3d-models/western-cowboy-rigged-160bf043b71c458984c81c717b7483c9',
+        modifiedNote:
+            'Converted to glTF, rig rebuilt on the MakeHuman skeleton, texture downscaled. Dances retargeted from CMU motion capture.',
+        urls: { model: cowboyModelUrl, dances: cowboyDancesUrl },
+        // One texture atlas paints the whole figure, so the Skin tint would repaint his clothes too; he is not tinted.
+        bodyMaterialNames: [],
+    },
+    {
+        id: 'man-in-coat',
+        title: 'Man in Coat',
+        kind: 'sourced',
+        author: 'Saitam',
+        license: 'CC-BY',
+        licenseVersion: '4.0',
+        licenseNote: 'Made with the Adobe Fuse character creator, as its author says.',
+        sourceUrl: 'https://sketchfab.com/3d-models/man-in-coat-human-rigged-model-cd71038373d5427099a7970f1a1af2df',
+        modifiedNote:
+            'Converted to glTF, rig rebuilt on the MakeHuman skeleton, mesh simplified, textures downscaled. Dances retargeted from CMU motion capture.',
+        urls: { model: manInCoatModelUrl, dances: manInCoatDancesUrl },
+        // His body material (face and hands) is the Skin the tint colors; the coat, trousers, hat and shoes keep theirs.
         bodyMaterialNames: BODY_MATERIAL_NAMES,
     },
 ];
