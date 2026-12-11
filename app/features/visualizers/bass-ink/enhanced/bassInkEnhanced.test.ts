@@ -809,3 +809,15 @@ describe('shaders', () => {
         for (const name of declared(shaders.gradeFragmentShader)) expect(Object.keys(grade.uniforms)).toContain(name);
     });
 });
+
+describe('enhanced ink vertex shader shells', () => {
+    it('carries the per-shell attributes and breathing term, and no disc flow', () => {
+        const shader = shaders.enhancedInkVertexShader;
+        expect(shader).toContain('attribute float aShellA;');
+        expect(shader).toContain('attribute float aShellB;');
+        expect(shader).toContain('uBreathAmp * sin(6.2831853 * (uBreath - shell * uShellPhase))');
+        expect(shader).toContain('uSwellAmp * uSwell * (1.0 - shell * uShellSwellLag)');
+        expect(shader).not.toContain('uFlowPhase');
+        expect(shader).not.toContain('flowDisc');
+    });
+});
