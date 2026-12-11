@@ -189,7 +189,9 @@ export const bassInkConfig = {
             stallPeriods: 1.5,
             // A trusted counter that has not advanced for this many expected periods stops being trusted at once, because a
             // beats weight on a silent counter is a dead bounce; the hold below is only for confidence and interval dips.
-            stallExitPeriods: 2,
+            // 3 rather than 2: at 2 the tracker's ordinary late beats flipped fredagain1 and fredagain2 2.5 to 3 times a
+            // minute (phase:check --bounce), over the 2 per minute the plan allows; at 3 they stay at 1.5 and 1.2.
+            stallExitPeriods: 3,
             // The recent gaps between beat increments must each be within this share of the period 60 / bpm.
             intervalTolerance: 0.4,
             // How many recent gaps are checked (a ring), and the fewest known before the counter is trusted.
