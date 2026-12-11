@@ -153,6 +153,20 @@ followed mid-band level that drives the swirl), `gateOpen` (1 while the shared b
 `huePhase` (the color cycle's position), `sprayBursts` (spray bursts fired so far) and `sprayLive` (spray points still
 alive) and `postActive` (1 while the last frame went through the trails and glow composer, 0 for a plain render), then `viewTilt` and `viewYaw` (the section swing's offsets in radians, added to the cloud's tilt and drift). The last columns are `focused` (1 in the focused look), `field` (the mean of the outline's newest row) and `detail` (how uneven the focused outline is: the newest targets' mean distance from their mean, which is the shell's ripple, 0 while the swell is at rest, without a source and in the standard look) and `stars` (the mean followed level of the four star groups, hats, high, mid and lead, that the focused look hands the dust; it settles to 0 in the standard look) and `coreSwell` (the swell the core shows: in the focused look its heavier follower of `swell`, otherwise `swell` itself) and `aurora` (the aurora curtain's overall brightness, its intensity uniform, 0..1, mostly following `auroraCalm` with the mids and highs breathing on top; 0 while the Aurora setting is off) and `auroraSway` (the phase, 0..1 and wrapping, of the aurora's slow sideways sway, which follows the bar phase while the tracker has one and runs free otherwise) and `auroraCalm` (how calm the music is for the aurora, 0..1: 1 while the hub layers' percussive balance, averaged over about 2.5 s, stays below 0.4 and 0 above 0.6, as on a drum groove; it falls over a bar or two when the balance rises and rises over several seconds when it falls; 0 while the Aurora setting is off) and `rawSwell` (the gate's bump as it is, 0..1: what the glow, the focused ripple and the spray read; `swell` is the shaped swell that sizes the cloud, from the more sensitive swell bump, a floor and the bass's presence) and `swellBump` (that swell bump, 0..1) and `songEnergy` (the aurora's song energy, 0..1: the absolute mid and high level against a reference that falls over about 90 s, 0 under the noise floor) and `tempoRate` (the tempo the aurora drifts with, 0..1 over 70 to 150 BPM, held while the tracker is unsure) and `drift` (the phase, 0..1 and wrapping, of the aurora's flow along the curtain, which speeds up with `songEnergy` and `tempoRate`; the last three are 0 while the Aurora setting is off).
 
+Four more columns record the section energy (bass-ink-set-energy): `secLevel` (the section energy level, 0 to 1),
+`secTrend` (its signed trend), `secPhase` (the section phase: 0 warm-up, 1 build-up, 2 peak, 3 cool-down) and `bounceMode`
+(the bounce mode leading this frame: 0 beats, 1 phase, 2 swell). The same values show in the "Show rhythm stats" overlay
+on the bass-ink page.
+
+`npm run phase:check -- [--dir <folder>] [--tracks a.wav,b.wav] [--set NAME=VALUE]... [--write-fixtures] [--fixtures] [--bounce [--beatless a.wav]]`
+runs each WAV (default `.debug-in`, `fredagain1.wav,fredagain2.wav`) through the rhythm and hub pipeline offline,
+steps the section-energy tracker as bass ink does and scores its phase against the `sectionSpans` of `<track>.bass.json`
+(it exits 1 when an acceptance floor is missed). `--set` overrides a `sectionEnergyConfig` key (with `--bounce`, a
+`bassInkConfig.bounce.trust` key); `--write-fixtures` writes the per-tick features (no audio) that the unit test
+scores, and `--fixtures` scores those instead of decoding audio. `--bounce` checks the beat-trusted bounce against
+`<track>.beats.json` instead, and every `--beatless` track must never enter the beats mode. Dev only: the audio is never
+committed.
+
 Shockwaves come from the shared bass gate (`app/features/rhythm/bassGate.ts`, as in the dancing character), not from
 the raw kick onset. The onset also fires on syncopated bass notes, toms and claps: on the reference clips it fired 2.5
 to 3 times a second at 130 to 140 BPM, spread evenly across the beat, and as often on a clip with no kick drum. The

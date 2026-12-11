@@ -4,6 +4,7 @@ import { bassInkControls } from './bassInkControls';
 import { BASS_INK_ENHANCED_STRINGS } from './bassInkEnhancedStrings';
 import { BASS_INK_ANALYSER } from './bassInkAnalyser';
 import { useBassInkScene } from './useBassInkScene';
+import { SectionStats } from './SectionStats';
 import { FullscreenLayer } from '~/features/fullscreen/FullscreenLayer';
 import { useFullscreen } from '~/hooks/useFullscreen';
 import { ControlPanel } from '~/components/ControlPanel/ControlPanel';
@@ -37,7 +38,7 @@ export function BassInkPage() {
     // The enhanced look's progress, undefined in standard mode. It changes a few times per toggle, never per frame.
     const [enhancedStatus, setEnhancedStatus] = useState<EnhancedGraphicsStatus | undefined>(undefined);
 
-    const { resetView } = useBassInkScene(containerRef, {
+    const { resetView, section } = useBassInkScene(containerRef, {
         analyser,
         hub,
         layers,
@@ -81,6 +82,7 @@ export function BassInkPage() {
                 onResetView={resetView}
                 fullscreenActive={fullscreen.active}
                 onToggleFullscreen={() => fullscreen.toggle()}
+                rhythmExtra={<SectionStats section={section} />}
             />
         </>
     );
