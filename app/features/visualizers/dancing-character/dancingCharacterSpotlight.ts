@@ -20,7 +20,7 @@ import {
 const POOL_RINGS = [
     { at: 0.7, level: 0.95 },
     { at: 1, level: 0.7 },
-    { at: 1.15, level: 0 },
+    { at: 1.1, level: 0 },
 ] as const;
 // The pool floats this far above the LED tiles so it never z-fights with them.
 const POOL_LIFT = CLUB_FLOOR_LIFT * 2;

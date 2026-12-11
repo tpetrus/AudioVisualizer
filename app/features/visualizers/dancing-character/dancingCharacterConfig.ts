@@ -269,10 +269,10 @@ export const CLUB_SPILL_COLORS = ['#ff3da0', '#31d7ff'] as const;
 // dancer's feet, below the ceiling (ROOM_HEIGHT).
 export const SPOT_SOURCE = [1.2, 7.5, -1.6] as const;
 export const SPOT_COLOR = '#ffe8c4';
-// The pool on the floor: about the dancer's reach. The light's cone is a little wider than the pool (with a soft
+// The pool on the floor: just the dancer's stance, so the light is on the dancer and little else. The light's cone is a little wider than the pool (with a soft
 // penumbra), so the light and the drawn pool agree. Candela, decaying with distance (about 7.8 m to the feet).
-export const SPOT_POOL_RADIUS = 0.85;
-export const SPOT_ANGLE = 0.13;
+export const SPOT_POOL_RADIUS = 0.6;
+export const SPOT_ANGLE = 0.09;
 export const SPOT_PENUMBRA = 0.35;
 export const SPOT_INTENSITY = 150;
 // The visible beam: the radius of its narrow end at the source and its additive brightness there and at the floor (a
