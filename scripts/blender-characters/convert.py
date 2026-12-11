@@ -1,30 +1,60 @@
 # Converts a rigged Blender character into a GLB with a MakeHuman-named skeleton (contracts C-BONES, C-MAP, C-CLI).
 #
-# Run (from the repository root; Blender is not on the PATH on Windows, use its full path). The .blend is opened by
-# Blender's own command line, so --disable-autoexec must be there: .blend files can embed Python and this script never
-# runs anything stored in one.
-#   blender --factory-startup --disable-autoexec --background <file.blend> --python scripts/blender-characters/convert.py \
-#       -- --map <bone-map.json> --out <model.glb> --max-mb 3
+# Run (from the repository root; Blender is not on the PATH on Windows, use its full path). Two kinds of input:
+#
+#   A .blend, opened by Blender's own command line, so --disable-autoexec must be there: .blend files can embed Python and
+#   this script never runs anything stored in one.
+#     blender --factory-startup --disable-autoexec --background <file.blend> --python scripts/blender-characters/convert.py \
+#         -- --map <bone-map.json> --out <model.glb> --max-mb 3
+#
+#   A humanoid auto-rigged to a Mixamo-style skeleton (what Meshy, Tripo and Mixamo export), as FBX, GLB or glTF. Start
+#   Blender without a .blend and pass the file with --input; the shared preset maps/mixamo.json then needs no map of its own:
+#     blender --factory-startup --disable-autoexec --background --python scripts/blender-characters/convert.py \
+#         -- --input <file.fbx|file.glb|file.gltf> --map-preset mixamo --out <model.glb> --keep-textures --decimate 0.5
+#
+# Options after "--":
+#   --map <json>          the character's bone map (shape of wario/bone-map.json). At least one of --map and --map-preset.
+#   --map-preset <name>   a shared map from scripts/blender-characters/maps/<name>.json. With both, the --map file wins:
+#                         its top-level keys replace the preset's and its "map" entries replace the preset's per target bone.
+#                         Without "armature" (or with "auto") the scene's only armature is used.
+#   --input <file>        import an FBX/GLB/glTF instead of using the opened .blend (see above)
+#   --out <glb>           the output
+#   --max-mb 3            size limit; --height 1.68 meters; --subdiv 2,1,0 levels tried; --fallback-bone spine01
+#   --keep-textures       keep each material's Base Color image (downscaled to at most 1024 px on its longest side) instead
+#                         of a flat color
+#   --decimate <ratio>    collapse-decimate each mesh to this share of its triangles (0 < ratio <= 1), vertex groups kept
+#
+# Source bone names in a map: an exact name wins; otherwise the one bone whose name, with any prefix up to the last ":"
+# removed (or a "mixamorig" prefix removed, which exporters write with the colon dropped), equals the name. A list value is
+# [required first, more...]; a name written with a leading "?" is optional and skipped (listed as "optional_missing" in
+# the report) when the rig has no such bone.
 #
 # What it does:
+#   0. Imports the file (--input), then turns the character to stand +Z up and face -Y with its left at +X (decided from the
+#      hips and head, the toes and the legs), and levels an A-pose's arms to horizontal, skinning kept.
 #   1. Reads the joint positions of the source bones in the rest pose.
 #   2. Builds a new armature with exactly the C-BONES bones (MakeHuman names and hierarchy). A bone whose map value is a
 #      source bone (or a list of them) sits at the head of the first listed source bone; a "dummy" bone is placed on
 #      the line between its mapped neighbors and carries no weights.
-#   3. Applies the Subdivision modifier (the highest level that keeps the GLB under --max-mb), joins the skinned meshes,
-#      merges the source vertex groups into the new bones (sum, keep the 4 largest, normalize) and drops all other
-#      groups.
+#   3. Applies the Subdivision modifier (the highest level that keeps the GLB under --max-mb), decimates (--decimate), joins
+#      the skinned meshes, merges the source vertex groups into the new bones (sum, keep the 4 largest, normalize) and
+#      drops all other groups.
 #   4. Scales the character to --height meters from the floor to the top of the head, with the feet on y = 0 after the
 #      glTF Y-up conversion (Blender +Z up and -Y forward become glTF +Y up and +Z forward).
-#   5. Rebuilds every material as a Principled BSDF with a flat base color (the source material's diffuse color).
+#   5. Rebuilds every material as a Principled BSDF with a flat base color (the source material's diffuse color), or with
+#      the downscaled base color image under --keep-textures. A material named "skin" (or the map's "skin_material") is
+#      renamed "Skin"; a character with one atlas material has no "Skin", and the report says so.
 #   6. Exports a GLB without animation, cameras or lights.
-# It exits non-zero on a missing name, a mapping that is not distinct, a bone-name collision, a mesh without the
-# armature, or a GLB over --max-mb.
+# It exits non-zero (an "ERROR: ..." line) on missing names (all of them are listed at once), an ambiguous name, a mapping
+# that is not distinct, an orientation or rest pose it cannot fix, a bone-name collision, a mesh without the armature, or a
+# GLB over --max-mb.
 
 import json
 import math
 import re
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import bpy
@@ -116,22 +146,49 @@ def fail(message):
     sys.exit(1)
 
 
+def script_dir():
+    # Blender runs the script with __file__ set; the --python argument is the fallback.
+    if "__file__" in globals():
+        return Path(__file__).resolve().parent
+    return Path(sys.argv[sys.argv.index("--python") + 1]).resolve().parent
+
+
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 
     def option(flag, default=None):
-        return argv[argv.index(flag) + 1] if flag in argv else default
+        return argv[argv.index(flag) + 1] if flag in argv and argv.index(flag) + 1 < len(argv) else default
 
-    map_path, out_path = option("--map"), option("--out")
-    if not map_path or not out_path:
-        fail("usage: blender --factory-startup --disable-autoexec --background <file.blend> --python convert.py -- --map <bone-map.json> --out <model.glb> [--max-mb 3] [--height 1.68] [--subdiv 2,1,0] [--fallback-bone spine01]")
+    map_path, preset, out_path, source = option("--map"), option("--map-preset"), option("--out"), option("--input")
+    if (not map_path and not preset) or not out_path:
+        fail(
+            "usage: blender --factory-startup --disable-autoexec --background [<file.blend>] --python convert.py -- "
+            "(--map <bone-map.json> | --map-preset <name>) [--map <bone-map.json>] --out <model.glb> [--input <file.fbx|file.glb|file.gltf>] "
+            "[--max-mb 3] [--height 1.68] [--subdiv 2,1,0] [--fallback-bone spine01] [--keep-textures] [--decimate <ratio>]"
+        )
+    preset_path = None
+    if preset:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", preset):
+            fail(f"--map-preset {preset!r} is not a preset name")
+        preset_path = script_dir() / "maps" / f"{preset}.json"
+        if not preset_path.is_file():
+            fail(f"bone map preset {preset} not found at {preset_path}")
+    decimate = option("--decimate")
+    if decimate is not None:
+        decimate = float(decimate)
+        if not 0 < decimate <= 1:
+            fail(f"--decimate {decimate} must be above 0 and at most 1")
     return {
-        "map": Path(map_path),
+        "map": Path(map_path) if map_path else None,
+        "preset": preset_path,
+        "input": Path(source) if source else None,
         "out": Path(out_path),
         "max_mb": float(option("--max-mb", "3")),
         "height": float(option("--height", "1.68")),
         "subdiv": [int(v) for v in option("--subdiv", "2,1,0").split(",")],
         "fallback": option("--fallback-bone", "spine01"),
+        "keep_textures": "--keep-textures" in argv,
+        "decimate": decimate,
     }
 
 
@@ -142,42 +199,122 @@ SKIN_MATERIAL = {"name": None}
 ARM_SCALE = {"value": 1.0}
 
 
-def load_map(path):
-    data = json.loads(path.read_text(encoding="utf-8"))
+def read_map_file(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        fail(f"cannot read bone map {path}: {error}")
+
+
+def load_map(args):
+    """Merges the preset and the character's own map (top-level keys replace, "map" entries replace per target bone) and
+    returns the merged data and, per target bone, the declared source names as (name, optional) pairs."""
+    data = {}
+    mapping = {}
+    for path in (args["preset"], args["map"]):
+        if path is None:
+            continue
+        part = read_map_file(path)
+        data.update({k: v for k, v in part.items() if k != "map"})
+        mapping.update(part.get("map", {}))
+    data["map"] = mapping
     SKIN_MATERIAL["name"] = data.get("skin_material")
     ARM_SCALE["value"] = float(data.get("arm_scale", 1.0))
-    for key in ("id", "source", "armature", "map"):
+    for key in ("id", "source", "map"):
         if key not in data:
             fail(f"bone map has no '{key}'")
-    mapping = data["map"]
     missing = [n for n in BONE_ORDER if n not in mapping]
     if missing:
         fail(f"bone map misses C-BONES names: {missing}")
     extra = [n for n in mapping if n not in PARENTS]
     if extra:
         fail(f"bone map has names that are not in C-BONES: {extra}")
-    sources = {}
+    declared = {}
     seen = {}
+    dummies = []
     for target in BONE_ORDER:
         value = mapping[target]
         if value == "dummy":
-            sources[target] = []
+            declared[target] = []
             if target in MUST_BE_REAL:
-                fail(f"{target} cannot be a dummy")
+                dummies.append(target)
             continue
         names = [value] if isinstance(value, str) else list(value)
-        if not names or not all(isinstance(n, str) and n for n in names):
+        if not names or not all(isinstance(n, str) and n.lstrip("?") for n in names):
             fail(f"{target}: expected a source bone name, a list of them, or 'dummy'")
-        for n in names:
+        if names[0].startswith("?"):
+            fail(f"{target}: the first source bone ({names[0]}) cannot be optional")
+        pairs = [(n[1:], True) if n.startswith("?") else (n, False) for n in names]
+        for n, _ in pairs:
             if n in seen:
                 fail(f"source bone {n} feeds both {seen[n]} and {target}: the mapping is not distinct")
             seen[n] = target
-        sources[target] = names
-    return data, sources
+        declared[target] = pairs
+    if dummies:
+        fail(f"these bones cannot be a dummy, they need a real source bone: {dummies}")
+    return data, declared
+
+
+def find_armature(info):
+    wanted = info.get("armature", "auto")
+    if wanted != "auto":
+        armature = bpy.data.objects.get(wanted)
+        if armature is None or armature.type != "ARMATURE":
+            fail(f"armature {wanted} not found")
+        return armature
+    found = [o for o in bpy.data.objects if o.type == "ARMATURE"]
+    if len(found) != 1:
+        fail(f"the bone map has no armature name and the scene has {len(found)} armatures ({[o.name for o in found]}); expected exactly one")
+    return found[0]
+
+
+def bone_aliases(name):
+    """The names a source bone answers to: itself without any prefix up to its last ':' (Mixamo's 'mixamorig:Hips',
+    'mixamorig1:Hips'), and without a 'mixamorig' prefix whose separator an exporter dropped or replaced (three.js and some
+    converters write 'mixamorigHips' or 'mixamorig_Hips')."""
+    return {name[name.rfind(":") + 1 :], re.sub(r"^mixamorig\d*[:_.]?", "", name)}
+
+
+def resolve_sources(armature, declared):
+    """Replaces the declared names by the armature's own bone names, and lists the optional names it does not have. Every
+    problem is collected, so a curator sees all missing bones in one run."""
+    names = [b.name for b in armature.data.bones]
+    exact = set(names)
+    aliases = {}
+    for name in names:
+        for key in bone_aliases(name):
+            aliases.setdefault(key, set()).add(name)
+    problems = []
+    optional_missing = []
+    sources = {}
+    for target in BONE_ORDER:
+        resolved = []
+        for name, optional in declared[target]:
+            candidates = sorted(aliases.get(name, ()))
+            if name in exact:
+                resolved.append(name)
+            elif len(candidates) == 1:
+                resolved.append(candidates[0])
+            elif candidates:
+                problems.append(f"{name} (for {target}) is ambiguous, it could be any of {candidates}")
+            elif optional:
+                optional_missing.append(name)
+            else:
+                problems.append(f"{name} (for {target}) is not in armature {armature.name}")
+        sources[target] = resolved
+    if problems:
+        fail(f"{len(problems)} source bone(s) cannot be used: " + "; ".join(problems))
+    seen = {}
+    for target, resolved in sources.items():
+        for n in resolved:
+            if n in seen:
+                fail(f"source bone {n} feeds both {seen[n]} and {target} once the names are resolved: the mapping is not distinct")
+            seen[n] = target
+    return sources, optional_missing
 
 
 def source_joints(armature, sources):
-    """World head and tail of every mapped source bone in the rest pose; fails on a missing name."""
+    """World head and tail of every mapped source bone in the rest pose."""
     armature.data.pose_position = "REST"
     bpy.context.view_layer.update()
     bones = armature.data.bones
@@ -189,6 +326,136 @@ def source_joints(armature, sources):
                 fail(f"source bone {n} (for {target}) is not in armature {armature.name}")
             joints[n] = (armature.matrix_world @ bone.head_local, armature.matrix_world @ bone.tail_local)
     return joints
+
+
+def rest_point(armature, sources, target, tail=False):
+    bone = armature.data.bones[sources[target][0]]
+    return armature.matrix_world @ (bone.tail_local if tail else bone.head_local)
+
+
+def snap_axis(vector, flat):
+    """The signed axis a vector mostly points along (its x, y and, unless `flat`, z), or None when no axis carries at least
+    80 % of its length."""
+    axes = (0, 1) if flat else (0, 1, 2)
+    index = max(axes, key=lambda i: abs(vector[i]))
+    if vector.length < 1e-9 or abs(vector[index]) < 0.8 * vector.length:
+        return None
+    axis = Vector((0.0, 0.0, 0.0))
+    axis[index] = 1.0 if vector[index] > 0 else -1.0
+    return axis
+
+
+def normalize_orientation(armature, sources):
+    """Turns the whole scene so the character stands +Z up and faces -Y with its left side at +X, the pipeline's
+    assumption. Up is hips to head; the facing comes from the foot-to-toe direction and from the legs' left-right
+    axis, which must agree when both are readable."""
+    armature.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    up = rest_point(armature, sources, "head") - rest_point(armature, sources, "spine05")
+    up_axis = snap_axis(up, flat=False)
+    if up_axis is None:
+        fail(f"orientation: cannot tell which way is up, the hips-to-head direction {tuple(round(c, 3) for c in up)} follows no axis")
+    to_up = up_axis.rotation_difference(Vector((0.0, 0.0, 1.0))).to_matrix()
+
+    left = to_up @ (rest_point(armature, sources, "upperleg01L") - rest_point(armature, sources, "upperleg01R"))
+    left.z = 0.0
+    toes = Vector((0.0, 0.0, 0.0))
+    for s in SIDES:
+        toes += to_up @ (rest_point(armature, sources, f"toe1-1{s}") - rest_point(armature, sources, f"foot{s}"))
+    toes.z = 0.0
+    z_axis = Vector((0.0, 0.0, 1.0))
+    # Left x up = forward (left at +X, up +Z gives -Y).
+    from_legs = snap_axis(left.cross(z_axis), flat=True) if left.length > 0.02 * up.length else None
+    from_toes = snap_axis(toes, flat=True) if toes.length > 0.01 * up.length else None
+    if from_legs is not None and from_toes is not None and (from_legs - from_toes).length > 1e-6:
+        fail("orientation: the toes point one way and the legs' left and right say another (a mirrored rig?), cannot tell which way the character faces")
+    forward = from_toes if from_toes is not None else from_legs
+    if forward is None:
+        fail("orientation: cannot tell which way the character faces, neither the toes nor the legs give a clear direction")
+    # A turn about Z by the angle between the two directions; a vector difference would pick any axis for a 180 degree turn.
+    to_front = Matrix.Rotation(math.atan2(-1.0, 0.0) - math.atan2(forward.y, forward.x), 3, "Z")
+    turn = (to_front @ to_up).to_4x4()
+    if turn != Matrix.Identity(4):
+        # Only objects without a parent move: the rest follow, and the later bake of every mesh applies the transform.
+        for obj in bpy.data.objects:
+            if obj.parent is None:
+                obj.matrix_world = turn @ obj.matrix_world
+        bpy.context.view_layer.update()
+    return turn
+
+
+# An upper arm within this many degrees of horizontal is a T-pose; down to ARM_LIMIT_DEG is an A-pose that is leveled.
+ARM_TOLERANCE_DEG = 15.0
+ARM_LIMIT_DEG = 60.0
+
+
+def arm_angles(armature, sources):
+    """Degrees each upper arm hangs below horizontal in the front plane (negative: raised), by side."""
+    angles = {}
+    for s in SIDES:
+        d = rest_point(armature, sources, f"lowerarm01{s}") - rest_point(armature, sources, f"upperarm01{s}")
+        angles[s] = math.degrees(math.atan2(-d.z, abs(d.x)))
+    return angles
+
+
+def check_rest_pose(armature, sources):
+    angles = arm_angles(armature, sources)
+    bad = {s: round(a, 1) for s, a in angles.items() if a < -ARM_TOLERANCE_DEG or a > ARM_LIMIT_DEG}
+    if bad:
+        fail(
+            f"rest pose: the arms must be near horizontal (a T-pose) or hang down at most {ARM_LIMIT_DEG:.0f} degrees (an A-pose); "
+            f"measured below horizontal: left {angles['L']:.1f}, right {angles['R']:.1f} degrees"
+        )
+    return angles
+
+
+def level_arms(armature, sources, meshes, angles):
+    """Turns an A-pose into a T-pose: poses each too-low upper arm bone up to horizontal in the front plane, bakes that
+    deformation into the meshes and makes the pose the new rest pose, so the skinning stays valid."""
+    world = armature.matrix_world.copy()
+    inverse = world.inverted()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.objects.active = armature
+    armature.select_set(True)
+    armature.data.pose_position = "POSE"
+    for s, angle in angles.items():
+        if abs(angle) <= ARM_TOLERANCE_DEG:
+            continue
+        name = sources[f"upperarm01{s}"][0]
+        pivot = world @ armature.data.bones[name].head_local
+        d = rest_point(armature, sources, f"lowerarm01{s}") - pivot
+        slanted = Vector((d.x, 0.0, d.z))
+        level = Vector((math.copysign(slanted.length, d.x), 0.0, 0.0))
+        turn = Matrix.Translation(pivot) @ slanted.rotation_difference(level).to_matrix().to_4x4() @ Matrix.Translation(-pivot)
+        pose_bone = armature.pose.bones[name]
+        pose_bone.matrix = inverse @ turn @ world @ pose_bone.matrix
+    bpy.context.view_layer.update()
+    for obj in meshes:
+        # Only the armature deformation counts here; any Subdivision modifier is applied later at its own level.
+        others = [(m, m.show_viewport) for m in obj.modifiers if m.type != "ARMATURE"]
+        for modifier, _ in others:
+            modifier.show_viewport = False
+        bpy.context.view_layer.update()
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        posed = evaluated.to_mesh()
+        if len(posed.vertices) != len(obj.data.vertices):
+            fail(f"{obj.name}: the posed mesh has a different vertex count, cannot bake the A-pose fix")
+        coordinates = [0.0] * (3 * len(posed.vertices))
+        posed.vertices.foreach_get("co", coordinates)
+        evaluated.to_mesh_clear()
+        obj.data.vertices.foreach_set("co", coordinates)
+        obj.data.update()
+        for modifier, shown in others:
+            modifier.show_viewport = shown
+    bpy.ops.object.mode_set(mode="POSE")
+    bpy.ops.pose.select_all(action="SELECT")
+    bpy.ops.pose.armature_apply(selected=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    armature.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    after = arm_angles(armature, sources)
+    if any(abs(a) > 5.0 for a in after.values()):
+        fail(f"rest pose: leveling the arms left them at left {after['L']:.1f}, right {after['R']:.1f} degrees below horizontal")
 
 
 def place_bones(sources, joints):
@@ -330,6 +597,17 @@ def bake_mesh(obj, levels):
         polygon.use_smooth = True
 
 
+def decimate_mesh(obj, ratio):
+    """Collapse-decimates the baked mesh; Blender interpolates the vertex groups across the merged vertices."""
+    # Shape keys make modifier_apply fail, and the export drops morphs anyway.
+    obj.shape_key_clear()
+    modifier = obj.modifiers.new("Decimate", "DECIMATE")
+    modifier.decimate_type = "COLLAPSE"
+    modifier.ratio = ratio
+    with bpy.context.temp_override(object=obj, active_object=obj):
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+
+
 def join_meshes(meshes):
     if len(meshes) == 1:
         return meshes[0]
@@ -372,13 +650,50 @@ def reweight(obj, sources, fallback_target):
     return dropped, unweighted, sorted(groups)
 
 
-def rebuild_materials(obj):
+TEXTURE_MAX_SIDE = 1024
+
+
+def base_color_image(material):
+    """The image feeding the Principled BSDF's Base Color, directly or through simple nodes (a Mix, a Hue/Saturation, a
+    Color Ramp), or None."""
+    if not material.use_nodes or material.node_tree is None:
+        return None
+    shader = next((n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if shader is None:
+        return None
+    pending = [link.from_node for link in shader.inputs["Base Color"].links]
+    visited = set()
+    while pending:
+        node = pending.pop(0)
+        if node.name in visited:
+            continue
+        visited.add(node.name)
+        if node.type == "TEX_IMAGE" and node.image is not None and node.image.size[0] > 0 and node.image.size[1] > 0:
+            return node.image
+        for socket in node.inputs:
+            pending.extend(link.from_node for link in socket.links)
+    return None
+
+
+def downscale_image(image):
+    width, height = image.size
+    longest = max(width, height)
+    if longest > TEXTURE_MAX_SIDE:
+        factor = TEXTURE_MAX_SIDE / longest
+        image.scale(max(1, round(width * factor)), max(1, round(height * factor)))
+        # Pack the scaled pixels, or the exporter would embed the file as it was loaded.
+        image.pack()
+    return list(image.size)
+
+
+def rebuild_materials(obj, keep_textures=False, report=None):
     names = []
     for slot in obj.material_slots:
         material = slot.material
         if material is None:
             fail(f"{obj.name} has an empty material slot")
         color = tuple(material.diffuse_color)
+        image = base_color_image(material) if keep_textures else None
         # The app's body color control tints the material named "Skin", so a source's "skin" becomes that name.
         if (material.name.lower() == "skin" or material.name == SKIN_MATERIAL["name"]) and material.name != "Skin" and "Skin" not in bpy.data.materials:
             material.name = "Skin"
@@ -391,6 +706,18 @@ def rebuild_materials(obj):
         shader.inputs["Metallic"].default_value = 0.0
         shader.inputs["Roughness"].default_value = 0.7
         tree.links.new(shader.outputs["BSDF"], output.inputs["Surface"])
+        if image is not None:
+            size = downscale_image(image)
+            texture = tree.nodes.new("ShaderNodeTexImage")
+            texture.image = image
+            uv_layers = obj.data.uv_layers
+            if len(uv_layers) > 0:
+                uv = tree.nodes.new("ShaderNodeUVMap")
+                uv.uv_map = uv_layers[0].name
+                tree.links.new(uv.outputs["UV"], texture.inputs["Vector"])
+            tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
+            if report is not None:
+                report.setdefault("textures", {})[material.name] = {"image": image.name, "size": size}
         # The source materials use hashed blending; the flat colors here are opaque.
         if hasattr(material, "blend_method"):
             material.blend_method = "OPAQUE"
@@ -433,19 +760,28 @@ def run(args, levels, first):
         bpy.ops.wm.open_mainfile(filepath=bpy.data.filepath, load_ui=False)
         if bpy.context.preferences.filepaths.use_scripts_auto_execute:
             fail("auto-run of Python scripts is on after reloading the file")
-    info, sources = load_map(args["map"])
-    armature = bpy.data.objects.get(info["armature"])
-    if armature is None or armature.type != "ARMATURE":
-        fail(f"armature {info['armature']} not found")
-    joints = source_joints(armature, sources)
-    head = place_bones(sources, joints)
-    tail = tails(head, sources, joints)
+    info, declared = load_map(args)
+    armature = find_armature(info)
+    sources, optional_missing = resolve_sources(armature, declared)
     meshes = mesh_objects(armature)
     if not meshes:
         fail("no mesh is skinned to the armature")
-    report = {"meshes": [m.name for m in meshes], "subdivision_level": levels}
+    report = {"meshes": [m.name for m in meshes], "subdivision_level": levels, "optional_missing": optional_missing}
+    if args["input"] is not None:
+        # A converted-from-FBX/GLB rig can lie on its side, face +Y or hang its arms; the .blend path is trusted as it is.
+        normalize_orientation(armature, sources)
+        angles = check_rest_pose(armature, sources)
+        report["arm_angles_below_horizontal"] = {s: round(a, 1) for s, a in angles.items()}
+        if any(abs(a) > ARM_TOLERANCE_DEG for a in angles.values()):
+            level_arms(armature, sources, meshes, angles)
+            report["arms_leveled"] = True
+    joints = source_joints(armature, sources)
+    head = place_bones(sources, joints)
+    tail = tails(head, sources, joints)
     for obj in meshes:
         bake_mesh(obj, levels)
+        if args["decimate"] is not None:
+            decimate_mesh(obj, args["decimate"])
     obj = join_meshes(meshes)
     obj.name = "Body"
     obj.data.name = "Body"
@@ -467,7 +803,8 @@ def run(args, levels, first):
     report["scale"] = scale
 
     report["dropped_groups"], report["unweighted_vertices"], report["weighted_bones"] = reweight(obj, sources, args["fallback"])
-    report["materials"] = rebuild_materials(obj)
+    report["materials"] = rebuild_materials(obj, args["keep_textures"], report)
+    report["has_skin_material"] = "Skin" in report["materials"]
 
     new_armature = build_armature(head, tail, transform)
     obj.parent = new_armature
@@ -506,25 +843,65 @@ def run(args, levels, first):
     return report
 
 
+def import_input(path, folder):
+    """Clears the factory scene, imports the FBX/GLB/glTF and saves it as a .blend in `folder`, so run() can reopen it for
+    each subdivision retry exactly as it reopens an opened .blend."""
+    if not path.is_file():
+        fail(f"input file {path} not found")
+    for obj in list(bpy.data.objects):
+        bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.data.orphans_purge(do_recursive=True)
+    kind = path.suffix.lower()
+    if kind in (".glb", ".gltf"):
+        bpy.ops.import_scene.gltf(filepath=str(path))
+    elif kind == ".fbx":
+        if not hasattr(bpy.ops.import_scene, "fbx"):
+            fail("this Blender has no FBX importer (import_scene.fbx)")
+        bpy.ops.import_scene.fbx(filepath=str(path))
+    else:
+        fail(f"--input {path.name}: expected .fbx, .glb or .gltf")
+    if not any(o.type == "ARMATURE" for o in bpy.data.objects):
+        fail(f"{path.name} has no armature")
+    # Texture files next to the import would be gone with the temp folder; keep their pixels inside the .blend.
+    for image in bpy.data.images:
+        if image.source == "FILE" and image.packed_file is None and image.size[0] > 0:
+            try:
+                image.pack()
+            except RuntimeError:
+                pass
+    saved = folder / "input.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(saved), compress=False)
+
+
 def main():
     print(f"Blender {bpy.app.version_string}")
     if bpy.context.preferences.filepaths.use_scripts_auto_execute:
         fail("auto-run of Python scripts is on (start Blender with --disable-autoexec)")
-    if not bpy.data.filepath:
-        fail("no .blend file loaded: pass it before --python")
     args = parse_args()
-    limit = args["max_mb"] * 1024 * 1024
-    report = None
-    for i, levels in enumerate(args["subdiv"]):
-        report = run(args, levels, first=i == 0)
-        print(f"subdivision level {levels}: {report['bytes'] / 1024 / 1024:.2f} MB")
-        if report["bytes"] <= limit:
-            break
-    if report["bytes"] > limit:
-        args["out"].unlink(missing_ok=True)
-        fail(f"GLB is {report['bytes'] / 1024 / 1024:.2f} MB at the lowest subdivision level; the limit is {args['max_mb']} MB")
-    print(json.dumps(report, indent=2))
-    print(f"wrote {args['out']} ({report['bytes'] / 1024 / 1024:.2f} MB)")
+    folder = None
+    try:
+        if args["input"] is not None:
+            if bpy.data.filepath:
+                fail("--input needs Blender started without a .blend")
+            folder = Path(tempfile.mkdtemp(prefix="convert-input-"))
+            import_input(args["input"], folder)
+        elif not bpy.data.filepath:
+            fail("no .blend file loaded: pass it before --python, or use --input")
+        limit = args["max_mb"] * 1024 * 1024
+        report = None
+        for i, levels in enumerate(args["subdiv"]):
+            report = run(args, levels, first=i == 0)
+            print(f"subdivision level {levels}: {report['bytes'] / 1024 / 1024:.2f} MB")
+            if report["bytes"] <= limit:
+                break
+        if report["bytes"] > limit:
+            args["out"].unlink(missing_ok=True)
+            fail(f"GLB is {report['bytes'] / 1024 / 1024:.2f} MB at the lowest subdivision level; the limit is {args['max_mb']} MB")
+        print(json.dumps(report, indent=2))
+        print(f"wrote {args['out']} ({report['bytes'] / 1024 / 1024:.2f} MB)")
+    finally:
+        if folder is not None:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 main()
