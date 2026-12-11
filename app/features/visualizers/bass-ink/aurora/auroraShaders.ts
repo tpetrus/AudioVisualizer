@@ -30,7 +30,7 @@ void main() {
 // Value noise on a lattice whose x index wraps modulo `period` (a whole number of cells), so shifting x by exactly one
 // period gives the same picture. That is what makes the camera parallax seamless when it wraps from 1 to 0.
 // The curtain is the sum of up to MAX_LAYERS such patterns; the sum, not each layer, is capped in luminance, which a
-// set of separate additive meshes could not do. All motion comes from uSway, uRipple and uParallax, never a clock.
+// set of separate additive meshes could not do. All motion comes from uSway, uDrift, uRipple and uParallax, never a clock.
 export const auroraFragmentShader = /* glsl */ `
 #define MAX_LAYERS ${AURORA_MAX_LAYERS}
 const float TAU = 6.28318530718;
@@ -39,6 +39,7 @@ uniform float uIntensity;
 uniform float uHeight;
 uniform float uRipple;
 uniform float uSway;
+uniform float uDrift;
 uniform float uHueShift;
 uniform float uTintMix;
 uniform float uParallax;
@@ -105,9 +106,10 @@ void main() {
         float fi = float(i);
         float depth = uLayers > 1 ? fi / float(uLayers - 1) : 1.0;
         float period = layerPeriod(i);
-        // The horizontal lattice coordinate: screen x, scaled, shifted by parallax times a whole period and by the sway.
+        // The horizontal lattice coordinate: screen x, scaled, shifted by parallax times a whole period, by the sway and by the drift: drift times one whole period, so the
+        // wrap at 1 is seamless too, and nearer layers (longer periods) flow faster than far ones.
         // The fold ripple below moves with the sway phase, so it needs no clock and wraps seamlessly.
-        float cell = ndc.x * uAspect * layerCells(i) + uParallax * period;
+        float cell = ndc.x * uAspect * layerCells(i) + uParallax * period + uDrift * period;
         cell += ${glslFloat(config.swayAmplitude)} * sin(sway + fi * 1.9);
         float drift = ${glslFloat(config.swayDrift)} * cos(sway + fi * 1.3);
         // The fold ripple bends the curtain itself (which stretches are lit and where the ribbon runs), while the rays

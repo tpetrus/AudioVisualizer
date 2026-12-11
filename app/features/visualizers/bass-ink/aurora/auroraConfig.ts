@@ -17,11 +17,13 @@ export const AURORA_BUSY_PERCUSSIVE = 0.6;
 // and rises slowly when they stop so a break of a bar or two does not bring the aurora back and forth.
 export const AURORA_CALM_FALL_SECONDS = 1.2;
 export const AURORA_CALM_RISE_SECONDS = 5;
-// The intensity at calm 0 (a busy groove) and at calm 1, before the mid and high breathing is added.
-export const AURORA_BUSY_FLOOR = 0.3;
-export const AURORA_CALM_LEVEL = 0.95;
-// How far the normalized mid and high energy swings the intensity around the calm mix (energy 0.5 adds nothing).
-export const AURORA_BREATHE = 0.25;
+// The intensity the song's energy reaches at its fullest. Energy raises the intensity from AURORA_REST_INTENSITY (dim,
+// never off) toward this; the shader's luminance caps still bound what is drawn, so a loud section is brighter than a
+// quiet one without ever reaching the bloom threshold.
+export const AURORA_FULL_INTENSITY = 0.95;
+// The energy curve shared by the intensity and the drift speed: energy^0.8 lifts the low and middle of the range a
+// little, so a moderately loud passage already looks lively and only silence stays near rest.
+export const AURORA_ENERGY_CURVE = 0.8;
 // Share of the curtain's height taken from the smoothed mid band; the rest comes from calm, so a calm passage shows
 // more sky.
 export const AURORA_HEIGHT_MID_SHARE = 0.35;
@@ -31,17 +33,42 @@ export const AURORA_HEIGHT_MID_SHARE = 0.35;
 export const AURORA_MID_WEIGHT = 0.6;
 export const AURORA_HIGH_WEIGHT = 0.4;
 
-// The energy is divided by a slow peak so a quiet source and a loud one both move the curtain. The peak falls with this
-// time constant after a loud passage, so a quiet one regains its range within a minute or so.
-export const AURORA_PEAK_DECAY_SECONDS = 20;
-// The peak never falls below this, so near-silence (noise, a faint hiss) is not stretched into a full-scale swell and
-// stays close to rest.
-export const AURORA_PEAK_FLOOR = 0.2;
+// Song energy (auroraDrive.ts). The mid and high levels are absolute (the analyser's band means, 0..1), averaged with a
+// slow one-pole: it rises over this many seconds and falls over the next, so a phrase or a section moves it and a
+// single beat or note does not.
+export const AURORA_ENERGY_RISE_SECONDS = 3;
+export const AURORA_ENERGY_FALL_SECONDS = 5;
+// Below this weighted level the music is treated as silence or noise and the energy is 0, so a gap between songs (or a
+// faint hiss) never reads as a song.
+export const AURORA_ENERGY_NOISE_FLOOR = 0.03;
+// The loudest weighted level seen, kept as a very slow reference: it jumps up at once and falls over this many seconds.
+// The energy is the level between the noise floor and that reference, so a quiet song and a loud one both span the
+// range over a long stretch, yet within a song a loud chorus sits well above a quiet verse.
+export const AURORA_ENERGY_REFERENCE_SECONDS = 90;
+// The reference never falls below this level (about a typical quiet song's level), so a gap or a very quiet passage is
+// never stretched upward into a lively one.
+export const AURORA_ENERGY_REFERENCE_FLOOR = 0.25;
 
-// Time constants of the asymmetric one-pole follower of the normalized energy: a swell builds in about a second and
-// fades more slowly, which reads as light settling rather than a strobe.
-export const AURORA_RISE_SECONDS = 0.8;
-export const AURORA_FALL_SECONDS = 2;
+// Tempo (auroraDrive.ts): the BPM range that maps onto tempoRate 0..1. Slower than the low end reads as 0, faster than
+// the high end as 1.
+export const AURORA_TEMPO_SLOW_BPM = 70;
+export const AURORA_TEMPO_FAST_BPM = 150;
+// The tracker's tempo confidence needed before the BPM is believed. Below it the last confident tempo is held, so a
+// wobbling lock or a gap does not swing the drift speed.
+export const AURORA_TEMPO_MIN_CONFIDENCE = 0.4;
+// Seconds the tempo rate takes to settle on a new tempo, so a tempo change speeds the drift up gradually. It starts at
+// 0.5 (a middle tempo) until the first confident reading.
+export const AURORA_TEMPO_SECONDS = 4;
+export const AURORA_TEMPO_START = 0.5;
+
+// Drift: how fast the curtain's pattern flows along itself, in cycles per second (one cycle is a whole number of pattern
+// periods, so the wrap is seamless). IDLE is the slow drift of a quiet passage or a gap: above 0, so the aurora never
+// fully stops (about 1 min per cycle). MAX is the drift at full energy (about 6 s per cycle).
+export const AURORA_DRIFT_IDLE = 0.016;
+export const AURORA_DRIFT_MAX = 0.16;
+// The tempo's share of the drift speed: a slow tempo multiplies the rate by the first, a fast one by the second.
+export const AURORA_DRIFT_TEMPO_SLOW = 0.8;
+export const AURORA_DRIFT_TEMPO_FAST = 1.25;
 
 // Smoothing of the mid band (curtain height) and the high band (ripple), in seconds. Short enough to follow a
 // phrase, long enough that single notes do not bounce the curtain.
