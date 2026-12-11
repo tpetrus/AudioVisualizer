@@ -93,6 +93,8 @@ app/
     landing/                     landing page, title banner (a pre-rendered image), visualization cards
     visualizers/<name>/          one folder per visualizer (page, scene hook, controls, config, pure maths, classes)
     visualizers/meshes/          shared mesh classes + GLSL shader strings
+    visualizers-lab/             DEV-only concept lab at /lab (production redirects to /): prototypes compared on
+                                  one audio source; see docs/plans/visualizer-lab/
   components/                    shared, feature-agnostic UI (ControlPanel, PerformanceStats, RhythmStats)
   hooks/                         shared hooks (useThreeScene, useLatestRef)
   test/                          shared test fakes and helpers (not shipped)
