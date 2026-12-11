@@ -72,10 +72,13 @@ export class ScopeSampler implements ScopeSamplerApi {
     private lastRows: Float32Array | undefined;
     private lastGrowMs = 0;
 
-    // The columns array (and its length) seen at the last setEnabled, which is when probe ids were resolved. A different
-    // array means the recorder re-registered its columns and the resolved indexes may be wrong until the next setEnabled.
+    // The recorder's columns when probe ids were last resolved (setEnabled): the array, and a copy of its names. The
+    // recorder builds a new array whenever a probe registers or unregisters. With different names the resolved column
+    // indexes may be wrong, so probe lanes show nothing until the next setEnabled. With the same names (a visualizer that
+    // unregistered and registered again, as StrictMode's double mount does) the indexes still hold and the new array is
+    // adopted, because the scope only calls setEnabled again when the names change.
     private resolvedColumns: readonly string[] | undefined;
-    private resolvedColumnCount = -1;
+    private resolvedNames: readonly string[] = [];
 
     private disposed = false;
 
@@ -128,7 +131,7 @@ export class ScopeSampler implements ScopeSamplerApi {
         }
         const view = this.deps.telemetry();
         this.resolvedColumns = view?.columns;
-        this.resolvedColumnCount = view ? view.columns.length : -1;
+        this.resolvedNames = view ? view.columns.slice() : [];
         this.updateLeases();
     }
 
@@ -294,8 +297,7 @@ export class ScopeSampler implements ScopeSamplerApi {
             this.lastRows = view.rows;
             this.lastGrowMs = nowMs;
         }
-        const columnsChanged =
-            view.columns !== this.resolvedColumns || view.columns.length !== this.resolvedColumnCount;
+        const columnsChanged = !this.columnsMatch(view.columns);
         if (!columnsChanged && view.rowCount > 0 && nowMs - this.lastGrowMs <= PROBE_STALE_MS) {
             this.ctx.probeRows = view.rows;
             this.ctx.probeRowStart = (view.rowCount - 1) * view.columns.length;
@@ -303,6 +305,25 @@ export class ScopeSampler implements ScopeSamplerApi {
             this.ctx.probeRows = EMPTY_ROWS;
             this.ctx.probeRowStart = -1;
         }
+    }
+
+    // True when `columns` has the names probe ids were resolved against; adopts a new array with the same names. Compares
+    // only when the array changed, which happens when a probe registers or unregisters, not per frame.
+    private columnsMatch(columns: readonly string[]): boolean {
+        const names = this.resolvedNames;
+        if (names.length !== columns.length) {
+            return false;
+        }
+        if (columns === this.resolvedColumns) {
+            return true;
+        }
+        for (let i = 0; i < names.length; i++) {
+            if (names[i] !== columns[i]) {
+                return false;
+            }
+        }
+        this.resolvedColumns = columns;
+        return true;
     }
 
     private writeEntry(entry: Entry, slot: number, layersValid: boolean, bassValid: boolean): void {

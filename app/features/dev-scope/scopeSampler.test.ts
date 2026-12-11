@@ -345,6 +345,30 @@ describe('ScopeSampler probe column race', () => {
         expect(newest(t.sampler.view('probe.v.x')!)).toBe(1);
     });
 
+    it('keeps reading when the recorder rebuilds its columns with the same names', () => {
+        // A visualizer that unregisters and registers its probe again (StrictMode's double mount) gives the recorder a
+        // new array with the same names; the scope does not call setEnabled again then, so the lane must keep reading.
+        const t = setup([probe0()]);
+        t.setView({ columns: ['x'], rows: new Float32Array([4]), rowCount: 1 });
+        t.sampler.setEnabled(['probe.v.x']);
+        t.sampler.tick();
+
+        t.setView({ columns: ['x'], rows: new Float32Array([6]), rowCount: 1 });
+        t.sampler.tick();
+        expect(newest(t.sampler.view('probe.v.x')!)).toBe(6);
+        t.sampler.tick();
+        expect(newest(t.sampler.view('probe.v.x')!)).toBe(6);
+    });
+
+    it('treats columns with the same length but other names as changed', () => {
+        const t = setup([probe0()]);
+        t.setView({ columns: ['x'], rows: new Float32Array([4]), rowCount: 1 });
+        t.sampler.setEnabled(['probe.v.x']);
+        t.setView({ columns: ['y'], rows: new Float32Array([5]), rowCount: 1 });
+        t.sampler.tick();
+        expect(Number.isNaN(newest(t.sampler.view('probe.v.x')!))).toBe(true);
+    });
+
     it('treats the same array grown in place as changed', () => {
         const t = setup([probe0()]);
         const columns = ['x'];
