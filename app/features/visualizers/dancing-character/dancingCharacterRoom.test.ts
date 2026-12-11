@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { BoilerRoom } from './dancingCharacterRoom';
+import { BoilerRoom, createConcreteTexture, mapWorldUvs } from './dancingCharacterRoom';
 import { computeFraming } from './dancingCharacterFraming';
 import { createTubeLayout, layoutTubes } from './dancingCharacterRoomPatterns';
 import type { ClubPalette } from './dancingCharacterPalette';
@@ -18,7 +18,10 @@ import {
     ROOM_IDLE_MIN,
     ROOM_MAX_LUMA_STEP,
     ROOM_MIN_ASPECT,
-    ROOM_TUBE_LAYER,
+    ROOM_TEXTURE_SIZE,
+    ROOM_TEXTURE_TILE,
+    ROOM_TRUSS_COUNT,
+    ROOM_TRUSS_PANELS,
     ROOM_TUBES_ENHANCED,
     ROOM_TUBES_STANDARD,
 } from './dancingCharacterConfig';
@@ -114,14 +117,14 @@ describe('BoilerRoom build', () => {
         expect(room.tubes).not.toBe(tubes);
     });
 
-    it('puts the tubes on the tube layer only, with their own unlit fog-free material', () => {
+    it('draws the tubes and halo on the default layer, with their own unlit fog-free material', () => {
         const { scene, room } = setup();
         room.setGlow('halo');
         const tubeMeshes = [room.tubes, ...meshes(scene).filter(isHalo)];
         expect(tubeMeshes).toHaveLength(2);
         for (const mesh of tubeMeshes) {
-            expect(mesh.layers.isEnabled(ROOM_TUBE_LAYER)).toBe(true);
-            expect(mesh.layers.isEnabled(0)).toBe(false);
+            // The camera only draws layer 0, so anywhere else they would be invisible.
+            expect(mesh.layers.isEnabled(0)).toBe(true);
         }
         expect(room.materials.tube.fog).toBe(false);
         expect(room.materials.halo?.fog).toBe(false);
@@ -144,6 +147,132 @@ describe('BoilerRoom build', () => {
 function isHalo(mesh: THREE.Mesh): boolean {
     return (mesh as THREE.InstancedMesh).isInstancedMesh && (mesh.material as THREE.Material).transparent;
 }
+
+describe('BoilerRoom warehouse', () => {
+    it('builds steel trusses, columns and pipes into the one props InstancedMesh, with a box geometry', () => {
+        const { scene } = setup();
+        const props = meshes(scene).find(
+            (mesh) =>
+                (mesh as THREE.InstancedMesh).isInstancedMesh && !isHalo(mesh) && mesh.geometry.type === 'BoxGeometry',
+        ) as THREE.InstancedMesh;
+        expect(props).toBeDefined();
+        // Per truss: two chords, the diagonals and two columns; two side girders; a few pipes on each wall.
+        const perTruss = 2 + ROOM_TRUSS_PANELS + 2;
+        expect(props.count).toBeGreaterThanOrEqual(ROOM_TRUSS_COUNT * perTruss);
+        expect(props.count).toBeLessThanOrEqual(ROOM_TRUSS_COUNT * perTruss + 20);
+        // Every member stays inside the room.
+        const m = new THREE.Matrix4();
+        const p = new THREE.Vector3();
+        for (let i = 0; i < props.count; i++) {
+            props.getMatrixAt(i, m);
+            p.setFromMatrixPosition(m);
+            expect(Math.abs(p.x)).toBeLessThan(ROOM_HALF_EXTENT);
+            expect(Math.abs(p.z)).toBeLessThan(ROOM_HALF_EXTENT);
+            expect(p.y).toBeGreaterThanOrEqual(0);
+            expect(p.y).toBeLessThanOrEqual(ROOM_HEIGHT);
+        }
+    });
+});
+
+describe('BoilerRoom concrete texture', () => {
+    it('makes one repeating sRGB mipmapped texture at construction and assigns it to the shell', () => {
+        const { room } = setup();
+        const map = room.materials.shell.map as THREE.DataTexture;
+        expect(map).toBeInstanceOf(THREE.DataTexture);
+        expect(map.image.width).toBe(ROOM_TEXTURE_SIZE);
+        expect(map.image.height).toBe(ROOM_TEXTURE_SIZE);
+        expect(map.wrapS).toBe(THREE.RepeatWrapping);
+        expect(map.wrapT).toBe(THREE.RepeatWrapping);
+        expect(map.colorSpace).toBe(THREE.SRGBColorSpace);
+        expect(map.generateMipmaps).toBe(true);
+        // A detail change rebuilds the tubes only, not the texture.
+        room.setDetail('enhanced');
+        room.update(0.3, 0.5, FRAME, 0.4, false, palette());
+        expect(room.materials.shell.map).toBe(map);
+    });
+
+    it('is mottled, deterministic for a seed, and different for another', () => {
+        const a = createConcreteTexture(64, 1);
+        const b = createConcreteTexture(64, 1);
+        const c = createConcreteTexture(64, 2);
+        const data = a.image.data as Uint8Array;
+        expect(Array.from(data)).toEqual(Array.from(b.image.data as Uint8Array));
+        expect(Array.from(data)).not.toEqual(Array.from(c.image.data as Uint8Array));
+        const grays = new Set<number>();
+        for (let i = 0; i < data.length; i += 4) grays.add(data[i]);
+        expect(grays.size).toBeGreaterThan(20);
+        // Light enough to read, dark enough to stay concrete.
+        const mean =
+            Array.from(data)
+                .filter((_, i) => i % 4 === 0)
+                .reduce((x, y) => x + y, 0) /
+            (data.length / 4);
+        expect(mean).toBeGreaterThan(110);
+        expect(mean).toBeLessThan(220);
+    });
+
+    it('maps world-scaled UVs: the floor and a wall of different sizes share one texel density', () => {
+        const { scene } = setup();
+        const shell = meshes(scene).find(
+            (mesh) => mesh.geometry.type === 'BoxGeometry' && !(mesh as THREE.InstancedMesh).isInstancedMesh,
+        )!;
+        const position = shell.geometry.getAttribute('position');
+        const normal = shell.geometry.getAttribute('normal');
+        const uv = shell.geometry.getAttribute('uv');
+        // The extent of the uv and of the world coordinates over the vertices of the face with this normal axis.
+        const extents = (axis: number): { uv: number[]; world: number[] } => {
+            const min = { u: Infinity, v: Infinity, a: Infinity, b: Infinity };
+            const max = { u: -Infinity, v: -Infinity, a: -Infinity, b: -Infinity };
+            const others = [0, 1, 2].filter((k) => k !== axis);
+            for (let i = 0; i < position.count; i++) {
+                if (Math.abs(normal.getComponent(i, axis)) < 0.5) continue;
+                const values = {
+                    u: uv.getX(i),
+                    v: uv.getY(i),
+                    a: position.getComponent(i, others[0]),
+                    b: position.getComponent(i, others[1]),
+                };
+                for (const key of ['u', 'v', 'a', 'b'] as const) {
+                    min[key] = Math.min(min[key], values[key]);
+                    max[key] = Math.max(max[key], values[key]);
+                }
+            }
+            return {
+                uv: [max.u - min.u, max.v - min.v].sort((x, y) => x - y),
+                world: [max.a - min.a, max.b - min.b].sort((x, y) => x - y),
+            };
+        };
+        // Floor (normal y, 26 x 26 m) and a side wall (normal x, 26 x 8.02 m): the wall is smaller, yet one meter is the
+        // same number of uv units on both.
+        for (const axis of [0, 1, 2]) {
+            const { uv: uvExtent, world } = extents(axis);
+            expect(uvExtent[0]).toBeCloseTo(world[0] / ROOM_TEXTURE_TILE, 5);
+            expect(uvExtent[1]).toBeCloseTo(world[1] / ROOM_TEXTURE_TILE, 5);
+        }
+        expect(extents(0).world[0]).not.toBeCloseTo(extents(1).world[0], 1);
+    });
+
+    it('maps an arbitrary box by meters on all three axes', () => {
+        const geometry = new THREE.BoxGeometry(12, 3, 6);
+        mapWorldUvs(geometry, 3);
+        const uv = geometry.getAttribute('uv');
+        let widest = 0;
+        for (let i = 0; i < uv.count; i++) widest = Math.max(widest, Math.abs(uv.getX(i)), Math.abs(uv.getY(i)));
+        // The longest side, 12 m, spans 12 / 3 = 4 tiles, so 2 either side of the center.
+        expect(widest).toBeCloseTo(2, 5);
+        geometry.dispose();
+    });
+
+    it('frees the texture on dispose, once', () => {
+        const { room } = setup();
+        const map = room.materials.shell.map as THREE.DataTexture;
+        const spy = vi.spyOn(map, 'dispose');
+        room.dispose();
+        expect(spy).toHaveBeenCalledTimes(1);
+        room.dispose();
+        expect(spy).toHaveBeenCalledTimes(1);
+    });
+});
 
 describe('BoilerRoom glow', () => {
     it('adds and removes a halo that shares the tubes colors and matrices, and frees it', () => {

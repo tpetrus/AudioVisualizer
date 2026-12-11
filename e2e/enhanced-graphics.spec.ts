@@ -71,7 +71,7 @@ test.describe('enhanced graphics', () => {
     test('standard mode requests no enhanced asset', async ({ page }) => {
         const requested: string[] = [];
         page.on('request', (request) => {
-            if (/ferndale|qwantani|concrete_floor|dancingCharacterEnhanced/.test(request.url())) {
+            if (/ferndale|concrete_floor|dancingCharacterEnhanced/.test(request.url())) {
                 requested.push(request.url());
             }
         });

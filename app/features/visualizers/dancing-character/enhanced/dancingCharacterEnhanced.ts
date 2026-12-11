@@ -4,7 +4,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { disposeScene } from '~/lib/three/disposeScene';
 import type { DancingCharacterClub } from '../dancingCharacterClub';
-import { CLUB_BACKGROUND, CLUB_FLOOR_HALF } from '../dancingCharacterConfig';
+import { CLUB_FLOOR_HALF } from '../dancingCharacterConfig';
 import { ENHANCED_ASSET_URLS } from './enhancedAssetUrls';
 import {
     ENHANCED_CATCHER_LIFT,
@@ -36,14 +36,6 @@ import {
     ENHANCED_SHADOW_MIN_NEAR,
     ENHANCED_SHADOW_NORMAL_BIAS,
     ENHANCED_SHADOW_RADIUS,
-    ENHANCED_SKY_DARKEN,
-    ENHANCED_SKY_HEIGHT_SEGMENTS,
-    ENHANCED_SKY_HORIZON_END,
-    ENHANCED_SKY_HORIZON_POWER,
-    ENHANCED_SKY_HORIZON_START,
-    ENHANCED_SKY_RADIUS,
-    ENHANCED_SKY_RENDER_ORDER,
-    ENHANCED_SKY_WIDTH_SEGMENTS,
     ENHANCED_TONE_MAPPING,
     ENHANCED_TONE_MAPPING_EXPOSURE,
 } from './dancingCharacterEnhancedConfig';
@@ -114,36 +106,6 @@ const GLASS_SHADER = {
         }`,
 };
 
-// The sky dome: an inverted sphere around the scene, drawn first. Until the sky texture arrives `skyMix` is 0 and the
-// dome is plain fog color. The sky fades into the fog color toward the horizon and below it, which hides the bright
-// glow band of the converted sky and makes the horizon match the club's fog (and background) color with no seam.
-const SKY_VERTEX_SHADER = /* glsl */ `
-    varying vec3 vDirection;
-    void main() {
-        // The dome is centered on the origin with no rotation, so its local position is the view direction.
-        vDirection = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-    }`;
-const SKY_FRAGMENT_SHADER = /* glsl */ `
-    uniform sampler2D skyMap;
-    uniform float skyMix;
-    uniform vec3 fogColor;
-    uniform float darken;
-    uniform float horizonStart;
-    uniform float horizonEnd;
-    uniform float horizonPower;
-    varying vec3 vDirection;
-
-    void main() {
-        vec3 direction = normalize( vDirection );
-        // The same equirectangular mapping three uses for its environment maps.
-        vec2 uv = vec2( atan( direction.z, direction.x ) * 0.15915494 + 0.5, asin( clamp( direction.y, -1.0, 1.0 ) ) * 0.31830989 + 0.5 );
-        vec3 sky = texture2D( skyMap, uv ).rgb * darken;
-        float visible = pow( smoothstep( horizonStart, horizonEnd, direction.y ), horizonPower ) * skyMix;
-        gl_FragColor = vec4( mix( fogColor, sky, visible ), 1.0 );
-        #include <colorspace_fragment>
-    }`;
-
 // Whether `error` is the result of aborting the loads (ours or the scene's teardown) rather than a real failure.
 function isAbort(error: unknown): boolean {
     return error instanceof Error && error.name === 'AbortError';
@@ -170,9 +132,7 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
     let catcher: THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowMaterial> | null = null;
     let reflector: Reflector | null = null;
     let floorGeometry: THREE.PlaneGeometry | null = null;
-    let dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> | null = null;
     // Textures loaded from the assets, freed in dispose().
-    let skyTexture: THREE.Texture | null = null;
     const frameTextures: THREE.Texture[] = [];
 
     // Scratch objects for the shadow fit; the fit runs once per character load, but nothing needs to be allocated.
@@ -237,37 +197,6 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
 
         placeFloorLayers();
         scene.add(catcher, reflector);
-    }
-
-    // ---- Sky ----
-
-    function createDome(): THREE.ShaderMaterial {
-        const material = new THREE.ShaderMaterial({
-            uniforms: {
-                skyMap: { value: null },
-                skyMix: { value: 0 },
-                fogColor: { value: new THREE.Color(CLUB_BACKGROUND) },
-                darken: { value: ENHANCED_SKY_DARKEN },
-                horizonStart: { value: ENHANCED_SKY_HORIZON_START },
-                horizonEnd: { value: ENHANCED_SKY_HORIZON_END },
-                horizonPower: { value: ENHANCED_SKY_HORIZON_POWER },
-            },
-            vertexShader: SKY_VERTEX_SHADER,
-            fragmentShader: SKY_FRAGMENT_SHADER,
-            side: THREE.BackSide,
-            depthWrite: false,
-            fog: false,
-            toneMapped: false,
-        });
-        dome = new THREE.Mesh(
-            new THREE.SphereGeometry(ENHANCED_SKY_RADIUS, ENHANCED_SKY_WIDTH_SEGMENTS, ENHANCED_SKY_HEIGHT_SEGMENTS),
-            material,
-        );
-        dome.renderOrder = ENHANCED_SKY_RENDER_ORDER;
-        // A dome around the camera is always in view.
-        dome.frustumCulled = false;
-        scene.add(dome);
-        return material;
     }
 
     // ---- Environment ----
@@ -336,13 +265,6 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
         roomTarget = null;
     }
 
-    async function loadSky(domeMaterial: THREE.ShaderMaterial): Promise<void> {
-        const texture = await loadImageTexture(ENHANCED_ASSET_URLS.skyTexture, THREE.SRGBColorSpace);
-        skyTexture = texture;
-        domeMaterial.uniforms.skyMap.value = texture;
-        domeMaterial.uniforms.skyMix.value = 1;
-    }
-
     async function loadFrameMap(
         url: string,
         colorSpace: THREE.ColorSpace,
@@ -358,12 +280,11 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
         materials.frame.needsUpdate = true;
     }
 
-    function startLoads(generator: THREE.PMREMGenerator, domeMaterial: THREE.ShaderMaterial): void {
+    function startLoads(generator: THREE.PMREMGenerator): void {
         const { frame } = ENHANCED_ASSET_URLS;
         const frameMaterial = materials.frame;
         const loads: Promise<void>[] = [
             loadEnvironmentMap(generator),
-            loadSky(domeMaterial),
             loadFrameMap(frame.map, THREE.SRGBColorSpace, (texture) => {
                 frameMaterial.map = texture;
             }),
@@ -445,11 +366,10 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
             if (disposed || applied) return;
             applied = true;
 
-            // Everything that can throw (the Reflector's render target, the dome, the PMREM generator and the room's
+            // Everything that can throw (the Reflector's render target, the PMREM generator and the room's
             // environment target) is created first, so a failure leaves the renderer, the key light and the club
             // materials as they were. Their own parts are freed by dispose().
             createFloorLayers();
-            const domeMaterial = createDome();
             const generator = new THREE.PMREMGenerator(renderer);
             pmrem = generator;
             createRoomEnvironment(generator);
@@ -466,14 +386,23 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
             keyLight.shadow.normalBias = ENHANCED_SHADOW_NORMAL_BIAS;
             keyLight.shadow.radius = ENHANCED_SHADOW_RADIUS;
 
-            // The self-lit materials keep their exact colors: tone mapping would desaturate the rainbow floor and the
-            // beams. The lit frame and the character are the ones that get tone mapped.
-            for (const material of [materials.tile, materials.seam, ...materials.cones]) {
+            // The boiler room swaps to its enhanced layout (more tubes) in place of the sky the look used to draw, and
+            // the tubes get their additive halo. The halo, not a bloom pass, is the glow: bloom's full-screen passes
+            // would push the draws per frame past the plan's bound (docs/plans/dancer-boiler-room/contracts.md, Q1).
+            club.room.setDetail('enhanced');
+            club.room.setGlow('halo');
+
+            // The self-lit materials keep their exact colors: tone mapping would desaturate the rainbow floor, the
+            // beams and the room's LED tubes (and their halo). The lit frame and the character are tone mapped.
+            const roomMaterials = club.room.materials;
+            const selfLit = [materials.tile, materials.seam, ...materials.cones, roomMaterials.tube];
+            if (roomMaterials.halo) selfLit.push(roomMaterials.halo);
+            for (const material of selfLit) {
                 material.toneMapped = false;
                 material.needsUpdate = true;
             }
 
-            startLoads(generator, domeMaterial);
+            startLoads(generator);
         },
 
         onModelChanged(model: THREE.Object3D, bounds: THREE.Box3): void {
@@ -503,6 +432,11 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
             if (disposed) return;
             disposed = true;
 
+            // The club outlives this look, so its room goes back to the standard layout without the halo. Like the
+            // tiles, seams and cones, the tube material keeps the toneMapped flag the look set.
+            club.room.setDetail('standard');
+            club.room.setGlow('none');
+
             if (catcher) {
                 scene.remove(catcher);
                 catcher.material.dispose();
@@ -512,13 +446,6 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
                 reflector.dispose(); // its render target and its material
             }
             floorGeometry?.dispose();
-            if (dome) {
-                scene.remove(dome);
-                dome.geometry.dispose();
-                dome.material.dispose();
-            }
-            skyTexture?.dispose();
-            closeBitmap(skyTexture);
 
             // The frame outlives this look, so it must not keep pointing at textures freed here.
             const frame = materials.frame;
