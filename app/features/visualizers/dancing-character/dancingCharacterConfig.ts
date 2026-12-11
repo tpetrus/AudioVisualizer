@@ -362,6 +362,24 @@ export const ROOM_SHELL_ROUGHNESS = 0.95;
 export const ROOM_TEXTURE_SIZE = 256;
 export const ROOM_TEXTURE_TILE = 6;
 export const ROOM_TEXTURE_SEED = 20261204;
+// The walls' procedural brick (dancingCharacterRoomSurfaces.ts), on the same meter mapping as the concrete: one tile of
+// ROOM_TEXTURE_TILE meters holds ROOM_BRICK_COLUMNS bricks across and ROOM_BRICK_ROWS courses up (big, 0.375 by 0.19 m
+// bricks, so they still read across the room), with mortar joints ROOM_BRICK_MORTAR pixels wide. A power-of-two size.
+export const ROOM_BRICK_SIZE = 512;
+export const ROOM_BRICK_COLUMNS = 16;
+export const ROOM_BRICK_ROWS = 32;
+export const ROOM_BRICK_MORTAR = 2;
+// The room falls into darkness away from the dancer, so it reads as a dark hall lit by the club rather than a lit
+// building: the walls, ceiling, ground and steel keep all their light only within ROOM_DARKNESS_NEAR meters of the
+// dancer's feet, a tight pool on the dancer, and fade to ROOM_DARKNESS_FLOOR of it by ROOM_DARKNESS_FAR, just past the LED
+// floor's frame (CLUB_FLOOR_HALF 3 m), so the ground around the floor is already dark. Heights count
+// ROOM_DARKNESS_HEIGHT_WEIGHT times, so the ceiling sinks into the dark. The tubes are self-lit and stay bright.
+export const ROOM_DARKNESS_NEAR = 1;
+export const ROOM_DARKNESS_FAR = 5;
+export const ROOM_DARKNESS_FLOOR = 0.12;
+export const ROOM_DARKNESS_HEIGHT_WEIGHT = 1.5;
+// The walls keep a little more of their light than the ground and ceiling, just enough for the brick to show in the dark.
+export const ROOM_DARKNESS_WALL_FLOOR = 0.4;
 // Steel: dark, rough metal with a touch of emissive for the same reason as the shell.
 export const ROOM_PROPS_COLOR = '#2a2c32';
 export const ROOM_PROPS_EMISSIVE = '#08090c';
