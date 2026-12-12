@@ -297,10 +297,13 @@ void main() {
 
         ${ENHANCED_SHADING_MARKER}
 
-        // Rib crystal glows faintly; the scene-wide strobe is driven by flash only. Only the ribs take either.
+        // Rib crystal glows faintly; the scene-wide strobe is driven by flash only. Only the ribs take either. The ribs
+        // are whole surfaces now, covering about half the frame where the old ring bumps covered a sixth, so the strobe
+        // is a third of what it was: a flash adds about the same light to the screen as before, and a large area never
+        // flashes to white (the flash-safety point of the cap).
         col += tint * 0.6 * ribMask * 0.4 * uGlow;
-        col += vec3(0.7, 0.85, 1.0) * ribMask * uStrobe * uGlow * 1.4;
-        col *= 1.0 + 0.35 * uStrobe;
+        col += vec3(0.7, 0.85, 1.0) * ribMask * uStrobe * uGlow * 0.45;
+        col *= 1.0 + 0.15 * uStrobe;
 
         // Glowing mortar joints between the blocks of the walls, strength from the snare.
         float fissure = joint * uFissure;
