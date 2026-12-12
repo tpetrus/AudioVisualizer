@@ -101,3 +101,24 @@ export const AURORA_SECTION_DIP = 0.7;
 // thresholds, the enhanced one after the enhanced grade's contrast and saturation lift (see the spec).
 export const AURORA_CAP_STANDARD = 0.3;
 export const AURORA_CAP_ENHANCED = 0.38;
+
+// Section phase (plan bass-ink-set-energy, C4). The rhythm tracker's section phase (0 warm-up, 1 build-up, 2 peak,
+// 3 cool-down) steers the aurora's overall level and drift speed, so a set's arc shows even when the mid and high bands
+// say little (a bass-cut build is quiet in the mids yet is rising). Each phase has a target level, 0..1.
+// Warm-up and cool-down sit low because the room is not at full energy yet or is emptying; build-up is the middle, and
+// a peak is the full level.
+export const AURORA_PHASE_TARGETS: readonly [number, number, number, number] = [0.15, 0.55, 1, 0.2];
+// The phase blend is a one-pole of this many seconds on both the target and the weight: about 3.6 s to 95% and 5.5 s
+// to 99%, so a phase change reads as a swell (not a jump) and is done well inside the 6 s the plan allows.
+export const AURORA_PHASE_SECONDS = 1.2;
+// How much the phase target outweighs the band-driven level while a phase is known. Below 1 so the music's own
+// mids and highs still show through.
+export const AURORA_PHASE_WEIGHT = 0.7;
+// The drift-speed multiplier at phase target 0 and at 1: slow in a warm-up or cool-down, fastest at a peak.
+export const AURORA_PHASE_SPEED_SLOW = 0.6;
+export const AURORA_PHASE_SPEED_FAST = 1.5;
+// Off the peak (warm-up, build-up and cool-down) the drift runs at this share of the speed above, so the aurora crawls
+// while the set is not at its peak and the speed-up into a drop is a real release (user request: half as fast off peak).
+// The share rises to 1 between the build-up target and the peak target, so it glides with the phase and a peak is
+// unchanged; it acts only as far as a phase is known (the phase weight), so with no phase nothing changes.
+export const AURORA_OFF_PEAK_SPEED = 0.5;
