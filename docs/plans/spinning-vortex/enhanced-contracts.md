@@ -53,7 +53,8 @@ Already landed by the orchestrator (do not redo):
   target's height the way three r186's `WebGLPrograms` computes them. The env map is sampled with
   `#include <cube_uv_reflection_fragment>` and `textureCubeUV`.
 - Uniforms: `uStoneAlbedo`, `uStoneNormalRough`, `uIceDetail`, `envMap`, `uEnvIntensity`, `uSpecular`, `uTexScale`
-  (= 1 / TEXTURE_PERIOD) and `uEnhance`. `uExposure` lives on the look's output material, where the tone map runs.
+  (= 1 / TEXTURE_PERIOD), `uEnhance` and `uPixelFootprint` (= 2 * uTan.y / march target height, the ray spread
+  per pixel per unit of distance, which the look updates when the march size changes). `uExposure` lives on the look's output material, where the tone map runs.
 - Sampling uses `textureLod` with a LOD from the hit distance `t` and the pixel footprint (no implicit derivatives in
   the hit branch). Triplanar coordinates use the twisted `p`, with `uRibTravel` added along z. Normal detail uses the
   whiteout blend in the twisted frame and is rotated back to the world for lighting.
