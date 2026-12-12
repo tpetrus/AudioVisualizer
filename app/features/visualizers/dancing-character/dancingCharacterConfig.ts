@@ -9,10 +9,10 @@ import { GATE_BASS_BUMP, type BassBumpOptions } from '~/features/audio/hub/bassB
 // `npm run probe:gate-inputs`). The dancer keeps its own name for the options so it can be retuned apart from the cubes.
 export const DANCER_BUMP: Readonly<BassBumpOptions> = GATE_BASS_BUMP;
 
-// ---- The dances (assets/MakeHumanDances.glb) ----
+// ---- The dances (each character's dances.glb) ----
 
-// The dances are motion-capture clips retargeted to the MakeHuman rig (assets/MakeHumanDancer.glb), which ships without
-// animation. Every clip is a whole number of 4/4 bars (DanceDefinition below), and they all play on one shared clock.
+// The dances are motion-capture clips retargeted to each character's rig (MakeHuman bone names, contract C-BONES); the
+// models ship without animation. Every clip is a whole number of 4/4 bars (DanceDefinition below), and they all play on one shared clock.
 // Beats in one bar of 4/4: the shortest clip and the grid every switch happens on.
 export const DANCE_CLIP_BEATS = 4;
 // Tempo at which a clip plays at timeScale 1. 120 BPM sits in the middle of the range that popular music uses, so the
@@ -57,7 +57,7 @@ export interface DanceDefinition {
     label: string;
     beats: 4 | 8;
 }
-// The dances in assets/MakeHumanDances.glb, named as the clips are. The order is the Auto rotation order, and the first
+// The dances in every character's dances.glb, named as the clips are. The order is the Auto rotation order, and the first
 // loaded one is the fallback when a chosen dance did not load.
 export const DANCES = [
     { id: 'lambada', label: 'Lambada', beats: 8 },
@@ -153,9 +153,9 @@ export const FRAMING_MARGIN = 1.15;
 // ripple are visible.
 export const CAMERA_ELEVATION = 0.12;
 // The space the dancer takes up (width, height, depth in meters) at scale 1, measured from the dance's skinned poses
-// over every dance (dancingCharacterScene.test.ts pins it to the real model); used to place the camera
+// over every dance of the default character (dancingCharacterScene.test.ts pins it to the real model); used to place the camera
 // before the model has loaded.
-export const NOMINAL_CHARACTER_SIZE = { width: 1.03, height: 1.78, depth: 1.01 } as const;
+export const NOMINAL_CHARACTER_SIZE = { width: 1.38, height: 1.73, depth: 1.18 } as const;
 
 // ---- Bass reaction ----
 
@@ -266,7 +266,7 @@ export const CLUB_SPILL_COLORS = ['#ff3da0', '#31d7ff'] as const;
 // docs/plans/dancer-boiler-room/contracts.md. Distances are in meters from the floor's center and the dancer's feet.
 // Half the room's width and depth: beyond the farthest the auto orbit goes (zoom at its minimum on a view as narrow as
 // ROOM_MIN_ASPECT), so the camera is always inside the room.
-export const ROOM_HALF_EXTENT = 13;
+export const ROOM_HALF_EXTENT = 14;
 // The ceiling's height above the dancer's feet: above the spotlights' sources (CLUB_CONE_SOURCE_HEIGHT).
 export const ROOM_HEIGHT = 8;
 // The narrowest view (width / height) the room is sized for: a phone held upright.

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { stubGltfImageElement } from './loadDancerGlb.testing';
+import { CHARACTER_REGISTRY } from './characterRegistry';
 import {
-    BODY_MATERIAL_NAMES,
     DANCE_CLIP_BEATS,
     DANCE_CLOCK_SECONDS,
     DANCE_REQUIRED_BONES,
@@ -12,18 +13,17 @@ import {
     NATIVE_BPM,
 } from './dancingCharacterConfig';
 
-// Parses the vendored GLB with GLTFLoader (the garment textures are decoded by a stand-in image element), so the config
-// constants that describe the asset are checked against the real file.
+// Parses every registered character's model with GLTFLoader (the textures are decoded by a stand-in image element), so
+// what the app reads from a model is checked against the real files.
 
-const BONE_COUNT = 163;
 // One bar of clip time in seconds (2 s), derived from the config constants.
 const DANCE_CLIP_DURATION = (DANCE_CLIP_BEATS * 60) / NATIVE_BPM;
 
-async function loadModel() {
-    // GLTFLoader decodes the garment textures through an <img> element, which the node environment lacks. This
-    // stand-in answers "loaded", so the loader builds its Texture objects (setup.ts unstubs it after each test).
+async function loadModel(url: string) {
+    // GLTFLoader decodes textures through an <img> element, which the node environment lacks. This stand-in answers
+    // "loaded", so the loader builds its Texture objects (setup.ts unstubs it after each test).
     stubGltfImageElement();
-    const file = readFileSync(new URL('./assets/MakeHumanDancer.glb', import.meta.url));
+    const file = readFileSync(join(process.cwd(), url));
     const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
     const gltf = await new GLTFLoader().parseAsync(bytes, '');
     const skinned: THREE.SkinnedMesh[] = [];
@@ -36,17 +36,16 @@ async function loadModel() {
     return { gltf, skinned, materials };
 }
 
-describe('vendored MakeHumanDancer.glb', () => {
-    it('has five skinned meshes sharing one 163-bone skeleton and no animation', async () => {
-        const { gltf, skinned } = await loadModel();
+describe.each(CHARACTER_REGISTRY.map((entry) => [entry.id, entry] as const))('model of %s', (_, entry) => {
+    it('has skinned meshes sharing one skeleton and no animation', async () => {
+        const { gltf, skinned } = await loadModel(entry.urls.model);
         expect(gltf.animations).toHaveLength(0);
-        expect(skinned).toHaveLength(5);
+        expect(skinned.length).toBeGreaterThan(0);
         for (const mesh of skinned) expect(mesh.skeleton.bones).toEqual(skinned[0].skeleton.bones);
-        expect(skinned[0].skeleton.bones).toHaveLength(BONE_COUNT);
     });
 
     it('names the bones the dance drives the way GLTFLoader sanitizes them (no dots)', async () => {
-        const { skinned } = await loadModel();
+        const { skinned } = await loadModel(entry.urls.model);
         const names = new Set(skinned[0].skeleton.bones.map((bone) => bone.name));
         for (const name of DANCE_REQUIRED_BONES) expect(names.has(name), name).toBe(true);
         expect(names.has('upperarm01.L')).toBe(false);
@@ -54,12 +53,13 @@ describe('vendored MakeHumanDancer.glb', () => {
         expect(names.has('root')).toBe(true);
     });
 
-    it('has a Skin material, which is what the body tint targets, and one more per garment', async () => {
-        const { materials } = await loadModel();
-        expect(materials).toEqual(new Set(['Skin', 'Outfit', 'Shoes', 'Hair', 'Eyes']));
-        for (const name of BODY_MATERIAL_NAMES) expect(materials.has(name)).toBe(true);
+    it('has every material the body tint targets', async () => {
+        const { materials } = await loadModel(entry.urls.model);
+        for (const name of entry.bodyMaterialNames) expect(materials.has(name), name).toBe(true);
     });
+});
 
+describe('dance timing constants', () => {
     it('has a native tempo and bar length that agree: four beats at 120 BPM take two seconds', () => {
         expect(DANCE_CLIP_DURATION).toBe(2);
         expect(NATIVE_BPM).toBe(120);

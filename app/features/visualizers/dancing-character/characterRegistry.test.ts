@@ -9,9 +9,9 @@ import {
 import { BODY_MATERIAL_NAMES } from './dancingCharacterConfig';
 
 describe('CHARACTER_REGISTRY', () => {
-    it('lists MakeHuman first and it is the default', () => {
-        expect(CHARACTER_REGISTRY[0].id).toBe('makehuman');
-        expect(DEFAULT_CHARACTER_ID).toBe('makehuman');
+    it('lists the Cowboy first and it is the default', () => {
+        expect(CHARACTER_REGISTRY[0].id).toBe('cowboy');
+        expect(DEFAULT_CHARACTER_ID).toBe('cowboy');
         expect(findCharacter(DEFAULT_CHARACTER_ID)).toBe(CHARACTER_REGISTRY[0]);
     });
 
@@ -30,10 +30,15 @@ describe('CHARACTER_REGISTRY', () => {
         }
     });
 
-    it('describes MakeHuman as CC0 and tints the default body material', () => {
-        const makehuman = CHARACTER_REGISTRY[0];
-        expect(makehuman).toMatchObject({ license: 'CC0', author: '' });
-        expect(makehuman.bodyMaterialNames).toEqual(BODY_MATERIAL_NAMES);
+    it('credits the default Cowboy under CC BY and leaves his single texture untinted', () => {
+        const cowboy = CHARACTER_REGISTRY[0];
+        expect(cowboy).toMatchObject({ kind: 'sourced', license: 'CC-BY', licenseVersion: '4.0' });
+        expect(cowboy.author).not.toBe('');
+        expect(cowboy.bodyMaterialNames).toEqual([]);
+    });
+
+    it('tints the Detective through his Skin material', () => {
+        expect(findCharacter('detective')?.bodyMaterialNames).toEqual(BODY_MATERIAL_NAMES);
     });
 
     it('finds an entry in an injected list, or nothing', () => {
