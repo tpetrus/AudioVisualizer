@@ -61,6 +61,7 @@ describe('advancePhases', () => {
         const frames = 4 * 3600 * 60;
         advancePhases(state, 0, beat, 1, out);
         let worst = 0;
+        let firstOutOfRange = -1;
         for (let i = 0; i < frames; i++) {
             // A jittery frame time, a tempo change every ~30 s and a speed change every ~45 s.
             const dt = (1 / 60) * (0.5 + random() * 1.0);
@@ -73,15 +74,18 @@ describe('advancePhases', () => {
             time += dt * speed;
             advancePhases(state, dt, beat, speed, out);
 
-            expect(out.ribTravel).toBeGreaterThanOrEqual(0);
-            expect(out.ribTravel).toBeLessThan(RIB_SPACING);
-            expect(out.beamPhase).toBeGreaterThanOrEqual(0);
-            expect(out.beamPhase).toBeLessThan(TWO_PI);
-            expect(out.timePhase).toBeGreaterThanOrEqual(0);
-            expect(out.timePhase).toBeLessThan(TWO_PI);
-            expect(Number.isInteger(out.glintTick)).toBe(true);
-            expect(out.glintTick).toBeGreaterThanOrEqual(0);
-            expect(out.glintTick).toBeLessThan(GLINT_TICKS);
+            // One boolean per frame rather than nine expect() calls: 864000 frames of expects take over a minute.
+            const inRange =
+                out.ribTravel >= 0 &&
+                out.ribTravel < RIB_SPACING &&
+                out.beamPhase >= 0 &&
+                out.beamPhase < TWO_PI &&
+                out.timePhase >= 0 &&
+                out.timePhase < TWO_PI &&
+                Number.isInteger(out.glintTick) &&
+                out.glintTick >= 0 &&
+                out.glintTick < GLINT_TICKS;
+            if (!inRange && firstOutOfRange < 0) firstOutOfRange = i;
 
             if (i % 600 === 0 || i === frames - 1) {
                 worst = Math.max(
@@ -100,6 +104,7 @@ describe('advancePhases', () => {
             }
         }
         // The reference accumulates its own rounding over 864000 frames; both stay far below a visible step.
+        expect(firstOutOfRange).toBe(-1);
         expect(worst).toBeLessThan(1e-6);
     });
 
