@@ -10,7 +10,7 @@ Regenerate them from the repository root with `npm run textures:vortex`, which r
 npx esbuild scripts/spinning-vortex-textures/generate.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/spinning-vortex-textures.mjs && node node_modules/.cache/spinning-vortex-textures.mjs [--out <dir>]
 ```
 
-- `stone-albedo.webp`: RGB, sRGB. Cold weathered stone.
+- `stone-albedo.webp`: RGB, sRGB. Dark cut slate.
 - `stone-normal-rough.webp`: RGBA, linear. RGB is the OpenGL tangent-space normal, A is roughness.
 - `ice-detail.webp`: RGB, linear. R is a frost mask, G ice crack detail, B a height for the stone to ice blend.
 

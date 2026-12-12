@@ -1,6 +1,6 @@
 // Generates the three seamlessly tileable stone and ice textures of the spinning vortex's enhanced look, procedurally
 // and deterministically (seeded noise, no downloads), so the committed images can always be rebuilt byte for byte.
-//   stone-albedo.webp        RGB, sRGB: cold weathered stone with mottling, pits and dark cracks.
+//   stone-albedo.webp        RGB, sRGB: dark cut slate with fine grain, faint strata and speckle.
 //   stone-normal-rough.webp  RGBA, linear: OpenGL tangent-space normal from the same height field, roughness in alpha.
 //   ice-detail.webp          RGB, linear: R frost mask, G fine ice cracks, B height for the stone to ice blend.
 // Usage (also in app/features/visualizers/spinning-vortex/enhanced/assets/CREDITS.md):
@@ -14,8 +14,9 @@ import { PeriodicFbm, PeriodicVoronoi, createRandom, type VoronoiSample } from '
 
 const SIZE = 512;
 const DEFAULT_OUT = 'app/features/visualizers/spinning-vortex/enhanced/assets';
-// Linear stone tint, the scene palette (0.30, 0.38, 0.50) scaled so the albedo stays mid-gray after the headlamp.
-const STONE_TINT = [0.3, 0.38, 0.5] as const;
+// Dark slate: a base linear level of 0.14 and a neutral, very slightly cool tint (the walls get their color from light).
+const STONE_LEVEL = 0.14;
+const STONE_TINT = [0.97, 1, 1.04] as const;
 
 const USAGE = `Usage: node spinning-vortex-textures.mjs [--out <dir>]
 Writes stone-albedo.webp, stone-normal-rough.webp and ice-detail.webp (512x512, tileable) into <dir>
@@ -41,39 +42,49 @@ function toByte(value: number): number {
 
 interface Fields {
     height: Float32Array;
-    cracks: Float32Array;
     grain: Float32Array;
-    roughness: Float32Array;
-    mottle: Float32Array;
+    ridge: Float32Array;
+    speckle: Float32Array;
     frost: Float32Array;
     iceCracks: Float32Array;
     iceHeight: Float32Array;
 }
 
+// Horizontal strata per tile. An integer, so the sine of the warped v coordinate still tiles.
+const STRATA_COUNT = 14;
+
+// The ice fields below share one seeded stream with the noises that used to shape the stone. Those noises are still
+// built, in the same order, only so the stream (and with it ice-detail.webp) stays byte for byte what it was.
+function reserve(...unused: unknown[]): void {
+    void unused;
+}
+
 function buildFields(): Fields {
     const random = createRandom(0x5107e);
-    const broad = new PeriodicFbm(3, 5, random);
-    const fine = new PeriodicFbm(16, 3, random);
-    const pitNoise = new PeriodicFbm(24, 2, random);
-    const mottleNoise = new PeriodicFbm(5, 4, random);
-    const roughNoise = new PeriodicFbm(4, 4, random);
+    reserve(new PeriodicFbm(3, 5, random), new PeriodicFbm(16, 3, random), new PeriodicFbm(24, 2, random));
+    reserve(new PeriodicFbm(5, 4, random), new PeriodicFbm(4, 4, random));
     const frostNoise = new PeriodicFbm(4, 5, random);
     const crystalNoise = new PeriodicFbm(32, 2, random);
     const iceHeightNoise = new PeriodicFbm(6, 5, random);
-    const grainNoise = new PeriodicFbm(64, 3, random);
-    const warpX = new PeriodicFbm(3, 3, random);
-    const warpY = new PeriodicFbm(3, 3, random);
-    const crackMask = new PeriodicFbm(4, 3, random);
-    const stoneCracks = new PeriodicVoronoi(5, random);
+    reserve(new PeriodicFbm(64, 3, random), new PeriodicFbm(3, 3, random), new PeriodicFbm(3, 3, random));
+    reserve(new PeriodicFbm(4, 3, random), new PeriodicVoronoi(5, random));
     const iceCrackCells = new PeriodicVoronoi(11, random);
+
+    // The slate has its own stream, so retuning it never moves the ice.
+    const slate = createRandom(0x51a7e);
+    const grainFine = new PeriodicFbm(64, 2, slate);
+    const grainCoarse = new PeriodicFbm(32, 2, slate);
+    const strataWarp = new PeriodicFbm(6, 3, slate);
+    const strataFade = new PeriodicFbm(5, 2, slate);
+    const speckleNoise = new PeriodicFbm(128, 1, slate);
+
     const sample: VoronoiSample = { f1: 0, f2: 0 };
     const count = SIZE * SIZE;
     const fields: Fields = {
         height: new Float32Array(count),
-        cracks: new Float32Array(count),
         grain: new Float32Array(count),
-        roughness: new Float32Array(count),
-        mottle: new Float32Array(count),
+        ridge: new Float32Array(count),
+        speckle: new Float32Array(count),
         frost: new Float32Array(count),
         iceCracks: new Float32Array(count),
         iceHeight: new Float32Array(count),
@@ -83,20 +94,23 @@ function buildFields(): Fields {
             const u = x / SIZE;
             const v = y / SIZE;
             const i = y * SIZE + x;
-            // The crack lattice is domain-warped so the lines wander, and a low-frequency mask hides stretches of them, so
-            // the stone reads as fractured bedrock rather than paving. The warp is periodic, so the tiling survives.
-            stoneCracks.sample(u + 0.06 * (warpX.sample(u, v) - 0.5), v + 0.06 * (warpY.sample(u, v) - 0.5), sample);
-            const edge = (sample.f2 - sample.f1) * 5;
-            const visible = smoothstep(0.42, 0.6, crackMask.sample(u, v));
-            const crack = (1 - smoothstep(0.015, 0.06, edge)) * visible;
-            const pit = smoothstep(0.66, 0.74, pitNoise.sample(u, v));
-            const grain = grainNoise.sample(u, v) - 0.5;
-            const base = broad.sample(u, v) * 0.55 + fine.sample(u, v) * 0.45;
-            fields.cracks[i] = crack;
-            fields.height[i] = base + grain * 0.18 - crack * 0.3 - pit * 0.14;
+            // Crisp grain: two bands of fine value noise, centered on zero.
+            const grain = (grainFine.sample(u, v) - 0.5) * 0.7 + (grainCoarse.sample(u, v) - 0.5) * 0.3;
+            // Cleavage planes: a sine of a slightly noise-warped v, so the planes stay straight but not ruler perfect, and
+            // a low-frequency fade makes some planes stronger than others. Only v is warped, so no line wanders sideways.
+            const warpedV = v + 0.012 * (strataWarp.sample(u, v) - 0.5);
+            const wave = Math.sin(2 * Math.PI * STRATA_COUNT * warpedV);
+            const strength = 0.55 + 0.45 * smoothstep(0.35, 0.65, strataFade.sample(u, v));
+            // A flat top with a sharp falling edge reads as a stepped plane rather than a soft ripple.
+            const ridge = smoothstep(-0.2, 0.9, wave) * strength;
+            // Sparse pinpoints, mostly bright mica glints with a few dark pits.
+            const speck = speckleNoise.sample(u, v);
+            const glint = smoothstep(0.74, 0.8, speck);
+            const pit = smoothstep(0.26, 0.2, speck);
             fields.grain[i] = grain;
-            fields.mottle[i] = mottleNoise.sample(u, v);
-            fields.roughness[i] = roughNoise.sample(u, v);
+            fields.ridge[i] = ridge;
+            fields.speckle[i] = glint - pit * 0.7;
+            fields.height[i] = grain * 0.055 + ridge * 0.1 - pit * 0.05;
 
             iceCrackCells.sample(u, v, sample);
             const iceEdge = (sample.f2 - sample.f1) * 11;
@@ -117,14 +131,12 @@ function wrap(value: number): number {
 function albedoImage(fields: Fields): Buffer {
     const out = Buffer.alloc(SIZE * SIZE * 3);
     for (let i = 0; i < SIZE * SIZE; i++) {
-        // Gentle brightness and hue drift, then darker cracks; kept low contrast because the headlamp multiplies it.
-        const shade = 0.8 + 0.34 * fields.height[i] + 0.3 * (fields.mottle[i] - 0.5) + 0.35 * fields.grain[i];
-        const crackDark = 1 - 0.4 * fields.cracks[i];
-        const warm = 0.04 * (fields.mottle[i] - 0.5);
-        const k = shade * crackDark;
-        out[i * 3] = toByte(linearToSrgb(STONE_TINT[0] * k * (1 + warm)));
-        out[i * 3 + 1] = toByte(linearToSrgb(STONE_TINT[1] * k));
-        out[i * 3 + 2] = toByte(linearToSrgb(STONE_TINT[2] * k * (1 - warm)));
+        // Dark slate, about 0.08 to 0.25 linear: grain and strata modulate the base, glints lift single pixels.
+        const k = 1 + 0.55 * fields.grain[i] + 0.16 * (fields.ridge[i] - 0.4) + 0.9 * fields.speckle[i];
+        const level = clamp01(STONE_LEVEL * k);
+        out[i * 3] = toByte(linearToSrgb(level * STONE_TINT[0]));
+        out[i * 3 + 1] = toByte(linearToSrgb(level * STONE_TINT[1]));
+        out[i * 3 + 2] = toByte(linearToSrgb(level * STONE_TINT[2]));
     }
     return out;
 }
@@ -152,9 +164,9 @@ function normalRoughImage(fields: Fields): Buffer {
             out[i * 4] = toByte(nx * 0.5 + 0.5);
             out[i * 4 + 1] = toByte(ny * 0.5 + 0.5);
             out[i * 4 + 2] = toByte(nz * 0.5 + 0.5);
-            // Smooth patches (low noise) are glossier; cracks and pits are rougher.
-            const rough = 0.55 + 0.4 * smoothstep(0.3, 0.7, fields.roughness[i]) + 0.1 * fields.cracks[i];
-            out[i * 4 + 3] = toByte(Math.min(0.95, Math.max(0.55, rough)));
+            // Mostly matte, a little glossier on the strata ridges where the cleaved face is polished.
+            const rough = 0.8 - 0.22 * fields.ridge[i] + 0.04 * fields.grain[i];
+            out[i * 4 + 3] = toByte(Math.min(0.85, Math.max(0.5, rough)));
             minRoughnessAlpha = Math.min(minRoughnessAlpha, out[i * 4 + 3]);
         }
     }
@@ -209,13 +221,13 @@ async function main(): Promise<void> {
     const files: [string, Buffer][] = [
         [
             'stone-albedo.webp',
-            await sharp(albedoImage(fields), raw(3)).webp({ quality: 88, smartSubsample: false, effort: 6 }).toBuffer(),
+            await sharp(albedoImage(fields), raw(3)).webp({ quality: 50, smartSubsample: false, effort: 6 }).toBuffer(),
         ],
         [
             // Near-lossless keeps the alpha (roughness) exact and the normal vectors within a few levels, which lossy WebP would smear.
             'stone-normal-rough.webp',
             await sharp(normalRoughImage(fields), raw(4))
-                .webp({ lossless: true, nearLossless: true, quality: 30, effort: 6 })
+                .webp({ lossless: true, nearLossless: true, quality: 5, effort: 6 })
                 .toBuffer(),
         ],
         [
