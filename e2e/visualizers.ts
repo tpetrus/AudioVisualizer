@@ -6,13 +6,18 @@ export interface VisualizerUnderTest {
     // The landing-page card; its thumbnail's alt text is the link's accessible name.
     name: string;
     path: string;
+    // False when the page has no camera lock or reset view (VISUALIZATIONS' cameraControls), so specs skip those checks.
+    cameraControls: boolean;
 }
 
 // Straight from the landing page's own list, so a new visualizer is covered by every spec without editing the specs.
-export const VISUALIZERS_UNDER_TEST: readonly VisualizerUnderTest[] = VISUALIZATIONS.map(({ title, to }) => ({
-    name: title,
-    path: to,
-}));
+export const VISUALIZERS_UNDER_TEST: readonly VisualizerUnderTest[] = VISUALIZATIONS.map(
+    ({ title, to, cameraControls }) => ({
+        name: title,
+        path: to,
+        cameraControls: cameraControls !== false,
+    }),
+);
 
 // Client-side navigation from the landing page, the way a user opens a visualizer.
 export async function openVisualizer(page: Page, visualizer: VisualizerUnderTest): Promise<void> {

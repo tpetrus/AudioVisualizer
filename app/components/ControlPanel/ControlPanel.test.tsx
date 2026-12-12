@@ -275,6 +275,21 @@ describe('ControlPanel', () => {
         expect(onResetView).toHaveBeenCalledTimes(1);
     });
 
+    it('shows no camera lock or Reset view when the page passes no camera handlers', () => {
+        renderWithProviders(
+            <ControlPanel
+                definitions={definitions}
+                values={{}}
+                onChange={() => {}}
+                onResetAll={() => {}}
+                viewChanged
+            />,
+        );
+        expect(screen.queryByRole('button', { name: /^Camera (locked|unlocked)/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Reset view' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /settings/i })).toBeInTheDocument();
+    });
+
     it('toggles the performance and rhythm overlays', async () => {
         const { user } = await openPanel();
         expect(screen.queryByText('Rendering')).not.toBeInTheDocument();

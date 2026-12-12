@@ -27,10 +27,12 @@ interface ControlPanelProps {
     values: Readonly<Record<string, ControlValue>>;
     onChange: (key: string, value: ControlValue) => void;
     onResetAll: () => void;
-    cameraLocked: boolean;
-    onCameraLockedChange: (locked: boolean) => void;
-    viewChanged: boolean;
-    onResetView: () => void;
+    // The camera lock and reset-view buttons exist only when the page passes onCameraLockedChange and onResetView. A
+    // scene whose view cannot be moved (spinning-vortex flies a fixed path) leaves all four out.
+    cameraLocked?: boolean;
+    onCameraLockedChange?: (locked: boolean) => void;
+    viewChanged?: boolean;
+    onResetView?: () => void;
     fullscreenActive?: boolean;
     // The fullscreen button only exists when the page passes this.
     onToggleFullscreen?: () => void;
@@ -43,9 +45,9 @@ export function ControlPanel({
     values,
     onChange,
     onResetAll,
-    cameraLocked,
+    cameraLocked = true,
     onCameraLockedChange,
-    viewChanged,
+    viewChanged = false,
     onResetView,
     fullscreenActive = false,
     onToggleFullscreen,
@@ -164,20 +166,24 @@ export function ControlPanel({
                 hidden={fullscreenActive}
             >
                 <div className={styles.bar}>
-                    <IconButton
-                        className={styles.iconButton}
-                        onClick={() => onCameraLockedChange(!cameraLocked)}
-                        aria-pressed={cameraLocked}
-                        aria-label={cameraLocked ? 'Camera locked. Click to unlock' : 'Camera unlocked. Click to lock'}
-                        title={
-                            cameraLocked
-                                ? 'View locked: the picture cannot be dragged, rotated or zoomed. Click to unlock it.'
-                                : 'View unlocked: drag to rotate, right-drag to pan, scroll to zoom. Click to lock the view in place.'
-                        }
-                    >
-                        {cameraLocked ? '🔒' : '🔓'}
-                    </IconButton>
-                    {viewChanged && (
+                    {onCameraLockedChange && (
+                        <IconButton
+                            className={styles.iconButton}
+                            onClick={() => onCameraLockedChange(!cameraLocked)}
+                            aria-pressed={cameraLocked}
+                            aria-label={
+                                cameraLocked ? 'Camera locked. Click to unlock' : 'Camera unlocked. Click to lock'
+                            }
+                            title={
+                                cameraLocked
+                                    ? 'View locked: the picture cannot be dragged, rotated or zoomed. Click to unlock it.'
+                                    : 'View unlocked: drag to rotate, right-drag to pan, scroll to zoom. Click to lock the view in place.'
+                            }
+                        >
+                            {cameraLocked ? '🔒' : '🔓'}
+                        </IconButton>
+                    )}
+                    {viewChanged && onResetView && (
                         <IconButton
                             className={styles.iconButton}
                             onClick={onResetView}
