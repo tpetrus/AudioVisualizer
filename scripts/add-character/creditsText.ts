@@ -1,5 +1,7 @@
 // The CREDITS.md section of a new character, in the style of the existing "Characters/..." sections, and its insertion.
 
+import { plainText } from './plainText';
+
 export interface CreditsInput {
     id: string;
     title: string;
@@ -28,7 +30,18 @@ export interface CreditsInput {
 
 const ANCHOR = '# Enhanced graphics assets';
 
-export function creditsSection(c: CreditsInput): string {
+export function creditsSection(input: CreditsInput): string {
+    // Every free-text field is one plain line, so nothing from outside can add Markdown structure to the file.
+    const c: CreditsInput = {
+        ...input,
+        title: plainText(input.title),
+        author: plainText(input.author),
+        sourceTitle: input.sourceTitle === undefined ? undefined : plainText(input.sourceTitle),
+        fileName: plainText(input.fileName),
+        licenseNote: input.licenseNote === undefined ? undefined : plainText(input.licenseNote, 500),
+        trademarkNote: input.trademarkNote === undefined ? undefined : plainText(input.trademarkNote, 500),
+        skinMaterial: input.skinMaterial === undefined ? undefined : plainText(input.skinMaterial, 80),
+    };
     const host = new URL(c.sourceUrl).host.replace(/^www\./, '');
     const hostName = host === 'sketchfab.com' ? 'Sketchfab' : host;
     const names = ['model.glb', 'dances.glb', 'bone-map.json', ...(c.tuningLabel === 'none' ? [] : ['tuning.json'])];

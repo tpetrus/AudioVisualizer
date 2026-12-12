@@ -1,3 +1,5 @@
+import { plainText } from './plainText';
+
 // Text edits of characterRegistry.ts: two imports after the last character import, and an entry before the closing "];"
 // of CHARACTER_REGISTRY. Prettier runs afterwards, so these only need to be valid and in the right place.
 
@@ -17,9 +19,20 @@ export interface RegistryEntryInput {
 
 export const camelId = (id: string): string => id.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 
-const quote = (text: string): string => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+// A fully escaped string literal (quotes, backslashes and every control character), so text from outside cannot end it
+// early; prettier turns it into the file's single-quoted style afterwards.
+const quote = (text: string): string => JSON.stringify(text);
 
-export function registryEntryText(entry: RegistryEntryInput): string {
+export function registryEntryText(input: RegistryEntryInput): string {
+    // One plain line per free-text field, then escaped as a literal by `quote`.
+    const entry: RegistryEntryInput = {
+        ...input,
+        title: plainText(input.title),
+        author: plainText(input.author),
+        licenseNote: input.licenseNote === undefined ? undefined : plainText(input.licenseNote, 500),
+        modifiedNote: plainText(input.modifiedNote, 500),
+        trademarkNote: input.trademarkNote === undefined ? undefined : plainText(input.trademarkNote, 500),
+    };
     const name = camelId(entry.id);
     const lines = [
         '    {',

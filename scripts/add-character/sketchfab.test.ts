@@ -36,4 +36,21 @@ describe('sketchfab', () => {
         const bad = (async () => new Response('', { status: 404 })) as typeof fetch;
         await expect(fetchModel(URL, bad)).rejects.toThrow(/HTTP 404/);
     });
+    it('records only a plain model page and cleans the text it takes from the API', async () => {
+        const api = (async () =>
+            new Response(
+                JSON.stringify({
+                    name: 'Hat\n`x`',
+                    license: { slug: 'by' },
+                    user: { displayName: 'Eve\u0000\nMallory' },
+                    publishedAt: 'yesterday',
+                }),
+            )) as typeof fetch;
+        const meta = await fetchModel(`${URL}/?utm=1`, api);
+        expect(meta).toMatchObject({ sourceUrl: URL, author: 'Eve Mallory', sourceTitle: "Hat 'x'" });
+        expect(meta.publishedAt).toBeUndefined();
+        await expect(fetchModel(`https://evil.test/3d-models/x-${UID}`, api)).rejects.toThrow(
+            /not a https:\/\/sketchfab/,
+        );
+    });
 });

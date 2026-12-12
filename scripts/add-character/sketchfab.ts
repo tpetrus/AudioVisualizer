@@ -1,6 +1,7 @@
 // What Sketchfab's public model API says about a model, reduced to what the registry and CREDITS.md need.
 
 import type { LicenseName } from './args';
+import { SKETCHFAB_PAGE, plainText } from './plainText';
 
 export interface SourceMeta {
     author: string;
@@ -49,8 +50,8 @@ export function parseModel(json: unknown, pageUrl: string): SourceMeta {
         license?: { slug?: string; label?: string } | null;
     };
     const { license, version } = licenseFromSlug(model.license?.slug, model.license?.label);
-    const display = model.user?.displayName?.trim() ?? '';
-    const username = model.user?.username?.trim() ?? '';
+    const display = plainText(model.user?.displayName ?? '', 80);
+    const username = plainText(model.user?.username ?? '', 80);
     const author = display && username && display !== username ? `${display} (${username})` : display || username;
     return {
         author,
@@ -58,12 +59,15 @@ export function parseModel(json: unknown, pageUrl: string): SourceMeta {
         licenseVersion: version,
         sourceUrl: pageUrl,
         description: model.description,
-        publishedAt: model.publishedAt?.slice(0, 10),
-        sourceTitle: model.name,
+        publishedAt: /^\d{4}-\d{2}-\d{2}/.test(model.publishedAt ?? '') ? model.publishedAt!.slice(0, 10) : undefined,
+        sourceTitle: model.name === undefined ? undefined : plainText(model.name),
     };
 }
 
-export async function fetchModel(pageUrl: string, fetchImpl: typeof fetch = fetch): Promise<SourceMeta> {
+export async function fetchModel(url: string, fetchImpl: typeof fetch = fetch): Promise<SourceMeta> {
+    // The page URL is recorded as the source, so only a plain model page is accepted (a query or trailing slash is dropped).
+    const pageUrl = url.replace(/[?#].*$/, '').replace(/\/$/, '');
+    if (!SKETCHFAB_PAGE.test(pageUrl)) throw new Error(`${url} is not a https://sketchfab.com/3d-models/ page`);
     const response = await fetchImpl(apiUrl(modelUid(pageUrl)), { headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error(`Sketchfab API: HTTP ${response.status} for ${pageUrl}`);
     return parseModel(await response.json(), pageUrl);
