@@ -46,6 +46,26 @@ vi.mock('~/features/visualizers/shared/bandLevels', async (importOriginal) => {
     return { ...actual, readBandLevels: vi.fn(actual.readBandLevels) };
 });
 
+// The section tracker is real, but a spec can pin its phase (the real one needs a long, varied track to leave warm-up).
+const forcedSection: { phase: number | undefined } = { phase: undefined };
+vi.mock('~/features/rhythm/sectionEnergy', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('~/features/rhythm/sectionEnergy')>();
+    return {
+        ...actual,
+        createSectionEnergyTracker: () => {
+            const tracker = actual.createSectionEnergyTracker();
+            const step = tracker.step.bind(tracker);
+            tracker.step = (input, dt) => {
+                step(input, dt);
+                if (forcedSection.phase !== undefined) {
+                    (tracker.state as { phase: number }).phase = forcedSection.phase;
+                }
+            };
+            return tracker;
+        },
+    };
+});
+
 // The file playback the recording's clock reads from; a spec sets what it returns.
 vi.mock('~/features/audio/devFileSource', () => ({ getActivePlayback: vi.fn() }));
 
@@ -296,7 +316,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(46);
+    const out = new Float32Array(51);
     probeRead()(out);
     return out;
 }
@@ -415,6 +435,8 @@ function scroll(element: HTMLElement, deltaY: number): void {
 
 describe('useBassInkScene', () => {
     beforeEach(() => {
+        // The specs below read the plain swell; the section phase scale has its own describe.
+        bassInkConfig.sectionPhase.enabled = false;
         clouds.instances = [];
         posts.instances = [];
         gateScript.pulse = false;
@@ -1647,6 +1669,11 @@ describe('useBassInkScene', () => {
                     'songEnergy',
                     'tempoRate',
                     'drift',
+                    'secLevel',
+                    'secTrend',
+                    'secPhase',
+                    'bounceMode',
+                    'presenceSmooth',
                 ],
                 expect.any(Function),
             );
@@ -2330,27 +2357,27 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-1)).toBe('drift');
-            expect(columns.at(-2)).toBe('tempoRate');
-            expect(columns.at(-3)).toBe('songEnergy');
-            expect(columns.at(-4)).toBe('swellBump');
-            expect(columns.at(-5)).toBe('rawSwell');
-            expect(columns.at(-6)).toBe('auroraCalm');
-            expect(columns.at(-7)).toBe('auroraSway');
-            expect(columns.at(-8)).toBe('aurora');
-            expect(columns.at(-9)).toBe('coreSwell');
-            expect(columns.at(-10)).toBe('stars');
-            expect(columns.at(-11)).toBe('detail');
-            expect(columns.at(-12)).toBe('field');
-            expect(columns.at(-13)).toBe('focused');
-            expect(columns.at(-14)).toBe('renderScale');
-            expect(columns.at(-15)).toBe('enhancedActive');
-            expect(columns.at(-16)).toBe('orbitSpeed');
-            expect(columns.at(-17)).toBe('orbitAngle');
-            expect(columns.at(-18)).toBe('viewYaw');
-            expect(columns.at(-19)).toBe('viewTilt');
-            expect(columns.at(-20)).toBe('postActive');
-            expect(columns.at(-21)).toBe('sprayLive');
+            expect(columns.at(-6)).toBe('drift');
+            expect(columns.at(-7)).toBe('tempoRate');
+            expect(columns.at(-8)).toBe('songEnergy');
+            expect(columns.at(-9)).toBe('swellBump');
+            expect(columns.at(-10)).toBe('rawSwell');
+            expect(columns.at(-11)).toBe('auroraCalm');
+            expect(columns.at(-12)).toBe('auroraSway');
+            expect(columns.at(-13)).toBe('aurora');
+            expect(columns.at(-14)).toBe('coreSwell');
+            expect(columns.at(-15)).toBe('stars');
+            expect(columns.at(-16)).toBe('detail');
+            expect(columns.at(-17)).toBe('field');
+            expect(columns.at(-18)).toBe('focused');
+            expect(columns.at(-19)).toBe('renderScale');
+            expect(columns.at(-20)).toBe('enhancedActive');
+            expect(columns.at(-21)).toBe('orbitSpeed');
+            expect(columns.at(-22)).toBe('orbitAngle');
+            expect(columns.at(-23)).toBe('viewYaw');
+            expect(columns.at(-24)).toBe('viewTilt');
+            expect(columns.at(-25)).toBe('postActive');
+            expect(columns.at(-26)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2517,6 +2544,149 @@ describe('useBassInkScene', () => {
         });
     });
 
+    describe('the section phase and the beat-trusted bounce', () => {
+        const mountBounce = () => {
+            const { analyser, node } = createAnalyser();
+            analyser.setByteFrequencyData(120);
+            const mounted = mountScene({ analyser: node });
+            mounted.tracker.state.beatPhase = undefined;
+            return mounted;
+        };
+        const lastSwell = () => currentCloud().setSwell.mock.calls.at(-1)![0] as number;
+        // The standard look's beat bounce goes to the core (the inner sphere).
+        const coreSwell = () => currentCore().setSwell.mock.calls.at(-1)![0] as number;
+
+        it('appends secLevel, secTrend, secPhase, bounceMode and presenceSmooth after drift, in the swell mode with no tempo', () => {
+            const { frame } = mountBounce();
+            frame();
+            const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
+            expect(columns.slice(-6)).toEqual([
+                'drift',
+                'secLevel',
+                'secTrend',
+                'secPhase',
+                'bounceMode',
+                'presenceSmooth',
+            ]);
+            const out = readProbe();
+            expect(out[48]).toBe(0);
+            expect(out[49]).toBe(2);
+        });
+
+        it('expands the core on every beat count increment once the tempo is trusted and lets it fall back between', () => {
+            const { frame, tracker } = mountBounce();
+            tracker.state.bpm = 120;
+            tracker.state.tempoConfidence = 0.9;
+            const swells: number[] = [];
+            let next = 0;
+            for (let i = 0; i < 360; i++) {
+                if (i >= next) {
+                    tracker.state.beatCount++;
+                    next += 30;
+                }
+                frame(1000 / 60);
+                swells.push(coreSwell());
+            }
+            expect(readProbe()[49]).toBe(0);
+            // One expand per beat: each 30-frame beat in the tail reaches the top and falls back before the next.
+            for (let beat = 8; beat < 12; beat++) {
+                const span = swells.slice(beat * 30, beat * 30 + 30);
+                expect(Math.max(...span)).toBeGreaterThan(0.9);
+                expect(span.at(-1)!).toBeLessThan(0.1);
+            }
+        });
+
+        it('follows the beat phase when the counter is untrusted but a phase exists', () => {
+            const { frame, tracker } = mountBounce();
+            tracker.state.beatPhase = 0;
+            for (let i = 0; i < 120; i++) frame(1000 / 60);
+            expect(readProbe()[49]).toBe(1);
+            expect(coreSwell()).toBeGreaterThan(0.9);
+        });
+
+        it("scales the core's bounce by the section phase and not at all when the kill switch is off", () => {
+            const { frame } = mountBounce();
+            for (let i = 0; i < 300; i++) frame(1000 / 60);
+            const plain = coreSwell();
+            expect(plain).toBeGreaterThan(0.05);
+            const scales = bassInkConfig.bounce.phaseScale;
+            try {
+                bassInkConfig.sectionPhase.enabled = true;
+                // Warm-up (0) halves it, build-up (1) takes three quarters of it.
+                forcedSection.phase = 0;
+                for (let i = 0; i < 600; i++) frame(1000 / 60);
+                expect(readProbe()[48]).toBe(0);
+                expect(coreSwell()).toBeCloseTo(plain * 0.5, 2);
+                expect(scales[0]).toBe(0.5);
+                forcedSection.phase = 1;
+                for (let i = 0; i < 600; i++) frame(1000 / 60);
+                expect(coreSwell()).toBeCloseTo(plain * 0.75, 2);
+                // The kill switch off: the phase is still 1, the bounce is plain again.
+                bassInkConfig.sectionPhase.enabled = false;
+                for (let i = 0; i < 600; i++) frame(1000 / 60);
+                expect(coreSwell()).toBeCloseTo(plain, 2);
+            } finally {
+                forcedSection.phase = undefined;
+            }
+        });
+
+        it('feeds the core the beat bounce during the look-switch ease, so it does not snap after', () => {
+            const { frame, tracker, valuesRef } = mountBounce();
+            tracker.state.beatPhase = 0;
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            for (let i = 0; i < 60; i++) frame(1000 / 60);
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            const coreSwell = () => currentCore().setSwell.mock.calls.at(-1)![0] as number;
+
+            for (let i = 0; i < 90; i++) {
+                frame(1000 / 60);
+            }
+            // In the phase mode at beat phase 0 the bounce is the smoothed presence (the kill switch is off in these
+            // specs, so the scale is 1). The inertia followed it, so when the ease ends the core is already on it.
+            expect(coreSwell()).toBeCloseTo(readProbe()[50], 6);
+        });
+
+        it('keeps the standard shell on the tuned swell gated by the smoothed presence, never scaled by the phase', () => {
+            const { frame } = mountBounce();
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump');
+            for (let i = 0; i < 300; i++) frame(1000 / 60);
+            // Two swells a frame: the unsmoothed one (focused look, glow, spray) and the shell's.
+            const [level, bump, presence, out] = swell.mock.calls.at(-1)!;
+            expect(presence).toBeCloseTo(readProbe()[50], 6);
+            expect(lastSwell()).toBe(out.swell);
+            expect(level).toBe(swell.mock.calls.at(-2)![0]);
+            expect(bump).toBe(swell.mock.calls.at(-2)![1]);
+            const plain = lastSwell();
+            expect(plain).toBeGreaterThan(0.05);
+            try {
+                bassInkConfig.sectionPhase.enabled = true;
+                forcedSection.phase = 0;
+                for (let i = 0; i < 600; i++) frame(1000 / 60);
+                expect(readProbe()[48]).toBe(0);
+                // Warm-up halves the core's bounce, not the shell.
+                expect(lastSwell()).toBeCloseTo(plain, 6);
+            } finally {
+                forcedSection.phase = undefined;
+                swell.mockRestore();
+            }
+        });
+
+        it('writes the readout each frame, resets on source loss and leaves the focused look on the plain swell', () => {
+            const { frame, result, rerender, valuesRef, tracker } = mountBounce();
+            tracker.state.beatPhase = 0;
+            for (let i = 0; i < 120; i++) frame(1000 / 60);
+            expect(result.current.section.bounceMode).toBe(1);
+            expect(result.current.section.phase).toBe(readProbe()[48]);
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame(1000 / 60);
+            expect(lastSwell()).toBeLessThan(0.9);
+            rerender({ analyser: undefined, cameraLocked: true });
+            frame(1000 / 60);
+            expect(readProbe()[46]).toBe(0);
+            expect(result.current.section.level).toBe(0);
+        });
+    });
+
     describe('the focused look', () => {
         // The newest row of the field texture the cloud was last given, as 0..1 levels.
         function newestRow(): number[] {
@@ -2678,7 +2848,9 @@ describe('useBassInkScene', () => {
         });
 
         it('gives the core more weight in the focused look: the same swell, reached later, and raw in the standard look', () => {
-            const { frame, valuesRef } = mountFocused();
+            const { frame, valuesRef, tracker } = mountFocused();
+            // No beat phase: the standard look's bounce is the plain swell (a phase would blend its pulse in).
+            tracker.state.beatPhase = undefined;
             let swellNow = 0;
             const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = swellNow;

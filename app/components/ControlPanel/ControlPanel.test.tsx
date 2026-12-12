@@ -52,6 +52,7 @@ interface HarnessProps {
     fullscreenActive?: boolean;
     onToggleFullscreen?: () => void;
     header?: ReactNode;
+    rhythmExtra?: ReactNode;
 }
 
 // Holds the values the way a visualizer page does, so changes made through the panel show up in it.
@@ -64,6 +65,7 @@ function Harness({
     fullscreenActive,
     onToggleFullscreen,
     header,
+    rhythmExtra,
 }: HarnessProps) {
     const { values, setValue, resetAll } = useControlValues(definitions);
     return (
@@ -82,6 +84,7 @@ function Harness({
             fullscreenActive={fullscreenActive}
             onToggleFullscreen={onToggleFullscreen}
             header={header}
+            rhythmExtra={rhythmExtra}
         />
     );
 }
@@ -362,6 +365,20 @@ describe('ControlPanel', () => {
         expect(screen.getByText('Rendering')).toBeInTheDocument();
         expect(screen.getByText('Rhythm')).toBeInTheDocument();
         expect(screen.getByRole('dialog', { name: 'Audio Source' })).toBeInTheDocument();
+    });
+
+    it("shows the page's rhythm extra only while the rhythm stats are on and not in fullscreen", async () => {
+        const extra = <div>Page readout</div>;
+        const props = { onToggleFullscreen: () => {}, rhythmExtra: extra };
+        const { user, rerender } = renderWithProviders(<Harness {...props} />);
+        await user.click(screen.getByRole('button', { name: /settings/i }));
+        expect(screen.queryByText('Page readout')).not.toBeInTheDocument();
+        await user.click(screen.getByRole('checkbox', { name: /rhythm stats/i }));
+        expect(screen.getByText('Page readout')).toBeInTheDocument();
+        rerender(<Harness {...props} fullscreenActive />);
+        expect(screen.queryByText('Page readout')).not.toBeInTheDocument();
+        rerender(<Harness {...props} />);
+        expect(screen.getByText('Page readout')).toBeInTheDocument();
     });
 });
 

@@ -15,8 +15,11 @@ import { renderWithProviders } from '~/test/renderWithProviders';
 import { getEnhancedGraphics, setEnhancedGraphics } from '~/features/settings/enhancedGraphicsStore';
 
 // The scene is covered by the hook's own spec; here the page's wiring is what matters.
-const { resetView } = vi.hoisted(() => ({ resetView: vi.fn() }));
-vi.mock('./useBassInkScene', () => ({ useBassInkScene: vi.fn(() => ({ resetView })) }));
+const { resetView, section } = vi.hoisted(() => ({
+    resetView: vi.fn(),
+    section: { level: 0, trend: 0, phase: 0 as const, bounceMode: 2 as const },
+}));
+vi.mock('./useBassInkScene', () => ({ useBassInkScene: vi.fn(() => ({ resetView, section })) }));
 
 type SceneOptions = Parameters<typeof useBassInkScene>[1];
 
