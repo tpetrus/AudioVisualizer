@@ -67,3 +67,39 @@ Already landed by the orchestrator (do not redo):
 - `uEnhance` starts at 0 on the first enhanced frame and rises linearly to 1 over `fadeSeconds` (about 0.6). It snaps
   to 1 under reduced motion. The look owns the ramp.
 - Without injection the basic `MARCH_FRAGMENT` is unchanged apart from the two comment lines.
+
+## C4 Architecture pass (user feedback after the first review on PR #238)
+
+The user found that variant 1's spires still read as columns from the vault, wanted the walls and the ribs to be
+completely different in color and texture, and found the whole nave too much like a tube inside a body. These
+supersede the matching parts of C1 and C3.
+
+- **Cross section:** a regular octagon with flat floor, vault and sides replaces the round section, still
+  ellipse-scaled by `radius / height`. `oct(v) = max(max(abs(v.x), abs(v.y)), (abs(v.x) + abs(v.y)) * 0.70710678)`.
+  Variant 2 keeps its pointed-arch blend, with the octagon in place of the round term.
+- **Walls and ribs are separate parts:**
+  `void variantParts(vec3 p, float cz, int id, out float wall, out float rib)`.
+  - `wall` is the octagonal wall with no rib bump: `(radius - len) * 0.7`.
+  - `rib` is the union of every rib in the variant. The ring ribs at each `cz` become hard-edged, with a square
+    profile, protruding `0.55 + uRibPush` inward and `RING_RIB_HALF_WIDTH` either side of the cell center. Variant 0
+    adds the C1 helical ribs, unchanged apart from the octagonal `len`.
+  - `map()` uses `min(wall, rib)` per variant, blends the variants by `uMix` as before, and keeps the clearance
+    `smax` unchanged.
+  - Both parts stay 1-Lipschitz, as the numeric gradient test shows.
+- **Variant 1:** the spires are removed. Lancet windows take their place: narrow pointed slots recessed into the
+  wall facets midway between the ring ribs. A window only removes stone beyond the wall surface and never adds
+  stone inside the nave, so nothing hangs from the vault or stands in the nave in any variant.
+- **Material:** `float surfaceRib(vec3 p)` returns 1 where the rib part is the nearer surface and 0 on the wall,
+  blended across `uMix`. At the hit, `float ribAmt = surfaceRib(p);` is in scope before the shading marker. `ribMask`
+  stays defined, now equal to `ribAmt`, so the rib crystal glow and the strobe light only the ribs.
+- **Basic colors:** the walls are dark neutral slate, the same for every variant. The ribs are bright cold crystal
+  in `variantTint`'s per-variant hues.
+- **Fissures:** the orange fissures become straight glowing mortar joints of an ashlar block grid on the walls only,
+  laid out in the twisted frame with `z + uRibTravel`. The block length divides `RIB_SPACING`, so the joints travel
+  and wrap exactly. The strength is still `uFissure`; only the pattern changes.
+- **Frost:** the frost glints sit mostly on the ribs.
+- **Enhanced look:** walls take the stone textures (regenerated as dark slate grain with faint strata and no
+  wandering cracks); ribs take the ice textures and the per-variant crystal hue, with low roughness and stronger
+  environment reflection. The stone-to-ice blend uses `ribAmt`, not the frost mask.
+- **Unchanged:** uniforms, the audio mapping (heave, twist, sway, rib push), `CLEARANCE_*`, `VARIANT_COUNT`, the
+  markers, the fade and the bloom rules. New constants go in `spinningVortexConfig.ts`.
