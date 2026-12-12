@@ -221,13 +221,13 @@ async function main(): Promise<void> {
     const files: [string, Buffer][] = [
         [
             'stone-albedo.webp',
-            await sharp(albedoImage(fields), raw(3)).webp({ quality: 50, smartSubsample: false, effort: 6 }).toBuffer(),
+            await sharp(albedoImage(fields), raw(3)).webp({ quality: 88, smartSubsample: false, effort: 6 }).toBuffer(),
         ],
         [
             // Near-lossless keeps the alpha (roughness) exact and the normal vectors within a few levels, which lossy WebP would smear.
             'stone-normal-rough.webp',
             await sharp(normalRoughImage(fields), raw(4))
-                .webp({ lossless: true, nearLossless: true, quality: 5, effort: 6 })
+                .webp({ lossless: true, nearLossless: true, quality: 80, effort: 6 })
                 .toBuffer(),
         ],
         [

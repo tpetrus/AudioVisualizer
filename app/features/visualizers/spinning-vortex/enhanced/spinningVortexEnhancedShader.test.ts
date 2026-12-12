@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_LENGTH, JOINT_WIDTH } from '../spinningVortexConfig';
-import {
-    ENHANCED_DECLARATIONS_MARKER,
-    ENHANCED_SHADING_MARKER,
-    MARCH_FRAGMENT,
-    glslFloat,
-} from '../spinningVortexShaders';
+import { ENHANCED_DECLARATIONS_MARKER, ENHANCED_SHADING_MARKER, MARCH_FRAGMENT } from '../spinningVortexShaders';
 import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
 import {
     ENHANCED_DECLARATIONS,
@@ -73,7 +67,7 @@ describe('injectEnhancedSurface', () => {
     it('rebuilds the twist as map() does, scrolls the stone with the rib travel and ends with the fade mix', () => {
         expect(ENHANCED_SHADING).toContain('uTwist * p.z');
         expect(ENHANCED_SHADING).toContain('mat2(enhC, -enhS, enhS, enhC)');
-        expect(ENHANCED_SHADING).toContain('p.z + uRibTravel');
+        expect(ENHANCED_SHADING).toContain('uvw = tp * uTexScale');
         expect(ENHANCED_SHADING).toContain('transpose(enhTwist)');
         expect(ENHANCED_SHADING).toContain('col = mix(col, enhanced, uEnhance);');
     });
@@ -95,10 +89,26 @@ describe('injectEnhancedSurface', () => {
         expect(crystalLines[0]).toMatch(/\btint\b/);
     });
 
-    it("darkens the walls along the joints with the basic look's grid constants", () => {
-        expect(ENHANCED_SHADING).toContain('(1.0 - ENH_JOINT_DARKEN * enhJoint)');
-        expect(ENHANCED_DECLARATIONS).toContain(`const float ENH_BLOCK_LENGTH = ${glslFloat(BLOCK_LENGTH)};`);
-        expect(ENHANCED_DECLARATIONS).toContain(`const float ENH_JOINT_WIDTH = ${glslFloat(JOINT_WIDTH)};`);
+    it('uses the basic shader crack mask instead of the block joints', () => {
+        expect(ENHANCED_SHADING + ENHANCED_DECLARATIONS).not.toContain('BLOCK_');
+        expect(ENHANCED_SHADING + ENHANCED_DECLARATIONS).not.toContain('JOINT_');
+        expect(ENHANCED_SHADING).toContain('(1.0 - ENH_CRACK_DARKEN * crackMask)');
+        expect(ENHANCED_SHADING).not.toMatch(/vec3 tp = /);
+    });
+
+    it('adds a second detail octave at a quarter of the period, with its own LOD', () => {
+        expect(ENHANCED_SHADING).toContain('uTexScale * 4.0');
+        expect(ENHANCED_SHADING).toContain('lod2');
+        expect(config.detailLodDistance).toBeLessThan(config.lodDistance);
+        expect(config.detailMix).toBeCloseTo(0.35, 5);
+        expect(config.macroAmount).toBeLessThanOrEqual(0.08);
+    });
+
+    it('adds the ribs subsurface glow once, inside the 0.2 bound of contract C5', () => {
+        expect(config.ribGlow).toBeLessThanOrEqual(0.2);
+        expect(ENHANCED_SHADING).toContain(
+            'tint * (0.25 + 0.75 * fresnelish) * ENH_RIB_GLOW * uIntensity * uGlow * ribAmt',
+        );
     });
 
     it('keeps the crystal smooth and the walls rough', () => {

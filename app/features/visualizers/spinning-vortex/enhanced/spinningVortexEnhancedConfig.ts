@@ -44,8 +44,18 @@ export const spinningVortexEnhancedConfig = {
     stoneScale: 1.7,
     // Crystal ribs: low roughness for a crisp highlight and reflection.
     iceRoughness: 0.2,
-    // How much the wall's albedo darkens along the masonry joints, so the blocks read without the fissure glow.
-    jointDarken: 0.5,
+    // How the walls' basic-shader cracks read as crevices: albedo darkening, roughness toward 1 and how much the normal's
+    // texture strength is pinched inside them.
+    crackDarken: 0.5,
+    crackRough: 0.8,
+    crackPinch: 0.6,
+    // The second detail octave: its weight in the albedo and normal detail, and the (nearer) distance it fades out by.
+    detailMix: 0.35,
+    detailLodDistance: 12,
+    // The broad tint variation on the walls, as a fraction either way.
+    macroAmount: 0.08,
+    // The ribs' subsurface glow at full intensity (linear, the C5 bound).
+    ribGlow: 0.2,
     // The crystal's brightness as a multiple of the variant tint, and how far the ice detail's fractures move it.
     crystalBrighten: 0.3,
     fractureGain: 0.16,

@@ -1,6 +1,5 @@
 // The enhanced look's GLSL and the two helpers that must agree with it. Import this module only from the lazy enhanced
 // chunk: the basic look never ships this source (contract C3 in docs/plans/spinning-vortex/enhanced-contracts.md).
-import { BLOCK_HEIGHT, BLOCK_LENGTH, BLOCK_ROWS, JOINT_WIDTH, TWO_PI } from '../spinningVortexConfig';
 import { ENHANCED_DECLARATIONS_MARKER, ENHANCED_SHADING_MARKER, glslFloat } from '../spinningVortexShaders';
 import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
 
@@ -12,7 +11,13 @@ const {
     surfaceCap,
     stoneScale,
     iceRoughness,
-    jointDarken,
+    crackDarken,
+    crackRough,
+    crackPinch,
+    detailMix,
+    detailLodDistance,
+    macroAmount,
+    ribGlow,
     crystalBrighten,
     fractureGain,
     frostWhiten,
@@ -53,7 +58,13 @@ const float ENH_TEXTURE_SIZE = ${glslFloat(TEXTURE_SIZE)};
 const float ENH_KNEE = ${glslFloat(surfaceKnee)};
 const float ENH_CAP = ${glslFloat(surfaceCap)};
 const float ENH_ICE_ROUGHNESS = ${glslFloat(iceRoughness)};
-const float ENH_JOINT_DARKEN = ${glslFloat(jointDarken)};
+const float ENH_CRACK_DARKEN = ${glslFloat(crackDarken)};
+const float ENH_CRACK_ROUGH = ${glslFloat(crackRough)};
+const float ENH_CRACK_PINCH = ${glslFloat(crackPinch)};
+const float ENH_DETAIL_MIX = ${glslFloat(detailMix)};
+const float ENH_DETAIL_LOD_DISTANCE = ${glslFloat(detailLodDistance)};
+const float ENH_MACRO_AMOUNT = ${glslFloat(macroAmount)};
+const float ENH_RIB_GLOW = ${glslFloat(ribGlow)};
 const float ENH_CRYSTAL_BRIGHTEN = ${glslFloat(crystalBrighten)};
 const float ENH_FRACTURE_GAIN = ${glslFloat(fractureGain)};
 const float ENH_FROST_WHITEN = ${glslFloat(frostWhiten)};
@@ -64,10 +75,6 @@ const float ENH_WALL_NORMAL_GAIN = ${glslFloat(wallNormalGain)};
 const vec3 ENH_LUMA = vec3(0.2126, 0.7152, 0.0722);
 const vec3 ENH_SLATE = vec3(0.25, 0.27, 0.3);
 const float ENH_RIM = ${glslFloat(rimStrength)};
-const float ENH_BLOCK_ROW_ANGLE = ${glslFloat(TWO_PI / BLOCK_ROWS)};
-const float ENH_BLOCK_HEIGHT = ${glslFloat(BLOCK_HEIGHT)};
-const float ENH_BLOCK_LENGTH = ${glslFloat(BLOCK_LENGTH)};
-const float ENH_JOINT_WIDTH = ${glslFloat(JOINT_WIDTH)};
 const float ENH_ICE_F0 = 0.05;
 const float ENH_STONE_F0 = 0.04;
 const vec3 ENH_STONE_MEAN = ${STONE_MEAN};
@@ -100,6 +107,18 @@ vec3 enhTriplanarNormal(vec3 uvw, vec3 w, vec3 nrm, float lod, float strength, o
     return normalize(nx.zyx * w.x + ny.xzy * w.y + nz.xyz * w.z);
 }
 
+// Smooth value noise on a hashed lattice (hash31 of the basic shader), for the broad tint that breaks up tiling.
+float enhValueNoise(vec3 q) {
+    vec3 i = floor(q);
+    vec3 f = fract(q);
+    f = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), f.x);
+    float x10 = mix(hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)), f.x);
+    float x01 = mix(hash31(i + vec3(0.0, 0.0, 1.0)), hash31(i + vec3(1.0, 0.0, 1.0)), f.x);
+    float x11 = mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+}
+
 // Compresses the brightest channel smoothly toward ENH_CAP, keeping the hue, so a highlight never reaches the bloom.
 vec3 enhSoftCap(vec3 c) {
     float peak = max(c.r, max(c.g, c.b));
@@ -123,7 +142,7 @@ export const ENHANCED_SHADING = /* glsl */ `
     float enhC = cos(enhAngle);
     float enhS = sin(enhAngle);
     mat2 enhTwist = mat2(enhC, -enhS, enhS, enhC);
-    vec3 tp = vec3(enhTwist * p.xy, p.z + uRibTravel);
+    // tp and crackMask come from the basic shader's scope (the twisted point and the wall-only crack mask).
     vec3 tn = vec3(enhTwist * n.xy, n.z);
     vec3 w = enhTriplanarWeights(tn);
     vec3 uvw = tp * uTexScale;
@@ -133,28 +152,37 @@ export const ENHANCED_SHADING = /* glsl */ `
     float lod = log2(max(1.0, t * uPixelFootprint * ENH_TEXTURE_SIZE * uTexScale / max(diff, 0.25)));
     float detail = 1.0 - smoothstep(0.55 * ENH_LOD_DISTANCE, ENH_LOD_DISTANCE, t);
 
-    // The mortar joints again, with the basic shader's constants, so the masonry reads without the fissure glow.
-    float enhRowPos = atan(tp.y, dot(tp.xy, tp.xy) > 1e-12 ? tp.x : 1e-6) / ENH_BLOCK_ROW_ANGLE;
-    float enhRow = floor(enhRowPos);
-    float enhAlong = tp.z / ENH_BLOCK_LENGTH + 0.5 * mod(enhRow, 2.0);
-    float enhRowEdge = min(fract(enhRowPos), 1.0 - fract(enhRowPos)) * ENH_BLOCK_HEIGHT;
-    float enhBlockEdge = min(fract(enhAlong), 1.0 - fract(enhAlong)) * ENH_BLOCK_LENGTH;
-    float enhJoint = (1.0 - smoothstep(0.0, ENH_JOINT_WIDTH, min(enhRowEdge, enhBlockEdge))) * (1.0 - ribAmt);
+    // The second octave: a quarter of the base period (uTexScale * 4.0, which divides RIB_SPACING like the base), with
+    // its own LOD from the same footprint formula and its own, nearer, fade so it never shimmers at range.
+    vec3 uvw2 = tp * uTexScale * 4.0;
+    float lod2 = log2(max(1.0, t * uPixelFootprint * ENH_TEXTURE_SIZE * uTexScale * 4.0 / max(diff, 0.25)));
+    float detail2 = (1.0 - smoothstep(0.55 * ENH_DETAIL_LOD_DISTANCE, ENH_DETAIL_LOD_DISTANCE, t)) * ENH_DETAIL_MIX;
 
     // Walls: the slate's own albedo and normal, neutral, with no hue from the variant.
     // Only the grain (the albedo's luminance against its mean) is taken from the texture; the color is a fixed cool
     // neutral, so the walls carry no hue of their own whatever the texture's tint.
     float grain = dot(enhTriplanar(uStoneAlbedo, uvw, w, lod).rgb, ENH_LUMA) / dot(ENH_STONE_MEAN, ENH_LUMA);
-    float luma = 1.0 + (grain - 1.0) * ENH_GRAIN_GAIN * detail;
-    vec3 slate = ENH_SLATE * ENH_STONE_SCALE * luma * (1.0 - ENH_JOINT_DARKEN * enhJoint);
+    float grain2 = dot(enhTriplanar(uStoneAlbedo, uvw2, w, lod2).rgb, ENH_LUMA) / dot(ENH_STONE_MEAN, ENH_LUMA);
+    float luma = 1.0 + (mix(grain, grain2, detail2) - 1.0) * ENH_GRAIN_GAIN * detail;
+    // A broad low-frequency tint (about +-8%) so the tiling never reads.
+    float macro = 1.0 + ENH_MACRO_AMOUNT * (2.0 * enhValueNoise(tp * 0.35) - 1.0);
+    // Cracks are real crevices: darker and rougher inside, with the normal pinched toward the geometric one.
+    vec3 slate = ENH_SLATE * ENH_STONE_SCALE * luma * macro * (1.0 - ENH_CRACK_DARKEN * crackMask);
     float texRough;
-    vec3 nStone = enhTriplanarNormal(uvw, w, tn, lod, ENH_NORMAL_STRENGTH * ENH_WALL_NORMAL_GAIN * detail, texRough);
+    float texRough2;
+    float wallStrength = ENH_NORMAL_STRENGTH * ENH_WALL_NORMAL_GAIN * detail * (1.0 - ENH_CRACK_PINCH * crackMask);
+    vec3 nStone = enhTriplanarNormal(uvw, w, tn, lod, wallStrength, texRough);
+    vec3 nStone2 = enhTriplanarNormal(uvw2, w, tn, lod2, wallStrength, texRough2);
+    nStone = normalize(mix(nStone, nStone2, detail2));
+    texRough = mix(texRough, texRough2, detail2);
     float wallRough = mix(0.85, max(texRough, 0.7), detail);
+    wallRough = mix(wallRough, 1.0, ENH_CRACK_ROUGH * crackMask);
 
     // Ribs: crystal in the variant's hue. The ice detail's G channel is the fine internal fractures and R a slight
     // frost whitening. Its height (B) is only used for a tiny normal, from one more explicit sample.
     vec4 iceTex = enhTriplanar(uIceDetail, uvw, w, lod);
-    float fracture = clamp((iceTex.g - 0.13) * 8.0 * detail, -1.0, 1.0);
+    vec4 iceTex2 = enhTriplanar(uIceDetail, uvw2, w, lod2);
+    float fracture = clamp((mix(iceTex.g, iceTex2.g, detail2) - 0.13) * 8.0 * detail, -1.0, 1.0);
     vec3 crystal = pow(tint, vec3(1.5)) * (ENH_CRYSTAL_BRIGHTEN + ENH_FRACTURE_GAIN * fracture);
     crystal = mix(crystal, vec3(0.8, 0.9, 1.0) * dot(crystal, vec3(0.3333333)), ENH_FROST_WHITEN * iceTex.r * detail);
 
@@ -191,6 +219,10 @@ export const ENHANCED_SHADING = /* glsl */ `
     enhanced += albedo * envAmbient * uEnvIntensity + envReflect * reflectAmt * uEnvIntensity * ENH_REFLECT_GAIN;
     // A faint rim in the crystal hue, so the ribs read as glass edges.
     enhanced += tint * pow(1.0 - ndv, 3.0) * ENH_RIM * ribAmt * lamp;
+    // The ribs' subsurface glow, rising with the music's intensity (contract C5: at most 0.2 linear). It replaces the
+    // basic block's rib glow through the uEnhance mix, so it is counted once.
+    float fresnelish = pow(1.0 - ndv, 2.0);
+    enhanced += tint * (0.25 + 0.75 * fresnelish) * ENH_RIB_GLOW * uIntensity * uGlow * ribAmt;
 
     enhanced = enhSoftCap(enhanced);
     // The kick glow of the basic look, so the beat reads the same in both.
