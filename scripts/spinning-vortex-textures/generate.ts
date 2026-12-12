@@ -129,9 +129,12 @@ function albedoImage(fields: Fields): Buffer {
     return out;
 }
 
+const MIN_ROUGHNESS_ALPHA = 51;
+
 function normalRoughImage(fields: Fields): Buffer {
     const out = Buffer.alloc(SIZE * SIZE * 4);
     const strength = 5;
+    let minRoughnessAlpha = 255;
     for (let y = 0; y < SIZE; y++) {
         for (let x = 0; x < SIZE; x++) {
             const i = y * SIZE + x;
@@ -152,7 +155,15 @@ function normalRoughImage(fields: Fields): Buffer {
             // Smooth patches (low noise) are glossier; cracks and pits are rougher.
             const rough = 0.55 + 0.4 * smoothstep(0.3, 0.7, fields.roughness[i]) + 0.1 * fields.cracks[i];
             out[i * 4 + 3] = toByte(Math.min(0.95, Math.max(0.55, rough)));
+            minRoughnessAlpha = Math.min(minRoughnessAlpha, out[i * 4 + 3]);
         }
+    }
+    // The browser premultiplies the alpha into the RGB when it uploads the image, so a low alpha would crush the
+    // normal's precision. Roughness never goes below 0.2 (51 of 255) so the normal stays intact.
+    if (minRoughnessAlpha < MIN_ROUGHNESS_ALPHA) {
+        throw new Error(
+            `stone-normal-rough roughness alpha reaches ${minRoughnessAlpha}, below the ${MIN_ROUGHNESS_ALPHA} (0.2) the normal RGB needs to survive premultiplication.`,
+        );
     }
     return out;
 }
