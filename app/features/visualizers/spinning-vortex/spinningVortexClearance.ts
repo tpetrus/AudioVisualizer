@@ -1,4 +1,13 @@
-import { CLEARANCE_RADIUS, CLEARANCE_SOFTNESS } from './spinningVortexConfig';
+import {
+    CLEARANCE_RADIUS,
+    CLEARANCE_SOFTNESS,
+    HELIX_PITCH,
+    HELIX_RIB_COUNT,
+    HELIX_RIB_INSET,
+    HELIX_RIB_RADIUS,
+    TWO_PI,
+} from './spinningVortexConfig';
+import { HELIX_SCALE } from './spinningVortexShaders';
 
 export interface Vec3Like {
     x: number;
@@ -46,6 +55,19 @@ function ribCell(z: number, inputs: ClearanceInputs): number {
     return glslMod(z + inputs.ribTravel + 0.5 * inputs.spacing, inputs.spacing) - 0.5 * inputs.spacing;
 }
 
+// The helical ribs' distance in the twisted frame (variant 0's id == 0 branch of the shader, line for line). `len` is
+// the wall's ellipse-scaled radial coordinate at (x, y).
+export function helixDistance(x: number, y: number, z: number, len: number, radius: number, ribTravel: number): number {
+    const ringRadius = radius - HELIX_RIB_INSET;
+    const sector = TWO_PI / HELIX_RIB_COUNT;
+    const phase = HELIX_PITCH * (z + ribTravel);
+    let ang = Math.atan2(y, x) - phase;
+    ang = glslMod(ang + 0.5 * sector, sector) - 0.5 * sector;
+    const along =
+        (ang * Math.min(len, ringRadius)) / Math.sqrt(1 + ringRadius * ringRadius * HELIX_PITCH * HELIX_PITCH);
+    return (Math.hypot(len - ringRadius, along) - HELIX_RIB_RADIUS) * HELIX_SCALE;
+}
+
 // variantSdf of the shader, line for line.
 function variantSdf(x: number, y: number, z: number, cz: number, id: number, inputs: ClearanceInputs): number {
     const radius = 3.2 + inputs.wallHeave;
@@ -62,7 +84,7 @@ function variantSdf(x: number, y: number, z: number, cz: number, id: number, inp
     }
     let d = (radius - rib - len) * 0.7;
     if (id === 0) {
-        d = Math.min(d, Math.hypot(Math.abs(x) - (radius - 0.9), cz) - 0.38);
+        d = Math.min(d, helixDistance(x, y, z, len, radius, inputs.ribTravel));
     } else if (id === 1) {
         const cz2 = ribCell(z + 0.5 * inputs.spacing, inputs);
         const t = Math.min(Math.max((y + height) / (height * 1.2), 0), 1);
