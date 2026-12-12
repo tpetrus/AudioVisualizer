@@ -1,0 +1,101 @@
+{
+  "id": "detective",
+  "source": "https://sketchfab.com/3d-models/man-in-coat-human-rigged-model-cd71038373d5427099a7970f1a1af2df",
+  "map": {
+    "root": "dummy",
+    "pelvisL": "dummy",
+    "pelvisR": "dummy",
+    "spine05": "mixamorig:Hips_01",
+    "spine04": "mixamorig:Spine_02",
+    "spine03": "dummy",
+    "spine02": "mixamorig:Spine1_03",
+    "spine01": "mixamorig:Spine2_04",
+    "clavicleL": "mixamorig:LeftShoulder_08",
+    "clavicleR": "mixamorig:RightShoulder_032",
+    "shoulder01L": "dummy",
+    "shoulder01R": "dummy",
+    "upperarm01L": "mixamorig:LeftArm_09",
+    "upperarm01R": "mixamorig:RightArm_033",
+    "upperarm02L": "dummy",
+    "upperarm02R": "dummy",
+    "lowerarm01L": "mixamorig:LeftForeArm_010",
+    "lowerarm01R": "mixamorig:RightForeArm_034",
+    "lowerarm02L": "dummy",
+    "lowerarm02R": "dummy",
+    "wristL": [
+      "mixamorig:LeftHand_011",
+      "mixamorig:LeftHandThumb1_012",
+      "mixamorig:LeftHandThumb2_013",
+      "mixamorig:LeftHandThumb3_014",
+      "mixamorig:LeftHandThumb4_015"
+    ],
+    "wristR": [
+      "mixamorig:RightHand_035",
+      "mixamorig:RightHandThumb1_036",
+      "mixamorig:RightHandThumb2_037",
+      "mixamorig:RightHandThumb3_038",
+      "mixamorig:RightHandThumb4_039"
+    ],
+    "finger2-1L": [
+      "mixamorig:LeftHandIndex1_016",
+      "mixamorig:LeftHandIndex2_017",
+      "mixamorig:LeftHandIndex3_018",
+      "mixamorig:LeftHandIndex4_019"
+    ],
+    "finger2-1R": [
+      "mixamorig:RightHandIndex1_040",
+      "mixamorig:RightHandIndex2_041",
+      "mixamorig:RightHandIndex3_042",
+      "mixamorig:RightHandIndex4_043"
+    ],
+    "finger3-1L": [
+      "mixamorig:LeftHandMiddle1_020",
+      "mixamorig:LeftHandMiddle2_021",
+      "mixamorig:LeftHandMiddle3_022",
+      "mixamorig:LeftHandMiddle4_023"
+    ],
+    "finger3-1R": [
+      "mixamorig:RightHandMiddle1_044",
+      "mixamorig:RightHandMiddle2_045",
+      "mixamorig:RightHandMiddle3_046",
+      "mixamorig:RightHandMiddle4_047"
+    ],
+    "finger5-1L": [
+      "mixamorig:LeftHandPinky1_028",
+      "mixamorig:LeftHandPinky2_029",
+      "mixamorig:LeftHandPinky3_030",
+      "mixamorig:LeftHandPinky4_031",
+      "mixamorig:LeftHandRing1_024",
+      "mixamorig:LeftHandRing2_025",
+      "mixamorig:LeftHandRing3_026",
+      "mixamorig:LeftHandRing4_027"
+    ],
+    "finger5-1R": [
+      "mixamorig:RightHandPinky1_052",
+      "mixamorig:RightHandPinky2_053",
+      "mixamorig:RightHandPinky3_054",
+      "mixamorig:RightHandPinky4_00",
+      "mixamorig:RightHandRing1_048",
+      "mixamorig:RightHandRing2_049",
+      "mixamorig:RightHandRing3_050",
+      "mixamorig:RightHandRing4_051"
+    ],
+    "neck01": "mixamorig:Neck_05",
+    "neck02": "dummy",
+    "neck03": "dummy",
+    "head": ["mixamorig:Head_06", "mixamorig:HeadTop_End_07"],
+    "upperleg01L": "mixamorig:LeftUpLeg_055",
+    "upperleg01R": "mixamorig:RightUpLeg_060",
+    "upperleg02L": "dummy",
+    "upperleg02R": "dummy",
+    "lowerleg01L": "mixamorig:LeftLeg_056",
+    "lowerleg01R": "mixamorig:RightLeg_061",
+    "lowerleg02L": "dummy",
+    "lowerleg02R": "dummy",
+    "footL": "mixamorig:LeftFoot_057",
+    "footR": "mixamorig:RightFoot_062",
+    "toe1-1L": ["mixamorig:LeftToeBase_058", "mixamorig:LeftToe_End_059"],
+    "toe1-1R": ["mixamorig:RightToeBase_063", "mixamorig:RightToe_End_064"]
+  },
+  "skin_material": "Bodymat"
+}

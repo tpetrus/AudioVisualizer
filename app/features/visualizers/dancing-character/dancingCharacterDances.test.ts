@@ -1,19 +1,21 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { stubGltfImageElement } from './loadDancerGlb.testing';
+import { CHARACTER_REGISTRY } from './characterRegistry';
 import { DANCE_REQUIRED_BONES, DANCES } from './dancingCharacterConfig';
 
-// Loads the committed MakeHumanDances.glb with GLTFLoader and checks the hard rules of the dance clips
+// Loads every registered character's committed dances.glb with GLTFLoader and checks the hard rules of the dance clips
 // (C2 and Amendments 3 and 4 of the natural-dance contracts) on the file the app will ship. The contracts are now only
 // in history: `git show 41d8b8a:docs/plans/natural-dance/contracts.md`.
 
-async function load(file: string) {
+async function load(url: string) {
     // The loader decodes embedded textures through an <img> element, which the node environment lacks; the garment
     // file needs this stand-in and the dance file does not hurt by having it (setup.ts unstubs it after each test).
     stubGltfImageElement();
-    const bytes = readFileSync(new URL(`./assets/${file}`, import.meta.url));
+    const bytes = readFileSync(join(process.cwd(), url));
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     return new GLTFLoader().parseAsync(buffer, '');
 }
@@ -24,9 +26,9 @@ const track = (clip: THREE.AnimationClip, name: string): THREE.KeyframeTrack => 
     return found;
 };
 
-describe('vendored MakeHumanDances.glb', () => {
+describe.each(CHARACTER_REGISTRY.map((entry) => [entry.id, entry] as const))('dances of %s', (_, entry) => {
     it('has exactly the dance clips of the registry, each beats * 0.5 s long', async () => {
-        const { animations } = await load('MakeHumanDances.glb');
+        const { animations } = await load(entry.urls.dances);
         expect(animations.map((clip) => clip.name).sort()).toEqual(DANCES.map((d) => d.id).sort());
         for (const { id, beats } of DANCES) {
             const clip = animations.find((c) => c.name === id) as THREE.AnimationClip;
@@ -35,7 +37,7 @@ describe('vendored MakeHumanDances.glb', () => {
     });
 
     it('drives every required bone with a quaternion track plus the root position, with finite unit values', async () => {
-        const { animations } = await load('MakeHumanDances.glb');
+        const { animations } = await load(entry.urls.dances);
         for (const clip of animations) {
             for (const bone of DANCE_REQUIRED_BONES)
                 expect(() => track(clip, `${bone}.quaternion`), clip.name).not.toThrow();
@@ -52,7 +54,7 @@ describe('vendored MakeHumanDances.glb', () => {
     });
 
     it('closes every loop: the last key is the first within 0.5 degrees and 1 mm', async () => {
-        const { animations } = await load('MakeHumanDances.glb');
+        const { animations } = await load(entry.urls.dances);
         for (const clip of animations) {
             for (const t of clip.tracks) {
                 const keys = t.times.length;
@@ -73,8 +75,8 @@ describe('vendored MakeHumanDances.glb', () => {
     });
 
     it("keeps the root X/Z within 0.10 m of the rig's root rest position", async () => {
-        const { animations } = await load('MakeHumanDances.glb');
-        const { scene } = await load('MakeHumanDancer.glb');
+        const { animations } = await load(entry.urls.dances);
+        const { scene } = await load(entry.urls.model);
         scene.updateMatrixWorld(true);
         const rootBone = scene.getObjectByName('root') as THREE.Object3D;
         const rest = rootBone.getWorldPosition(new THREE.Vector3());
