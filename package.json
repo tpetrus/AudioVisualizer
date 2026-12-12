@@ -31,6 +31,7 @@
     "size": "size-limit",
     "lighthouse": "lhci autorun",
     "title-banner": "esbuild scripts/title-banner/browser.ts --bundle --platform=browser --format=iife --log-level=warning --outfile=node_modules/.cache/title-banner-browser.js && esbuild scripts/title-banner/render.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/title-banner.mjs && node node_modules/.cache/title-banner.mjs",
+    "textures:vortex": "esbuild scripts/spinning-vortex-textures/generate.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/spinning-vortex-textures.mjs && node node_modules/.cache/spinning-vortex-textures.mjs",
     "images": "esbuild scripts/optimize-images.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/optimize-images.mjs && node node_modules/.cache/optimize-images.mjs",
     "cards:capture": "esbuild scripts/card-images/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/cards-capture.mjs && node node_modules/.cache/cards-capture.mjs",
     "phase:check": "esbuild scripts/phase-check/run.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/phase-check.mjs && node node_modules/.cache/phase-check.mjs",

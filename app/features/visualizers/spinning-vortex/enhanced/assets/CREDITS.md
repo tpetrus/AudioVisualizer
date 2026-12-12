@@ -4,7 +4,7 @@
 procedurally by `scripts/spinning-vortex-textures/generate.ts` in this repository. No third-party images or photographs
 are used. The output is deterministic: running the script again reproduces the files byte for byte.
 
-Regenerate them from the repository root with:
+Regenerate them from the repository root with `npm run textures:vortex`, which runs:
 
 ```
 npx esbuild scripts/spinning-vortex-textures/generate.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/spinning-vortex-textures.mjs && node node_modules/.cache/spinning-vortex-textures.mjs [--out <dir>]
