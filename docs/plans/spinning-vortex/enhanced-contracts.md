@@ -5,7 +5,7 @@ acbc11142282b00e). A worker that needs one of these to change stops and escalate
 
 Already landed by the orchestrator (do not redo):
 - `spinningVortexConfig.ts`: `HELIX_RIB_COUNT = 3`, `HELIX_PITCH = TWO_PI / HELIX_RIB_COUNT / RIB_SPACING`,
-  `HELIX_RIB_RADIUS = 0.3`, `HELIX_RIB_INSET = 0.45`, `TEXTURE_PERIOD = 2`.
+  `HELIX_RIB_RADIUS = 0.3`, `HELIX_RIB_INSET = 0.45`, `TEXTURE_PERIOD = 2`, `HELIX_SCALE = 0.6`.
 - `spinningVortexShaders.ts`: `ENHANCED_DECLARATIONS_MARKER` and `ENHANCED_SHADING_MARKER`, written into
   `MARCH_FRAGMENT` as GLSL comment lines.
 - `enhanced/spinningVortexEnhancedTypes.ts`: `SpinningVortexTextures` and `SpinningVortexMarchHost`.

@@ -6,9 +6,10 @@ import {
     HELIX_RIB_COUNT,
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
+    HELIX_SCALE,
     TWO_PI,
 } from './spinningVortexConfig';
-import { BLIT_FRAGMENT, FULLSCREEN_VERTEX, glslFloat, HELIX_SCALE, MARCH_FRAGMENT } from './spinningVortexShaders';
+import { BLIT_FRAGMENT, FULLSCREEN_VERTEX, glslFloat, MARCH_FRAGMENT } from './spinningVortexShaders';
 
 // GLSL leaves smoothstep undefined when edge0 >= edge1, so every site is read from the source and its first two
 // arguments, when they are literals or declared float constants, are compared.

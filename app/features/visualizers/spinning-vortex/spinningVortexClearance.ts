@@ -5,9 +5,9 @@ import {
     HELIX_RIB_COUNT,
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
+    HELIX_SCALE,
     TWO_PI,
 } from './spinningVortexConfig';
-import { HELIX_SCALE } from './spinningVortexShaders';
 
 export interface Vec3Like {
     x: number;

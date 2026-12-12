@@ -5,12 +5,9 @@ import {
     HELIX_RIB_COUNT,
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
+    HELIX_SCALE,
     TWO_PI,
 } from './spinningVortexConfig';
-
-// Scales the helical ribs' distance so its gradient stays at or below 1 where the march reaches (the wall uses 0.7 for
-// the same reason). The ribs' sideways distance grows with the angle, and the ellipse scaling and the twist stretch it.
-export const HELIX_SCALE = 0.6;
 
 // One oversized triangle covers the screen, so there is no diagonal seam and no index buffer.
 export const FULLSCREEN_VERTEX = /* glsl */ `
