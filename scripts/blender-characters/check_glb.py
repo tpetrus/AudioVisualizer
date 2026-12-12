@@ -1,5 +1,5 @@
 # Checks a converted character GLB against the contracts (C-BONES, C-ASSETS) by reading the file itself, with no Blender
-# and no dependencies: python -I scripts/blender-characters/check_glb.py <model.glb> [--max-mb 3] [--height 1.68]
+# and no dependencies: python -I scripts/blender-characters/check_glb.py <model.glb> [--max-mb 3] [--height 1.68] [--no-skin]
 #
 # It asserts: every C-BONES name is a joint of a skin (and the skin has no others), the node hierarchy matches C-BONES,
 # the file size, the material names, one skinned mesh node, no animation/camera/light, every vertex has at most 4
@@ -101,7 +101,7 @@ def local_matrix(node):
 def main():
     argv = sys.argv[1:]
     if not argv or argv[0].startswith("--"):
-        sys.exit("usage: python -I check_glb.py <model.glb> [--max-mb 3] [--height 1.68]")
+        sys.exit("usage: python -I check_glb.py <model.glb> [--max-mb 3] [--height 1.68] [--no-skin]")
     path = Path(argv[0])
     max_mb = float(argv[argv.index("--max-mb") + 1]) if "--max-mb" in argv else 3.0
     height = float(argv[argv.index("--height") + 1]) if "--height" in argv else 1.68
@@ -213,7 +213,11 @@ def main():
 
     materials = [m.get("name") for m in doc.get("materials", [])]
     print(f"      materials {materials}")
-    check(len(materials) == len(set(materials)) and "Skin" in materials, "material names are unique and include Skin")
+    if "--no-skin" in argv:
+        # A character painted with one atlas has no material to tint; the names must still be unique.
+        check(len(materials) == len(set(materials)), "material names are unique")
+    else:
+        check(len(materials) == len(set(materials)) and "Skin" in materials, "material names are unique and include Skin")
     check(not doc.get("animations") and not doc.get("cameras") and "KHR_lights_punctual" not in doc.get("extensionsUsed", []), "no animation, camera or light")
     check(all(m.get("alphaMode", "OPAQUE") == "OPAQUE" for m in doc.get("materials", [])), "all materials are opaque")
 

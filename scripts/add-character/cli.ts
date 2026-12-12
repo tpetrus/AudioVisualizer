@@ -20,13 +20,12 @@ import { CMU_FILES } from '../dancing-character-dances/manifests';
 import { fetchVerified, readVerified } from '../dancing-character-dances/inputs';
 import { USAGE, parseArgs, type AddOptions } from './args';
 import { generateBoneMap, type GeneratedMap, type Preset } from './boneMap';
-import { parseCheckOutput } from './checkGlb';
 import { creditsSection, insertCredits } from './creditsText';
 import { findProvenanceFlag } from './provenance';
 import { hasCharacter, insertCharacter, registryEntryText, type RegistryEntryInput } from './registryText';
 import { fetchModel, type SourceMeta } from './sketchfab';
 import { chooseTint, type TintChoice } from './tint';
-import { buildLadder, type Candidate, type DanceTuningJson } from './tuningLadder';
+import { CONVERT_LADDER, buildLadder, type Candidate, type DanceTuningJson } from './tuningLadder';
 
 const ROOT = process.cwd();
 const CHARACTERS = join(ROOT, 'app/features/visualizers/dancing-character/assets/characters');
@@ -36,9 +35,8 @@ const BLENDER = process.env.BLENDER ?? 'C:/Program Files/Blender Foundation/Blen
 const BLENDER_FLAGS = ['--factory-startup', '--disable-autoexec', '--background'];
 const CMU_CACHE = join(ROOT, 'node_modules/.cache/cmu-mocap');
 const DANCE_BUILD = join(ROOT, 'node_modules/.cache/build-dances.mjs');
-const DECIMATE_LADDER = [0.7, 0.5, 0.4, 0.3];
 const DEFAULT_MODIFIED =
-    'Converted to glTF, rig rebuilt on the MakeHuman skeleton, texture downscaled{decimate}. Dances retargeted from CMU motion capture.';
+    'Converted to glTF, rig rebuilt on the MakeHuman skeleton, {textures}{decimate}. Dances retargeted from CMU motion capture.';
 
 const log = (message: string) => console.log(message);
 const sha256 = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -77,7 +75,7 @@ async function ensureCmuInputs(): Promise<void> {
 }
 
 function convert(options: AddOptions, input: string, mapPath: string, out: string) {
-    for (const decimate of [undefined, ...DECIMATE_LADDER]) {
+    for (const { decimate, texturePx } of CONVERT_LADDER) {
         const args = [
             '--input',
             input,
@@ -90,13 +88,20 @@ function convert(options: AddOptions, input: string, mapPath: string, out: strin
             out,
         ];
         if (decimate !== undefined) args.push('--decimate', String(decimate));
-        log(`converting${decimate === undefined ? '' : ` (decimate ${decimate})`}`);
+        if (texturePx !== undefined) args.push('--texture-px', String(texturePx));
+        const label = [
+            decimate === undefined ? '' : `decimate ${decimate}`,
+            texturePx === undefined ? '' : `textures ${texturePx} px`,
+        ].filter(Boolean);
+        log(`converting${label.length ? ` (${label.join(', ')})` : ''}`);
         const result = blender('convert.py', args);
-        if (result.status === 0) return { decimate, output: result.output };
+        if (result.status === 0) return { decimate, texturePx, output: result.output };
         if (!/lowest subdivision level/.test(result.output))
             throw new Error(`convert.py failed:\n${tail(result.output)}`);
     }
-    throw new Error(`the model is over ${options.maxMb} MB even at decimate ${DECIMATE_LADDER.at(-1)}`);
+    throw new Error(
+        `the model is over ${options.maxMb} MB even at the end of the conversion ladder (${CONVERT_LADDER.length} steps)`,
+    );
 }
 
 const tail = (text: string, lines = 25): string => text.trim().split(/\r?\n/).slice(-lines).join('\n');
@@ -171,15 +176,16 @@ async function main(): Promise<void> {
 
         const model = join(work, 'model.glb');
         const converted = convert(options, input, mapPath, model);
+        // An untinted character (one atlas) has no Skin material, which is expected, so the check skips only that part.
         const check = run('python', [
             '-I',
             'scripts/blender-characters/check_glb.py',
             model,
             '--max-mb',
             String(options.maxMb),
+            ...(tint.tinted ? [] : ['--no-skin']),
         ]);
-        const verdict = parseCheckOutput(check.output, tint.tinted);
-        if (!verdict.ok) throw new Error(`check_glb.py failed: ${verdict.problems.join('; ')}\n${tail(check.output)}`);
+        if (check.status !== 0) throw new Error(`check_glb.py failed:\n${tail(check.output)}`);
 
         log('preparing the dance build');
         await ensureCmuInputs();
@@ -230,7 +236,10 @@ async function main(): Promise<void> {
             sourceUrl: source.sourceUrl,
             modifiedNote:
                 options.modifiedNote ??
-                DEFAULT_MODIFIED.replace('{decimate}', converted.decimate ? ', mesh simplified' : ''),
+                DEFAULT_MODIFIED.replace(
+                    '{textures}',
+                    converted.texturePx ? `textures downscaled to ${converted.texturePx} px` : 'texture downscaled',
+                ).replace('{decimate}', converted.decimate ? ', mesh simplified' : ''),
             trademarkNote: options.trademarkNote,
             tinted: tint.tinted,
         };
@@ -244,6 +253,7 @@ async function main(): Promise<void> {
             publishedAt: source.publishedAt,
             blenderVersion: rig.blender,
             decimate: converted.decimate,
+            texturePx: converted.texturePx,
             skinMaterial: tint.skinMaterial,
             tuningLabel: chosen.label,
             modelBytes,

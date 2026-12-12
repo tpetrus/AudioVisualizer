@@ -20,6 +20,8 @@ export interface CreditsInput {
     trademarkNote?: string;
     blenderVersion: string;
     decimate?: number;
+    // Set when the textures were kept below the default 1024 px.
+    texturePx?: number;
     skinMaterial?: string;
     tuningLabel: string;
     modelBytes: number;
@@ -52,7 +54,7 @@ export function creditsSection(input: CreditsInput): string {
         `- Files: ${files.join(', ')}.`,
         `- Source: ${c.sourceTitle ? `"${c.sourceTitle}" by ` : ''}${c.author || 'an unnamed author'}, ${c.sourceUrl}, the downloaded file \`${c.fileName}\` (${c.fileBytes} bytes), snapshot ${c.snapshotDate}, sha256 \`${c.fileSha256}\`.${c.publishedAt ? ` Published ${c.publishedAt}.` : ''}`,
         `- License: ${c.license} ${c.licenseVersion}, as declared by the uploader (${hostName} does not verify it).${c.licenseNote ? ` ${c.licenseNote}` : ''}`,
-        `- Modified: converted with \`scripts/blender-characters/convert.py\` (Blender ${c.blenderVersion}) and \`bone-map.json\` (the Mixamo map with the rig's own bone names${c.skinMaterial ? `; \`${c.skinMaterial}\` becomes the tinted \`Skin\`` : ''}), scaled to 1.68 m, textures kept at 1024 px at most${c.decimate ? `, mesh decimated to ${c.decimate}` : ''}. The dances are the CMU clips above, retargeted with ${c.tuningLabel === 'none' ? 'no tuning' : `\`tuning.json\` (${c.tuningLabel})`}.`,
+        `- Modified: converted with \`scripts/blender-characters/convert.py\` (Blender ${c.blenderVersion}) and \`bone-map.json\` (the Mixamo map with the rig's own bone names${c.skinMaterial ? `; \`${c.skinMaterial}\` becomes the tinted \`Skin\`` : ''}), scaled to 1.68 m, textures kept at ${c.texturePx ?? 1024} px at most${c.decimate ? `, mesh decimated to ${c.decimate}` : ''}. The dances are the CMU clips above, retargeted with ${c.tuningLabel === 'none' ? 'no tuning' : `\`tuning.json\` (${c.tuningLabel})`}.`,
         ...(c.trademarkNote ? [`- Trademark: ${c.trademarkNote} The entry is removed on request.`] : []),
         `- Results: \`model.glb\` ${c.modelBytes} bytes sha256 \`${c.modelSha256}\`; \`dances.glb\` ${c.dancesBytes} bytes sha256 \`${c.dancesSha256}\`.`,
         `- Rebuild: \`npm run character:add -- --input ${c.fileName} --id ${c.id}\` with the same license flags (the script picks the tuning and decimation itself), or by hand as for the cowboy.`,
