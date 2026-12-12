@@ -10,7 +10,7 @@ vi.mock('three', async (importOriginal) => {
     return trackedThree(await importOriginal<typeof import('three')>());
 });
 
-const LAB: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1 };
+const LAB: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1, intensity: 0 };
 
 // The view's private parts a spec has to look at.
 interface Inside {
@@ -99,12 +99,26 @@ describe('SpinningVortexView', () => {
     it('hands brightness and glow to the shader and keeps the camera aspect in the view frustum', () => {
         const { view, inside } = create();
         view.camera.aspect = 2;
-        view.update(labTestSignals({ kickStrength: 1, flash: 1 }), 1 / 60, { speed: 1, brightness: 0.4, glow: 0.25 });
+        view.update(labTestSignals({ kickStrength: 1, flash: 1 }), 1 / 60, {
+            speed: 1,
+            brightness: 0.4,
+            glow: 0.25,
+            intensity: 0,
+        });
 
         expect(inside.uniforms.uBrightness.value).toBe(0.4);
         expect(inside.uniforms.uGlow.value).toBe(0.25);
         const tan = inside.uniforms.uTan.value as THREE.Vector2;
         expect(tan.x).toBeCloseTo(tan.y * 2, 12);
+    });
+
+    it('hands the music intensity to the shared uIntensity uniform, which every program sees', () => {
+        const { view, inside } = create();
+        expect(inside.uniforms.uIntensity.value).toBe(0);
+
+        view.update(labTestSignals({}), 1 / 60, { ...LAB, intensity: 0.65 });
+
+        expect(inside.uniforms.uIntensity.value).toBe(0.65);
     });
 
     it('applies glow to the kick glow, the rib crystal glow and the rib strobe in the shader', () => {

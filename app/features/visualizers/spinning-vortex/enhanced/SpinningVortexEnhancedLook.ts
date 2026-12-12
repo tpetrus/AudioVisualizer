@@ -24,6 +24,12 @@ import type {
     SpinningVortexTextures,
 } from './spinningVortexEnhancedTypes';
 
+// The bloom strength is scaled by INTENSITY_BLOOM_BASE + INTENSITY_BLOOM_GAIN * intensity (C5): 0.7 in a quiet passage up
+// to 1.3 at full intensity. The intensity is already slew-limited upstream, so the look uses it as given and the bloom
+// can never move faster than that slew; anything fast stays on the flash term.
+export const INTENSITY_BLOOM_BASE = 0.7;
+export const INTENSITY_BLOOM_GAIN = 0.6;
+
 export function halfFloatRenderable(renderer: WebGLRenderer): boolean {
     return renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
 }
@@ -32,8 +38,8 @@ export function halfFloatRenderable(renderer: WebGLRenderer): boolean {
 // specular and the room's light) writes linear, unclamped color into `target`, a bloom adds light around what is above
 // the threshold, and the output pass tone maps the result. The look owns the textures, the environment target and the
 // material it was given, and fades from the basic picture over `fadeSeconds`: at the start the march, the bloom and the
-// output are all the basic ones, so switching on never pops. Only the Bloom control and the capped hub flash move the
-// bloom; the surfaces are capped well under its threshold.
+// output are all the basic ones, so switching on never pops. Only the Bloom control, the capped hub flash and the
+// slew-limited music intensity move the bloom; the surfaces are capped well under its threshold.
 interface Freeable {
     dispose(): void;
 }
@@ -163,7 +169,12 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         // With reduced motion the flash term is dropped, so the glow stays steady.
         const flash = this.reducedMotion ? 0 : Math.min(1, Math.max(0, frame.flash));
         const bloom = Math.min(1, Math.max(0, settings.bloom));
-        this.bloom.strength = bloom * this.fade * (bloomBase + bloomFlashGain * flash);
+        const intensity = Math.min(1, Math.max(0, Number.isFinite(frame.intensity) ? frame.intensity : 0));
+        this.bloom.strength =
+            bloom *
+            this.fade *
+            (bloomBase + bloomFlashGain * flash) *
+            (INTENSITY_BLOOM_BASE + INTENSITY_BLOOM_GAIN * intensity);
         this.bloom.enabled = this.bloom.strength > 0 && !this.tooSmallForBloom();
         this.lastDt = frame.dt;
     }

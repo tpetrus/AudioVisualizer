@@ -2,6 +2,8 @@ import { type RefObject, useEffect, useRef } from 'react';
 import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelemetry';
 import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
 import type { AudioHubReader } from '~/features/audio/hub/types';
+import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
+import { createBandLevelState, readBandLevels, type BandLevels } from '~/features/visualizers/shared/bandLevels';
 import { HubSignalReader } from '~/features/visualizers/hub-signals/hubSignals';
 import { SIGNAL_MAX_DT } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import type { EnhancedGraphicsStatus } from '~/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle';
@@ -14,6 +16,16 @@ import { loadSpinningVortexEnhanced } from './enhanced/loadSpinningVortexEnhance
 import type { SpinningVortexEnhancedControlValues } from './spinningVortexControls';
 import { resolveTier } from './spinningVortexBudget';
 import { createSpinningVortexValues, mapSpinningVortexSignals } from './spinningVortexSignals';
+import {
+    createSpinningVortexIntensity,
+    INTENSITY_BAND_COLUMNS,
+    INTENSITY_BAND_EDGES,
+    INTENSITY_BASS_CUTOFF_HZ,
+    intensityBassBinCount,
+    intensityBassLevel,
+    type IntensityLevels,
+    type SpinningVortexIntensityInput,
+} from './spinningVortexIntensity';
 import { SpinningVortexView, type SpinningVortexSettings } from './spinningVortexView';
 
 // The same cap useThreeScene puts on the renderer's pixel ratio, so the march target is sized like the canvas.
@@ -30,6 +42,11 @@ interface SpinningVortexSceneOptions {
     // Read every frame, so a control change never rebuilds the scene. The superset of the standard values: the Enhanced
     // controls are only read while the enhanced look is active.
     valuesRef: { readonly current: SpinningVortexEnhancedControlValues };
+    // The vortex's own analyser node (SPINNING_VORTEX_ANALYSER), undefined until the engine has a source. Only its byte
+    // spectrum is read, for the music intensity; without it the intensity follows the hub's low end.
+    analyser: AnalyserNode | undefined;
+    // The app-wide rhythm tracker: a stable instance, so the scene reads its state without a ref.
+    rhythm: RhythmTracker;
     // The visitor's enhanced-graphics choice. Changing it never rebuilds the scene: the look is added or removed.
     enhanced: boolean;
     // The enhanced look's progress, undefined in standard mode. It changes a few times per toggle, never per frame.
@@ -42,10 +59,20 @@ interface SpinningVortexSceneOptions {
 // shader flies it), so the page has no camera controls.
 export function useSpinningVortexScene(
     containerRef: RefObject<HTMLElement | null>,
-    { hub, layersReader, valuesRef, enhanced, onEnhancedStatus, onSlowFrames }: SpinningVortexSceneOptions,
+    {
+        hub,
+        layersReader,
+        analyser,
+        rhythm,
+        valuesRef,
+        enhanced,
+        onEnhancedStatus,
+        onSlowFrames,
+    }: SpinningVortexSceneOptions,
 ): void {
     // The scene is built once; it reads these through refs so it always sees the current values.
     const enhancedRef = useLatestRef(enhanced);
+    const analyserRef = useLatestRef(analyser);
     const onEnhancedStatusRef = useLatestRef(onEnhancedStatus);
     const onSlowFramesRef = useLatestRef(onSlowFrames);
     // Set by the scene: adds or removes the enhanced look without rebuilding anything.
@@ -68,9 +95,26 @@ export function useSpinningVortexScene(
         });
         const reader = new HubSignalReader();
         // Filled in place each frame from the control values.
-        const settings: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1 };
-        const fxFrame = { dt: 0, flash: 0 };
+        const settings: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1, intensity: 0 };
+        const fxFrame = { dt: 0, flash: 0, intensity: 0 };
         const fxSettings = { bloom: 0 };
+
+        // The music intensity. The spectrum buffer is rebuilt only when the analyser (or its size) changes, never per frame.
+        const intensity = createSpinningVortexIntensity();
+        const bandState = createBandLevelState(INTENSITY_BAND_COLUMNS);
+        const bandLevels: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
+        const levels: IntensityLevels = { bass: 0, mid: 0, high: 0 };
+        const intensityInput: SpinningVortexIntensityInput = {
+            levels: undefined,
+            sub: 0,
+            bass: 0,
+            bandOnsets: rhythm.state.bandOnsets,
+            songChangeCount: 0,
+        };
+        let spectrum = new Uint8Array(0);
+        let boundAnalyser: AnalyserNode | undefined;
+        let boundFftSize = 0;
+        let bassBins = 1;
 
         // The enhanced look. It exists only between a successful load and the next toggle-off (or teardown); until then
         // the basic look keeps rendering.
@@ -143,7 +187,7 @@ export function useSpinningVortexScene(
             const probed = createSpinningVortexValues();
             unregisterProbe = registerTelemetryProbe(
                 'spinning-vortex',
-                ['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix'],
+                ['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix', 'intensity'],
                 (out) => {
                     mapSpinningVortexSignals(reader.signals, probed);
                     out[0] = probed.travel;
@@ -151,6 +195,7 @@ export function useSpinningVortexScene(
                     out[2] = probed.kickGlow;
                     out[3] = probed.strobe;
                     out[4] = probed.variant.mix;
+                    out[5] = intensity.value;
                 },
             );
         }
@@ -161,7 +206,37 @@ export function useSpinningVortexScene(
                 const dt = Math.min(SIGNAL_MAX_DT, Math.max(0, deltaMs / 1000));
                 layersReader.update();
                 reader.read(hub.snapshot, layersReader.layers, dt);
+                // The analyser's byte spectrum gives the absolute levels the section energy tracker needs; the rhythm
+                // tracker's band onsets and song count come from its shared state.
+                const source = analyserRef.current;
+                if (source) {
+                    if (source !== boundAnalyser || source.fftSize !== boundFftSize) {
+                        boundAnalyser = source;
+                        boundFftSize = source.fftSize;
+                        spectrum = new Uint8Array(source.frequencyBinCount);
+                        bassBins = intensityBassBinCount(
+                            source.context.sampleRate,
+                            source.fftSize,
+                            INTENSITY_BASS_CUTOFF_HZ,
+                        );
+                    }
+                    source.getByteFrequencyData(spectrum);
+                    const binHz = source.context.sampleRate / source.fftSize;
+                    readBandLevels(spectrum, binHz, INTENSITY_BAND_EDGES, bandState, bandLevels);
+                    levels.bass = intensityBassLevel(spectrum, bassBins);
+                    levels.mid = bandLevels.mids;
+                    levels.high = bandLevels.highs;
+                    intensityInput.levels = levels;
+                } else {
+                    boundAnalyser = undefined;
+                    intensityInput.levels = undefined;
+                }
+                intensityInput.sub = reader.signals.sub;
+                intensityInput.bass = reader.signals.bass;
+                intensityInput.songChangeCount = rhythm.state.songChangeCount;
+                intensity.step(intensityInput, dt);
                 const values = valuesRef.current;
+                settings.intensity = intensity.value;
                 settings.speed = values.speed;
                 settings.brightness = values.brightness;
                 settings.glow = values.glow;
@@ -173,6 +248,7 @@ export function useSpinningVortexScene(
                     if (look.target.width !== width || look.target.height !== height) look.resize(width, height);
                     fxFrame.dt = dt;
                     fxFrame.flash = reader.signals.flash;
+                    fxFrame.intensity = intensity.value;
                     fxSettings.bloom = values.bloom;
                     look.update(fxFrame, fxSettings);
                     if (monitor.sample(deltaMs, document.hidden) && !isSlowNoticeDismissed()) {

@@ -35,6 +35,8 @@ export interface SpinningVortexSettings {
     // 0..1, multiplies the kick glow, the rib crystal glow and the rib strobe; 1 leaves them as tuned. It can only turn
     // them down, so the flash cap and the kick-glow limit still hold.
     glow: number;
+    // 0..1, the music's slew-limited intensity (spinningVortexIntensity.ts); the shader lifts its glow with it.
+    intensity: number;
 }
 
 export interface SpinningVortexViewOptions {
@@ -118,6 +120,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
             uMix: { value: 0 },
             uBrightness: { value: 1 },
             uGlow: { value: 1 },
+            uIntensity: { value: 0 },
         };
         this.marchMaterial = new ShaderMaterial({
             uniforms: this.uniforms,
@@ -170,6 +173,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         uniforms.uMix.value = values.variant.mix;
         uniforms.uBrightness.value = settings.brightness;
         uniforms.uGlow.value = settings.glow;
+        uniforms.uIntensity.value = settings.intensity;
         // The host keeps the camera's aspect in step with the canvas.
         uniforms.uTan.value.x = this.tanHalfFov * this.camera.aspect;
     }

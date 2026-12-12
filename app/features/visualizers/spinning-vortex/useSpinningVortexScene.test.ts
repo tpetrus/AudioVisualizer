@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { SIGNAL_MAX_DT } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
+import { asTracker, FakeRhythmTracker } from '~/test/fakeEngines';
+import { FakeAnalyserNode, FakeAudioContext, asWebAudio } from '~/test/fakeWebAudio';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
@@ -101,7 +103,12 @@ class FakeLookClass {
 // Lets the promise chain the hook starts settle.
 const settle = () => act(async () => {});
 
-function mount(overrides: Partial<SpinningVortexControlValues> = {}, enhanced = false) {
+function mount(
+    overrides: Partial<SpinningVortexControlValues> = {},
+    enhanced = false,
+    analyser: AnalyserNode | undefined = undefined,
+) {
+    const tracker = new FakeRhythmTracker();
     const resizes = installFakeResizeObserver();
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
@@ -116,20 +123,34 @@ function mount(overrides: Partial<SpinningVortexControlValues> = {}, enhanced = 
     const onEnhancedStatus = vi.fn();
     const onSlowFrames = vi.fn();
     const hook = renderHook(
-        ({ on }) =>
+        ({ on, node }) =>
             useSpinningVortexScene(containerRef, {
                 hub,
                 layersReader: layers,
+                analyser: node,
+                rhythm: asTracker(tracker),
                 valuesRef,
                 enhanced: on,
                 onEnhancedStatus,
                 onSlowFrames,
             }),
-        { initialProps: { on: enhanced } },
+        { initialProps: { on: enhanced, node: analyser } as { on: boolean; node?: AnalyserNode } },
     );
     const renderer = FakeRenderer.last;
     const view = viewMock.instances.at(-1) as FakeView;
-    return { ...hook, renderer, view, hub, layers, valuesRef, resizes, container, onEnhancedStatus, onSlowFrames };
+    return {
+        ...hook,
+        tracker,
+        renderer,
+        view,
+        hub,
+        layers,
+        valuesRef,
+        resizes,
+        container,
+        onEnhancedStatus,
+        onSlowFrames,
+    };
 }
 
 describe('useSpinningVortexScene', () => {
@@ -194,7 +215,7 @@ describe('useSpinningVortexScene', () => {
         const [signals, dt, settings] = view.update.mock.calls[1];
         expect(signals).toBeDefined();
         expect(dt).toBeCloseTo(0.016, 6);
-        expect(settings).toEqual({ speed: 1.5, brightness: 0.5, glow: 0.25 });
+        expect(settings).toEqual({ speed: 1.5, brightness: 0.5, glow: 0.25, intensity: 0 });
         expect(view.render).toHaveBeenCalledTimes(2);
     });
 
@@ -232,7 +253,7 @@ describe('useSpinningVortexScene', () => {
         const { renderer } = mount();
         expect(telemetry.register).toHaveBeenCalledWith(
             'spinning-vortex',
-            expect.arrayContaining(['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix']),
+            expect.arrayContaining(['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix', 'intensity']),
             expect.any(Function),
         );
 
@@ -240,9 +261,78 @@ describe('useSpinningVortexScene', () => {
         renderer.renderFrame(16);
         expect(telemetry.tick).toHaveBeenCalledTimes(2);
 
-        const out = new Float32Array(5);
+        const out = new Float32Array(6);
         (telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void)(out);
         expect(Array.from(out).every(Number.isFinite)).toBe(true);
+    });
+
+    describe('music intensity', () => {
+        const lastIntensity = (view: FakeView) => view.update.mock.calls.at(-1)![2].intensity as number;
+
+        function loudAnalyser(): { fake: FakeAnalyserNode; node: AnalyserNode } {
+            const fake = new FakeAnalyserNode(new FakeAudioContext());
+            fake.setByteFrequencyData(230);
+            return { fake, node: asWebAudio<AnalyserNode>(fake) };
+        }
+
+        it('rises from the analyser spectrum and the look is handed the same value', async () => {
+            const { fake, node } = loudAnalyser();
+            const { renderer, view, tracker } = mount({}, true, node);
+            tracker.state.bandOnsets.fill(0);
+            await settle();
+
+            for (let i = 0; i < 90; i++) renderer.renderFrame(i * 16);
+
+            expect(fake.getByteFrequencyData).toHaveBeenCalledTimes(90);
+            expect(lastIntensity(view)).toBeGreaterThan(0);
+            expect(looks[0].update.mock.calls.at(-1)![0].intensity).toBe(lastIntensity(view));
+            // The probe reports it.
+            const out = new Float32Array(6);
+            (telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void)(out);
+            expect(out[5]).toBe(lastIntensity(view));
+        });
+
+        it('reads into one buffer, and builds a new one only when the analyser or its size changes', () => {
+            const { fake, node } = loudAnalyser();
+            const { renderer, rerender } = mount({}, false, node);
+            renderer.renderFrame(0);
+            renderer.renderFrame(16);
+            const first = fake.getByteFrequencyData.mock.calls[0][0];
+            expect(fake.getByteFrequencyData.mock.calls[1][0]).toBe(first);
+
+            fake.fftSize = 1024;
+            renderer.renderFrame(32);
+            const second = fake.getByteFrequencyData.mock.calls[2][0];
+            expect(second).not.toBe(first);
+            expect(second.length).toBe(512);
+
+            const other = loudAnalyser();
+            rerender({ on: false, node: other.node });
+            renderer.renderFrame(48);
+            expect(other.fake.getByteFrequencyData).toHaveBeenCalledTimes(1);
+        });
+
+        it('falls back to the hub low end, slowly, with no analyser', () => {
+            const { renderer, view, hub } = mount();
+            hub.setBands([1, 1, 1, 1, 1, 1, 1, 1]);
+
+            for (let i = 0; i < 120; i++) renderer.renderFrame(i * 16);
+
+            expect(lastIntensity(view)).toBeGreaterThan(0);
+            expect(lastIntensity(view)).toBeLessThan(1);
+        });
+
+        it('drops back to the fallback when the analyser goes away', () => {
+            const { node } = loudAnalyser();
+            const { renderer, view, rerender } = mount({}, false, node);
+            for (let i = 0; i < 90; i++) renderer.renderFrame(i * 16);
+            expect(lastIntensity(view)).toBeGreaterThan(0);
+
+            rerender({ on: false, node: undefined });
+            for (let i = 90; i < 400; i++) renderer.renderFrame(i * 16);
+
+            expect(lastIntensity(view)).toBeLessThan(0.05);
+        });
     });
 
     it('disposes the view and the probe on unmount, and nothing before', () => {
@@ -289,7 +379,7 @@ describe('useSpinningVortexScene', () => {
             expect(looks[0].render).toHaveBeenCalledTimes(1);
             expect(view.render).toHaveBeenCalledTimes(1);
             expect(looks[0].update).toHaveBeenLastCalledWith(
-                { dt: expect.any(Number), flash: expect.any(Number) },
+                { dt: expect.any(Number), flash: expect.any(Number), intensity: expect.any(Number) },
                 { bloom: 0.8 },
             );
         });

@@ -198,7 +198,7 @@ describe('createSpinningVortexEnhanced', () => {
         const s = setup();
 
         const look = await s.run(new AbortController().signal, true);
-        look!.update({ dt: 0, flash: 0 }, { bloom: 0 });
+        look!.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 0 });
 
         expect((look as SpinningVortexEnhancedLook).enhance).toBe(1);
     });

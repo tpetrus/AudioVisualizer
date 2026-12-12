@@ -10,17 +10,23 @@ import { useEnhancedGraphics } from '~/features/settings/useEnhancedGraphics';
 import { ControlPanel } from '~/components/ControlPanel/ControlPanel';
 import { useControlValues } from '~/components/ControlPanel/useControlValues';
 import { useAudioHubLayers } from '~/features/audio/hub/layers/useAudioHubLayers';
+import { useAnalyser } from '~/features/audio/useAudioState';
+import { useRhythm } from '~/features/rhythm/rhythmTrackerContext';
 import { useAudioHub } from '~/features/audio/hub/useAudioHub';
 import { FullscreenLayer } from '~/features/fullscreen/FullscreenLayer';
 import { useFullscreen } from '~/hooks/useFullscreen';
 import { spinningVortexControls, spinningVortexEnhancedControls } from './spinningVortexControls';
 import { SPINNING_VORTEX_ENHANCED_STRINGS } from './spinningVortexEnhancedStrings';
+import { SPINNING_VORTEX_ANALYSER } from './spinningVortexIntensity';
 import { useSpinningVortexScene } from './useSpinningVortexScene';
 
 export function SpinningVortexPage() {
     const containerRef = useRef<HTMLDivElement>(null);
     const fullscreenRef = useRef<HTMLDivElement>(null);
     const fullscreen = useFullscreen(fullscreenRef);
+    // The vortex's own analyser node, for the music intensity; undefined until the engine has a source.
+    const analyser = useAnalyser(SPINNING_VORTEX_ANALYSER);
+    const rhythm = useRhythm();
     const hub = useAudioHub();
     const layersReader = useAudioHubLayers();
     const enhanced = useEnhancedGraphics();
@@ -34,6 +40,8 @@ export function SpinningVortexPage() {
     useSpinningVortexScene(containerRef, {
         hub,
         layersReader,
+        analyser,
+        rhythm,
         valuesRef,
         enhanced,
         onEnhancedStatus: (next) => {

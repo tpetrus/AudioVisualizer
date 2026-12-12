@@ -1,10 +1,12 @@
 import type { WebGLRenderTarget } from 'three';
 
 // What the enhanced look takes each frame. `flash` is the HubSignals flash (already capped at three per second); it is
-// the only audio-driven input, so nothing else can move the brightness.
+// the only fast input. `intensity` is the music's slew-limited 0..1 intensity (contract C5): it moves the bloom slowly,
+// within a fixed factor.
 export interface SpinningVortexEnhancedFrame {
     dt: number;
     flash: number;
+    intensity: number;
 }
 
 export interface SpinningVortexEnhancedSettings {

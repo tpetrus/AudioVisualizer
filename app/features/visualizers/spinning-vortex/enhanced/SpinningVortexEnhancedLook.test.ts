@@ -150,11 +150,11 @@ describe('SpinningVortexEnhancedLook', () => {
         const { look, bloom } = create();
         settleFade(look);
 
-        look.update({ dt: 0.016, flash: 0 }, { bloom: 0.6 });
+        look.update({ dt: 0.016, flash: 0, intensity: 0.5 }, { bloom: 0.6 });
         expect(bloom.strength).toBeCloseTo(0.6 * bloomBase, 9);
-        look.update({ dt: 0.016, flash: 1 }, { bloom: 0.6 });
+        look.update({ dt: 0.016, flash: 1, intensity: 0.5 }, { bloom: 0.6 });
         expect(bloom.strength).toBeCloseTo(0.6 * (bloomBase + bloomFlashGain), 9);
-        look.update({ dt: 0.016, flash: 0.5 }, { bloom: 1 });
+        look.update({ dt: 0.016, flash: 0.5, intensity: 0.5 }, { bloom: 1 });
         expect(bloom.strength).toBeCloseTo(bloomBase + bloomFlashGain * 0.5, 9);
         expect(bloom.enabled).toBe(true);
     });
@@ -163,16 +163,16 @@ describe('SpinningVortexEnhancedLook', () => {
         const { look, bloom } = create();
         settleFade(look);
 
-        look.update({ dt: 0, flash: 5 }, { bloom: 3 });
+        look.update({ dt: 0, flash: 5, intensity: 0.5 }, { bloom: 3 });
         expect(bloom.strength).toBeCloseTo(bloomBase + bloomFlashGain, 9);
-        look.update({ dt: 0, flash: -2 }, { bloom: -1 });
+        look.update({ dt: 0, flash: -2, intensity: 0.5 }, { bloom: -1 });
         expect(bloom.strength).toBe(0);
     });
 
     it('with reduced motion the flash term is dropped, and the fade is done from the first frame', () => {
         const { look, bloom } = create({ reducedMotion: true });
 
-        look.update({ dt: 0, flash: 1 }, { bloom: 0.6 });
+        look.update({ dt: 0, flash: 1, intensity: 0.5 }, { bloom: 0.6 });
 
         expect(bloom.strength).toBeCloseTo(0.6 * bloomBase, 9);
     });
@@ -180,17 +180,49 @@ describe('SpinningVortexEnhancedLook', () => {
     it('only the flash drives the strength: nothing but bloom and flash is read', () => {
         const { look, bloom } = create();
         settleFade(look);
-        look.update({ dt: 0, flash: 0.3 }, { bloom: 0.5 });
+        look.update({ dt: 0, flash: 0.3, intensity: 0.5 }, { bloom: 0.5 });
         const first = bloom.strength;
 
-        look.update({ dt: 9, flash: 0.3 }, { bloom: 0.5 });
+        look.update({ dt: 9, flash: 0.3, intensity: 0.5 }, { bloom: 0.5 });
 
         expect(bloom.strength).toBe(first);
     });
 
+    it('scales the bloom by 0.7 + 0.6 * intensity, within 0.7 and 1.3 times, and clamps intensity outside 0..1', () => {
+        const { look, bloom } = create();
+        settleFade(look);
+        const at = (intensity: number) => {
+            look.update({ dt: 0, flash: 0, intensity }, { bloom: 1 });
+            return bloom.strength;
+        };
+
+        expect(at(0)).toBeCloseTo(bloomBase * 0.7, 9);
+        expect(at(0.5)).toBeCloseTo(bloomBase, 9);
+        expect(at(1)).toBeCloseTo(bloomBase * 1.3, 9);
+        expect(at(7)).toBeCloseTo(bloomBase * 1.3, 9);
+        expect(at(-3)).toBeCloseTo(bloomBase * 0.7, 9);
+        expect(at(NaN)).toBeCloseTo(bloomBase * 0.7, 9);
+    });
+
+    it('uses the intensity it is given, so the bloom moves no faster than the upstream slew', () => {
+        const { look, bloom } = create();
+        settleFade(look);
+        // The slew is upstream: a frame that carries a 1/90 step of intensity moves the bloom by exactly that step's share.
+        look.update({ dt: 1 / 60, flash: 0, intensity: 0.3 }, { bloom: 1 });
+        const before = bloom.strength;
+        look.update({ dt: 1 / 60, flash: 0, intensity: 0.3 + 1 / 90 }, { bloom: 1 });
+        expect(bloom.strength - before).toBeCloseTo(bloomBase * 0.6 * (1 / 90), 9);
+    });
+
+    it('keeps the intensity term with reduced motion, since it is slow', () => {
+        const { look, bloom } = create({ reducedMotion: true });
+        look.update({ dt: 0, flash: 1, intensity: 1 }, { bloom: 1 });
+        expect(bloom.strength).toBeCloseTo(bloomBase * 1.3, 9);
+    });
+
     it('a Bloom of 0 turns the pass off and render only writes the gamma pass to the bound target', () => {
         const { look, bloom, renderer } = create();
-        look.update({ dt: 0, flash: 1 }, { bloom: 0 });
+        look.update({ dt: 0, flash: 1, intensity: 0.5 }, { bloom: 0 });
 
         look.render();
 
@@ -203,7 +235,7 @@ describe('SpinningVortexEnhancedLook', () => {
     it('render blooms into the target, then draws to the previously bound target', () => {
         const { look, bloom, renderer } = create();
         settleFade(look);
-        look.update({ dt: 0.02, flash: 0 }, { bloom: 0.6 });
+        look.update({ dt: 0.02, flash: 0, intensity: 0.5 }, { bloom: 0.6 });
 
         look.render();
 
@@ -228,11 +260,11 @@ describe('SpinningVortexEnhancedLook', () => {
     it('turns the bloom off below the minimum side, and back on after a resize up', () => {
         const { look, bloom } = create({ width: 16, height: 16 });
         settleFade(look);
-        look.update({ dt: 0, flash: 0 }, { bloom: 1 });
+        look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 1 });
         expect(bloom.enabled).toBe(false);
 
         look.resize(640, 360);
-        look.update({ dt: 0, flash: 0 }, { bloom: 1 });
+        look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 1 });
         expect(bloom.enabled).toBe(true);
 
         look.resize(16, 360);
@@ -250,7 +282,7 @@ describe('SpinningVortexEnhancedLook', () => {
         it('starts at 0: the first update renders at 0 whatever dt it carries, on the march and the output', () => {
             const { look, material } = create();
 
-            look.update({ dt: 5, flash: 0 }, { bloom: 1 });
+            look.update({ dt: 5, flash: 0, intensity: 0.5 }, { bloom: 1 });
 
             expect(look.enhance).toBe(0);
             expect(material.uniforms.uEnhance.value).toBe(0);
@@ -259,32 +291,32 @@ describe('SpinningVortexEnhancedLook', () => {
 
         it('rises linearly, never backwards, and reaches 1 after fadeSeconds', () => {
             const { look, material } = create();
-            look.update({ dt: 0.016, flash: 0 }, { bloom: 1 });
+            look.update({ dt: 0.016, flash: 0, intensity: 0.5 }, { bloom: 1 });
             const seen: number[] = [];
 
             for (let elapsed = 0; elapsed < spinningVortexEnhancedConfig.fadeSeconds - 0.05; elapsed += 0.05) {
-                look.update({ dt: 0.05, flash: 0 }, { bloom: 1 });
+                look.update({ dt: 0.05, flash: 0, intensity: 0.5 }, { bloom: 1 });
                 seen.push(look.enhance);
             }
             expect(look.enhance).toBeLessThan(1);
             expect(seen.every((value, index) => index === 0 || value > seen[index - 1])).toBe(true);
             expect(seen[0]).toBeCloseTo(0.05 / spinningVortexEnhancedConfig.fadeSeconds, 9);
 
-            look.update({ dt: 0.1, flash: 0 }, { bloom: 1 });
+            look.update({ dt: 0.1, flash: 0, intensity: 0.5 }, { bloom: 1 });
             expect(look.enhance).toBe(1);
             expect(material.uniforms.uEnhance.value).toBe(1);
             expect(outputUniforms(look).uEnhance.value).toBe(1);
-            look.update({ dt: 1, flash: 0 }, { bloom: 1 });
+            look.update({ dt: 1, flash: 0, intensity: 0.5 }, { bloom: 1 });
             expect(look.enhance).toBe(1);
         });
 
         it('ignores a negative dt', () => {
             const { look } = create();
-            look.update({ dt: 0, flash: 0 }, { bloom: 1 });
-            look.update({ dt: 0.1, flash: 0 }, { bloom: 1 });
+            look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 1 });
+            look.update({ dt: 0.1, flash: 0, intensity: 0.5 }, { bloom: 1 });
             const before = look.enhance;
 
-            look.update({ dt: -1, flash: 0 }, { bloom: 1 });
+            look.update({ dt: -1, flash: 0, intensity: 0.5 }, { bloom: 1 });
 
             expect(look.enhance).toBe(before);
         });
@@ -292,7 +324,7 @@ describe('SpinningVortexEnhancedLook', () => {
         it('snaps to 1 from the first frame under reduced motion', () => {
             const { look, material } = create({ reducedMotion: true });
 
-            look.update({ dt: 0, flash: 0 }, { bloom: 1 });
+            look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 1 });
 
             expect(look.enhance).toBe(1);
             expect(material.uniforms.uEnhance.value).toBe(1);
@@ -300,26 +332,26 @@ describe('SpinningVortexEnhancedLook', () => {
 
         it('scales the bloom strength with the fade and with the flash only', () => {
             const { look, bloom } = create();
-            look.update({ dt: 0, flash: 0 }, { bloom: 1 });
+            look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 1 });
             expect(bloom.strength).toBe(0);
             expect(bloom.enabled).toBe(false);
 
-            look.update({ dt: 0.3, flash: 0 }, { bloom: 1 });
+            look.update({ dt: 0.3, flash: 0, intensity: 0.5 }, { bloom: 1 });
             expect(look.enhance).toBeCloseTo(0.5, 9);
             expect(bloom.strength).toBeCloseTo(0.5 * bloomBase, 9);
             expect(bloom.enabled).toBe(true);
-            look.update({ dt: 0, flash: 1 }, { bloom: 1 });
+            look.update({ dt: 0, flash: 1, intensity: 0.5 }, { bloom: 1 });
             expect(bloom.strength).toBeCloseTo(0.5 * (bloomBase + bloomFlashGain), 9);
         });
 
         it('sets the pixel footprint from the view tan and the march height, and follows a resize', () => {
             const { look, material } = create({ height: 360 });
 
-            look.update({ dt: 0, flash: 0 }, { bloom: 0 });
+            look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 0 });
             expect(material.uniforms.uPixelFootprint.value).toBeCloseTo((2 * 0.7) / 360, 12);
 
             look.resize(640, 180);
-            look.update({ dt: 0, flash: 0 }, { bloom: 0 });
+            look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 0 });
             expect(material.uniforms.uPixelFootprint.value).toBeCloseTo((2 * 0.7) / 180, 12);
         });
 
@@ -327,7 +359,7 @@ describe('SpinningVortexEnhancedLook', () => {
             const { look, renderer } = create();
 
             expect(outputUniforms(look).uExposure.value).toBe(spinningVortexEnhancedConfig.exposure);
-            look.update({ dt: 0.1, flash: 0 }, { bloom: 1 });
+            look.update({ dt: 0.1, flash: 0, intensity: 0.5 }, { bloom: 1 });
             look.render();
             expect('toneMapping' in renderer).toBe(false);
         });
@@ -368,6 +400,6 @@ function outputUniforms(look: SpinningVortexEnhancedLook) {
 
 // Runs the fade to its end, so a spec about the bloom starts from the fully enhanced look.
 function settleFade(look: SpinningVortexEnhancedLook) {
-    look.update({ dt: 0, flash: 0 }, { bloom: 0 });
-    look.update({ dt: FADED, flash: 0 }, { bloom: 0 });
+    look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 0 });
+    look.update({ dt: FADED, flash: 0, intensity: 0.5 }, { bloom: 0 });
 }

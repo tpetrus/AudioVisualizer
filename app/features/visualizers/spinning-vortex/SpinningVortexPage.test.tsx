@@ -5,6 +5,8 @@ import { resetSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { audioHub } from '~/features/audio/hub/audioHub';
 import { audioHubLayers } from '~/features/audio/hub/layers/layerReader';
 import { installFakeFullscreen, type FakeFullscreen } from '~/test/fakeFullscreen';
+import { SPINNING_VORTEX_ANALYSER } from './spinningVortexIntensity';
+import { asWebAudio } from '~/test/fakeWebAudio';
 import { renderWithProviders } from '~/test/renderWithProviders';
 import { SpinningVortexPage } from './SpinningVortexPage';
 import { spinningVortexEnhancedControls } from './spinningVortexControls';
@@ -54,15 +56,29 @@ describe('SpinningVortexPage', () => {
         expect(latestOptions().valuesRef.current).toEqual(defaults);
     });
 
+    it('hands the scene its own analyser node once there is a source, and the rhythm tracker', () => {
+        const { engine, tracker } = renderWithProviders(<SpinningVortexPage />);
+        expect(latestOptions().analyser).toBeUndefined();
+        expect(latestOptions().rhythm).toBe(tracker);
+
+        const tap = asWebAudio<AnalyserNode>({});
+        act(() => engine.setAnalyser(tap));
+
+        expect(latestOptions().analyser).toMatchObject(SPINNING_VORTEX_ANALYSER);
+        expect(latestOptions().analyser).not.toBe(tap);
+    });
+
     it('passes the scene no camera options and shows no camera lock or Reset view', () => {
         renderWithProviders(<SpinningVortexPage />);
 
         expect(Object.keys(latestOptions()).sort()).toEqual([
+            'analyser',
             'enhanced',
             'hub',
             'layersReader',
             'onEnhancedStatus',
             'onSlowFrames',
+            'rhythm',
             'valuesRef',
         ]);
         expect(screen.queryByRole('button', { name: /camera/i })).not.toBeInTheDocument();
