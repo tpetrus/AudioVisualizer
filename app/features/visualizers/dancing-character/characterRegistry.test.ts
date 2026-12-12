@@ -90,9 +90,14 @@ describe('validateCharacterEntry', () => {
         expect(validateCharacterEntry({ ...owned, license: 'CC-BY', licenseVersion: '4.0' })).toEqual([]);
     });
 
-    it('lets only a CC0 entry leave the author empty', () => {
+    it('lets only a CC0 entry or an owned AI character leave the author empty', () => {
         expect(validateCharacterEntry({ ...base, license: 'CC0', licenseVersion: '1.0', author: '' })).toEqual([]);
+        expect(validateCharacterEntry({ ...owned, author: '' })).toEqual([]);
         expect(validateCharacterEntry({ ...base, author: ' ' })).toEqual(['robot: has no author']);
+        // A CC BY export from an AI tool still owes the tool's credit.
+        expect(validateCharacterEntry({ ...owned, license: 'CC-BY', licenseVersion: '4.0', author: '' })).toEqual([
+            `${owned.id}: has no author`,
+        ]);
     });
 
     it.each<[string, Partial<CharacterEntry>, string]>([

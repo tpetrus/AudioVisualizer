@@ -47,7 +47,7 @@ export interface CharacterEntry {
     // Shown in the Character select and in the attribution.
     title: string;
     kind: CharacterKind;
-    // Empty when the model has no individual author (MakeHuman is credited to its project).
+    // Empty only for a CC0 model or an AI-generated character the project owns outright, where no credit is owed.
     author: string;
     license: CharacterLicense;
     licenseVersion: string;
@@ -164,8 +164,10 @@ export function validateCharacterEntry(entry: CharacterEntry): string[] {
     if (entry.license !== 'ai-generated-owned' && blank(entry.licenseVersion)) add('has no license version');
     if (!HTTPS.test(entry.sourceUrl)) add('has no https source URL');
     if (blank(entry.modifiedNote)) add('has no modified note');
-    // Every license but CC0 asks for a credit, so only a CC0 entry may leave the author empty.
-    if (entry.license !== 'CC0' && blank(entry.author)) add('has no author');
+    // CC BY and CC BY-SA ask for a credit. A CC0 model owes none, and neither does an AI-generated character the project
+    // owns outright (the owner decided it may go uncredited), so those two may leave the author empty.
+    const creditOwed = entry.license !== 'CC0' && entry.license !== 'ai-generated-owned';
+    if (creditOwed && blank(entry.author)) add('has no author');
     if (blank(entry.urls.model) || blank(entry.urls.dances)) add('has no model or dances file');
 
     if (entry.kind === 'fan-art') {

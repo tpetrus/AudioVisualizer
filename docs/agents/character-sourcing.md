@@ -30,7 +30,7 @@ section in `assets/CREDITS.md`. No other code changes.
 | CC0 | yes | `license: 'CC0'`, author may be empty |
 | CC-BY (any version) | yes, with credit | `license: 'CC-BY'`, author required, credit in the attribution and CREDITS.md |
 | CC-BY-SA | yes, with credit; the converted files stay under CC-BY-SA | `license: 'CC-BY-SA'` |
-| AI tool output owned outright under a paid plan | yes | `kind: 'ai-generated'`, `license: 'ai-generated-owned'` and the `ai` block |
+| AI tool output owned outright under a paid plan | yes | `kind: 'ai-generated'`, `license: 'ai-generated-owned'` and the `ai` block; author may be empty |
 | AI tool free-tier export licensed CC BY | yes, with credit | `kind: 'ai-generated'`, `license: 'CC-BY'`, the tool credited, and the `ai` block |
 | Non-commercial (NC), no-derivatives (ND), "personal use", "do not redistribute", unknown | **no** | |
 
@@ -142,7 +142,7 @@ it with the pieces above and add its registry entry by hand, following the rules
 
 `npm run test` runs `characterAssets.test.ts`, which reads every registered `model.glb` from disk (size, all 44 joints,
 the tinted materials) and checks its `dances.glb` exists; `validateCharacterEntry` rejects an entry without its license,
-license version, https source URL, author (unless CC0), a fan-art entry without `trademarkNote` and `licenseNote`, an AI
+license version, https source URL, author (unless CC0 or `ai-generated-owned`), a fan-art entry without `trademarkNote` and `licenseNote`, an AI
 entry without every `ai` field, or one that excludes too many dances. `npm run test:e2e` switches through every character
 in the Character select and checks for one live WebGL context and no console errors.
 
