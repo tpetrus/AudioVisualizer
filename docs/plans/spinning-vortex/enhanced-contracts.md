@@ -136,7 +136,11 @@ rises with the music's intensity, the way bass-ink's does.
   rest the cracks are dark, so nothing glows on a quiet passage.
 - **Ribs.** They keep their crystal hue, and with `uIntensity` they gain an inner glow, for example a fresnel-weighted
   core light, inside the bound above.
-- **Frost.** Small sharp point sparkles, a few pixels across with a falloff, replace the cube-cell glints.
+- **Frost.** The user's "checkerboard white glow" is the frost glints: each one lights a whole `floor(p * 14)` cube
+  cell, so they read as white and cyan squares on a lattice. Replace them with small round point sparkles. Each cell
+  holds at most one point at a hashed, jittered position; the light falls off radially from that point and is a few
+  pixels across at the hit distance; only a sparse random subset of cells is lit, re-rolled per glint tick. No visible
+  square edge, alignment or lattice may remain, in either look.
 - **Textures.** `TEXTURE_PERIOD` is now 1 (it was 2). The enhanced look adds a second detail octave at
   `TEXTURE_PERIOD / 4`. Both divide `RIB_SPACING`. The images are re-encoded at higher quality, with the albedo at
   WebP quality 85 or more.
