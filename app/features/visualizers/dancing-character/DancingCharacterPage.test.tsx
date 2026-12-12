@@ -116,27 +116,29 @@ describe('DancingCharacterPage', () => {
         expect(latestOptions().valuesRef.current.bassCameraStrength).toBe(0.2);
     });
 
-    it('starts with the Character select first, on the default, and no attribution', async () => {
+    it('starts with the Character select first, on the default, crediting it', async () => {
         const { user } = renderWithProviders(<DancingCharacterPage />);
         await user.click(screen.getByRole('button', { name: /settings/i }));
 
         const select = screen.getByLabelText('Character');
-        expect(select).toHaveValue('makehuman');
+        expect(select).toHaveValue('cowboy');
         expect(within(select).getAllByRole('option')).toHaveLength(2);
-        expect(screen.queryByText(/license/)).not.toBeInTheDocument();
-        expect(latestOptions().valuesRef.current.character).toBe('makehuman');
+        // The default is CC BY like the rest, so its credit shows too.
+        expect(screen.getByText(/^Cowboy by .+, license CC-BY 4\.0\./)).toBeInTheDocument();
+        expect(latestOptions().valuesRef.current.character).toBe('cowboy');
     });
 
-    it('shows the attribution of a chosen non-default character and hides it again for the default', async () => {
+    it('shows the attribution of the chosen character, and the default one again when it comes back', async () => {
         const { user } = renderWithProviders(<DancingCharacterPage />);
         await user.click(screen.getByRole('button', { name: /settings/i }));
 
         await user.selectOptions(screen.getByLabelText('Character'), 'robot');
         expect(latestOptions().valuesRef.current.character).toBe('robot');
-        expect(screen.getByText(/Robot by Ada Maker, license CC-BY 1\.0\./)).toBeInTheDocument();
+        expect(screen.getByText(/Robot by Ada Maker, license CC-BY 4\.0\./)).toBeInTheDocument();
 
-        await user.selectOptions(screen.getByLabelText('Character'), 'makehuman');
-        expect(screen.queryByText(/license/)).not.toBeInTheDocument();
+        await user.selectOptions(screen.getByLabelText('Character'), 'cowboy');
+        expect(screen.queryByText(/Robot by Ada Maker/)).not.toBeInTheDocument();
+        expect(screen.getByText(/^Cowboy by /)).toBeInTheDocument();
     });
 
     it('puts the default back and shows the message when the scene reports a problem, and clears it later', async () => {
@@ -146,12 +148,12 @@ describe('DancingCharacterPage', () => {
 
         act(() => latestOptions().onCharacterProblem("Robot couldn't be loaded, so the default character is back."));
 
-        expect(screen.getByLabelText('Character')).toHaveValue('makehuman');
+        expect(screen.getByLabelText('Character')).toHaveValue('cowboy');
         expect(screen.getByText(/Robot couldn't be loaded/)).toBeInTheDocument();
 
         act(() => latestOptions().onCharacterProblem(null));
         expect(screen.queryByText(/Robot couldn't be loaded/)).not.toBeInTheDocument();
-        expect(screen.getByLabelText('Character')).toHaveValue('makehuman');
+        expect(screen.getByLabelText('Character')).toHaveValue('cowboy');
     });
 });
 
