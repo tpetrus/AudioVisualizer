@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { audioHub } from '~/features/audio/hub/audioHub';
 import { audioHubLayers } from '~/features/audio/hub/layers/layerReader';
 import { installFakeFullscreen, type FakeFullscreen } from '~/test/fakeFullscreen';
 import { renderWithProviders } from '~/test/renderWithProviders';
 import { SpinningVortexPage } from './SpinningVortexPage';
-import { spinningVortexControls } from './spinningVortexControls';
+import { spinningVortexEnhancedControls } from './spinningVortexControls';
 import { useSpinningVortexScene } from './useSpinningVortexScene';
 
 // The scene is covered by the hook's own spec; here the page's wiring is what matters.
@@ -30,6 +31,7 @@ describe('SpinningVortexPage', () => {
     beforeEach(() => {
         vi.mocked(useSpinningVortexScene).mockClear();
         localStorage.clear();
+        resetSlowNoticeDismissed();
         fake = installFakeFullscreen({ support: 'native' });
     });
     afterEach(() => fake.restore());
@@ -46,14 +48,23 @@ describe('SpinningVortexPage', () => {
 
         expect(latestOptions().hub).toBe(audioHub);
         expect(latestOptions().layersReader).toBe(audioHubLayers);
-        const defaults = Object.fromEntries(spinningVortexControls.map((control) => [control.key, control.default]));
+        const defaults = Object.fromEntries(
+            spinningVortexEnhancedControls.map((control) => [control.key, control.default]),
+        );
         expect(latestOptions().valuesRef.current).toEqual(defaults);
     });
 
     it('passes the scene no camera options and shows no camera lock or Reset view', () => {
         renderWithProviders(<SpinningVortexPage />);
 
-        expect(Object.keys(latestOptions()).sort()).toEqual(['hub', 'layersReader', 'valuesRef']);
+        expect(Object.keys(latestOptions()).sort()).toEqual([
+            'enhanced',
+            'hub',
+            'layersReader',
+            'onEnhancedStatus',
+            'onSlowFrames',
+            'valuesRef',
+        ]);
         expect(screen.queryByRole('button', { name: /camera/i })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Reset view' })).not.toBeInTheDocument();
     });
@@ -90,5 +101,63 @@ describe('SpinningVortexPage', () => {
 
         expect(fake.element).toBeNull();
         expect(fake.exitCalls).toHaveBeenCalled();
+    });
+
+    describe('enhanced graphics', () => {
+        const enhancedSwitch = () => screen.getByRole('switch', { name: /Enhanced graphics/ });
+
+        it('shows the toggle in the panel and keeps the Enhanced section out while it is off', async () => {
+            const { user } = renderWithProviders(<SpinningVortexPage />);
+            await user.click(screen.getByRole('button', { name: /settings/i }));
+
+            expect(enhancedSwitch()).toHaveAttribute('aria-checked', 'false');
+            expect(latestOptions().enhanced).toBe(false);
+            expect(screen.queryByLabelText('Bloom')).not.toBeInTheDocument();
+        });
+
+        it('shows the Bloom control only while enhanced is on', async () => {
+            localStorage.setItem('audioVisualizer.enhancedGraphics', 'true');
+            const { user } = renderWithProviders(<SpinningVortexPage />);
+            await user.click(screen.getByRole('button', { name: /settings/i }));
+
+            expect(latestOptions().enhanced).toBe(true);
+            expect(screen.getByLabelText('Bloom')).toBeInTheDocument();
+
+            await user.click(enhancedSwitch());
+            expect(screen.queryByLabelText('Bloom')).not.toBeInTheDocument();
+        });
+
+        it('hides the scene behind the loading orb while the look loads, and shows the error text on failure', async () => {
+            const { container } = renderWithProviders(<SpinningVortexPage />);
+
+            act(() => latestOptions().onEnhancedStatus?.('loading'));
+            expect(screen.getByText('Loading enhanced graphics')).toBeInTheDocument();
+            expect(container.querySelector('.invisible')).not.toBeNull();
+
+            act(() => latestOptions().onEnhancedStatus?.('ready'));
+            expect(screen.queryByText('Loading enhanced graphics')).not.toBeInTheDocument();
+            expect(container.querySelector('.invisible')).toBeNull();
+        });
+
+        it('hides the slow-frame notice on Dismiss', async () => {
+            const { user } = renderWithProviders(<SpinningVortexPage />);
+            act(() => latestOptions().onEnhancedStatus?.('ready'));
+            act(() => latestOptions().onSlowFrames?.());
+
+            await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+            expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
+        });
+
+        it('shows the slow-frame notice only in enhanced mode and forgets it when back to standard', () => {
+            renderWithProviders(<SpinningVortexPage />);
+
+            act(() => latestOptions().onEnhancedStatus?.('ready'));
+            act(() => latestOptions().onSlowFrames?.());
+            expect(screen.getByRole('button', { name: /dismiss|close/i })).toBeInTheDocument();
+
+            act(() => latestOptions().onEnhancedStatus?.(undefined));
+            expect(screen.queryByRole('button', { name: /dismiss|close/i })).not.toBeInTheDocument();
+        });
     });
 });
