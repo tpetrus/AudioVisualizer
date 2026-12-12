@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AURORA_DRIFT_IDLE, AURORA_ENERGY_NOISE_FLOOR } from './auroraConfig';
+import type { SectionPhase } from '~/features/rhythm/sectionEnergy';
+import { AURORA_DRIFT_IDLE, AURORA_ENERGY_NOISE_FLOOR, AURORA_PHASE_WEIGHT } from './auroraConfig';
 import { createAuroraDriveState, stepAuroraDrive } from './auroraDrive';
 import { createAuroraState, createAuroraUniforms, mapAurora } from './auroraMapping';
 import type { AuroraInput, AuroraUniforms } from './auroraTypes';
@@ -19,6 +20,8 @@ function makeInput(): AuroraInput {
         percussive: 0,
         energy: 0,
         tempoRate: 0.5,
+        phaseTarget: 0,
+        phaseWeight: 0,
     };
 }
 
@@ -53,6 +56,7 @@ function session() {
             return advance / seconds;
         },
         drive,
+        state,
     };
 }
 
@@ -170,5 +174,174 @@ describe('stepAuroraDrive', () => {
         const drive = createAuroraDriveState();
         stepAuroraDrive(1, 1, 120, 1, DT, drive, input);
         expect(input.energy).toBeLessThan(0.02);
+    });
+});
+
+describe('no section phase', () => {
+    it('matches the intensity, drift speed and energy of the build before the phase existed (golden values)', () => {
+        // Computed with the drive and mapping of commit 2fc3977 over the same 60 s at mid 0.2, high 0.1, 120 bpm.
+        const s = session();
+        const golden = [
+            { frame: 599, intensity: 0.6933175114564386, speed: 0.11541152324908488, energy: 0.5649643684747259 },
+            { frame: 1799, intensity: 0.7095102073599857, speed: 0.1195047603495647, energy: 0.5908760727783543 },
+            { frame: 3599, intensity: 0.709530748241856, speed: 0.11951276595700833, energy: 0.5909090894100704 },
+        ];
+        let last = s.out.drift;
+        let speed = 0;
+        for (let i = 0; i < 3600; i++) {
+            stepAuroraDrive(0.2, 0.1, 120, 0.9, DT, s.drive, s.input);
+            mapAurora(s.input, s.state, s.out);
+            speed = ((s.out.drift - last + 1) % 1) / DT;
+            last = s.out.drift;
+            const want = golden.find((g) => g.frame === i);
+            if (want) {
+                expect(s.out.intensity).toBeCloseTo(want.intensity, 9);
+                expect(speed).toBeCloseTo(want.speed, 9);
+                expect(s.input.energy).toBeCloseTo(want.energy, 9);
+            }
+        }
+    });
+});
+
+describe('section phase', () => {
+    // Plays seconds of one phase at fixed band levels; returns each frame's intensity and drift speed (cycles/s).
+    function playPhase(
+        s: ReturnType<typeof session>,
+        phase: SectionPhase | undefined,
+        seconds: number,
+        mid = 0.2,
+        high = 0.1,
+    ): { intensity: number[]; speed: number[] } {
+        const intensity: number[] = [];
+        const speed: number[] = [];
+        let last = s.out.drift;
+        const frames = Math.round(seconds / DT);
+        for (let i = 0; i < frames; i++) {
+            stepAuroraDrive(mid, high, 120, 0.9, DT, s.drive, s.input, phase);
+            mapAurora(s.input, s.state, s.out);
+            intensity.push(s.out.intensity);
+            speed.push(((s.out.drift - last + 1) % 1) / DT);
+            last = s.out.drift;
+        }
+        return { intensity, speed };
+    }
+
+    // Seconds until a series is within 5% of its total span from its end value.
+    function settleSeconds(series: number[], from: number): number {
+        const end = series[series.length - 1];
+        const span = Math.abs(end - from);
+        for (let i = 0; i < series.length; i++) {
+            if (series.slice(i).every((v) => Math.abs(v - end) <= 0.05 * span)) return (i + 1) * DT;
+        }
+        return Infinity;
+    }
+
+    it('rises through warm-up, build-up and peak in intensity and speed, settling within 2 to 6 s', () => {
+        const s = session();
+        playPhase(s, 0, 20);
+        const warmI = s.out.intensity;
+        const warmSpeed = playPhase(s, 0, 2).speed.at(-1)!;
+        const build = playPhase(s, 1, 12);
+        const buildSettle = settleSeconds(build.intensity, warmI);
+        expect(buildSettle).toBeGreaterThanOrEqual(2);
+        expect(buildSettle).toBeLessThanOrEqual(6);
+        expect(build.intensity.at(-1)!).toBeGreaterThan(warmI);
+        expect(build.speed.at(-1)!).toBeGreaterThan(warmSpeed);
+        for (let i = 1; i < build.intensity.length; i++) {
+            expect(build.intensity[i]).toBeGreaterThanOrEqual(build.intensity[i - 1] - 1e-9);
+        }
+        const buildI = build.intensity.at(-1)!;
+        const buildSpeed = build.speed.at(-1)!;
+        const peak = playPhase(s, 2, 12);
+        expect(settleSeconds(peak.intensity, buildI)).toBeLessThanOrEqual(6);
+        expect(peak.intensity.at(-1)!).toBeGreaterThan(buildI);
+        expect(peak.speed.at(-1)!).toBeGreaterThan(buildSpeed);
+        for (const v of peak.intensity) expect(v).toBeLessThanOrEqual(1);
+    });
+
+    it('drifts at half the speed off the peak (warm-up, build-up, cool-down) and unchanged at the peak', () => {
+        // The speed each phase settles at, and what it was before the off-peak slowdown (the phase speed blend alone).
+        const settled = (phase: SectionPhase) => {
+            const s = session();
+            playPhase(s, phase, 20);
+            const speed = playPhase(s, phase, 1).speed;
+            return speed.reduce((sum, v) => sum + v, 0) / speed.length;
+        };
+        const before = (phase: SectionPhase, fullSpeed: number) => {
+            const target = [0.15, 0.55, 1, 0.2][phase];
+            const blend = 1 + (0.6 + 0.9 * target - 1) * 0.7;
+            return fullSpeed * blend;
+        };
+        // The peak is the reference: its speed is the same as before, so the speed without the phase blend is known.
+        const peak = settled(2);
+        const unblended = peak / (1 + (1.5 - 1) * 0.7);
+        expect(peak).toBeCloseTo(before(2, unblended), 6);
+        for (const phase of [0, 1, 3] as const) {
+            expect(settled(phase)).toBeCloseTo(before(phase, unblended) * 0.5, 4);
+        }
+    });
+
+    it('does not jump when the phase changes', () => {
+        const s = session();
+        playPhase(s, 0, 20);
+        const before = s.out.intensity;
+        const next = playPhase(s, 2, 1 / 30).intensity;
+        expect(Math.abs(next[0] - before)).toBeLessThan(0.02);
+    });
+
+    it('falls from peak toward the warm-up level within 2 to 6 s on cool-down', () => {
+        const s = session();
+        playPhase(s, 2, 20);
+        const peakI = s.out.intensity;
+        const cool = playPhase(s, 3, 12);
+        expect(settleSeconds(cool.intensity, peakI)).toBeGreaterThanOrEqual(2);
+        expect(settleSeconds(cool.intensity, peakI)).toBeLessThanOrEqual(6);
+        const warm = session();
+        playPhase(warm, 0, 20);
+        expect(cool.intensity.at(-1)!).toBeLessThan(peakI);
+        expect(cool.intensity.at(-1)!).toBeLessThan(warm.out.intensity + 0.08);
+    });
+
+    it('a bass-cut build (mid and high falling) still rises', () => {
+        const s = session();
+        playPhase(s, 0, 20, 0.3, 0.2);
+        const start = s.out.intensity;
+        const build = playPhase(s, 1, 10, 0.02, 0.01);
+        expect(build.intensity.at(-1)!).toBeGreaterThan(start);
+    });
+
+    it('without a phase the output equals the phase-free pipeline', () => {
+        const a = session();
+        const b = session();
+        for (let i = 0; i < 600; i++) {
+            stepAuroraDrive(0.3, 0.2, 128, 0.9, DT, a.drive, a.input);
+            mapAurora(a.input, a.state, a.out);
+            stepAuroraDrive(0.3, 0.2, 128, 0.9, DT, b.drive, b.input, undefined);
+            mapAurora(b.input, b.state, b.out);
+        }
+        expect(a.input.phaseWeight).toBe(0);
+        expect(a.out).toEqual(b.out);
+    });
+
+    it('fades the weight back to 0 when the phase goes away, and caps it', () => {
+        const s = session();
+        playPhase(s, 2, 20);
+        expect(s.input.phaseWeight).toBeCloseTo(AURORA_PHASE_WEIGHT, 2);
+        playPhase(s, undefined, 20);
+        expect(s.input.phaseWeight).toBeLessThan(0.01);
+    });
+
+    it('stays finite with non-finite inputs and an invalid phase', () => {
+        const s = session();
+        stepAuroraDrive(NaN, Infinity, NaN, NaN, NaN, s.drive, s.input, 2);
+        stepAuroraDrive(0.3, 0.2, 120, 0.9, 0, s.drive, s.input, 9 as SectionPhase);
+        mapAurora(s.input, s.state, s.out);
+        expect(Number.isFinite(s.input.phaseTarget)).toBe(true);
+        expect(Number.isFinite(s.input.phaseWeight)).toBe(true);
+        expect(Number.isFinite(s.out.intensity)).toBe(true);
+        s.input.phaseTarget = NaN;
+        s.input.phaseWeight = NaN;
+        mapAurora(s.input, s.state, s.out);
+        expect(Number.isFinite(s.out.intensity)).toBe(true);
     });
 });
