@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -23,6 +24,7 @@ import {
     NOMINAL_CHARACTER_SIZE,
 } from './dancingCharacterConfig';
 import { pickDances } from './dancingCharacterAssets';
+import { DEFAULT_CHARACTER_ID, findCharacter } from './characterRegistry';
 import { ClubSet } from './dancingCharacterClub';
 import { DancingCharacterScene, type DancingCharacterFrame } from './dancingCharacterScene';
 
@@ -1193,9 +1195,14 @@ describe('dispose', () => {
     });
 });
 
-describe('real MakeHumanDancer.glb', () => {
-    async function parse() {
-        const file = readFileSync(new URL('./assets/MakeHumanDancer.glb', import.meta.url));
+// The shipped files of the default character (the Cowboy, one texture atlas, not tinted) and of the Detective (a Skin
+// material and one texture per garment), read from disk through the registry's urls.
+const characterFile = (id: string, file: 'model' | 'dances') =>
+    readFileSync(join(process.cwd(), findCharacter(id)!.urls[file]));
+
+describe('real character models', () => {
+    async function parse(id = DEFAULT_CHARACTER_ID) {
+        const file = characterFile(id, 'model');
         const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
         // GLTFLoader decodes the garment textures through an <img> element, which the node environment lacks. This
         // stand-in answers "loaded", so the loader builds its Texture objects; it is removed again right after.
@@ -1209,8 +1216,8 @@ describe('real MakeHumanDancer.glb', () => {
     }
 
     // The real dance clips, parsed from the dances file and kept only if the loader's checks accept them.
-    async function parseDances() {
-        const file = readFileSync(new URL('./assets/MakeHumanDances.glb', import.meta.url));
+    async function parseDances(id = DEFAULT_CHARACTER_ID) {
+        const file = characterFile(id, 'dances');
         const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
         return pickDances((await new GLTFLoader().parseAsync(bytes, '')).animations);
     }
@@ -1223,44 +1230,56 @@ describe('real MakeHumanDancer.glb', () => {
         return meshes;
     }
 
-    it('is dressed: several skinned meshes share one skeleton and the garments carry textures', async () => {
-        const model = await parse();
-        const meshes = meshesOf(model);
-        expect(meshes.map((mesh) => mesh.name).sort()).toEqual(['Body', 'Eyes', 'Hair', 'Outfit', 'Shoes']);
-        for (const mesh of meshes) expect(mesh.skeleton.bones).toEqual(meshes[0].skeleton.bones);
-        const material = (name: string) =>
-            meshes.find((mesh) => mesh.name === name)!.material as THREE.MeshStandardMaterial;
-        expect(material('Body').map).toBeNull();
-        for (const name of ['Outfit', 'Shoes', 'Hair', 'Eyes'])
-            expect(material(name).map).toBeInstanceOf(THREE.Texture);
-        // The hair is a cutout card, drawn from both sides.
-        expect(material('Hair').alphaTest).toBeGreaterThan(0);
-        expect(material('Hair').side).toBe(THREE.DoubleSide);
+    it('has one skinned mesh per character on one skeleton, textured', async () => {
+        for (const id of [DEFAULT_CHARACTER_ID, 'detective']) {
+            const meshes = meshesOf(await parse(id));
+            expect(meshes.length, id).toBeGreaterThan(0);
+            for (const mesh of meshes) expect(mesh.skeleton.bones).toEqual(meshes[0].skeleton.bones);
+            for (const mesh of meshes)
+                for (const material of [mesh.material].flat())
+                    expect((material as THREE.MeshStandardMaterial).map, `${id} ${material.name}`).toBeInstanceOf(
+                        THREE.Texture,
+                    );
+        }
     });
 
     it('hands the dance every bone once, however many meshes share the skeleton', async () => {
         const { dancing } = setup();
         const collect = (dancing as unknown as { collectBones(model: THREE.Group): THREE.Bone[] }).collectBones;
         const bones = collect.call(dancing, await parse());
-        expect(bones).toHaveLength(163);
-        expect(new Set(bones).size).toBe(163);
+        // A converted character carries exactly the 44 C-BONES bones.
+        expect(bones).toHaveLength(44);
+        expect(new Set(bones).size).toBe(44);
     });
 
     it('tints only the Skin material when the body color changes', async () => {
         const { dancing } = setup();
-        const model = await parse();
-        dancing.setCharacter(model);
-        const colors = (name: string) =>
-            (meshesOf(model).find((mesh) => mesh.name === name)!.material as THREE.MeshStandardMaterial).color;
+        const model = await parse('detective');
+        dancing.setCharacter(model, undefined, findCharacter('detective')!.bodyMaterialNames);
+        const materials = meshesOf(model).flatMap((mesh) => [mesh.material].flat()) as THREE.MeshStandardMaterial[];
         dancing.update(makeFrame({ settings: settings({ bodyColor: '#ff0000' }) }));
-        expect(colors('Body').getHexString()).not.toBe('ffffff');
-        for (const name of ['Outfit', 'Shoes', 'Hair', 'Eyes']) expect(colors(name).getHexString()).toBe('ffffff');
+        const skin = materials.filter((material) => material.name === 'Skin');
+        expect(skin).toHaveLength(1);
+        expect(skin[0].color.getHexString()).not.toBe('ffffff');
+        for (const material of materials.filter((m) => m.name !== 'Skin'))
+            expect(material.color.getHexString(), material.name).toBe('ffffff');
+        dancing.dispose();
+    });
+
+    it('leaves a character with no body materials untinted', async () => {
+        const { dancing } = setup();
+        const model = await parse();
+        dancing.setCharacter(model, undefined, findCharacter(DEFAULT_CHARACTER_ID)!.bodyMaterialNames);
+        dancing.update(makeFrame({ settings: settings({ bodyColor: '#ff0000' }) }));
+        for (const mesh of meshesOf(model))
+            for (const material of [mesh.material].flat())
+                expect((material as THREE.MeshStandardMaterial).color.getHexString()).toBe('ffffff');
         dancing.dispose();
     });
 
     it('frees the garment textures along with the geometries and materials', async () => {
         const { dancing } = setup();
-        const model = await parse();
+        const model = await parse('detective');
         dancing.setCharacter(model);
         const textures = new Set<THREE.Texture>();
         model.traverse((object) => {
@@ -1270,7 +1289,7 @@ describe('real MakeHumanDancer.glb', () => {
                 if (map) textures.add(map);
             }
         });
-        expect(textures.size).toBe(4);
+        expect(textures.size).toBe(5);
         const spies = [...textures].map((texture) => vi.spyOn(texture, 'dispose'));
         dancing.dispose();
         for (const spy of spies) expect(spy).toHaveBeenCalled();
@@ -1293,12 +1312,6 @@ describe('real MakeHumanDancer.glb', () => {
                 expectBoxInView(modelBox(model), camera);
             }
             expect(weightsOf(dancing)[CALM_DANCE_ID]).toBe(1);
-            const names = new Set<string>();
-            model.traverse((object) => {
-                const mesh = object as THREE.Mesh;
-                if (mesh.isMesh) for (const material of [mesh.material].flat()) names.add(material.name);
-            });
-            expect(names).toEqual(new Set(['Skin', 'Outfit', 'Shoes', 'Hair', 'Eyes']));
             dancing.dispose();
             expect(scene.children).toHaveLength(0);
         }

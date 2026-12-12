@@ -1,19 +1,14 @@
-// Builds the four dance clips from the CMU motion-capture files and writes
-// app/features/visualizers/dancing-character/assets/MakeHumanDances.glb (clips lambada, twist, cabbage-patch, salsa), or
-// the same clips retargeted onto any character GLB that follows contract C-BONES (see build-args.ts) with --model.
+// Builds the four dance clips (lambada, twist, cabbage-patch, salsa) from the CMU motion-capture files, retargeted onto a
+// character GLB that follows contract C-BONES (see build-args.ts), and writes them as dances.glb beside it.
 // Run (from the repository root):
 //   npx esbuild scripts/dancing-character-dances/build.ts --bundle --platform=node --format=esm --packages=external
-//     --log-level=warning --outfile=node_modules/.cache/build-dances.mjs && node node_modules/.cache/build-dances.mjs [<input-dir>] [--model <character.glb>] [--out <file>] [--approved <SpikeDances.glb>]
+//     --log-level=warning --outfile=node_modules/.cache/build-dances.mjs && node node_modules/.cache/build-dances.mjs [<input-dir>] --model <character.glb> [--out <file>]
 // Without <input-dir> the CMU inputs (about 25 MB) are downloaded into memory on every run and never written to disk; with
 // it they are read from that local directory instead. Either way every input is verified against its pinned sha256
 // before it is parsed. The output is deterministic (two runs are byte-identical). The built file is loaded back with
 // GLTFLoader and checked against the hard rules of the natural-dance contracts (C2, Amendments 3 and 4; now only in
-// history: `git show 41d8b8a:docs/plans/natural-dance/contracts.md`); the 40 ms
-// contact rule is printed as warnings. With --approved the clips are also compared with the clips approved in the S0g
-// spike (lambada=55_02_loop, twist=15_04_twist_soft_loop, cabbage-patch=15_04_cabbage_loop, salsa=60_02_grounded_loop).
-// --model defaults to the MakeHuman model; for another character the output defaults to dances.glb beside it, and
-// --approved is skipped (the approved clips were cut for MakeHuman only).
-// Exits non-zero on any hard failure or when a clip differs from its approved one.
+// history: `git show 41d8b8a:docs/plans/natural-dance/contracts.md`); the 40 ms contact rule is printed as warnings.
+// Exits non-zero on any hard failure.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -36,15 +31,7 @@ import type { DanceManifest, TakeSpec } from './manifests';
 import { retarget } from './retarget';
 import { loadGlb, loadTargetRig } from './rig';
 import type { TargetRig } from './rig';
-import { REPRODUCTION_MAX_DEGREES, REPRODUCTION_MAX_METERS, compareClips, validateClip } from './validate';
-
-// The approved spike clip each dance has to reproduce.
-const APPROVED_CLIP: Record<string, string> = {
-    lambada: '55_02_loop',
-    twist: '15_04_twist_soft_loop',
-    'cabbage-patch': '15_04_cabbage_loop',
-    salsa: '60_02_grounded_loop',
-};
+import { validateClip } from './validate';
 
 // Retargets one take and cuts its loop out by the take's beat table.
 function loopOf(
@@ -106,10 +93,7 @@ function danceClip(inputs: ReadonlyMap<string, Buffer>, manifest: DanceManifest,
 }
 
 async function main(): Promise<void> {
-    const { dir, model, out, defaultModel, approved: requested } = parseBuildArgs(process.argv.slice(2));
-    // The approved clips were cut for MakeHuman, so comparing another character with them would only report noise.
-    const approvedPath = defaultModel ? requested : undefined;
-    if (requested && !defaultModel) console.log('--approved skipped: it only applies to the default MakeHuman model');
+    const { dir, model, out } = parseBuildArgs(process.argv.slice(2));
 
     const rig = await loadTargetRig(model);
     const missing = missingBones(rig.byName.keys());
@@ -118,15 +102,14 @@ async function main(): Promise<void> {
     if (!root?.parent || !root.parent.matrixWorld.equals(new Matrix4())) {
         throw new Error(`${model}: the root bone must sit directly under a parent with an identity transform`);
     }
-    // A character's own tuning.json (next to its model) adjusts the recipes for its proportions; MakeHuman has none.
+    // A character's own tuning.json (next to its model) adjusts the recipes for its proportions.
     const tuningPath = join(dirname(model), 'tuning.json');
-    const tuning =
-        !defaultModel && existsSync(tuningPath)
-            ? parseTuning(
-                  readFileSync(tuningPath, 'utf8'),
-                  RECIPES.map((m) => m.id),
-              )
-            : {};
+    const tuning = existsSync(tuningPath)
+        ? parseTuning(
+              readFileSync(tuningPath, 'utf8'),
+              RECIPES.map((m) => m.id),
+          )
+        : {};
     const MANIFESTS = RECIPES.map((recipe) => applyTuning(recipe, tuning));
     const torso = buildTorso(rig);
     const inputNames = MANIFESTS.flatMap((m) => [m.take, m.upper]).flatMap((take) =>
@@ -174,41 +157,12 @@ async function main(): Promise<void> {
     )
         failures.push(`unexpected clips ${names.join(', ')}`);
 
-    if (approvedPath) {
-        const approved = await loadGlb(resolve(approvedPath));
-        for (const manifest of MANIFESTS) {
-            const built = gltf.animations.find((c) => c.name === manifest.id);
-            const old = approved.animations.find((c) => c.name === APPROVED_CLIP[manifest.id]);
-            if (!built || !old) {
-                failures.push(`${manifest.id}: no clip to compare with ${APPROVED_CLIP[manifest.id]}`);
-                continue;
-            }
-            try {
-                const r = compareClips(built, old);
-                console.log(
-                    `reproduction ${manifest.id} vs ${APPROVED_CLIP[manifest.id]}: ${r.keys} keys, ${r.duration} s, max rotation difference ${r.rotationDegrees.toFixed(4)} deg (${r.worstBone}), root ${(r.rootMeters * 1000).toFixed(4)} mm`,
-                );
-                if (r.rotationDegrees > REPRODUCTION_MAX_DEGREES)
-                    failures.push(
-                        `${manifest.id}: differs from the approved clip by ${r.rotationDegrees.toFixed(3)} deg`,
-                    );
-                if (r.rootMeters > REPRODUCTION_MAX_METERS)
-                    failures.push(
-                        `${manifest.id}: root differs from the approved clip by ${(r.rootMeters * 1000).toFixed(3)} mm`,
-                    );
-            } catch (error) {
-                failures.push((error as Error).message);
-            }
-        }
-    }
     for (const message of warnings) console.warn(`WARN ${message}`);
     if (failures.length > 0) {
         for (const message of failures) console.error(`FAIL ${message}`);
         process.exit(1);
     }
-    console.log(
-        `ok: ${gltf.animations.length} clips pass the hard rules${approvedPath ? ' and reproduce the approved clips' : ''}`,
-    );
+    console.log(`ok: ${gltf.animations.length} clips pass the hard rules`);
 }
 
 main().catch((error) => {

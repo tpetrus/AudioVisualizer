@@ -11,7 +11,7 @@ import { defaultValues, isShown } from '~/components/ControlPanel/controls';
 describe('dancingCharacterControls', () => {
     it('has the settings the plan freezes, with their defaults', () => {
         expect(defaultValues(dancingCharacterControls)).toEqual({
-            character: 'makehuman',
+            character: 'cowboy',
             dance: 'auto',
             danceSpeed: 1,
             autoOrbit: true,
@@ -27,7 +27,7 @@ describe('dancingCharacterControls', () => {
         });
     });
 
-    it('starts the panel with a Character select built from the registry, defaulting to MakeHuman', () => {
+    it('starts the panel with a Character select built from the registry, defaulting to the Cowboy', () => {
         expect(dancingCharacterControls[0]).toMatchObject({
             section: 'Character',
             key: 'character',
