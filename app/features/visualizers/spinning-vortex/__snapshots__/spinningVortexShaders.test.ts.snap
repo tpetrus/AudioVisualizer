@@ -34,6 +34,17 @@ const float HELIX_RIB_RADIUS = 0.3;
 const float HELIX_RIB_INSET = 0.45;
 const float HELIX_SECTOR = 2.0943951023931953;
 const float HELIX_SCALE = 0.6;
+const float RING_RIB_HALF_WIDTH = 0.22;
+const float WINDOW_DEPTH = 0.35;
+const float WINDOW_ARC_RADIUS = 2.096944444444444;
+const float WINDOW_ARC_OFFSET = 1.9169444444444441;
+const float WINDOW_SECTOR = 0.7853981633974483;
+const float BLOCK_ROWS = 32.0;
+const float BLOCK_ROW_ANGLE = 0.19634954084936207;
+const float BLOCK_HEIGHT = 0.6283185307179586;
+const float BLOCK_LENGTH = 1.0;
+const float BLOCKS_PER_SPACING = 4.0;
+const float JOINT_WIDTH = 0.04;
 
 float hash31(vec3 p) {
     p = fract(p * 0.1031);
@@ -51,22 +62,32 @@ float ribCell(float z) {
     return mod(z + uRibTravel + 0.5 * uSpacing, uSpacing) - 0.5 * uSpacing;
 }
 
-// The nave's own shape for one variant. Positive in the open space, negative inside stone.
-float variantSdf(vec3 p, float cz, int id) {
+// The octagonal cross section: flat floor, vault and sides, with the corners cut at 45 degrees.
+float oct(vec2 v) {
+    return max(max(abs(v.x), abs(v.y)), (abs(v.x) + abs(v.y)) * 0.70710678);
+}
+
+// The nave's own shape for one variant, as two parts so the material can tell them apart. Both are positive in the open
+// space and negative inside stone: wall is the octagonal wall (variant 1 also cuts its lancet windows into it) and
+// rib is every rib of the variant, hard-edged stone beams that stand in the nave.
+void variantParts(vec3 p, float cz, int id, out float wall, out float rib) {
     float radius = 3.2 + uWallHeave;
     float height = 3.0 + uVaultHeave;
-    float ribW = 0.28;
-    float rib = (0.55 + uRibPush) * (1.0 - smoothstep(0.0, ribW, abs(cz)));
     vec2 q = p.xy;
     float len;
     if (id == 2) {
-        // Pointed arches: a blend between the round and a diamond cross section.
-        len = mix(length(q * vec2(1.0, radius / height)), (abs(q.x) + max(q.y, 0.0) * radius / height) * 0.82
+        // Pointed arches: a blend between the octagon and a diamond cross section.
+        len = mix(oct(q * vec2(1.0, radius / height)), (abs(q.x) + max(q.y, 0.0) * radius / height) * 0.82
             + max(-q.y, 0.0) * 0.6, 0.55);
     } else {
-        len = length(q * vec2(1.0, radius / height));
+        len = oct(q * vec2(1.0, radius / height));
     }
-    float d = (radius - rib - len) * 0.7;
+    wall = (radius - len) * 0.7;
+    // Ring ribs: a box in (z, radial) space with a square profile, standing 0.55 plus the push inward from the wall.
+    // The 0.7 keeps the gradient at or below 1 like the wall's.
+    float depth = 0.55 + uRibPush;
+    vec2 box = abs(vec2(cz, len - (radius - 0.5 * depth))) - vec2(RING_RIB_HALF_WIDTH, 0.5 * depth);
+    rib = (length(max(box, 0.0)) + min(max(box.x, box.y), 0.0)) * 0.7;
     if (id == 0) {
         // Three ice ribs wind along the wall. The angle is folded into one sector around the nearest rib, so the
         // ribs repeat exactly, and the sideways distance is measured along the wall (tilted by the pitch) at the
@@ -77,15 +98,28 @@ float variantSdf(vec3 p, float cz, int id) {
         ang = mod(ang + 0.5 * HELIX_SECTOR, HELIX_SECTOR) - 0.5 * HELIX_SECTOR;
         float along = ang * min(len, ringRadius) / sqrt(1.0 + ringRadius * ringRadius * HELIX_PITCH * HELIX_PITCH);
         float helix = (length(vec2(len - ringRadius, along)) - HELIX_RIB_RADIUS) * HELIX_SCALE;
-        d = min(d, helix);
+        rib = min(rib, helix);
     } else if (id == 1) {
-        // Spires hanging from the vault between the ribs.
+        // Lancet windows midway between two ring ribs, one per facet: a lens (two discs overlapped) that is narrow
+        // along z and long around the facet, with pointed ends, recessed WINDOW_DEPTH into the wall. The slot is
+        // open space, so it can only add open distance behind the wall surface: max() with the wall never puts stone in
+        // the nave. Away from the surface the slot is smaller than the wall's own distance, so it does not show there.
         float cz2 = ribCell(p.z + 0.5 * uSpacing);
-        float r = mix(0.04, 0.45, clamp((p.y + height) / (height * 1.2), 0.0, 1.0)) ;
-        float spire = max(length(vec2(p.x, cz2)) - r, -p.y - 0.2);
-        d = min(d, spire * 0.8);
+        float ang = atan(p.y, dot(p.xy, p.xy) > 1e-12 ? p.x : 1e-6);
+        ang = mod(ang + 0.5 * WINDOW_SECTOR, WINDOW_SECTOR) - 0.5 * WINDOW_SECTOR;
+        float along = ang * min(len, radius);
+        float slot = min(WINDOW_ARC_RADIUS - length(vec2(cz2 - WINDOW_ARC_OFFSET, along)),
+            WINDOW_ARC_RADIUS - length(vec2(cz2 + WINDOW_ARC_OFFSET, along)));
+        float recess = min(slot, radius + WINDOW_DEPTH - len) * 0.7;
+        wall = max(wall, recess);
     }
-    return d;
+}
+
+float variantSdf(vec3 p, float cz, int id) {
+    float wall;
+    float rib;
+    variantParts(p, cz, id, wall, rib);
+    return min(wall, rib);
 }
 
 // Polynomial smooth max. It is never below max(a, b), so a positive distance stays positive when softened.
@@ -120,11 +154,36 @@ vec3 normalAt(vec3 p) {
     );
 }
 
-// Cold crystal palette for the three variants, crossfaded with the same blend as the shape.
+// The twisted frame map() evaluates the nave in, for a point in the camera's frame.
+vec3 twistedFrame(vec3 p) {
+    float a = uTwist * p.z;
+    float c = cos(a);
+    float s = sin(a);
+    p.xy = mat2(c, -s, s, c) * p.xy;
+    return p;
+}
+
+// 1 where a rib is the nearer surface at p and 0 on the wall, with a narrow blend across the boundary, crossfaded
+// by uMix like the shape.
+float surfaceRib(vec3 p) {
+    p = twistedFrame(p);
+    float cz = ribCell(p.z);
+    float wall;
+    float rib;
+    variantParts(p, cz, int(uFrom + 0.5), wall, rib);
+    float amount = 1.0 - smoothstep(-0.03, 0.03, rib - wall);
+    if (uMix > 0.001) {
+        variantParts(p, cz, int(uTo + 0.5), wall, rib);
+        amount = mix(amount, 1.0 - smoothstep(-0.03, 0.03, rib - wall), uMix);
+    }
+    return amount;
+}
+
+// Bright cold crystal hues of the ribs for the three variants, crossfaded with the same blend as the shape.
 vec3 variantTint(float id) {
-    if (id < 0.5) return vec3(0.30, 0.38, 0.50);
-    if (id < 1.5) return vec3(0.36, 0.30, 0.50);
-    return vec3(0.28, 0.46, 0.46);
+    if (id < 0.5) return vec3(0.50, 0.72, 1.00);
+    if (id < 1.5) return vec3(0.68, 0.55, 1.00);
+    return vec3(0.42, 0.92, 0.88);
 }
 
 // @enhanced-surface-declarations
@@ -151,31 +210,53 @@ void main() {
         vec3 p = ro + rd * t;
         vec3 n = normalAt(p);
         float cz = ribCell(p.z);
-        float ribMask = 1.0 - smoothstep(0.1, 0.34, abs(cz));
+        float ribAmt = surfaceRib(p);
+        float ribMask = ribAmt;
+
+        // The walls are cut stone: an ashlar grid in the twisted frame. Rows are equal angles around the nave (32 of
+        // them close the circle exactly, so there is no seam where atan wraps) and every other row is offset half a
+        // block along z (running bond). The z coordinate includes the wrapped travel, and BLOCK_LENGTH divides the rib
+        // spacing, so the joints travel with the nave and land on themselves at the wrap.
+        vec3 tp = twistedFrame(p);
+        float rowPos = atan(tp.y, dot(tp.xy, tp.xy) > 1e-12 ? tp.x : 1e-6) / BLOCK_ROW_ANGLE;
+        float row = floor(rowPos);
+        float alongPos = (tp.z + uRibTravel) / BLOCK_LENGTH + 0.5 * mod(row, 2.0);
+        float rowEdge = min(fract(rowPos), 1.0 - fract(rowPos)) * BLOCK_HEIGHT;
+        float blockEdge = min(fract(alongPos), 1.0 - fract(alongPos)) * BLOCK_LENGTH;
+        float joint = (1.0 - smoothstep(0.0, JOINT_WIDTH, min(rowEdge, blockEdge))) * (1.0 - ribAmt);
+        float block = hash31(vec3(mod(row, BLOCK_ROWS), mod(floor(alongPos), BLOCKS_PER_SPACING), 7.0));
+
+        // Dark neutral slate walls, a little different from block to block with the joints darkened, against bright
+        // cold crystal ribs in the variant's hue.
+        vec3 slate = vec3(0.15, 0.16, 0.18) * (0.85 + 0.3 * block) * (1.0 - 0.35 * joint);
+        // The crystal is squared so its hue is deeper than the glow's, which keeps the lit ribs from washing to white.
+        vec3 albedo = mix(slate, tint * tint * 0.8, ribAmt);
 
         // A headlamp at the camera lights the stone; kicks add a local glow close to it.
         float dist = length(p - ro);
         float lamp = 1.0 / (1.0 + 0.05 * dist * dist);
         float diff = max(dot(n, -rd), 0.0);
-        col = tint * (0.12 + 1.1 * diff * lamp);
-        col += tint * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
+        // A contact shadow: a point 0.35 off the surface is nearer to stone in a window recess and where a rib meets the
+        // wall than it is above a plain facet, where the distance is 0.35 * 0.7 = 0.245.
+        float open = clamp(map(p + n * 0.35) / 0.245, 0.0, 1.0);
+        col = albedo * (0.12 + 1.1 * diff * lamp) * mix(0.4, 1.0, open);
+        col += mix(tint * 0.55, tint, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
 
         // @enhanced-surface-shading
 
-        // Rib crystal glows faintly; the scene-wide strobe is driven by flash only.
+        // Rib crystal glows faintly; the scene-wide strobe is driven by flash only. Only the ribs take either.
         col += tint * 0.6 * ribMask * 0.4 * uGlow;
         col += vec3(0.7, 0.85, 1.0) * ribMask * uStrobe * uGlow * 1.4;
         col *= 1.0 + 0.35 * uStrobe;
 
-        // Orange fissures: thin bright cracks, strength from the snare.
-        float crack = abs(sin(p.z * 1.7 + sin(p.x * 3.1 + p.y * 2.3) * 1.4 + sin(p.y * 5.0) * 0.5));
-        float fissure = (1.0 - smoothstep(0.0, 0.06, crack)) * uFissure;
+        // Glowing mortar joints between the blocks of the walls, strength from the snare.
+        float fissure = joint * uFissure;
         col += vec3(1.0, 0.42, 0.08) * fissure * 2.2;
 
-        // Cyan frost: small high-frequency glints that blink.
+        // Cyan frost: small high-frequency glints that blink, mostly on the ribs.
         vec3 cell = floor(p * 14.0);
         float glint = step(0.93 - 0.06 * uFrost, hash31(cell + uGlintTick));
-        col += vec3(0.5, 1.0, 1.0) * glint * uFrost * 1.5 * diff;
+        col += vec3(0.5, 1.0, 1.0) * glint * mix(0.25, 1.0, ribAmt) * uFrost * 1.5 * diff;
 
         float fog = 1.0 - exp(-t * 0.035);
         col = mix(col, fogColor, fog);
