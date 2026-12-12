@@ -259,6 +259,28 @@ describe('section phase', () => {
         for (const v of peak.intensity) expect(v).toBeLessThanOrEqual(1);
     });
 
+    it('drifts at half the speed off the peak (warm-up, build-up, cool-down) and unchanged at the peak', () => {
+        // The speed each phase settles at, and what it was before the off-peak slowdown (the phase speed blend alone).
+        const settled = (phase: SectionPhase) => {
+            const s = session();
+            playPhase(s, phase, 20);
+            const speed = playPhase(s, phase, 1).speed;
+            return speed.reduce((sum, v) => sum + v, 0) / speed.length;
+        };
+        const before = (phase: SectionPhase, fullSpeed: number) => {
+            const target = [0.15, 0.55, 1, 0.2][phase];
+            const blend = 1 + (0.6 + 0.9 * target - 1) * 0.7;
+            return fullSpeed * blend;
+        };
+        // The peak is the reference: its speed is the same as before, so the speed without the phase blend is known.
+        const peak = settled(2);
+        const unblended = peak / (1 + (1.5 - 1) * 0.7);
+        expect(peak).toBeCloseTo(before(2, unblended), 6);
+        for (const phase of [0, 1, 3] as const) {
+            expect(settled(phase)).toBeCloseTo(before(phase, unblended) * 0.5, 4);
+        }
+    });
+
     it('does not jump when the phase changes', () => {
         const s = session();
         playPhase(s, 0, 20);

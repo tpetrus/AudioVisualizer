@@ -19,8 +19,11 @@ import {
     AURORA_HUE_RANGE,
     AURORA_HUE_SECONDS,
     AURORA_PERCUSSIVE_SECONDS,
+    AURORA_OFF_PEAK_SPEED,
     AURORA_PHASE_SPEED_FAST,
     AURORA_PHASE_SPEED_SLOW,
+    AURORA_PHASE_TARGETS,
+    AURORA_PHASE_WEIGHT,
     AURORA_REST_INTENSITY,
     AURORA_RIPPLE_SECONDS,
     AURORA_SECTION_DIP,
@@ -151,6 +154,18 @@ function phaseSpeed(target: number): number {
     return AURORA_PHASE_SPEED_SLOW + (AURORA_PHASE_SPEED_FAST - AURORA_PHASE_SPEED_SLOW) * target;
 }
 
+// The build-up target, at and below which the drift is fully off the peak.
+const OFF_PEAK_TOP = AURORA_PHASE_TARGETS[1];
+const PEAK_TARGET = AURORA_PHASE_TARGETS[2];
+
+// The off-peak slowdown of a phase target and weight: AURORA_OFF_PEAK_SPEED up to the build-up target, rising to 1 at
+// the peak target, and applied only as far as the phase is known (weight over its full value).
+function offPeakSpeed(target: number, weight: number): number {
+    const toPeak = clamp01((target - OFF_PEAK_TOP) / (PEAK_TARGET - OFF_PEAK_TOP));
+    const share = AURORA_OFF_PEAK_SPEED + (1 - AURORA_OFF_PEAK_SPEED) * toPeak;
+    return 1 + (share - 1) * clamp01(weight / AURORA_PHASE_WEIGHT);
+}
+
 export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out: AuroraUniforms): void {
     const dt = Number.isFinite(input.dt) && input.dt > 0 ? input.dt : 0;
     const mid = clamp01(finiteOr0(input.midBand));
@@ -253,7 +268,8 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
         const rate =
             (AURORA_DRIFT_IDLE + (AURORA_DRIFT_MAX - AURORA_DRIFT_IDLE) * shaped) *
             (AURORA_DRIFT_TEMPO_SLOW + (AURORA_DRIFT_TEMPO_FAST - AURORA_DRIFT_TEMPO_SLOW) * tempoRate) *
-            (1 + (phaseSpeed(phaseTarget) - 1) * phaseWeight);
+            (1 + (phaseSpeed(phaseTarget) - 1) * phaseWeight) *
+            offPeakSpeed(phaseTarget, phaseWeight);
         state.drift = wrapPositive(state.drift + rate * dt, 1);
     }
     out.drift = state.drift;

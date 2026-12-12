@@ -117,3 +117,8 @@ export const AURORA_PHASE_WEIGHT = 0.7;
 // The drift-speed multiplier at phase target 0 and at 1: slow in a warm-up or cool-down, fastest at a peak.
 export const AURORA_PHASE_SPEED_SLOW = 0.6;
 export const AURORA_PHASE_SPEED_FAST = 1.5;
+// Off the peak (warm-up, build-up and cool-down) the drift runs at this share of the speed above, so the aurora crawls
+// while the set is not at its peak and the speed-up into a drop is a real release (user request: half as fast off peak).
+// The share rises to 1 between the build-up target and the peak target, so it glides with the phase and a peak is
+// unchanged; it acts only as far as a phase is known (the phase weight), so with no phase nothing changes.
+export const AURORA_OFF_PEAK_SPEED = 0.5;
