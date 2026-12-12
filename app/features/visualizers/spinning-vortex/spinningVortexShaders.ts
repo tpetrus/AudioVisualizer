@@ -1,7 +1,4 @@
 import {
-    BLOCK_HEIGHT,
-    BLOCK_LENGTH,
-    BLOCK_ROWS,
     CLEARANCE_RADIUS,
     CLEARANCE_SOFTNESS,
     HELIX_PITCH,
@@ -9,7 +6,6 @@ import {
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
     HELIX_SCALE,
-    JOINT_WIDTH,
     RIB_SPACING,
     RING_RIB_HALF_WIDTH,
     TWO_PI,
@@ -18,6 +14,15 @@ import {
     WINDOW_DEPTH,
     WINDOW_FACETS,
 } from './spinningVortexConfig';
+
+// The fracture network of the walls (contract C5). Each scale tiles the wall's (angle, z) plane with an integer number
+// of Voronoi cells around the full turn and along one rib spacing, and hashes the cell index modulo those counts, so the
+// pattern closes around the circumference with no seam and lands on itself when uRibTravel wraps at RIB_SPACING.
+// Counts are chosen so a cell is about 2 world units (big) and 1 (fine) on a side at the wall's radius of about 3.2.
+export const CRACK_BIG_AROUND = 10;
+export const CRACK_BIG_ALONG = 2;
+export const CRACK_FINE_AROUND = 20;
+export const CRACK_FINE_ALONG = 4;
 
 // One oversized triangle covers the screen, so there is no diagonal seam and no index buffer.
 export const FULLSCREEN_VERTEX = /* glsl */ `
@@ -50,7 +55,8 @@ export function glslFloat(value: number): string {
 // docs/plans/spinning-vortex/enhanced-contracts.md). They are GLSL comments, so the basic and HDR programs compile as
 // if they were not there, and the basic chunk ships no enhanced source. The declarations marker sits before main(); the
 // shading marker sits in the hit branch after the base headlamp and kick glow, where p, n, rd, ro, t, dist, lamp, diff,
-// tint, cz, ribAmt, ribMask and col are in scope, and before the emissive rib glow, strobe, fissures and frost.
+// tint, cz, ribAmt, ribMask, tp (the twisted point with the wrapped travel in z), crackMask (0..1, 1 inside a crack on
+// the walls) and col are in scope, and before the emissive rib glow, strobe, ember cracks and frost.
 export const ENHANCED_DECLARATIONS_MARKER = '// @enhanced-surface-declarations';
 export const ENHANCED_SHADING_MARKER = '// @enhanced-surface-shading';
 
@@ -93,12 +99,12 @@ const float WINDOW_DEPTH = ${glslFloat(WINDOW_DEPTH)};
 const float WINDOW_ARC_RADIUS = ${glslFloat(WINDOW_ARC_RADIUS)};
 const float WINDOW_ARC_OFFSET = ${glslFloat(WINDOW_ARC_OFFSET)};
 const float WINDOW_SECTOR = ${glslFloat(TWO_PI / WINDOW_FACETS)};
-const float BLOCK_ROWS = ${glslFloat(BLOCK_ROWS)};
-const float BLOCK_ROW_ANGLE = ${glslFloat(TWO_PI / BLOCK_ROWS)};
-const float BLOCK_HEIGHT = ${glslFloat(BLOCK_HEIGHT)};
-const float BLOCK_LENGTH = ${glslFloat(BLOCK_LENGTH)};
-const float BLOCKS_PER_SPACING = ${glslFloat(RIB_SPACING / BLOCK_LENGTH)};
-const float JOINT_WIDTH = ${glslFloat(JOINT_WIDTH)};
+const float RIB_SPACING = ${glslFloat(RIB_SPACING)};
+const float CRACK_TAU = ${glslFloat(TWO_PI)};
+const float CRACK_BIG_AROUND = ${glslFloat(CRACK_BIG_AROUND)};
+const float CRACK_BIG_ALONG = ${glslFloat(CRACK_BIG_ALONG)};
+const float CRACK_FINE_AROUND = ${glslFloat(CRACK_FINE_AROUND)};
+const float CRACK_FINE_ALONG = ${glslFloat(CRACK_FINE_ALONG)};
 
 float hash31(vec3 p) {
     p = fract(p * 0.1031);
@@ -240,6 +246,81 @@ vec3 variantTint(float id) {
     return vec3(0.42, 0.92, 0.88);
 }
 
+// Position on the wall in the unit square of (turns around the nave, fraction of a rib spacing along it); tp.z includes
+// the wrapped travel, and mod() keeps the value small before it is hashed.
+vec2 crackUv(vec3 tp) {
+    float a = atan(tp.y, dot(tp.xy, tp.xy) > 1e-12 ? tp.x : 1e-6) * (1.0 / CRACK_TAU) + 0.5;
+    return vec2(a, mod(tp.z, RIB_SPACING) / RIB_SPACING);
+}
+
+// A cell's jittered feature point, hashed from its index wrapped to the period.
+vec2 crackPoint(vec2 cell, vec2 period) {
+    cell = mod(cell, period);
+    vec3 h = fract(vec3(cell.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    h += dot(h, h.yzx + 33.33);
+    return fract((h.xx + h.yz) * h.zy);
+}
+
+// Exact distance to the nearest cell edge, in cell units (the two-pass Voronoi edge distance).
+float voronoiEdge(vec2 x, vec2 period) {
+    vec2 base = floor(x);
+    vec2 f = x - base;
+    vec2 nearest = vec2(0.0);
+    float best = 8.0;
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 r = g + crackPoint(base + g, period) - f;
+            float d = dot(r, r);
+            if (d < best) { best = d; nearest = r; }
+        }
+    }
+    float edge = 8.0;
+    for (int j = -2; j <= 2; j++) {
+        for (int i = -2; i <= 2; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 r = g + crackPoint(base + g, period) - f;
+            vec2 delta = r - nearest;
+            if (dot(delta, delta) > 0.00001) {
+                edge = min(edge, dot(0.5 * (nearest + r), normalize(delta)));
+            }
+        }
+    }
+    return edge;
+}
+
+// Distance in world units to the nearest crack of the wall at tp (the twisted point with the wrapped travel in z), and
+// that crack's half width there. Two scales: a few wide fractures and finer ones that pinch out along their length.
+// A gentle warp with whole-number frequencies bends the straight cell edges a little, so the cracks stay angular like
+// fractured rock (a stronger or faster warp reads as lightning), and stays periodic in both directions.
+float crackEdge(vec3 tp, out float width) {
+    vec2 uv = crackUv(tp);
+    vec2 ph = uv * CRACK_TAU;
+    vec2 warp = 0.12 * vec2(sin(3.0 * ph.x + 2.0 * ph.y + 1.3), sin(2.0 * ph.x - 3.0 * ph.y + 4.1))
+        + 0.04 * vec2(sin(7.0 * ph.x - 5.0 * ph.y), cos(5.0 * ph.x + 7.0 * ph.y));
+    vec2 bigPeriod = vec2(CRACK_BIG_AROUND, CRACK_BIG_ALONG);
+    vec2 finePeriod = vec2(CRACK_FINE_AROUND, CRACK_FINE_ALONG);
+    float big = voronoiEdge(uv * bigPeriod + warp, bigPeriod) * 2.0;
+    float fine = voronoiEdge(uv * finePeriod + warp, finePeriod);
+    // The width wanders along each crack; most of the fine network pinches shut, so it reads as scattered hairlines.
+    float bigNoise = 0.5 + 0.5 * sin(5.0 * ph.x + 3.0 * ph.y + 0.7) * sin(3.0 * ph.x - 4.0 * ph.y + 2.1);
+    float fineNoise = 0.5 + 0.5 * sin(11.0 * ph.x + 6.0 * ph.y + 1.9) * sin(8.0 * ph.x - 9.0 * ph.y + 0.4);
+    float bigWidth = 0.06 + 0.08 * bigNoise;
+    float fineWidth = (0.01 + 0.02 * fineNoise) * smoothstep(0.5, 0.8, fineNoise);
+    if (big - bigWidth < fine - fineWidth) {
+        width = bigWidth;
+        return big;
+    }
+    width = fineWidth;
+    return fine;
+}
+
+// Deep red through orange to a yellow core.
+vec3 emberRamp(float h) {
+    vec3 c = mix(vec3(0.6, 0.05, 0.01), vec3(1.0, 0.38, 0.06), smoothstep(0.0, 0.5, h));
+    return mix(c, vec3(1.0, 0.8, 0.4), smoothstep(0.5, 1.0, h));
+}
+
 ${ENHANCED_DECLARATIONS_MARKER}
 
 void main() {
@@ -267,22 +348,20 @@ void main() {
         float ribAmt = surfaceRib(p);
         float ribMask = ribAmt;
 
-        // The walls are cut stone: an ashlar grid in the twisted frame. Rows are equal angles around the nave (32 of
-        // them close the circle exactly, so there is no seam where atan wraps) and every other row is offset half a
-        // block along z (running bond). The z coordinate includes the wrapped travel, and BLOCK_LENGTH divides the rib
-        // spacing, so the joints travel with the nave and land on themselves at the wrap.
+        // The walls are fractured stone: a crack network laid out in the twisted frame. tp.z includes the wrapped travel,
+        // and the network's z period divides the rib spacing, so the cracks travel with the nave and wrap exactly.
+        // crackMask is 1 inside a crack and 0 on the ribs and elsewhere on the walls; its edge widens with distance so
+        // far cracks stay smooth instead of crawling.
         vec3 tp = twistedFrame(p);
-        float rowPos = atan(tp.y, dot(tp.xy, tp.xy) > 1e-12 ? tp.x : 1e-6) / BLOCK_ROW_ANGLE;
-        float row = floor(rowPos);
-        float alongPos = (tp.z + uRibTravel) / BLOCK_LENGTH + 0.5 * mod(row, 2.0);
-        float rowEdge = min(fract(rowPos), 1.0 - fract(rowPos)) * BLOCK_HEIGHT;
-        float blockEdge = min(fract(alongPos), 1.0 - fract(alongPos)) * BLOCK_LENGTH;
-        float joint = (1.0 - smoothstep(0.0, JOINT_WIDTH, min(rowEdge, blockEdge))) * (1.0 - ribAmt);
-        float block = hash31(vec3(mod(row, BLOCK_ROWS), mod(floor(alongPos), BLOCKS_PER_SPACING), 7.0));
+        tp.z += uRibTravel;
+        float crackWidth;
+        float crackDist = crackEdge(tp, crackWidth);
+        float crackAa = 0.01 + 0.012 * t;
+        float crackMask = smoothstep(-1.0, 1.0, (crackWidth - crackDist) / crackAa) * (1.0 - ribAmt);
 
-        // Dark neutral slate walls, a little different from block to block with the joints darkened, against bright
-        // cold crystal ribs in the variant's hue.
-        vec3 slate = vec3(0.15, 0.16, 0.18) * (0.85 + 0.3 * block) * (1.0 - 0.35 * joint);
+        // Dark neutral slate walls, a little darker inside the cracks even at rest, against bright cold crystal ribs in
+        // the variant's hue.
+        vec3 slate = vec3(0.15, 0.16, 0.18) * (1.0 - 0.5 * crackMask);
         // The crystal is squared so its hue is deeper than the glow's, which keeps the lit ribs from washing to white.
         vec3 albedo = mix(slate, tint * tint * 0.8, ribAmt);
 
@@ -306,14 +385,31 @@ void main() {
         col += vec3(0.7, 0.85, 1.0) * ribMask * uStrobe * uGlow * 0.45;
         col *= 1.0 + 0.15 * uStrobe;
 
-        // Glowing mortar joints between the blocks of the walls, strength from the snare.
-        float fissure = joint * uFissure;
-        col += vec3(1.0, 0.42, 0.08) * fissure * 2.2;
+        // Fresnel-weighted inner glow of the ribs that rises with the music's intensity (at most 0.2 linear).
+        float rim = pow(1.0 - diff, 2.0);
+        col += tint * (0.3 + 0.7 * rim) * 0.2 * uIntensity * uGlow * ribMask;
 
-        // Cyan frost: small high-frequency glints that blink, mostly on the ribs.
-        vec3 cell = floor(p * 14.0);
-        float glint = step(0.93 - 0.06 * uFrost, hash31(cell + uGlintTick));
-        col += vec3(0.5, 1.0, 1.0) * glint * mix(0.25, 1.0, ribAmt) * uFrost * 1.5 * diff;
+        // Molten ember in the cracks. The heat is the nearness to a crack's center times a slow flow along it (whole
+        // number frequencies and the wrapped time phase, so it never jumps). The snare drives the glow, intensity boosts
+        // it, and a small smolder shows only when the music is intense; at rest and quiet the cracks stay dark.
+        vec2 crackPos = crackUv(tp) * CRACK_TAU;
+        float flow = 0.5 + 0.25 * sin(7.0 * crackPos.x + 9.0 * crackPos.y - uTimePhase)
+            + 0.25 * sin(11.0 * crackPos.x - 6.0 * crackPos.y + 2.0 * uTimePhase + 1.1);
+        float heat = clamp((1.0 - clamp(crackDist / (crackWidth + crackAa), 0.0, 1.0)) * (0.5 + 0.7 * flow), 0.0, 1.0);
+        float ember = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;
+        col += emberRamp(heat) * (0.5 + heat) * ember * crackMask * 2.2;
+
+        // Cyan frost: small round sparkles. Each 0.2 cell holds one point, jittered away from the cell's edges by more
+        // than the sparkle's radius, so the light never meets a cell boundary and no lattice shows. Only a sparse
+        // subset is lit, re-rolled per glint tick, mostly on the ribs. The radius grows with the distance so a sparkle
+        // stays a few pixels across.
+        vec3 frostCell = floor(p * 5.0);
+        vec3 frostPoint = (frostCell + 0.25 + 0.5 * vec3(hash31(frostCell + 3.7), hash31(frostCell + 8.1),
+            hash31(frostCell + 12.9))) * 0.2;
+        float lit = step(0.88 - 0.08 * uFrost, hash31(frostCell + uGlintTick));
+        float sparkleRadius = clamp(0.013 * t, 0.01, 0.04);
+        float sparkle = clamp(1.0 - length(p - frostPoint) / sparkleRadius, 0.0, 1.0);
+        col += vec3(0.5, 1.0, 1.0) * sparkle * sparkle * lit * mix(0.25, 1.0, ribAmt) * uFrost * 3.0 * diff;
 
         float fog = 1.0 - exp(-t * 0.035);
         col = mix(col, fogColor, fog);
@@ -323,7 +419,7 @@ void main() {
     float depth = hit > 0.5 ? clamp(t / 40.0, 0.0, 1.0) : 1.0;
     float beams = pow(0.5 + 0.5 * sin(uv.x * 9.0 + sin(uv.y * 5.0 + uTimePhase) * 1.5 + uBeamPhase), 6.0);
     beams *= smoothstep(-0.6, 0.8, uv.y);
-    col += hue(uLeadHue) * beams * uLead * 0.5 * depth;
+    col += hue(uLeadHue) * beams * uLead * 0.5 * depth * (1.0 + 0.6 * uIntensity);
 
     col *= uBrightness;
 
