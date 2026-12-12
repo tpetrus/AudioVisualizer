@@ -38,8 +38,12 @@ describe('SpinningVortexView', () => {
         const { uniforms } = inside;
         expect(uniforms.uBrightness.value).toBe(1);
         expect(uniforms.uGlow.value).toBe(1);
-        expect(uniforms.uTravel.value).toBe(0);
-        expect(uniforms.uTime.value).toBe(0);
+        expect(uniforms.uRibTravel.value).toBe(0);
+        expect(uniforms.uBeamPhase.value).toBe(0);
+        expect(uniforms.uTimePhase.value).toBe(0);
+        expect(uniforms.uGlintTick.value).toBe(0);
+        expect(uniforms.uTravel).toBeUndefined();
+        expect(uniforms.uTime).toBeUndefined();
         expect(uniforms.uSpacing.value).toBe(RIB_SPACING);
         expect(view.camera.fov).toBe(70);
         expect(inside.marchMaterial.defines.STEPS).toBe(96);
@@ -52,37 +56,43 @@ describe('SpinningVortexView', () => {
         view.update(labTestSignals({ beatPosition: 3.5 }), 1 / 60, LAB);
 
         // The first call is the baseline, so only the 1.5 beats of the second call count.
-        expect(inside.uniforms.uTravel.value).toBeCloseTo(1.5 * RIB_SPACING, 12);
-        expect(inside.uniforms.uTime.value).toBeCloseTo(3 / 60, 12);
+        expect(inside.uniforms.uRibTravel.value).toBeCloseTo((1.5 * RIB_SPACING) % RIB_SPACING, 12);
+        expect(inside.uniforms.uBeamPhase.value).toBeCloseTo(1.5 * RIB_SPACING * 0.05, 12);
+        expect(inside.uniforms.uTimePhase.value).toBeCloseTo((3 / 60) * 0.3, 12);
+        expect(inside.uniforms.uGlintTick.value).toBe(Math.floor((3 / 60) * 8));
     });
 
     it('scales the increments by speed and never the total, so a mid-run change does not jump', () => {
         const { view, inside } = create();
         view.update(labTestSignals({ beatPosition: 0 }), 0, LAB);
         view.update(labTestSignals({ beatPosition: 1 }), 0.1, LAB);
-        const travelBefore = inside.uniforms.uTravel.value as number;
-        const timeBefore = inside.uniforms.uTime.value as number;
+        const travelBefore = inside.uniforms.uBeamPhase.value as number;
+        const timeBefore = inside.uniforms.uTimePhase.value as number;
 
         // Speed changes with no beat or time passing: nothing moves.
         view.update(labTestSignals({ beatPosition: 1 }), 0, { ...LAB, speed: 2 });
-        expect(inside.uniforms.uTravel.value).toBe(travelBefore);
-        expect(inside.uniforms.uTime.value).toBe(timeBefore);
+        expect(inside.uniforms.uBeamPhase.value).toBe(travelBefore);
+        expect(inside.uniforms.uTimePhase.value).toBe(timeBefore);
 
         view.update(labTestSignals({ beatPosition: 2 }), 0.1, { ...LAB, speed: 2 });
-        expect(inside.uniforms.uTravel.value).toBeCloseTo(travelBefore + 2 * RIB_SPACING, 12);
-        expect(inside.uniforms.uTime.value).toBeCloseTo(timeBefore + 0.2, 12);
+        expect(inside.uniforms.uBeamPhase.value).toBeCloseTo(travelBefore + 2 * RIB_SPACING * 0.05, 12);
+        expect(inside.uniforms.uTimePhase.value).toBeCloseTo(timeBefore + 0.2 * 0.3, 12);
 
         view.update(labTestSignals({ beatPosition: 3 }), 0.1, { ...LAB, speed: 0.25 });
-        expect(inside.uniforms.uTravel.value).toBeCloseTo(travelBefore + 2 * RIB_SPACING + 0.25 * RIB_SPACING, 12);
+        expect(inside.uniforms.uBeamPhase.value).toBeCloseTo(
+            travelBefore + (2 * RIB_SPACING + 0.25 * RIB_SPACING) * 0.05,
+            12,
+        );
     });
 
     it('never travels backwards when the beat position does', () => {
         const { view, inside } = create();
         view.update(labTestSignals({ beatPosition: 5 }), 0, LAB);
         view.update(labTestSignals({ beatPosition: 4 }), 0, LAB);
-        expect(inside.uniforms.uTravel.value).toBe(0);
+        expect(inside.uniforms.uBeamPhase.value).toBe(0);
         view.update(labTestSignals({ beatPosition: 5 }), 0, LAB);
-        expect(inside.uniforms.uTravel.value).toBe(RIB_SPACING);
+        expect(inside.uniforms.uBeamPhase.value).toBeCloseTo(RIB_SPACING * 0.05, 12);
+        expect(inside.uniforms.uRibTravel.value).toBe(0);
     });
 
     it('hands brightness and glow to the shader and keeps the camera aspect in the view frustum', () => {

@@ -13,6 +13,7 @@ import {
 } from 'three';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { FOV_DEGREES, RIB_SPACING } from './spinningVortexConfig';
+import { advancePhases, createPhaseState, type PhaseUniforms } from './spinningVortexPhase';
 import {
     spinningVortexBudgetFor,
     spinningVortexTargetSize,
@@ -68,11 +69,9 @@ export class SpinningVortexView {
     private canvasWidth: number;
     private canvasHeight: number;
     private pixelRatio: number;
-    // Float64 accumulators: the shader gets them as they are for now, and they grow without bound, so a long session
-    // loses nothing here.
-    private travel = 0;
-    private time = 0;
-    private previousBeatPosition: number | undefined;
+    // Float64 accumulators, each wrapped to its own period, so a session of hours never reaches float32 as a big number.
+    private readonly phaseState = createPhaseState();
+    private readonly phases: PhaseUniforms = { ribTravel: 0, beamPhase: 0, timePhase: 0, glintTick: 0 };
 
     constructor(renderer: WebGLRenderer, options: SpinningVortexViewOptions) {
         this.renderer = renderer;
@@ -94,7 +93,10 @@ export class SpinningVortexView {
 
         this.uniforms = {
             uTan: { value: new Vector2(this.tanHalfFov * this.camera.aspect, this.tanHalfFov) },
-            uTravel: { value: 0 },
+            uRibTravel: { value: 0 },
+            uBeamPhase: { value: 0 },
+            uTimePhase: { value: 0 },
+            uGlintTick: { value: 0 },
             uSpacing: { value: RIB_SPACING },
             uWallHeave: { value: 0 },
             uVaultHeave: { value: 0 },
@@ -107,7 +109,6 @@ export class SpinningVortexView {
             uFrost: { value: 0 },
             uLead: { value: 0 },
             uLeadHue: { value: 0 },
-            uTime: { value: 0 },
             uFrom: { value: 0 },
             uTo: { value: 0 },
             uMix: { value: 0 },
@@ -142,15 +143,12 @@ export class SpinningVortexView {
         const { values, uniforms } = this;
         mapSpinningVortexSignals(signals, values);
 
-        // Speed scales the increments and not the totals, so changing it mid-run never moves the picture. The first
-        // call only takes the beat position as its baseline, and the beat position never counts backwards.
-        const previous = this.previousBeatPosition ?? signals.beatPosition;
-        this.travel += Math.max(0, signals.beatPosition - previous) * RIB_SPACING * settings.speed;
-        this.previousBeatPosition = signals.beatPosition;
-        this.time += dtSeconds * settings.speed;
-
-        uniforms.uTravel.value = this.travel;
-        uniforms.uTime.value = this.time;
+        // Speed scales the increments and not the totals, so changing it mid-run never moves the picture.
+        advancePhases(this.phaseState, dtSeconds, signals.beatPosition, settings.speed, this.phases);
+        uniforms.uRibTravel.value = this.phases.ribTravel;
+        uniforms.uBeamPhase.value = this.phases.beamPhase;
+        uniforms.uTimePhase.value = this.phases.timePhase;
+        uniforms.uGlintTick.value = this.phases.glintTick;
         uniforms.uWallHeave.value = values.wallHeave;
         uniforms.uVaultHeave.value = values.vaultHeave;
         uniforms.uTwist.value = values.twist;

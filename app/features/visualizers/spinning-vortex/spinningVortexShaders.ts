@@ -1,3 +1,5 @@
+import { CLEARANCE_RADIUS, CLEARANCE_SOFTNESS } from './spinningVortexConfig';
+
 // One oversized triangle covers the screen, so there is no diagonal seam and no index buffer.
 export const FULLSCREEN_VERTEX = /* glsl */ `
 varying vec2 vUv;
@@ -18,11 +20,19 @@ void main() {
 
 // The raymarch. STEPS is a define so the budget sets the loop bound.
 //
-// The nave runs along +z and the camera sits at the origin of a frame that moves by uTravel; ribs repeat every
+// The nave runs along +z and the camera sits at the origin of a frame that moves by uRibTravel; ribs repeat every
 // uSpacing, which is the distance of one beat. Three architecture variants are blended by uMix.
+// GLSL needs a decimal point on every float literal, and the config's integers have none.
+export function glslFloat(value: number): string {
+    return Number.isInteger(value) ? value.toFixed(1) : String(value);
+}
+
 export const MARCH_FRAGMENT = /* glsl */ `
 uniform vec2 uTan;          // tan(fov / 2) scaled by the aspect ratio in x
-uniform float uTravel;
+uniform float uRibTravel;  // travel wrapped to the rib spacing, so ribs repeat exactly
+uniform float uBeamPhase;  // the beams' travel phase, wrapped to 2pi
+uniform float uTimePhase;  // the beams' sway phase, wrapped to 2pi
+uniform float uGlintTick;  // the glint pattern's tick number, an integer wrapped to GLINT_TICKS
 uniform float uSpacing;
 uniform float uWallHeave;
 uniform float uVaultHeave;
@@ -35,7 +45,6 @@ uniform float uFissure;
 uniform float uFrost;
 uniform float uLead;
 uniform float uLeadHue;
-uniform float uTime;
 uniform float uFrom;
 uniform float uTo;
 uniform float uMix;
@@ -44,6 +53,8 @@ uniform float uGlow;        // multiplies the kick glow, the rib crystal glow an
 varying vec2 vUv;
 
 const float MAX_DIST = 60.0;
+const float CLEARANCE_RADIUS = ${glslFloat(CLEARANCE_RADIUS)};
+const float CLEARANCE_SOFTNESS = ${glslFloat(CLEARANCE_SOFTNESS)};
 
 float hash31(vec3 p) {
     p = fract(p * 0.1031);
@@ -56,9 +67,9 @@ vec3 hue(float h) {
     return 0.35 + 0.65 * k;
 }
 
-// Distance of the rib ring profile at p (p.z is camera relative; travel is added for the rib cells).
+// Distance of the rib ring profile at p (p.z is camera relative; the wrapped travel is added for the rib cells).
 float ribCell(float z) {
-    return mod(z + uTravel + 0.5 * uSpacing, uSpacing) - 0.5 * uSpacing;
+    return mod(z + uRibTravel + 0.5 * uSpacing, uSpacing) - 0.5 * uSpacing;
 }
 
 // The nave's own shape for one variant. Positive in the open space, negative inside stone.
@@ -66,7 +77,7 @@ float variantSdf(vec3 p, float cz, int id) {
     float radius = 3.2 + uWallHeave;
     float height = 3.0 + uVaultHeave;
     float ribW = 0.28;
-    float rib = (0.55 + uRibPush) * smoothstep(ribW, 0.0, abs(cz));
+    float rib = (0.55 + uRibPush) * (1.0 - smoothstep(0.0, ribW, abs(cz)));
     vec2 q = p.xy;
     float len;
     if (id == 2) {
@@ -91,17 +102,28 @@ float variantSdf(vec3 p, float cz, int id) {
     return d;
 }
 
+// Polynomial smooth max. It is never below max(a, b), so a positive distance stays positive when softened.
+float smax(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / k;
+    return max(a, b) + h * h * k * 0.25;
+}
+
 float map(vec3 p) {
     // The nave twists slowly along the view direction.
     float a = uTwist * p.z;
     float c = cos(a);
     float s = sin(a);
-    p.xy = mat2(c, -s, s, c) * p.xy;
+    mat2 twist = mat2(c, -s, s, c);
+    p.xy = twist * p.xy;
     float cz = ribCell(p.z);
     float d = variantSdf(p, cz, int(uFrom + 0.5));
     if (uMix > 0.001) {
         d = mix(d, variantSdf(p, cz, int(uTo + 0.5)), uMix);
     }
+    // Keep the camera's line clear of stone: the line is straight in the world, so in the twisted frame it is the sway
+    // rotated by the same twist as p. The softening adds at most CLEARANCE_SOFTNESS / 4 to d, which the march absorbs
+    // (the hit test still fires when a ray lands that far inside a surface).
+    d = smax(d, CLEARANCE_RADIUS - length(p.xy - twist * uSway), CLEARANCE_SOFTNESS);
     return d;
 }
 
@@ -141,7 +163,7 @@ void main() {
         vec3 p = ro + rd * t;
         vec3 n = normalAt(p);
         float cz = ribCell(p.z);
-        float ribMask = smoothstep(0.34, 0.1, abs(cz));
+        float ribMask = 1.0 - smoothstep(0.1, 0.34, abs(cz));
 
         // A headlamp at the camera lights the stone; kicks add a local glow close to it.
         float dist = length(p - ro);
@@ -157,12 +179,12 @@ void main() {
 
         // Orange fissures: thin bright cracks, strength from the snare.
         float crack = abs(sin(p.z * 1.7 + sin(p.x * 3.1 + p.y * 2.3) * 1.4 + sin(p.y * 5.0) * 0.5));
-        float fissure = smoothstep(0.06, 0.0, crack) * uFissure;
+        float fissure = (1.0 - smoothstep(0.0, 0.06, crack)) * uFissure;
         col += vec3(1.0, 0.42, 0.08) * fissure * 2.2;
 
         // Cyan frost: small high-frequency glints that blink.
         vec3 cell = floor(p * 14.0);
-        float glint = step(0.93 - 0.06 * uFrost, hash31(cell + floor(uTime * 8.0)));
+        float glint = step(0.93 - 0.06 * uFrost, hash31(cell + uGlintTick));
         col += vec3(0.5, 1.0, 1.0) * glint * uFrost * 1.5 * diff;
 
         float fog = 1.0 - exp(-t * 0.035);
@@ -171,7 +193,7 @@ void main() {
 
     // Stained-glass light shafts in the haze: angular beams tinted by the lead's hue.
     float depth = hit > 0.5 ? clamp(t / 40.0, 0.0, 1.0) : 1.0;
-    float beams = pow(0.5 + 0.5 * sin(uv.x * 9.0 + sin(uv.y * 5.0 + uTime * 0.3) * 1.5 + uTravel * 0.05), 6.0);
+    float beams = pow(0.5 + 0.5 * sin(uv.x * 9.0 + sin(uv.y * 5.0 + uTimePhase) * 1.5 + uBeamPhase), 6.0);
     beams *= smoothstep(-0.6, 0.8, uv.y);
     col += hue(uLeadHue) * beams * uLead * 0.5 * depth;
 

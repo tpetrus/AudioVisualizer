@@ -20,3 +20,26 @@ export const FULL_RENDER_SCALE = 0.5;
 export const FULL_STEPS = 96;
 export const LOW_RENDER_SCALE = 0.33;
 export const LOW_STEPS = 40;
+
+// Wrapped phases (spinningVortexPhase.ts). The shader gets each periodic term as its own uniform, wrapped on the CPU in
+// float64 to that term's own period, so a session of hours never feeds float32 a large number.
+export const TWO_PI = Math.PI * 2;
+// The beams' phase advances 0.05 rad per unit of travel and the sway term 0.3 rad per second, as the lab had them.
+export const BEAM_PHASE_PER_TRAVEL = 0.05;
+export const TIME_PHASE_PER_SECOND = 0.3;
+// The frost glints re-roll their pattern 8 times a second. The shader hashes the cell plus the tick number, so the
+// tick must be an exact integer; it wraps at GLINT_TICKS. 4096 keeps hash31's `p * 0.1031` (p up to a few thousand
+// with the cell coordinates) well inside float32's exact range, and the pattern is random per tick, so reusing it
+// every 512 s is not visible.
+export const GLINT_TICKS_PER_SECOND = 8;
+export const GLINT_TICKS = 4096;
+
+// The camera flies along a straight line, which the twisted nave sees as a helix (pathXY in the shader). Nothing may
+// be solid closer than this to that line, or a column or spire fills the frame. 0.6 is the smallest round value that
+// leaves the near plane (0.1) and the spire radius at the camera's height (about 0.38) comfortably clear once the
+// softness below is taken off the edge; the lab's sway never leaves the line itself, so no extra margin is spent on it.
+export const CLEARANCE_RADIUS = 0.6;
+// Width of the polynomial smooth max that carves the clearance. It raises the distance by at most a quarter of this
+// (0.0625), which is the most the march can overstep a surface near the tube's edge; the hit test (d < 0.004) still
+// fires when the ray lands that far inside, so the surface is only ever a hair late, never missed.
+export const CLEARANCE_SOFTNESS = 0.25;
