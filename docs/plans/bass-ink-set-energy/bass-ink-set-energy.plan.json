@@ -1,0 +1,1112 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "bass-ink-set-energy-20261211t181413z-1a195b8a",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R2",
+  "created": "2026-12-11T18:14:13.196Z",
+  "updated": "2026-12-11T18:27:51.808Z",
+  "feature": {
+    "slug": "bass-ink-set-energy",
+    "title": "Bass ink set energy phases and bounce",
+    "request": "- determine the best way to measure total energy of a song. The goal is to be able to tell the difference between warm-up, build-up, peak, and cool-down.  Once we have a measurement for this, we should use the bass-ink beats stat to have bass ink bounce. If this value isn't being output (because we don't know what it is), or if it is inconsistent (within a certain range), then we should use the beat phase stat and the bass presence stat to determine how much to bounce the visualization.  I like how the visualization still reacts on a micro level to the intricacies of the music, like the lowMid, mid, highs, and vocals, but I like the main 'bounce' should follow the beat/bassline as mentioned above.  Also for the auroras, we need this to follow the 4 phases of DJ sets. So for the warm-up and cool-down, make it slow and dim. For the build-up, have it start speeding up and get lighter, then for the peak have it go full speed and brightest.  We're going for buildup and release here."
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "2fc397743f8df368339159885857c03ebee36a25"
+  },
+  "problem": {
+    "statement": "Bass ink's main bounce is driven by a gated bass swell that does not lock to the tracker's beats, and its auroras follow short-term mid/high energy, so a track's build-and-release arc (warm-up, build-up, peak, cool-down) never shows clearly. There is no measured energy level and trend that tells these four section phases apart.",
+    "users": [
+      "Viewer playing a DJ set or long mix through bass ink who wants the visuals to build and release with the set",
+      "Developer tuning visualizers with debug:viz telemetry"
+    ],
+    "evidence": [
+      "Brief: energyEnvelope.ts exposes only a fast/slow RMS ratio; setDirector.ts has groove/build/drop/afterglow but no warm-up or cool-down",
+      "Brief: no LUFS, spectral flux or onset density module exists in app/",
+      "Brief: auroraDrive.ts drives speed from held tempoRate and intensity from mid/high song energy, not a set phase"
+    ]
+  },
+  "goals": [
+    "A shared, reusable section-energy signal (level, trend, phase among warm-up, build-up, peak, cool-down) computed live in the rhythm/hub layer",
+    "Bass ink's main bounce follows the tracker's beats when they are trusted, and beat phase plus bass presence otherwise, scaled by phase",
+    "Bass ink auroras are slow and dim in warm-up and cool-down, speed up and brighten through build-up, and are fastest and brightest at peak, gliding over 2-6 s",
+    "Micro reactions to lowMid, mid, highs and vocals keep working as today"
+  ],
+  "non_goals": [
+    "Changing other visualizers' behavior or the shared GATE_BASS_BUMP and bassSource outputs",
+    "New settings, toggles or a manual phase override",
+    "Look-ahead, offline whole-track analysis or whole-set (multi-minute) phase tracking",
+    "Losing the existing SetDirector drop/build reactions",
+    "Genre or song identification"
+  ],
+  "success_metrics": [
+    "On fredagain1 and fredagain2, the live phase matches the D10-mapped labels for at least 70% of labelled time after the first labelled section, and every labelled drop is reported as peak within 2 s of its start",
+    "With trusted beats, bounce peaks fall within about 40 ms of tracker beats in debug:viz telemetry",
+    "No measurable frame-time regression and no per-frame allocation"
+  ],
+  "constraints": [
+    "Named exports only; logic outside React; per-frame values through refs; no per-frame allocation (AGENTS.md rules 1-5)",
+    "GATE_BASS_BUMP and other visualizers' outputs must not change; scorecard:check stays green",
+    "Aurora luminance stays under bloom thresholds; shaders get CPU-integrated uniforms",
+    "Focused mode and glow hysteresis keep reading the unshaped bump",
+    "Coverage stays at or above 95%; audio in .debug-in is never committed",
+    "three.js stays pinned at r186"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "a synthetic track with a quiet intro, a rising build, a loud drop and a falling outro, fed frame by frame to the shared section-energy tracker",
+      "when": "it runs",
+      "then": "it reports warm-up, build-up, peak and cool-down in that order, each within 4 s of the synthetic boundary, with no phase flip shorter than 2 s"
+    },
+    {
+      "id": "AC2",
+      "given": "the committed derived feature fixtures from fredagain1 and fredagain2 (per-frame features, no audio) with sectionSpans mapped by D10",
+      "when": "the tracker runs over them in a CI unit test and in the dev phase-check script",
+      "then": "agreement over the whole labelled time is at least 70% overall and 60% per track, build-up recall is at least 50%, each labelled phase start is detected with median latency at most 4 s, and every labelled drop reports peak within 2 s"
+    },
+    {
+      "id": "AC3",
+      "given": "the same synthetic arc at two input gains 12 dB apart",
+      "when": "both run through the tracker from a fresh start",
+      "then": "both report the same phase sequence with boundaries within 1 s of each other"
+    },
+    {
+      "id": "AC4",
+      "given": "fredagain1 and fredagain2 with their .beats.json labels, replayed offline through the tracker's declared beats, BeatTrust and the bounce composer",
+      "when": "beats mode is active",
+      "then": "bounce peaks sit within a median of 50 ms and a p90 of 100 ms of the labelled beats, and telemetry reports mode beats"
+    },
+    {
+      "id": "AC5",
+      "given": "beats untrusted (bpm 0, low confidence, a stalled beatCount, or intervals outside the tolerance band) while beatPhase is defined",
+      "when": "bass ink renders",
+      "then": "bounce timing follows beatPhase and its size follows bass presence, telemetry reports mode phase, the crossfade lasts 0.8-1.2 beats, and the bounce changes by at most 0.1 of full scale between consecutive frames during the switch"
+    },
+    {
+      "id": "AC6",
+      "given": "neither trusted beats nor a defined beatPhase",
+      "when": "bass ink renders",
+      "then": "the bounce falls back to the existing gate swell, and telemetry reports mode swell"
+    },
+    {
+      "id": "AC7",
+      "given": "the same beat input in warm-up or cool-down versus peak",
+      "when": "bass ink computes the bounce",
+      "then": "the peak amplitude is larger than the warm-up/cool-down amplitude by the configured phase scale, and lowMid/mid/high/vocal micro reactions are identical in both"
+    },
+    {
+      "id": "AC8",
+      "given": "the phase moves from warm-up to build-up to peak",
+      "when": "the aurora drive steps",
+      "then": "aurora speed and intensity rise monotonically (dim and slow at warm-up, brighter and faster through build-up, fastest and brightest at peak, still under the bloom cap) and glide over 2-6 s rather than jumping"
+    },
+    {
+      "id": "AC9",
+      "given": "the phase moves from peak to cool-down",
+      "when": "the aurora drive steps",
+      "then": "aurora speed and intensity fall toward the warm-up level over 2-6 s"
+    },
+    {
+      "id": "AC10",
+      "given": "bass ink is open in dev",
+      "when": "debug:viz records telemetry",
+      "then": "new columns report section energy level, trend, phase and bounce mode, and the phase and energy appear as read-only stats"
+    },
+    {
+      "id": "AC11",
+      "given": "the change is applied",
+      "when": "scorecard:check and the e2e suite run",
+      "then": "no other visualizer's cells or the shared gate bump change, and all CI checks pass with coverage at or above 95%"
+    },
+    {
+      "id": "AC12",
+      "given": "the tracker receives a dt spike of several seconds, a source loss, a silence-to-music restart, or a songChangeCount increment",
+      "when": "it steps",
+      "then": "dt is clamped so smoothers and dwell timers advance by at most the clamp, source loss resets it to its initial state, music after silence re-enters a phase within the AC13 bound, and a song change keeps the current phase (D14)"
+    },
+    {
+      "id": "AC13",
+      "given": "a steady loud groove from t = 0 (a viewer opening mid-track)",
+      "when": "the tracker starts cold",
+      "then": "it reports peak within 10 s"
+    },
+    {
+      "id": "AC14",
+      "given": "fredagain1, fredagain2 and one no-beat or non-4/4 track replayed through BeatTrust",
+      "when": "the offline bounce check runs",
+      "then": "beats mode covers at least 80% of the time after the tracker's first lock on the two 4/4 tracks, mode changes stay at or below 2 per minute, and the no-beat track never enters beats mode"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "How is the phase decided, and on what time scale?",
+      "answer": "Live, on song-section scale: an energy level plus its short trend (a few bars) gives warm-up, build-up, peak or cool-down, reacting within about 2-4 s. Superseded the earlier whole-set (minutes) framing at the user's request in round 3.",
+      "decided_by": "user",
+      "rationale": "Matches the user's hand labels and the build-and-release feel."
+    },
+    {
+      "id": "D2",
+      "question": "Where does the energy/phase measurement live?",
+      "answer": "Shared in the rhythm/hub layer as a reusable signal and stat; bass-ink is the first consumer.",
+      "decided_by": "user",
+      "rationale": "Reusable by other visualizers later."
+    },
+    {
+      "id": "D3",
+      "question": "How fast do aurora changes follow the phase?",
+      "answer": "Smooth glides of about 2-6 s between phase targets, fast enough to show a build and drop inside a 90 s clip, never a hard jump.",
+      "decided_by": "user",
+      "rationale": "Round 3 moved from 10-30 s set glides to section-scale glides."
+    },
+    {
+      "id": "D4",
+      "question": "User controls?",
+      "answer": "Display phase and energy as stats only; no new settings or override.",
+      "decided_by": "user",
+      "rationale": "Keep the panel unchanged; stats aid debugging."
+    },
+    {
+      "id": "D5",
+      "question": "What is the 'bass-ink beats stat'?",
+      "answer": "The bass-ink telemetry column `beats` = rhythm.state.beatCount (the tracker's declared beats, useBassInkScene.ts:480). Beat phase = rhythm.state.beatPhase; bass presence = hub BassFrame.presence (telemetry column `presence`, bassSource.ts:156).",
+      "decided_by": "user",
+      "rationale": "User: whatever it aligns to in the debug telemetry."
+    },
+    {
+      "id": "D6",
+      "question": "When is the beats stat 'not output or inconsistent'?",
+      "answer": "Beat mode is trusted when beatCount advanced within the last ~1.5 expected beat periods, bpm > 0, tempoConfidence is above an enter threshold (with hysteresis), and recent inter-beat intervals stay within a tolerance band (default +/-15%) of 60/bpm. Otherwise the bounce uses the fallback: timing from beatPhase when defined, amplitude from bass presence; when beatPhase is undefined too, the existing gate swell bump alone. Mode changes crossfade over about one beat.",
+      "decided_by": "planner-assumption",
+      "rationale": "Turns 'within a certain range' into a testable rule; thresholds live in config for tuning with debug:viz."
+    },
+    {
+      "id": "D7",
+      "question": "Does bounce size scale with set phase?",
+      "answer": "Yes: gentler in warm-up/cool-down, fullest at peak. Micro reactions (lowMid, mid, highs, vocals) are unchanged.",
+      "decided_by": "user",
+      "rationale": "Reinforces build-up and release."
+    },
+    {
+      "id": "D8",
+      "question": "What happens to the existing groove/build/drop/afterglow director?",
+      "answer": "Keep its short-term reactions working (the user wants the drop punch kept). Whether the new phase extends SetDirector or sits beside it is an option-level choice, as long as no existing reaction is lost.",
+      "decided_by": "user",
+      "rationale": "Round 2: keep both layers; round 3 put both on the same time scale."
+    },
+    {
+      "id": "D9",
+      "question": "What does energy mean for the phase?",
+      "answer": "A section-scale energy level combining bass-weighted band energy, mid/high energy and onset density, normalized adaptively against the track's own recent range so quiet and loud sources span the full scale; its slope over a few bars separates build-up from peak and cool-down from warm-up.",
+      "decided_by": "planner-assumption",
+      "rationale": "No LUFS, flux or onset density exists in app/; the options compare the exact formula."
+    },
+    {
+      "id": "D10",
+      "question": "How do the user's section labels map to the 4 phases?",
+      "answer": "breakdown at the start of a track (before any drop/groove) = warm-up; breakdown after a drop or groove = cool-down; build = build-up; drop and groove = peak.",
+      "decided_by": "user",
+      "rationale": "Round 3 answer."
+    },
+    {
+      "id": "D11",
+      "question": "What ground truth validates the phase detector?",
+      "answer": "Synthetic energy arcs in unit tests, plus the sectionSpans in .debug-in/fredagain1.bass.json and fredagain2.bass.json (user-labelled, groove/breakdown/build/drop) mapped by D10, checked by a dev-only offline script. The audio stays local.",
+      "decided_by": "user",
+      "rationale": "User: use synthetic plus the fredagain labels already logged."
+    },
+    {
+      "id": "D12",
+      "question": "Shared in rhythm: module or hub-wide signal?",
+      "answer": "A pure, reusable module in app/features/rhythm that each visualizer instantiates (bass ink first). It is not added to the hub or RhythmTracker state, so other visualizers' outputs cannot change.",
+      "decided_by": "planner-assumption",
+      "rationale": "Meets D2 reuse while honouring AC11 and the hub-untouched constraint."
+    },
+    {
+      "id": "D13",
+      "question": "How is build-up told from cool-down when both are bass-cut?",
+      "answer": "Phase uses bass absence plus high-band trend and onset density, not loudness slope alone. A bass-cut section after a peak starts as cool-down and switches to build-up when highs or onset density rise past a threshold, or once the bass cut lasts past a configured number of bars. Bass-cut before any peak is warm-up until the same rise turns it into build-up.",
+      "decided_by": "user",
+      "rationale": "Critic round: 'Cool-down, then build'."
+    },
+    {
+      "id": "D14",
+      "question": "What does a song change do to the phase?",
+      "answer": "Keep the current phase; only relax the normalization range (widen min/max followers) so the new song re-ranges without dimming the auroras at each mix transition.",
+      "decided_by": "user",
+      "rationale": "Critic round: 'Keep last phase'."
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "Add one small allocation-free SectionEnergyTracker (adaptive-normalized level plus two-EMA trend, 4-phase rule with dwell) in the rhythm layer, and wire it into bass ink as a bounce-mode selector with phase scale plus a phase target for auroraDrive, leaving SetDirector and the gate bump untouched.",
+      "approach": [
+        "Create sectionEnergy.ts: input is one scalar per frame (bass-weighted band energy + mid/high + onset proxy from existing novelty), converted to dB so gain offsets cancel; track slow min/max followers (about 30 s decay) to normalize to 0..1 (AC3).",
+        "Level = ~3 s EMA of normalized energy; trend = level minus ~6 s EMA of level. Phase rule: level high -> peak; trend > +t -> build-up; trend < -t or falling from peak -> cool-down; low and flat -> warm-up. Hysteresis plus 2 s minimum dwell prevent flips (AC1).",
+        "Instantiate the tracker beside EnergyTracker in useBassInkScene; SetDirector stays as is (D8). Export a plain mutable state {level, trend, phase}.",
+        "Add bounceSource.ts: beat trust check (bpm>0, confidence hysteresis, interval band, beatCount stall) selects beats, phase or swell. Beats mode fires a preallocated decaying pulse on each beatCount increment. Phase mode is a cos-shaped pulse from beatPhase scaled by presence. Swell mode is the existing bump. Mode weights crossfade over about one beat.",
+        "Multiply only the main bounce by a phase scale from bassInkConfig (for example 0.5, 0.75, 1, 0.5). Micro reactions are not touched, and the Focused and glow inputs still read the unshaped bump.",
+        "In auroraDrive, add a phase target (speed and intensity per phase from auroraConfig) and glide toward it with a 2-6 s one-pole smoother. Clamp to the existing bloom cap.",
+        "Add telemetry columns secLevel, secTrend, secPhase and bounceMode, plus read-only stats. Add scripts/phaseCheck.ts, a dev-only offline script that replays the .bass.json plus audio-derived energy against sectionSpans (D10 mapping) and prints per-phase and overall agreement."
+      ],
+      "components": [
+        {
+          "name": "SectionEnergyTracker",
+          "responsibility": "Normalized level, trend and 4-phase classification",
+          "location": "app/features/rhythm/sectionEnergy.ts"
+        },
+        {
+          "name": "bounceSource",
+          "responsibility": "Beat trust, mode choice, crossfade and phase scaling",
+          "location": "app/features/visualizers/bass-ink/bounceSource.ts"
+        },
+        {
+          "name": "auroraDrive phase target",
+          "responsibility": "Phase-driven speed and intensity glide",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraDrive.ts"
+        },
+        {
+          "name": "phaseCheck script",
+          "responsibility": "Offline agreement vs sectionSpans",
+          "location": "scripts/phaseCheck.ts"
+        }
+      ],
+      "contracts": [
+        "SectionEnergyState {level:0..1, trend:-1..1, phase:0..3}; step(dtSeconds, energy)",
+        "bounceSource.step(rhythm, presence, phase, dt) -> {bounce, mode:0|1|2}",
+        "auroraConfig gains per-phase speed and intensity targets and a glideSeconds value",
+        "Telemetry gains four columns"
+      ],
+      "pros": [
+        "Small, additive diff with few touched files",
+        "Reuses the existing swell as fallback, so AC6 holds by construction",
+        "Gain-invariant through dB normalization"
+      ],
+      "cons": [
+        "Hand-tuned thresholds, so the 70% agreement target may need several debug:viz iterations",
+        "Onset density is only a proxy (novelty), not a true flux measure",
+        "The offline check replays recorded columns, which is approximate"
+      ],
+      "risks": [
+        "Peak versus groove and cool-down versus warm-up ambiguity at section edges",
+        "Beat-trust thresholds may flap on real tracks",
+        "The existing aurora energy curve may fight the phase target"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 3,
+        "effort": 4,
+        "ux": 4,
+        "reversibility": 4
+      },
+      "total": 4.05
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "Add a pure, gain-invariant SectionEnergyTracker in app/features/rhythm (percentile-normalized multi-band energy plus onset density, hysteretic level/trend phase machine), a separate BeatTrust gate with a three-mode bounce crossfade, and a phase-scaled aurora target glide, all sitting beside SetDirector so its drop/build reactions stay intact.",
+      "approach": [
+        "SectionEnergyTracker: per-frame input is band energies from the hub (bass-weighted low, mid, high) plus an onset-rate count. Compute log-domain energy, then normalize against a rolling ~45 s min/p90 range (fixed-size ring, no allocation) so a 12 dB gain shift cancels. Output level 0..1, trend (level minus level ~6 s ago, slope-limited), phase 0..3.",
+        "Phase machine with hysteresis and 2 s minimum dwell: warm-up = low level and not rising before first peak; build-up = trend above rise threshold; peak = level above enter threshold (exit lower); cool-down = falling after peak or low level after a peak. A fast-path promotes to peak when SetDirector reports drop, meeting the 2 s drop criterion.",
+        "Silence and reseed: freeze range estimates under the noise floor, reseed on songChangeCount or long silence, with a warm-start so the first section is warm-up.",
+        "BeatTrust gate (pure module): tracks beatCount advance age, bpm, tempoConfidence with enter/exit hysteresis, and an inter-beat interval ring checked against a +/-15% band. Outputs mode weights beats/phase/swell. Crossfade over about one beat, so there is no visible jump.",
+        "Bounce composer in bass-ink: beats mode fires an envelope on each beatCount increment. Phase mode uses a beatPhase-shaped pulse scaled by presence. Swell mode uses the existing gate swell. Final amplitude = blended bounce times a phaseScale (warm/cool ~0.5, build ~0.75, peak 1). Micro reactions are not touched.",
+        "auroraDrive takes a phase target (speed, intensity) and glides with a critically damped smoother (tau chosen so a full move takes about 2-6 s). Intensity is clamped to the existing bloom cap.",
+        "Telemetry columns: secLevel, secTrend, secPhase, bounceMode, plus read-only stats. A dev script, scripts/phase-check, replays the wav files against D10-mapped sectionSpans and prints per-phase and overall agreement and drop latency."
+      ],
+      "components": [
+        {
+          "name": "SectionEnergyTracker",
+          "responsibility": "Gain-invariant level, trend and phase",
+          "location": "app/features/rhythm/sectionEnergy.ts"
+        },
+        {
+          "name": "BeatTrust",
+          "responsibility": "Trust decision and mode weights with hysteresis",
+          "location": "app/features/visualizers/bass-ink/beatTrust.ts"
+        },
+        {
+          "name": "BounceComposer",
+          "responsibility": "Blend beats, phase and swell bounce, apply phase scale",
+          "location": "app/features/visualizers/bass-ink/bassInkBounce.ts"
+        },
+        {
+          "name": "auroraDrive phase target",
+          "responsibility": "Glide speed and intensity to phase targets",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraDrive.ts"
+        },
+        {
+          "name": "phase-check script",
+          "responsibility": "Offline agreement against labels",
+          "location": "scripts/phase-check.ts"
+        }
+      ],
+      "contracts": [
+        "SectionEnergyFrame { level: number; trend: number; phase: 0|1|2|3 }",
+        "createSectionEnergyTracker(config).step(input, dt, out): void (writes into a preallocated out)",
+        "BeatTrust.step(rhythmState, dt, out: { beats: number; phase: number; swell: number })",
+        "stepAuroraDrive gains a phase argument; bassInkConfig gains sectionEnergy, beatTrust and phaseScale blocks"
+      ],
+      "pros": [
+        "Percentile normalization makes the gain test (AC3) pass by construction",
+        "Pure modules are unit-testable with synthetic arcs",
+        "The shared hub gate bump is untouched",
+        "Trust is hysteretic, so there is no mode flapping",
+        "Reusable by other visualizers"
+      ],
+      "cons": [
+        "More modules and config surface than the minimal path",
+        "A rolling range needs ~45 s to settle, so early phases rely on warm-start",
+        "Adds an onset-density estimator that is greenfield"
+      ],
+      "risks": [
+        "A threshold set tuned on two tracks may overfit, so keep them in config and re-run phase-check",
+        "A phase fast-path from SetDirector couples the two layers",
+        "Interval-band rejection may be too strict on swung tracks, which sends them to phase mode"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 4,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 3.75
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "contrarian",
+      "summary": "Break the 'new energy module plus new trust machine' assumption: grow the existing EnergyTracker with one section-scale follower pair and a 2-axis (level, slope) classifier, and drive the bounce from the existing motionClock beat clock, treating beatCount only as a phase-reset pulse.",
+      "approach": [
+        "Extend EnergyTracker with a section follower (about 8 s) and a range tracker (slow min/max decay about 60 s), exposing level01 = position in the track's own recent range, and trend = section follower vs a lagged copy (about 4 bars). Gain-invariant by construction (AC3).",
+        "Add a small pure classify(level, trend) with hysteresis and a 2 s minimum dwell: low+flat/rising = warm-up, rising = build-up, high = peak, falling = cool-down. Input includes the bass-weighted band and onset density already available; no LUFS or flux module.",
+        "Re-export the result as a hub-level SectionEnergy stat by lifting EnergyTracker to app/features/rhythm (shared, D2), with bass-ink importing it. SetDirector stays beside it unchanged (D8); its drop event forces peak immediately.",
+        "Bounce: motionClock already yields a beat-phase clock and beatLockWeight with enter/exit hysteresis. Make bounce = f(clock phase) where beatCount increments only re-sync the phase (peaks within 40 ms, AC4). Trust (D6) becomes an interval-tolerance check feeding the same hysteresis; mode = beats | phase | swell reuses the lock weight for crossfade.",
+        "Bounce size = presence-scaled amplitude times a phase scale from a glided scalar (2-6 s); micro bands untouched.",
+        "Aurora: a single phase-glide scalar (0 warm/cool, 0.5 build, 1 peak) multiplies auroraDrive speed and intensity, capped under bloom.",
+        "Add telemetry columns plus a dev offline phase check reusing the sectionSpans and the .bass.json replay."
+      ],
+      "components": [
+        {
+          "name": "EnergyTracker section extension",
+          "responsibility": "level and trend at section scale, adaptive range",
+          "location": "app/features/rhythm/sectionEnergy.ts (moved from bass-ink/energyEnvelope.ts)"
+        },
+        {
+          "name": "classifyPhase",
+          "responsibility": "level+trend to 4 phases with hysteresis and dwell",
+          "location": "app/features/rhythm/sectionPhase.ts"
+        },
+        {
+          "name": "motionClock bounce mode",
+          "responsibility": "beat-driven phase clock, crossfade of beats/phase/swell",
+          "location": "app/features/visualizers/bass-ink/motionClock.ts"
+        },
+        {
+          "name": "phase glide to aurora",
+          "responsibility": "scale speed and intensity by glided phase",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraDrive.ts"
+        }
+      ],
+      "contracts": [
+        "SectionEnergyState { level: number; trend: number; phase: 0|1|2|3 } read per frame from refs",
+        "Bounce mode telemetry: beats | phase | swell",
+        "EnergyTracker public ratio unchanged for SetDirector"
+      ],
+      "pros": [
+        "No new framework; reuses EnergyTracker, motionClock hysteresis and the glide pattern",
+        "Smaller trust/crossfade surface: one clock instead of three parallel bounce sources",
+        "Gain invariance falls out of range normalization"
+      ],
+      "cons": [
+        "Moving EnergyTracker to the rhythm layer touches an existing file and its specs",
+        "A single clock hides tracker beats that arrive off-phase; AC4 40 ms bound needs tuning",
+        "Range tracker needs about 20-60 s to settle, so the first section may misclassify (the 70% metric excludes the first labelled section)"
+      ],
+      "risks": [
+        "Two-axis thresholds may not hit 70% on fredagain without per-track tuning",
+        "Re-syncing the clock on beatCount may cause visible phase jumps if intervals are jittery"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 3,
+        "risk": 3,
+        "effort": 4,
+        "ux": 3,
+        "reversibility": 3
+      },
+      "total": 3.2
+    },
+    {
+      "id": "O4",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "O1's small additive structure (a pure SectionEnergyTracker in app/features/rhythm, dB min/max normalization, two-EMA trend, 4-phase rule with hysteresis and dwell, phase-target aurora glide), plus from O2 a separate pure BeatTrust module with an inter-beat interval ring, a reseed on songChangeCount and long silence, a SetDirector drop fast-path to peak, the out-parameter step contract, and an offline phase check that runs the real WAV through the app's rhythm and hub pipeline like the scorecard does.",
+      "approach": [
+        "S1: app/features/rhythm/sectionEnergy.ts. Input per frame: bass-weighted low, mid and high band energy plus onset rate from rhythm.state.bandOnsets, and an optional drop flag. Combine in dB, normalize against slow min/max followers (about 30 s decay, frozen under the noise floor), level = ~3 s EMA, trend = level minus ~6 s EMA. Phase rule with enter/exit hysteresis and 2 s minimum dwell; warm-up vs cool-down decided by whether a peak has been seen since the last reseed (D10). Drop flag promotes to peak immediately. Reseed on songChangeCount or long silence.",
+        "S2: scripts/phase-check (dev only, like scorecard): decode each WAV, run the app's rhythm and hub pipeline and the tracker offline, map sectionSpans by D10, print per-phase and overall agreement and drop-to-peak latency; tuning constants overridable with --set NAME=VALUE.",
+        "S3: bass-ink/beatTrust.ts (pure): bpm, tempoConfidence hysteresis, beatCount stall age, interval ring within +/-15% of 60/bpm; writes mode weights beats/phase/swell crossfaded over about one beat. bass-ink/bassInkBounce.ts composes the beats pulse (fired on beatCount increments), the beatPhase pulse sized by presence, and the existing swell; multiplies by a glided phase scale. Feeds only the main bounce; Focused, glow and micro reactions keep their current inputs.",
+        "S4: stepAuroraDrive takes the phase and glides speed and intensity toward per-phase targets in auroraConfig with a one-pole smoother sized for 2-6 s, clamped under the bloom cap.",
+        "S5: telemetry columns secLevel, secTrend, secPhase, bounceMode; read-only stats; docs in debug-harness.md and audio-presentation-audit.md; full CI and scorecard:check."
+      ],
+      "components": [
+        {
+          "name": "SectionEnergyTracker",
+          "responsibility": "Gain-invariant section level, trend and 4-phase classification",
+          "location": "app/features/rhythm/sectionEnergy.ts"
+        },
+        {
+          "name": "BeatTrust",
+          "responsibility": "Decide beats/phase/swell mode weights with hysteresis",
+          "location": "app/features/visualizers/bass-ink/beatTrust.ts"
+        },
+        {
+          "name": "bassInkBounce",
+          "responsibility": "Compose the main bounce and apply the phase scale",
+          "location": "app/features/visualizers/bass-ink/bassInkBounce.ts"
+        },
+        {
+          "name": "auroraDrive phase target",
+          "responsibility": "Glide aurora speed and intensity to phase targets",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraDrive.ts"
+        },
+        {
+          "name": "phase-check script",
+          "responsibility": "Offline agreement against fredagain sectionSpans",
+          "location": "scripts/phase-check/"
+        }
+      ],
+      "contracts": [
+        "C1 SectionEnergyTracker",
+        "C2 BeatTrust",
+        "C3 bounce composition",
+        "C4 aurora phase target",
+        "C5 telemetry columns and stats"
+      ],
+      "pros": [
+        "Additive: SetDirector, EnergyTracker, motionClock and the hub gate bump stay unchanged",
+        "Pure modules testable with synthetic arcs",
+        "Validation runs on real audio, not approximate telemetry replays",
+        "Mode trust is hysteretic, so no flapping"
+      ],
+      "cons": [
+        "More config surface than O1",
+        "Thresholds tuned on two tracks can overfit"
+      ],
+      "risks": [
+        "Peak vs groove and warm-up vs cool-down ambiguity at section edges",
+        "Range followers need time to settle on the first section"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 3,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 4.25
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O4",
+  "decision_rationale": "O4 keeps O1's small additive footprint (best fit, leaves SetDirector, EnergyTracker, motionClock and the shared gate bump alone) and adds the pieces from O2 that de-risk the two hard parts: beat trust as its own testable module, and real-audio validation against the user's fredagain labels. O3 moves EnergyTracker and changes motionClock, which risks the existing drop reactions and other consumers.",
+  "design": {
+    "overview": "A new pure SectionEnergyTracker turns per-frame band energies and onset rate into a gain-invariant level, a trend and one of four phases (warm-up, build-up, peak, cool-down). Bass ink feeds it each frame and uses the phase in two places: a phase scale on the main bounce, and per-phase aurora targets with a 2-6 s glide. The main bounce comes from a BeatTrust module choosing among the tracker's beats (beatCount), a beatPhase pulse sized by bass presence, or today's swell, crossfaded. Micro reactions, Focused, glow, SetDirector and the hub stay as they are.",
+    "components": [
+      {
+        "name": "SectionEnergyTracker",
+        "responsibility": "Level, trend and phase from band energy and onset rate",
+        "location": "app/features/rhythm/sectionEnergy.ts"
+      },
+      {
+        "name": "BeatTrust",
+        "responsibility": "Mode weights beats/phase/swell",
+        "location": "app/features/visualizers/bass-ink/beatTrust.ts"
+      },
+      {
+        "name": "bassInkBounce",
+        "responsibility": "Main bounce composition and phase scale",
+        "location": "app/features/visualizers/bass-ink/bassInkBounce.ts"
+      },
+      {
+        "name": "auroraDrive",
+        "responsibility": "Phase-target glide for speed and intensity",
+        "location": "app/features/visualizers/bass-ink/aurora/auroraDrive.ts"
+      },
+      {
+        "name": "phase-check",
+        "responsibility": "Dev-only offline agreement report",
+        "location": "scripts/phase-check/"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "SectionEnergyTracker",
+        "kind": "module API",
+        "definition": "createSectionEnergyTracker(config) returns { state: SectionEnergyState, step(input: SectionEnergyInput, dtSeconds: number): void, reset(): void }. SectionEnergyInput { bassLevel: absolute low-band level (not hub per-band normalized); mid, high: absolute levels as readBandLevels gives the aurora; bassPresent: 0..1 bass presence; onsetRate: decayed count per second of bandOnsets threshold crossings (computed by a small helper in the same module); songChangeCount: number; drop?: boolean, an optional caller cue documented as outside the module's core }. SectionEnergyState { level: 0..1; trend: -1..1; highTrend: -1..1; phase: SectionPhase (0 warm-up, 1 build-up, 2 peak, 3 cool-down); hasPeaked: boolean }. Phase rule per D13; song change per D14; dt clamped to config.maxDt; state mutated in place, no allocation. Frozen after S2's tuning; later changes need a plan revision."
+      },
+      {
+        "id": "C2",
+        "name": "BeatTrust",
+        "kind": "module API",
+        "definition": "createBeatTrust(config).step(rhythm: Readonly<RhythmState>, dtSeconds, out: { beats: number; phase: number; swell: number }): void. Weights sum to 1; beats > 0 only when bpm > 0, tempoConfidence passed the enter threshold (exit lower), beatCount advanced within 1.5 periods, and recent intervals sit within the tolerance band; phase > 0 only when beatPhase is defined. Weights move toward targets over about one beat."
+      },
+      {
+        "id": "C3",
+        "name": "Bounce composition",
+        "kind": "function",
+        "definition": "composeBassInkBounce(weights, beatPulse, phasePulse, presence, swell, phaseScale): number; phasePulse is shaped from beatPhase and multiplied by presence; the sum is multiplied by phaseScale. bassInkConfig gains phaseScale per phase (defaults 0.5, 0.75, 1, 0.5), the beat pulse decay, and sectionPhase.enabled (default true; false forces phaseScale and aurora phase weight to neutral, a documented kill switch)."
+      },
+      {
+        "id": "C4",
+        "name": "Aurora phase target",
+        "kind": "function signature",
+        "definition": "stepAuroraDrive gains a phase argument and outputs a glided phaseTarget (0..1, per-phase values in auroraConfig, one-pole glide sized for 2-6 s, starting on detection). mapAurora blends it in: intensity = min(auroraCap, auroraCap * mix(existingIntensity / auroraCap, phaseTarget, phaseWeight)) and speed = tempoRate-held base speed * mix(1, phaseSpeed(phaseTarget), phaseWeight), with phaseWeight about 0.7 so the phase dominates when mid/high content falls in a bass-cut build. auroraCap and the tempoRate hold are unchanged."
+      },
+      {
+        "id": "C5",
+        "name": "Telemetry and stats",
+        "kind": "dev telemetry",
+        "definition": "bass-ink telemetry appends columns secLevel, secTrend, secPhase, bounceMode (0 beats, 1 phase, 2 swell, the dominant weight); existing column order is unchanged so debug:summary and scorecard:live keep parsing. Read-only phase and energy stats are shown in bass ink."
+      }
+    ],
+    "data": "No persisted data. Tuning constants in bassInkConfig.ts, auroraConfig.ts and a sectionEnergy config next to the tracker. Ground truth is the existing fredagain .bass.json sectionSpans (local audio, not committed).",
+    "ux": "Warm-up and cool-down: smaller bounce, slow dim auroras. Build-up: bounce and auroras rise over a few seconds. Peak: full bounce, fastest and brightest auroras. All transitions glide; mode switches crossfade.",
+    "accessibility": "No new controls. Brightness stays under the existing bloom cap, and phase changes are glides with no hard flashes.",
+    "security_privacy": "Client-side only; no data leaves the browser. Local audio is never committed.",
+    "observability": "Four new DEV telemetry columns and read-only stats; the phase-check script prints agreement and drop latency per track.",
+    "rollout": "Ships as a feat PR (minor bump) with sectionPhase.enabled = true; flipping it to false in bassInkConfig is the documented one-line kill switch, and a full revert is one PR. Check the Cloudflare preview URL and npm run dev with a real source, compare debug:viz runs on fredagain1/2 before and after, and look at two unlabelled .debug-in tracks by eye as a held-out check. Roll back from the Cloudflare dashboard if production looks wrong."
+  },
+  "test_strategy": {
+    "unit": "sectionEnergy.test.ts: synthetic intro/build/drop/outro arc (AC1); +12 dB gain shift (AC3); bass-cut after peak starts cool-down then turns build-up on rising highs (D13); hub-style per-band-normalized input documented as unsupported; dt clamp, reset, song change and silence restart (AC12); cold start to peak within 10 s (AC13); fixture agreement from the committed fredagain feature files (AC2). beatTrust.test.ts: each untrusted condition and hysteresis, crossfade length and per-frame delta bound (AC5, AC6). bassInkBounce.test.ts: phase scale ordering, kill switch neutral, micro inputs unchanged (AC7). auroraMapping/auroraDrive tests through mapAurora: monotonic rise and fall, glide 2-6 s, auroraCap respected, bass-cut build still rises (AC8, AC9).",
+    "integration": "useBassInkScene tests with the injected fake tracker: beatCount increments produce bounce peaks in beats mode and the new telemetry columns appear after the existing ones (AC10). Dev phase-check over the real WAVs reproduces the fixture agreement and runs the offline bounce check against .beats.json (AC4, AC14).",
+    "e2e": "Existing Playwright suite unchanged and green; bass-ink visual baseline may need a regenerate if the idle frame changes.",
+    "manual": "npm run dev with a real source on bass ink: watch warm-up dim, build-up rise, drop peak, and bounce locked to beats; debug:viz on fredagain1/2 and a no-beat track to see each bounce mode.",
+    "non_functional": "No per-frame allocation (preallocated state and out objects); scorecard:check unchanged for all other visualizers (AC11); coverage at or above 95%."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "Thresholds tuned on two short clips overfit and misclassify other tracks",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Per-track and per-phase floors in AC2, a manual held-out look at two unlabelled tracks, all constants in config with --set overrides, and the sectionPhase.enabled kill switch."
+    },
+    {
+      "id": "K2",
+      "description": "Groove and drop are both peak by D10, so a groove after a breakdown may look the same as a drop and the release feels flat",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "SetDirector's short-term drop reactions stay on top of the peak phase (D8)."
+    },
+    {
+      "id": "K3",
+      "description": "Beat trust flaps on swung or jittery tracks, so the bounce keeps switching mode",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Enter/exit hysteresis, about one-beat crossfade, and an interval tolerance in config; unit tests for each edge."
+    },
+    {
+      "id": "K4",
+      "description": "Range followers have not settled on the first section, so the start of a track is misread",
+      "likelihood": "high",
+      "impact": "low",
+      "mitigation": "Warm start defaults to warm-up; the 70% metric is measured after the first labelled section."
+    },
+    {
+      "id": "K5",
+      "description": "The phase target fights the existing aurora song-energy curve, or pushes luminance over the bloom cap",
+      "likelihood": "low",
+      "impact": "medium",
+      "mitigation": "Phase target multiplies the existing drive within its cap; unit test asserts the cap."
+    },
+    {
+      "id": "K6",
+      "description": "Bass-cut builds and breakdowns stay hard to separate even with high-band trend and onset density",
+      "likelihood": "medium",
+      "impact": "high",
+      "mitigation": "S1 measures separability on the real labelled spans before the rule is written; if it fails, the bars-based fallback of D13 still turns a long bass cut into build-up."
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Feature study and derived fixtures",
+      "objective": "Dev-only phase-check script runs fredagain1/2 through the app's rhythm and hub pipeline, prints per-labelled-span level, highTrend, onset rate and bass presence to confirm build-up vs cool-down separability (D13), and writes small committed per-frame feature fixtures (no audio) for CI",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC2"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "scripts/phase-check/",
+        "app/features/rhythm/__fixtures__/",
+        "package.json"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "SectionEnergyTracker module",
+      "objective": "Pure, allocation-free tracker per C1, tuned on the fixtures, with synthetic, gain, lifecycle, cold-start and fixture-agreement tests; C1 frozen at the end",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC12",
+        "AC13"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/rhythm/sectionEnergy.ts",
+        "app/features/rhythm/sectionEnergy.test.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Beat-trusted main bounce with phase scale",
+      "objective": "BeatTrust and bounce composition wired into bass ink with telemetry columns secLevel, secTrend, secPhase, bounceMode; offline bounce check against .beats.json added to phase-check; decide the bass-ink visual baseline here",
+      "depends_on": [
+        "S2"
+      ],
+      "acceptance_refs": [
+        "AC4",
+        "AC5",
+        "AC6",
+        "AC7",
+        "AC14"
+      ],
+      "contracts": [
+        "C2",
+        "C3",
+        "C5"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/beatTrust.ts",
+        "app/features/visualizers/bass-ink/bassInkBounce.ts",
+        "app/features/visualizers/bass-ink/useBassInkScene.ts",
+        "app/features/visualizers/bass-ink/bassInkConfig.ts",
+        "scripts/phase-check/"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Phase-driven aurora glide",
+      "objective": "Aurora phase target glided in stepAuroraDrive and blended in mapAurora under auroraCap, tested through mapAurora",
+      "depends_on": [
+        "S2"
+      ],
+      "acceptance_refs": [
+        "AC8",
+        "AC9"
+      ],
+      "contracts": [
+        "C4"
+      ],
+      "risk": "R2",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/aurora/auroraDrive.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraConfig.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraMapping.ts"
+      ]
+    },
+    {
+      "id": "S5",
+      "title": "Stats, docs, kill switch and full check",
+      "objective": "Read-only phase and energy stats, the sectionPhase.enabled kill switch, docs in debug-harness.md and audio-presentation-audit.md, then full CI and scorecard:check",
+      "depends_on": [
+        "S3",
+        "S4"
+      ],
+      "acceptance_refs": [
+        "AC10",
+        "AC11"
+      ],
+      "contracts": [
+        "C5"
+      ],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/BassInkPage.tsx",
+        "docs/agents/debug-harness.md",
+        "docs/agents/audio-presentation-audit.md"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Should a later PR lift the section energy into the hub so other visualizers read one shared instance?",
+      "owner": "user",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 1,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "blocker",
+        "area": "problem",
+        "finding": "The D10 label mapping and the 'level + trend' phase rule (S1/C1) contradict the real ground truth. In fredagain2.bass.json the labelled 'build' spans are 18.8-43.1 s (24 s) and 67.7-84.4 s (17 s). In fredagain1 the build is 52.2-57.3 s (5 s). These are breakdown/filter-sweep builds where bass is cut, so energy is flat or low (SetDirector itself enters 'build' on a bass dip, setDirector.ts:170-193). The O1/O4 rule says trend > +t gives build-up and low and flat gives warm-up, or cool-down once hasPeaked. A long low-energy build after a peak will therefore read as cool-down, not build-up. A 5 s build against a ~3 s level EMA, a ~6 s trend EMA and a 2 s dwell can never reach build-up before the drop arrives. The 70% target can be met mostly by peak/cool-down time while build-up, the phase the user cares most about ('buildup and release'), is never detected.",
+        "suggestion": "Before S1, compute per-phase energy level and slope on the real WAVs for each labelled span. Check that build-up is separable from cool-down by something the rule can use (rising spectral content, onset density return, kick absence plus rising high energy). Add a per-phase minimum agreement to AC2, for example build-up recall at least 50%, so overall agreement cannot hide a dead phase.",
+        "resolution": "Changed: D13 (user-confirmed) uses bass absence plus high-band trend and onset density with a bars-based fallback; new S1 measures separability on the real spans before the rule; AC2 adds build-up recall at least 50%."
+      },
+      {
+        "id": "F2",
+        "severity": "high",
+        "area": "acceptance",
+        "finding": "AC2 and the success metric are weak and circular. Thresholds are tuned on fredagain1/2 (S2 says 'tune S1 constants until it passes') and then validated on the same two files, with no held-out track. The metric excludes the first labelled section. In fredagain1 that section is a 41 s groove, which D10 maps to peak, so the first 41 s of a 87 s clip is never scored. The score is then taken over about 45 s with several short spans. fredagain1 has no warm-up at all and fredagain2 has one 17 s warm-up. A tracker that starts in warm-up (K4 warm start) and ignores the 30 s min/max settling shows this exclusion hides a real failure. A viewer who opens a track mid-groove sees dim, slow auroras for the first 30+ s.",
+        "suggestion": "Score the whole labelled time and report the pre-settle section separately. Add a cold-start criterion that a steady loud groove from t=0 reaches peak within a stated time, such as 10 s. Hold out one more .debug-in track or one clip half as a validation set. Make 70% a floor, not the tuning target.",
+        "resolution": "Changed: AC2 scores the whole labelled time with per-track (60%) and build-up recall floors; AC13 adds cold start to peak within 10 s; rollout adds a held-out look at two unlabelled tracks; 70% is a floor checked by a committed fixture test."
+      },
+      {
+        "id": "F3",
+        "severity": "high",
+        "area": "design",
+        "finding": "The tracker's input source is unspecified and the likely sources break normalization. C1 takes low/mid/high plus onsetRate, but the brief and auroraDrive.ts comments say the hub's bands are scaled to each band's own recent loudest, so a quiet breakdown reads near 1 and a gap is normalized upward. The brief also says the director reads bass, not full-band loudness. rhythm.state.bandOnsets is a per-frame 0..1 peak-held onset strength (types.ts:20-21), not an onset rate, so 'onset rate' has no existing producer. If S1 is built on hub-scaled bands, level collapses and AC3 (gain invariance) passes trivially in unit tests while the real pipeline fails. Using dB plus min/max normalization on an already-normalized input also double-normalizes.",
+        "suggestion": "Name the exact absolute-level inputs in C1 (for example readBandLevels absolute mids/highs as the aurora uses, and an absolute bass level). Define onset rate concretely, for example a decayed count of bandOnsets threshold crossings. Add an S1 test that feeds hub-style per-band-normalized input and shows what happens.",
+        "resolution": "Changed: C1 names absolute bass, mid and high levels (not hub per-band normalized), bass presence, and defines onsetRate as a decayed count of bandOnsets threshold crossings; a unit test documents per-band-normalized input."
+      },
+      {
+        "id": "F4",
+        "severity": "high",
+        "area": "design",
+        "finding": "Coupling and double-driving of the aurora and bounce. D8/K5 keep the existing aurora energy curve (mid/high song energy, 90 s reference, tempoRate), and the phase target is multiplied on top. The existing reference follower normalizes level against the loudest in 90 s, so on a short clip the aurora is already a function of the same mid/high energy, and the result is a product of two slow lagged signals. AC8's 'monotonic rise through build-up' can fail because in a breakdown-build the mid/high content (the existing input) falls while the phase target rises. stepAuroraDrive currently only outputs energy and tempoRate (auroraDrive.ts:53-84), with intensity and speed mapped later in mapAurora. C4 says it 'glides speed and intensity', but the plan never says where the phase scale lands, so the tempoRate hold and the bloom cap in auroraMapping.auroraCap are not named as touched or unchanged. Separately, the SetDirector drop fast-path (S1 drop flag) couples the new tracker to bass-ink-only SetDirector, which defeats D2/D12 'shared in rhythm' (the rhythm module takes a bass-ink concept).",
+        "suggestion": "State in C4 which AuroraInput field or uniform the phase scale multiplies, and show the final intensity formula against auroraCap. Add an AC8 test through mapAurora, not just stepAuroraDrive. Make the drop flag an optional caller-supplied input documented as not part of the rhythm module's core, or drop it if S1 can meet the drop latency itself.",
+        "resolution": "Changed: C4 states the blend in mapAurora with phaseWeight about 0.7 under the unchanged auroraCap and tempoRate hold, and AC8 is tested through mapAurora including a bass-cut build; the drop cue is an optional caller input outside the module's core."
+      },
+      {
+        "id": "F5",
+        "severity": "high",
+        "area": "acceptance",
+        "finding": "AC4's pass criterion is tautological and AC5's 'no visible jump' is unobservable. 'Bounce peaks within about 40 ms of tracker beats' measures the code against beatCount increments it fires on. It says nothing about alignment with real beats, which is what the user asked for ('follow the beat/bassline'). The repo has fredagain*.beats.json ground truth that the plan never uses for the bounce. The tracker declares beats causally with some latency, so locking to beatCount may lag audible kicks. 'Crossfade with no visible jump' has no numeric bound, such as maximum per-frame bounce delta or crossfade duration.",
+        "suggestion": "Add an offline or debug:viz check of bounce peak times against the .beats.json labels (median and p90 offset). Make AC5 numeric, for example the max frame-to-frame change in the bounce at a mode switch is below X and the crossfade lasts 0.8-1.2 beats.",
+        "resolution": "Changed: AC4 measures bounce peaks against the .beats.json labels (median 50 ms, p90 100 ms); AC5 bounds the crossfade to 0.8-1.2 beats and the per-frame change to 0.1 of full scale."
+      },
+      {
+        "id": "F6",
+        "severity": "medium",
+        "area": "assumption",
+        "finding": "D6 (planner-assumption) trust thresholds are the riskiest untested guess for the user's central ask. The +/-15% interval band, 1.5-period stall age and confidence enter/exit are all unmeasured. Tracker beats on real tracks commonly include half/double-time corrections and jittered declarations (the repo has trace:beats and eval:rhythm for this). Strict rejection pushes real tracks to phase mode, where timing comes from beatPhase, which is itself undefined until a beat is found. The tracker may also skip a beat on a tempo change without being 'untrusted', creating a double-length interval that trips the band. K3 rates this medium/medium but S3 has no data-driven calibration step, unlike S2 for the phase.",
+        "suggestion": "In S3, replay fredagain1/2 beats.json and at least one non-4/4 or no-beat track through BeatTrust offline, and report time spent in each mode. Accept only if beats mode covers the stable-tempo majority and flaps (mode changes per minute) stay under a limit that goes into the AC.",
+        "resolution": "Changed: new AC14 replays BeatTrust offline on fredagain1/2 and a no-beat or non-4/4 track, with mode coverage and flap-rate limits; S3 delivers it."
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "delivery",
+        "finding": "Slice and contract ordering gaps. C2-C5 in the chosen option are one-line names in O4's contracts array. The full definitions exist only in design.contracts, so check they are frozen before dependents: S3 and S4 depend only on S1, but S3/S4 consume the phase and thresholds that S2 tunes, and S2 can change the C1 semantics (hasPeaked, phase rule, input fields) after S3/S4 are built. A S2 retune that changes the phase boundaries invalidates the AC7/AC8 numeric tests. S5 also edits useBassInkScene.ts, which S3 edits, and AC11 e2e baseline 'may need regenerate' is deferred to the end. The risk class is also uneven: S3 and S4 are R2 but S2 (which determines the phase correctness) is R1.",
+        "suggestion": "Make S3 and S4 depend on S2 (or freeze C1 after S2 and say so). Move the telemetry columns into S1/S3 so that debug:viz can verify each slice as it lands. Fold the baseline regeneration decision into S3/S4.",
+        "resolution": "Changed: S3 and S4 now depend on S2, which freezes C1 after tuning; telemetry columns moved into S3; the baseline decision is in S3; S2 raised to R2."
+      },
+      {
+        "id": "F8",
+        "severity": "medium",
+        "area": "data",
+        "finding": "Reset and state-lifecycle edge cases are not in any AC. Missing: source switch or pause (the scene recreates bump/swellBump on source loss, useBassInkScene.ts:692-696, but the tracker's 30 s min/max followers and hasPeaked are not tied to that), silence handling inside the tracker versus SetDirector's separate silence logic (two independent definitions of 'silence' can disagree), a very short or very long track, and dt spikes after a tab is backgrounded (rAF dt can be seconds, which would slam one-pole smoothers and 2 s dwell timers). A song change mid-set reseeds to warm-up per C1, which on a DJ mix means each crossfade dims the aurora until the next peak is detected.",
+        "suggestion": "Add ACs or unit tests for: reset on source loss, dt clamping (max dt in step), reseed on songChangeCount and the resulting phase, and silence-to-music restart. Decide whether a song change on a continuous mix should really drop to warm-up, or keep the last phase.",
+        "resolution": "Changed: AC12 covers dt clamping, reset on source loss, silence restart and song change; D14 (user) keeps the phase on song change."
+      },
+      {
+        "id": "F9",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "AC1 and the user-facing goal conflict on timing. D1 promises a 2-4 s reaction, but S1's design (3 s level EMA, 6 s trend EMA, 2 s min dwell, hysteresis) has a built-in lag of roughly 4-8 s before a boundary is detected, while AC1 allows 4 s and AC2 allows 2 s only for drops (through the fast-path). Build-up and cool-down boundaries have no latency bound on real audio. The 2-6 s aurora glide is applied on top, so a cool-down can be visible 10 s or more after the actual breakdown start. For 5-10 s sections (fredagain1 breakdown is 10 s, build 5 s) the visual would be late for most of the section, which defeats 'buildup and release'.",
+        "suggestion": "Derive an end-to-end latency budget (detector lag plus glide) and put it in the AC with per-phase onset latency on the real tracks. Consider anticipatory cues for build entry (kick-absence, rising highs) rather than relying on slope alone.",
+        "resolution": "Changed: AC2 bounds the median phase-start latency at 4 s on real tracks, and C4 starts the glide on detection; D13 adds rising-highs and bass-cut cues so build entry does not wait on the loudness slope."
+      },
+      {
+        "id": "F10",
+        "severity": "low",
+        "area": "delivery",
+        "finding": "Smaller gaps. The phase-check script path differs between options (scripts/phaseCheck.ts versus scripts/phase-check/), and S2 draft_paths lists only package.json and the directory, with no entry in the scorecard/CI config. If it is dev-only, coverage 95% over app/** does not cover it, but the shared tracker module must be pure enough to bundle with esbuild --packages=external like scorecard. Audio is local, so CI cannot run AC2, meaning the 70% claim is never regression-guarded. Rollout says 'no flag', but a misclassifying phase now dims the main visual for all bass-ink users, and the only rollback is a revert.",
+        "suggestion": "Commit a small derived fixture (per-frame energy and onset features from fredagain, not audio) so a CI test can guard phase agreement. Consider a config constant that sets all phaseScale and aurora phase targets to 1 as a documented kill switch.",
+        "resolution": "Changed: S1 commits derived feature fixtures (no audio) so a CI unit test guards AC2; script path fixed to scripts/phase-check/; sectionPhase.enabled kill switch added to C3 and rollout."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "a8f8457cbb5acdc1836204b407f1914b8ac1de91f6ad5b1d4e266f1ebefd7702",
+    "cards": {
+      "O1": "bac4e79350215b8934665d5e8264d1b07d80431334d7f30899bc0f16ba0e8002",
+      "O2": "34782eab7b662643de7421370962a7f246a7546390d865e73a0097e978b46cf2",
+      "O3": "c47f1ebce15990705d05801f4421040f36e3c2db20aceecc4d0742942a0998d0"
+    },
+    "critic_sha256": "11bece3965b61700c3b4e063a5f2225668116f7c384fa5a5a6996e26807670c3",
+    "critic_basis": {
+      "chosen_option": "O4",
+      "risk": "R2",
+      "contracts_sha256": "cc4bb83c9051e466",
+      "acs_sha256": "c99750479bd168e5"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "904a1324b661cc93",
+      "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+      "risk": "R2",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "SectionEnergyTracker",
+          "kind": "module API",
+          "definition": "createSectionEnergyTracker(config) returns { state: SectionEnergyState, step(input: SectionEnergyInput, dtSeconds: number): void, reset(): void }. SectionEnergyInput { bassLevel: absolute low-band level (not hub per-band normalized); mid, high: absolute levels as readBandLevels gives the aurora; bassPresent: 0..1 bass presence; onsetRate: decayed count per second of bandOnsets threshold crossings (computed by a small helper in the same module); songChangeCount: number; drop?: boolean, an optional caller cue documented as outside the module's core }. SectionEnergyState { level: 0..1; trend: -1..1; highTrend: -1..1; phase: SectionPhase (0 warm-up, 1 build-up, 2 peak, 3 cool-down); hasPeaked: boolean }. Phase rule per D13; song change per D14; dt clamped to config.maxDt; state mutated in place, no allocation. Frozen after S2's tuning; later changes need a plan revision."
+        },
+        {
+          "id": "C2",
+          "name": "BeatTrust",
+          "kind": "module API",
+          "definition": "createBeatTrust(config).step(rhythm: Readonly<RhythmState>, dtSeconds, out: { beats: number; phase: number; swell: number }): void. Weights sum to 1; beats > 0 only when bpm > 0, tempoConfidence passed the enter threshold (exit lower), beatCount advanced within 1.5 periods, and recent intervals sit within the tolerance band; phase > 0 only when beatPhase is defined. Weights move toward targets over about one beat."
+        },
+        {
+          "id": "C3",
+          "name": "Bounce composition",
+          "kind": "function",
+          "definition": "composeBassInkBounce(weights, beatPulse, phasePulse, presence, swell, phaseScale): number; phasePulse is shaped from beatPhase and multiplied by presence; the sum is multiplied by phaseScale. bassInkConfig gains phaseScale per phase (defaults 0.5, 0.75, 1, 0.5), the beat pulse decay, and sectionPhase.enabled (default true; false forces phaseScale and aurora phase weight to neutral, a documented kill switch)."
+        },
+        {
+          "id": "C5",
+          "name": "Telemetry and stats",
+          "kind": "dev telemetry",
+          "definition": "bass-ink telemetry appends columns secLevel, secTrend, secPhase, bounceMode (0 beats, 1 phase, 2 swell, the dominant weight); existing column order is unchanged so debug:summary and scorecard:live keep parsing. Read-only phase and energy stats are shown in bass ink."
+        },
+        {
+          "id": "C4",
+          "name": "Aurora phase target",
+          "kind": "function signature",
+          "definition": "stepAuroraDrive gains a phase argument and outputs a glided phaseTarget (0..1, per-phase values in auroraConfig, one-pole glide sized for 2-6 s, starting on detection). mapAurora blends it in: intensity = min(auroraCap, auroraCap * mix(existingIntensity / auroraCap, phaseTarget, phaseWeight)) and speed = tempoRate-held base speed * mix(1, phaseSpeed(phaseTarget), phaseWeight), with phaseWeight about 0.7 so the phase dominates when mid/high content falls in a bass-cut build. auroraCap and the tempoRate hold are unchanged."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Feature study and derived fixtures: Dev-only phase-check script runs fredagain1/2 through the app's rhythm and hub pipeline, prints per-labelled-span level, highTrend, onset rate and bass presence to confirm build-up vs cool-down separability (D13), and writes small committed per-frame feature fixtures (no audio) for CI",
+          "dependencies": [],
+          "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+          "worker_class": "builder",
+          "owned_paths": [
+            "scripts/phase-check/",
+            "app/features/rhythm/__fixtures__/",
+            "package.json"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 SectionEnergyTracker (module API): createSectionEnergyTracker(config) returns { state: SectionEnergyState, step(input: SectionEnergyInput, dtSeconds: number): void, reset(): void }. SectionEnergyInput { bassLevel: absolute low-band level (not hub per-band normalized); mid, high: absolute levels as readBandLevels gives the aurora; bassPresent: 0..1 bass presence; onsetRate: decayed count per second of bandOnsets threshold crossings (computed by a small helper in the same module); songChangeCount: number; drop?: boolean, an optional caller cue documented as outside the module's core }. SectionEnergyState { level: 0..1; trend: -1..1; highTrend: -1..1; phase: SectionPhase (0 warm-up, 1 build-up, 2 peak, 3 cool-down); hasPeaked: boolean }. Phase rule per D13; song change per D14; dt clamped to config.maxDt; state mutated in place, no allocation. Frozen after S2's tuning; later changes need a plan revision."
+          ],
+          "acceptance": [
+            "AC2: Given the committed derived feature fixtures from fredagain1 and fredagain2 (per-frame features, no audio) with sectionSpans mapped by D10, when the tracker runs over them in a CI unit test and in the dev phase-check script, then agreement over the whole labelled time is at least 70% overall and 60% per track, build-up recall is at least 50%, each labelled phase start is detected with median latency at most 4 s, and every labelled drop reports peak within 2 s"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "SectionEnergyTracker module: Pure, allocation-free tracker per C1, tuned on the fixtures, with synthetic, gain, lifecycle, cold-start and fixture-agreement tests; C1 frozen at the end",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/rhythm/sectionEnergy.ts",
+            "app/features/rhythm/sectionEnergy.test.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 SectionEnergyTracker (module API): createSectionEnergyTracker(config) returns { state: SectionEnergyState, step(input: SectionEnergyInput, dtSeconds: number): void, reset(): void }. SectionEnergyInput { bassLevel: absolute low-band level (not hub per-band normalized); mid, high: absolute levels as readBandLevels gives the aurora; bassPresent: 0..1 bass presence; onsetRate: decayed count per second of bandOnsets threshold crossings (computed by a small helper in the same module); songChangeCount: number; drop?: boolean, an optional caller cue documented as outside the module's core }. SectionEnergyState { level: 0..1; trend: -1..1; highTrend: -1..1; phase: SectionPhase (0 warm-up, 1 build-up, 2 peak, 3 cool-down); hasPeaked: boolean }. Phase rule per D13; song change per D14; dt clamped to config.maxDt; state mutated in place, no allocation. Frozen after S2's tuning; later changes need a plan revision."
+          ],
+          "acceptance": [
+            "AC1: Given a synthetic track with a quiet intro, a rising build, a loud drop and a falling outro, fed frame by frame to the shared section-energy tracker, when it runs, then it reports warm-up, build-up, peak and cool-down in that order, each within 4 s of the synthetic boundary, with no phase flip shorter than 2 s",
+            "AC2: Given the committed derived feature fixtures from fredagain1 and fredagain2 (per-frame features, no audio) with sectionSpans mapped by D10, when the tracker runs over them in a CI unit test and in the dev phase-check script, then agreement over the whole labelled time is at least 70% overall and 60% per track, build-up recall is at least 50%, each labelled phase start is detected with median latency at most 4 s, and every labelled drop reports peak within 2 s",
+            "AC3: Given the same synthetic arc at two input gains 12 dB apart, when both run through the tracker from a fresh start, then both report the same phase sequence with boundaries within 1 s of each other",
+            "AC12: Given the tracker receives a dt spike of several seconds, a source loss, a silence-to-music restart, or a songChangeCount increment, when it steps, then dt is clamped so smoothers and dwell timers advance by at most the clamp, source loss resets it to its initial state, music after silence re-enters a phase within the AC13 bound, and a song change keeps the current phase (D14)",
+            "AC13: Given a steady loud groove from t = 0 (a viewer opening mid-track), when the tracker starts cold, then it reports peak within 10 s"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Beat-trusted main bounce with phase scale: BeatTrust and bounce composition wired into bass ink with telemetry columns secLevel, secTrend, secPhase, bounceMode; offline bounce check against .beats.json added to phase-check; decide the bass-ink visual baseline here",
+          "dependencies": [
+            "S2"
+          ],
+          "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/beatTrust.ts",
+            "app/features/visualizers/bass-ink/bassInkBounce.ts",
+            "app/features/visualizers/bass-ink/useBassInkScene.ts",
+            "app/features/visualizers/bass-ink/bassInkConfig.ts",
+            "scripts/phase-check/"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 BeatTrust (module API): createBeatTrust(config).step(rhythm: Readonly<RhythmState>, dtSeconds, out: { beats: number; phase: number; swell: number }): void. Weights sum to 1; beats > 0 only when bpm > 0, tempoConfidence passed the enter threshold (exit lower), beatCount advanced within 1.5 periods, and recent intervals sit within the tolerance band; phase > 0 only when beatPhase is defined. Weights move toward targets over about one beat.",
+            "C3 Bounce composition (function): composeBassInkBounce(weights, beatPulse, phasePulse, presence, swell, phaseScale): number; phasePulse is shaped from beatPhase and multiplied by presence; the sum is multiplied by phaseScale. bassInkConfig gains phaseScale per phase (defaults 0.5, 0.75, 1, 0.5), the beat pulse decay, and sectionPhase.enabled (default true; false forces phaseScale and aurora phase weight to neutral, a documented kill switch).",
+            "C5 Telemetry and stats (dev telemetry): bass-ink telemetry appends columns secLevel, secTrend, secPhase, bounceMode (0 beats, 1 phase, 2 swell, the dominant weight); existing column order is unchanged so debug:summary and scorecard:live keep parsing. Read-only phase and energy stats are shown in bass ink."
+          ],
+          "acceptance": [
+            "AC4: Given fredagain1 and fredagain2 with their .beats.json labels, replayed offline through the tracker's declared beats, BeatTrust and the bounce composer, when beats mode is active, then bounce peaks sit within a median of 50 ms and a p90 of 100 ms of the labelled beats, and telemetry reports mode beats",
+            "AC5: Given beats untrusted (bpm 0, low confidence, a stalled beatCount, or intervals outside the tolerance band) while beatPhase is defined, when bass ink renders, then bounce timing follows beatPhase and its size follows bass presence, telemetry reports mode phase, the crossfade lasts 0.8-1.2 beats, and the bounce changes by at most 0.1 of full scale between consecutive frames during the switch",
+            "AC6: Given neither trusted beats nor a defined beatPhase, when bass ink renders, then the bounce falls back to the existing gate swell, and telemetry reports mode swell",
+            "AC7: Given the same beat input in warm-up or cool-down versus peak, when bass ink computes the bounce, then the peak amplitude is larger than the warm-up/cool-down amplitude by the configured phase scale, and lowMid/mid/high/vocal micro reactions are identical in both",
+            "AC14: Given fredagain1, fredagain2 and one no-beat or non-4/4 track replayed through BeatTrust, when the offline bounce check runs, then beats mode covers at least 80% of the time after the tracker's first lock on the two 4/4 tracks, mode changes stay at or below 2 per minute, and the no-beat track never enters beats mode"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Phase-driven aurora glide: Aurora phase target glided in stepAuroraDrive and blended in mapAurora under auroraCap, tested through mapAurora",
+          "dependencies": [
+            "S2"
+          ],
+          "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/aurora/auroraDrive.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraConfig.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraMapping.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C4 Aurora phase target (function signature): stepAuroraDrive gains a phase argument and outputs a glided phaseTarget (0..1, per-phase values in auroraConfig, one-pole glide sized for 2-6 s, starting on detection). mapAurora blends it in: intensity = min(auroraCap, auroraCap * mix(existingIntensity / auroraCap, phaseTarget, phaseWeight)) and speed = tempoRate-held base speed * mix(1, phaseSpeed(phaseTarget), phaseWeight), with phaseWeight about 0.7 so the phase dominates when mid/high content falls in a bass-cut build. auroraCap and the tempoRate hold are unchanged."
+          ],
+          "acceptance": [
+            "AC8: Given the phase moves from warm-up to build-up to peak, when the aurora drive steps, then aurora speed and intensity rise monotonically (dim and slow at warm-up, brighter and faster through build-up, fastest and brightest at peak, still under the bloom cap) and glide over 2-6 s rather than jumping",
+            "AC9: Given the phase moves from peak to cool-down, when the aurora drive steps, then aurora speed and intensity fall toward the warm-up level over 2-6 s"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S5",
+          "objective": "Stats, docs, kill switch and full check: Read-only phase and energy stats, the sectionPhase.enabled kill switch, docs in debug-harness.md and audio-presentation-audit.md, then full CI and scorecard:check",
+          "dependencies": [
+            "S3",
+            "S4"
+          ],
+          "base_revision": "2fc397743f8df368339159885857c03ebee36a25",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/BassInkPage.tsx",
+            "docs/agents/debug-harness.md",
+            "docs/agents/audio-presentation-audit.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C5 Telemetry and stats (dev telemetry): bass-ink telemetry appends columns secLevel, secTrend, secPhase, bounceMode (0 beats, 1 phase, 2 swell, the dominant weight); existing column order is unchanged so debug:summary and scorecard:live keep parsing. Read-only phase and energy stats are shown in bass ink."
+          ],
+          "acceptance": [
+            "AC10: Given bass ink is open in dev, when debug:viz records telemetry, then new columns report section energy level, trend, phase and bounce mode, and the phase and energy appear as read-only stats",
+            "AC11: Given the change is applied, when scorecard:check and the e2e suite run, then no other visualizer's cells or the shared gate bump change, and all CI checks pass with coverage at or above 95%"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 4,
+    "lane_changes": [
+      "Round 3: phase time scale changed from whole-set (minutes) to song sections (seconds) by the user; D1, D3, D9, AC1-AC3, AC8-AC9 revised"
+    ]
+  }
+}
