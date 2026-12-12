@@ -2,9 +2,6 @@
 
 import { dirname, join, resolve } from 'node:path';
 
-export const DEFAULT_MODEL = resolve('app/features/visualizers/dancing-character/assets/MakeHumanDancer.glb');
-export const DEFAULT_OUTPUT = resolve('app/features/visualizers/dancing-character/assets/MakeHumanDances.glb');
-
 const SIDES = ['L', 'R'] as const;
 
 // Contract C-BONES: every bone a character GLB must carry (named as GLTFLoader loads them, dots removed) for the dances
@@ -54,13 +51,12 @@ export interface BuildArgs {
     dir: string | undefined;
     model: string;
     out: string;
-    // True when the model is the committed MakeHuman one (the only one the approved spike clips were made for).
-    defaultModel: boolean;
-    approved: string | undefined;
 }
 
+// The command line: [<input-dir>] --model <character.glb> [--out <file>]. Every character's dances sit next to its
+// model as dances.glb (contract C-BONES), which is where --out defaults to.
 export function parseBuildArgs(args: readonly string[]): BuildArgs {
-    const valued = ['--out', '--model', '--approved'];
+    const valued = ['--out', '--model'];
     const option = (name: string): string | undefined => {
         const at = args.indexOf(name);
         if (at < 0) return undefined;
@@ -71,16 +67,13 @@ export function parseBuildArgs(args: readonly string[]): BuildArgs {
     const flagged = new Set(valued.flatMap((name) => [name, option(name)]));
     const unknown = args.find((a) => a.startsWith('--') && !valued.includes(a));
     if (unknown) throw new Error(`unknown option ${unknown}`);
-    const model = resolve(option('--model') ?? DEFAULT_MODEL);
-    const defaultModel = model === DEFAULT_MODEL;
+    const given = option('--model');
+    if (given === undefined) throw new Error('--model <character.glb> is required');
+    const model = resolve(given);
     const dir = args.find((a) => !flagged.has(a));
-    // A character's dances sit next to its model as dances.glb (contract C-BONES); the MakeHuman file keeps its name.
-    const fallback = defaultModel ? DEFAULT_OUTPUT : join(dirname(model), 'dances.glb');
     return {
         dir: dir === undefined ? undefined : resolve(dir),
         model,
-        out: resolve(option('--out') ?? fallback),
-        defaultModel,
-        approved: option('--approved'),
+        out: resolve(option('--out') ?? join(dirname(model), 'dances.glb')),
     };
 }

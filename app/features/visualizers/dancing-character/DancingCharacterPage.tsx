@@ -59,7 +59,8 @@ export function DancingCharacterPage() {
         },
     });
 
-    const selected = values.character === DEFAULT_CHARACTER_ID ? undefined : findCharacter(values.character);
+    // Every character is credited, the default too: it is CC BY, so its credit must show wherever it does.
+    const selected = findCharacter(values.character);
 
     // While the scene or its enhanced look loads, the scene is hidden behind the loading orb: switching the look on can
     // freeze the page for a moment while its shaders compile, and a frozen frame looks broken; the orb keeps pulsing.
