@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CLEARANCE_RADIUS, CLEARANCE_SOFTNESS } from './spinningVortexConfig';
-import { BLIT_FRAGMENT, FULLSCREEN_VERTEX, glslFloat, MARCH_FRAGMENT } from './spinningVortexShaders';
+import {
+    CLEARANCE_RADIUS,
+    CLEARANCE_SOFTNESS,
+    HELIX_PITCH,
+    HELIX_RIB_COUNT,
+    HELIX_RIB_INSET,
+    HELIX_RIB_RADIUS,
+    TWO_PI,
+} from './spinningVortexConfig';
+import { BLIT_FRAGMENT, FULLSCREEN_VERTEX, glslFloat, HELIX_SCALE, MARCH_FRAGMENT } from './spinningVortexShaders';
 
 // GLSL leaves smoothstep undefined when edge0 >= edge1, so every site is read from the source and its first two
 // arguments, when they are literals or declared float constants, are compared.
@@ -74,5 +82,47 @@ describe('glslFloat', () => {
     it('always writes a decimal point', () => {
         expect(glslFloat(1)).toBe('1.0');
         expect(glslFloat(0.25)).toBe('0.25');
+    });
+});
+
+describe('MARCH_FRAGMENT helical ribs', () => {
+    it('has no pillar line left', () => {
+        expect(MARCH_FRAGMENT).not.toContain('- 0.38');
+        expect(MARCH_FRAGMENT).not.toContain('radius - 0.9');
+        expect(MARCH_FRAGMENT).not.toMatch(/\bpil\b/);
+    });
+
+    it('carries the helix constants from the config', () => {
+        expect(MARCH_FRAGMENT).toContain(`const float HELIX_PITCH = ${glslFloat(HELIX_PITCH)};`);
+        expect(MARCH_FRAGMENT).toContain(`const float HELIX_RIB_RADIUS = ${glslFloat(HELIX_RIB_RADIUS)};`);
+        expect(MARCH_FRAGMENT).toContain(`const float HELIX_RIB_INSET = ${glslFloat(HELIX_RIB_INSET)};`);
+        expect(MARCH_FRAGMENT).toContain(`const float HELIX_SECTOR = ${glslFloat(TWO_PI / HELIX_RIB_COUNT)};`);
+        expect(MARCH_FRAGMENT).toContain(`const float HELIX_SCALE = ${glslFloat(HELIX_SCALE)};`);
+    });
+
+    // The CPU port (helixDistance in spinningVortexClearance.ts) lists the same operations in the same order.
+    it('lists the same operations as the CPU port, in the id == 0 branch', () => {
+        const start = MARCH_FRAGMENT.indexOf('if (id == 0) {');
+        const end = MARCH_FRAGMENT.indexOf('} else if (id == 1)');
+        const branch = MARCH_FRAGMENT.slice(start, end);
+        const lines = branch
+            .split('\n')
+            .map((l) => l.trim())
+            .filter((l) => l !== '' && !l.startsWith('//'));
+        expect(lines).toEqual([
+            'if (id == 0) {',
+            'float ringRadius = radius - HELIX_RIB_INSET;',
+            'float phase = HELIX_PITCH * (p.z + uRibTravel);',
+            'float ang = atan(p.y, p.x) - phase;',
+            'ang = mod(ang + 0.5 * HELIX_SECTOR, HELIX_SECTOR) - 0.5 * HELIX_SECTOR;',
+            'float along = ang * min(len, ringRadius) / sqrt(1.0 + ringRadius * ringRadius * HELIX_PITCH * HELIX_PITCH);',
+            'float helix = (length(vec2(len - ringRadius, along)) - HELIX_RIB_RADIUS) * HELIX_SCALE;',
+            'd = min(d, helix);',
+        ]);
+    });
+
+    // Any change to the basic program is deliberate: update the snapshot with `vitest -u` when it is.
+    it('matches the basic shader snapshot', () => {
+        expect(MARCH_FRAGMENT).toMatchSnapshot();
     });
 });

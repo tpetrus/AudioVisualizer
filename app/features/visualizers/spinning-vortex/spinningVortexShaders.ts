@@ -1,4 +1,16 @@
-import { CLEARANCE_RADIUS, CLEARANCE_SOFTNESS } from './spinningVortexConfig';
+import {
+    CLEARANCE_RADIUS,
+    CLEARANCE_SOFTNESS,
+    HELIX_PITCH,
+    HELIX_RIB_COUNT,
+    HELIX_RIB_INSET,
+    HELIX_RIB_RADIUS,
+    TWO_PI,
+} from './spinningVortexConfig';
+
+// Scales the helical ribs' distance so its gradient stays at or below 1 where the march reaches (the wall uses 0.7 for
+// the same reason). The ribs' sideways distance grows with the angle, and the ellipse scaling and the twist stretch it.
+export const HELIX_SCALE = 0.6;
 
 // One oversized triangle covers the screen, so there is no diagonal seam and no index buffer.
 export const FULLSCREEN_VERTEX = /* glsl */ `
@@ -63,6 +75,11 @@ varying vec2 vUv;
 const float MAX_DIST = 60.0;
 const float CLEARANCE_RADIUS = ${glslFloat(CLEARANCE_RADIUS)};
 const float CLEARANCE_SOFTNESS = ${glslFloat(CLEARANCE_SOFTNESS)};
+const float HELIX_PITCH = ${glslFloat(HELIX_PITCH)};
+const float HELIX_RIB_RADIUS = ${glslFloat(HELIX_RIB_RADIUS)};
+const float HELIX_RIB_INSET = ${glslFloat(HELIX_RIB_INSET)};
+const float HELIX_SECTOR = ${glslFloat(TWO_PI / HELIX_RIB_COUNT)};
+const float HELIX_SCALE = ${glslFloat(HELIX_SCALE)};
 
 float hash31(vec3 p) {
     p = fract(p * 0.1031);
@@ -97,9 +114,16 @@ float variantSdf(vec3 p, float cz, int id) {
     }
     float d = (radius - rib - len) * 0.7;
     if (id == 0) {
-        // Pillars standing at each rib, just inside the wall.
-        float pil = length(vec2(abs(p.x) - (radius - 0.9), cz)) - 0.38;
-        d = min(d, pil);
+        // Three ice ribs wind along the wall. The angle is folded into one sector around the nearest rib, so the
+        // ribs repeat exactly, and the sideways distance is measured along the wall (tilted by the pitch) at the
+        // point's own radius, which keeps the distance finite near the axis instead of blowing up there.
+        float ringRadius = radius - HELIX_RIB_INSET;
+        float phase = HELIX_PITCH * (p.z + uRibTravel);
+        float ang = atan(p.y, p.x) - phase;
+        ang = mod(ang + 0.5 * HELIX_SECTOR, HELIX_SECTOR) - 0.5 * HELIX_SECTOR;
+        float along = ang * min(len, ringRadius) / sqrt(1.0 + ringRadius * ringRadius * HELIX_PITCH * HELIX_PITCH);
+        float helix = (length(vec2(len - ringRadius, along)) - HELIX_RIB_RADIUS) * HELIX_SCALE;
+        d = min(d, helix);
     } else if (id == 1) {
         // Spires hanging from the vault between the ribs.
         float cz2 = ribCell(p.z + 0.5 * uSpacing);
