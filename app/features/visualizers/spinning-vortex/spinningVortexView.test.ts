@@ -308,6 +308,44 @@ describe('SpinningVortexView', () => {
             expect(inside.quad.material).toBe(before);
             material.dispose();
         });
+
+        it('compileMarchMaterial compiles with a render target bound and restores the previous one', async () => {
+            const { view, renderer } = create();
+            const material = view.createMarchMaterial('x', {}, {});
+            const canvasTarget = renderer.getRenderTarget();
+            let during: unknown = 'unset';
+            Object.assign(renderer, {
+                compileAsync: vi.fn(() => {
+                    during = renderer.getRenderTarget();
+                    return Promise.resolve();
+                }),
+            });
+
+            await view.compileMarchMaterial(material);
+
+            expect(during).not.toBeNull();
+            expect(renderer.getRenderTarget()).toBe(canvasTarget);
+            material.dispose();
+        });
+
+        it('compileMarchMaterial restores the previous render target when the compile rejects', async () => {
+            const { view, renderer } = create();
+            const material = view.createMarchMaterial('x', {}, {});
+            const canvasTarget = renderer.getRenderTarget();
+            let during: unknown = 'unset';
+            Object.assign(renderer, {
+                compileAsync: vi.fn(() => {
+                    during = renderer.getRenderTarget();
+                    return Promise.reject(new Error('link'));
+                }),
+            });
+
+            await expect(view.compileMarchMaterial(material)).rejects.toThrow('link');
+
+            expect(during).not.toBeNull();
+            expect(renderer.getRenderTarget()).toBe(canvasTarget);
+            material.dispose();
+        });
     });
 
     describe('resize and dispose', () => {

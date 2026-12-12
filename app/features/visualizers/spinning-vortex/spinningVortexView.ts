@@ -235,8 +235,21 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     async compileMarchMaterial(material: ShaderMaterial): Promise<void> {
         const previous = this.quad.material;
         this.quad.material = material;
+        const { renderer } = this;
+        const previousTarget = renderer.getRenderTarget();
         try {
-            await this.renderer.compileAsync(this.passScene, this.passCamera);
+            // three picks a program's output color space from the bound render target and caches the program under
+            // it, so compiling with the canvas bound would warm a program renderHdr never uses. compileAsync builds
+            // its programs synchronously before it returns the promise, so the target only needs to stay bound
+            // until the call returns.
+            renderer.setRenderTarget(this.target);
+            let compiled: Promise<unknown>;
+            try {
+                compiled = renderer.compileAsync(this.passScene, this.passCamera);
+            } finally {
+                renderer.setRenderTarget(previousTarget);
+            }
+            await compiled;
         } finally {
             this.quad.material = previous;
         }
