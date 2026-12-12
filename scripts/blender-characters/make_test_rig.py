@@ -10,6 +10,9 @@
 #   d_nofingers.glb  no finger bones
 #   e_texture.glb    one material with a 2048 px image as its base color
 #   f_unprefixed.glb names without the prefix
+#   g_legacy.blend   the plain T-pose rig saved as a .blend (convert.py's legacy path, no --input)
+#   h_keyed.glb      the A-pose rig with a keyed action: the left arm bone rotated 50 degrees at frame 1
+#   i_numbered.glb   Sketchfab-style numbered names ("mixamorig:Hips_01") and no pinky
 # The character is 1.8 m tall, +Z up, facing -Y, its left at +X, as the converted pipeline expects.
 
 import math
@@ -23,7 +26,7 @@ from mathutils import Matrix, Vector
 FINGERS = ["Thumb", "Index", "Middle", "Ring", "Pinky"]
 
 
-def build_skeleton(arm_degrees, fingers):
+def build_skeleton(arm_degrees, fingers, pinky=True):
     """Returns [(name, parent or None, head, tail, radius)] for the whole rig, left side at +X, facing -Y."""
     bones = []
 
@@ -56,6 +59,8 @@ def build_skeleton(arm_degrees, fingers):
             across = Vector((0.0, -1.0, 0.0))
             base = wrist + along * 0.08
             for k, finger in enumerate(FINGERS):
+                if finger == "Pinky" and not pinky:
+                    continue
                 start = base + across * (0.025 - 0.0125 * k)
                 parent = f"{side}Hand"
                 for joint in range(1, 5):
@@ -75,9 +80,9 @@ def build_skeleton(arm_degrees, fingers):
     return bones
 
 
-def build_character(name_for, arm_degrees=0.0, fingers=True, texture=False, face_plus_y=False):
+def build_character(name_for, arm_degrees=0.0, fingers=True, texture=False, face_plus_y=False, pinky=True):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bones = build_skeleton(arm_degrees, fingers)
+    bones = build_skeleton(arm_degrees, fingers, pinky)
     armature_data = bpy.data.armatures.new("Armature")
     armature = bpy.data.objects.new("Armature", armature_data)
     bpy.context.scene.collection.objects.link(armature)
@@ -152,8 +157,19 @@ def build_character(name_for, arm_degrees=0.0, fingers=True, texture=False, face
         obj.select_set(True)
 
 
-def export_glb(path):
-    bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True, export_animations=False)
+def export_glb(path, animations=False):
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True, export_animations=animations)
+
+
+def key_left_arm(degrees):
+    """Keys the left upper arm bone rotated by `degrees` (about its local Z) at frames 1 and 10."""
+    armature = bpy.data.objects["Armature"]
+    bpy.context.view_layer.objects.active = armature
+    bone = armature.pose.bones["mixamorig:LeftArm"]
+    bone.rotation_mode = "QUATERNION"
+    bone.rotation_quaternion = (math.cos(math.radians(degrees) / 2), 0.0, 0.0, math.sin(math.radians(degrees) / 2))
+    for frame in (1, 10):
+        bone.keyframe_insert("rotation_quaternion", frame=frame)
 
 
 def main():
@@ -177,6 +193,16 @@ def main():
     export_glb(out / "e_texture.glb")
     build_character(plain)
     export_glb(out / "f_unprefixed.glb")
+    build_character(prefixed)
+    bpy.ops.wm.save_as_mainfile(filepath=str(out / "g_legacy.blend"), compress=False)
+    build_character(prefixed, arm_degrees=40.0)
+    key_left_arm(50.0)
+    export_glb(out / "h_keyed.glb", animations=True)
+    # Sketchfab appends a running number to each bone name.
+    order = [bone[0] for bone in build_skeleton(0.0, True, False)]
+    numbered = lambda n: f"mixamorig:{n}_{order.index(n):02d}"
+    build_character(numbered, pinky=False)
+    export_glb(out / "i_numbered.glb")
     print(f"wrote test rigs to {out}")
 
 

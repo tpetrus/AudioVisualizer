@@ -34,6 +34,22 @@ export function withArms(tuning: DanceTuningJson, scale: number): DanceTuningJso
     return copy;
 }
 
+// The conversions tried in turn until one fits --max-mb: the mesh is simplified before the textures shrink, then both. A
+// step with texturePx keeps textures at that many pixels on the longest side instead of the default 1024.
+export interface ConvertStep {
+    decimate?: number;
+    texturePx?: number;
+}
+
+export const CONVERT_LADDER: ConvertStep[] = [
+    {},
+    { decimate: 0.7 },
+    { decimate: 0.5 },
+    { decimate: 0.5, texturePx: 512 },
+    { decimate: 0.4, texturePx: 512 },
+    { decimate: 0.3, texturePx: 512 },
+];
+
 export function buildLadder(wario: DanceTuningJson, mrIncredible: DanceTuningJson): Candidate[] {
     const legs = withTwistLegs(mrIncredible, 0.85);
     return [
