@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -11,6 +12,7 @@ import {
     NATIVE_BPM,
 } from './dancingCharacterConfig';
 import { fadeSeconds } from './dancingCharacterFade';
+import { DEFAULT_CHARACTER_ID, findCharacter } from './characterRegistry';
 
 describe('fadeSeconds', () => {
     it('is one beat of clip time on the wall clock: 0.5 s at the native speed, shorter when faster', () => {
@@ -35,7 +37,7 @@ const FRAME = 1 / 60;
 const MAX_TIME_SCALE = MAX_DANCE_BPM / NATIVE_BPM;
 
 async function loadClips(): Promise<Map<string, THREE.AnimationClip>> {
-    const file = readFileSync(new URL('./assets/MakeHumanDances.glb', import.meta.url));
+    const file = readFileSync(join(process.cwd(), findCharacter(DEFAULT_CHARACTER_ID)!.urls.dances));
     const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
     const { animations } = await new GLTFLoader().parseAsync(bytes, '');
     return new Map(animations.map((clip) => [clip.name, clip]));
@@ -46,7 +48,7 @@ async function loadClips(): Promise<Map<string, THREE.AnimationClip>> {
 // is needed (names sanitized the way GLTFLoader does). A clip without a track for a bone (the salsa helper bones are in
 // one clip only) leaves that bone at this rest, which is what the mixer blends the other clip against during a fade.
 function loadRestRotations(): Map<string, number[]> {
-    const file = readFileSync(new URL('./assets/MakeHumanDancer.glb', import.meta.url));
+    const file = readFileSync(join(process.cwd(), findCharacter(DEFAULT_CHARACTER_ID)!.urls.model));
     const jsonLength = file.readUInt32LE(12);
     const json = JSON.parse(file.subarray(20, 20 + jsonLength).toString('utf8')) as {
         nodes: { name?: string; rotation?: number[] }[];

@@ -137,13 +137,13 @@ test.describe('Dancing character dance select', () => {
         await openSettings(page);
 
         const select = page.getByLabel('Character', { exact: true });
-        await expect(select).toHaveValue('makehuman');
+        await expect(select).toHaveValue('cowboy');
         const values = await select
             .getByRole('option')
             .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
-        expect(values[0]).toBe('makehuman');
+        expect(values[0]).toBe('cowboy');
 
-        for (const value of [...values.slice(1), 'makehuman']) {
+        for (const value of [...values.slice(1), 'cowboy']) {
             await select.selectOption(value);
             // Long enough for the files to load and the swap to happen (or for a failure to put the default back).
             await page.waitForTimeout(1500);
