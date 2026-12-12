@@ -6,9 +6,10 @@ import {
     HELIX_RIB_COUNT,
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
+    HELIX_SCALE,
     TWO_PI,
 } from './spinningVortexConfig';
-import { BLIT_FRAGMENT, FULLSCREEN_VERTEX, glslFloat, HELIX_SCALE, MARCH_FRAGMENT } from './spinningVortexShaders';
+import { BLIT_FRAGMENT, FULLSCREEN_VERTEX, glslFloat, MARCH_FRAGMENT } from './spinningVortexShaders';
 
 // GLSL leaves smoothstep undefined when edge0 >= edge1, so every site is read from the source and its first two
 // arguments, when they are literals or declared float constants, are compared.
@@ -113,7 +114,7 @@ describe('MARCH_FRAGMENT helical ribs', () => {
             'if (id == 0) {',
             'float ringRadius = radius - HELIX_RIB_INSET;',
             'float phase = HELIX_PITCH * (p.z + uRibTravel);',
-            'float ang = atan(p.y, p.x) - phase;',
+            'float ang = atan(p.y, dot(p.xy, p.xy) > 1e-12 ? p.x : 1e-6) - phase;',
             'ang = mod(ang + 0.5 * HELIX_SECTOR, HELIX_SECTOR) - 0.5 * HELIX_SECTOR;',
             'float along = ang * min(len, ringRadius) / sqrt(1.0 + ringRadius * ringRadius * HELIX_PITCH * HELIX_PITCH);',
             'float helix = (length(vec2(len - ringRadius, along)) - HELIX_RIB_RADIUS) * HELIX_SCALE;',

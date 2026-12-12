@@ -5,12 +5,9 @@ import {
     HELIX_RIB_COUNT,
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
+    HELIX_SCALE,
     TWO_PI,
 } from './spinningVortexConfig';
-
-// Scales the helical ribs' distance so its gradient stays at or below 1 where the march reaches (the wall uses 0.7 for
-// the same reason). The ribs' sideways distance grows with the angle, and the ellipse scaling and the twist stretch it.
-export const HELIX_SCALE = 0.6;
 
 // One oversized triangle covers the screen, so there is no diagonal seam and no index buffer.
 export const FULLSCREEN_VERTEX = /* glsl */ `
@@ -119,7 +116,7 @@ float variantSdf(vec3 p, float cz, int id) {
         // point's own radius, which keeps the distance finite near the axis instead of blowing up there.
         float ringRadius = radius - HELIX_RIB_INSET;
         float phase = HELIX_PITCH * (p.z + uRibTravel);
-        float ang = atan(p.y, p.x) - phase;
+        float ang = atan(p.y, dot(p.xy, p.xy) > 1e-12 ? p.x : 1e-6) - phase;
         ang = mod(ang + 0.5 * HELIX_SECTOR, HELIX_SECTOR) - 0.5 * HELIX_SECTOR;
         float along = ang * min(len, ringRadius) / sqrt(1.0 + ringRadius * ringRadius * HELIX_PITCH * HELIX_PITCH);
         float helix = (length(vec2(len - ringRadius, along)) - HELIX_RIB_RADIUS) * HELIX_SCALE;

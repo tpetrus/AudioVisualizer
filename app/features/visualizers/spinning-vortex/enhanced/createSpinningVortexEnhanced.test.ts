@@ -318,6 +318,24 @@ describe('createSpinningVortexEnhanced', () => {
             expect(warn).not.toHaveBeenCalled();
         });
 
+        it('while the textures resolve: the PMREM environment and the material are never built, nothing leaks', async () => {
+            const s = setup();
+            const controller = new AbortController();
+            s.loadTextures.mockImplementationOnce((() => {
+                controller.abort();
+                return Promise.resolve(s.textures);
+            }) as never);
+
+            expect(await s.run(controller.signal)).toBeNull();
+
+            expect(pmrem.generators).toHaveLength(0);
+            expect(pmrem.rooms).toHaveLength(0);
+            expect(pmrem.targets).toHaveLength(0);
+            expect(s.host.createMarchMaterial).not.toHaveBeenCalled();
+            expect(s.host.compileMarchMaterial).not.toHaveBeenCalled();
+            expectNothingLeaked(s);
+        });
+
         it('when the texture load rejects after an abort: null and no warning', async () => {
             const s = setup();
             const controller = new AbortController();

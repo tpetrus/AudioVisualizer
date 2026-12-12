@@ -34,6 +34,10 @@ export function halfFloatRenderable(renderer: WebGLRenderer): boolean {
 // material it was given, and fades from the basic picture over `fadeSeconds`: at the start the march, the bloom and the
 // output are all the basic ones, so switching on never pops. Only the Bloom control and the capped hub flash move the
 // bloom; the surfaces are capped well under its threshold.
+interface Freeable {
+    dispose(): void;
+}
+
 export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi {
     readonly target: WebGLRenderTarget;
 
@@ -86,42 +90,55 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         this.width = Math.max(1, Math.round(width));
         this.height = Math.max(1, Math.round(height));
 
-        this.target = new WebGLRenderTarget(this.width, this.height, {
-            type: HalfFloatType,
-            minFilter: LinearFilter,
-            magFilter: LinearFilter,
-            depthBuffer: false,
-        });
-        const { bloomRadius, bloomThreshold, exposure } = spinningVortexEnhancedConfig;
-        this.bloom = new UnrealBloomPass(this.bloomResolution, 0, bloomRadius, bloomThreshold);
-        this.bloom.enabled = false;
-        this.syncBloomSize();
+        // A throw part way through frees what this constructor made, so a failed build leaks no GPU object. The material,
+        // textures and environment target were handed in and belong to the caller, which frees them on failure.
+        try {
+            this.target = new WebGLRenderTarget(this.width, this.height, {
+                type: HalfFloatType,
+                minFilter: LinearFilter,
+                magFilter: LinearFilter,
+                depthBuffer: false,
+            });
+            const { bloomRadius, bloomThreshold, exposure } = spinningVortexEnhancedConfig;
+            this.bloom = new UnrealBloomPass(this.bloomResolution, 0, bloomRadius, bloomThreshold);
+            this.bloom.enabled = false;
+            this.syncBloomSize();
 
-        // The material shares the view's uniforms, so uTan is the view's; uEnhance and uPixelFootprint are the entry
-        // point's extra uniforms and are driven from here.
-        this.enhanceUniform = material.uniforms.uEnhance as { value: number };
-        this.footprintUniform = material.uniforms.uPixelFootprint as { value: number };
-        this.tanUniform = material.uniforms.uTan as { value: Vector2 };
+            // The material shares the view's uniforms, so uTan is the view's; uEnhance and uPixelFootprint are the entry
+            // point's extra uniforms and are driven from here.
+            this.enhanceUniform = material.uniforms.uEnhance as { value: number };
+            this.footprintUniform = material.uniforms.uPixelFootprint as { value: number };
+            this.tanUniform = material.uniforms.uTan as { value: Vector2 };
 
-        this.outputMaterial = new ShaderMaterial({
-            uniforms: {
-                tHdr: { value: this.target.texture },
-                uEnhance: this.enhanceUniform,
-                uExposure: { value: exposure },
-            },
-            vertexShader: FULLSCREEN_VERTEX,
-            fragmentShader: ENHANCED_OUTPUT_FRAGMENT,
-            depthTest: false,
-            depthWrite: false,
-        });
-        this.geometry = new BufferGeometry();
-        this.geometry.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-        this.quad = new Mesh(this.geometry, this.outputMaterial);
-        this.quad.frustumCulled = false;
-        this.passScene.add(this.quad);
+            this.outputMaterial = new ShaderMaterial({
+                uniforms: {
+                    tHdr: { value: this.target.texture },
+                    uEnhance: this.enhanceUniform,
+                    uExposure: { value: exposure },
+                },
+                vertexShader: FULLSCREEN_VERTEX,
+                fragmentShader: ENHANCED_OUTPUT_FRAGMENT,
+                depthTest: false,
+                depthWrite: false,
+            });
+            this.geometry = new BufferGeometry();
+            this.geometry.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+            this.quad = new Mesh(this.geometry, this.outputMaterial);
+            this.quad.frustumCulled = false;
+            this.passScene.add(this.quad);
 
-        // From the next march on, the view draws with the enhanced material (at uEnhance 0 it is the basic picture).
-        host.setHdrMaterial(material);
+            // From the next march on, the view draws with the enhanced material (at uEnhance 0 it is the basic picture).
+            host.setHdrMaterial(material);
+        } catch (error) {
+            const made = this as unknown as Partial<
+                Record<'bloom' | 'target' | 'outputMaterial' | 'geometry', Freeable>
+            >;
+            made.bloom?.dispose();
+            made.target?.dispose();
+            made.outputMaterial?.dispose();
+            made.geometry?.dispose();
+            throw error;
+        }
     }
 
     // The fade value, 0 (the basic picture) to 1 (fully enhanced).

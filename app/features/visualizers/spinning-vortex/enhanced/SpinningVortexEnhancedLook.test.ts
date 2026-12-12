@@ -104,6 +104,43 @@ describe('SpinningVortexEnhancedLook', () => {
         expect(bloom.setSize).toHaveBeenLastCalledWith(640, 360);
     });
 
+    it('frees its own target and bloom when the constructor throws part way, and not what it was handed', () => {
+        const targetDispose = vi.spyOn(WebGLRenderTarget.prototype, 'dispose').mockImplementation(() => {});
+        const material = new ShaderMaterial({
+            uniforms: { uTan: { value: new Vector2() }, uEnhance: { value: 0 }, uPixelFootprint: { value: 0 } },
+        });
+        const materialDispose = vi.spyOn(material, 'dispose');
+        const textures = { dispose: vi.fn() };
+        const host = {
+            setHdrMaterial: vi.fn(() => {
+                throw new Error('late step');
+            }),
+        };
+
+        expect(
+            () =>
+                new SpinningVortexEnhancedLook({
+                    renderer: fakeRenderer() as never,
+                    host: host as never,
+                    width: 64,
+                    height: 64,
+                    reducedMotion: false,
+                    material,
+                    textures: textures as never,
+                    envTarget: { dispose: vi.fn() } as never,
+                }),
+        ).toThrow('late step');
+
+        const bloom = bloomMock.instances.at(-1) as FakeBloom;
+        expect(bloom.dispose).toHaveBeenCalledTimes(1);
+        // Only the look's own target: the handed-in environment target is a stub here, so any call is the look's.
+        expect(targetDispose).toHaveBeenCalledTimes(1);
+        expect(materialDispose).not.toHaveBeenCalled();
+        expect(textures.dispose).not.toHaveBeenCalled();
+        material.dispose();
+        targetDispose.mockRestore();
+    });
+
     it('works with the half-float extension alone, and throws without either', () => {
         expect(() => create({ extensions: ['EXT_color_buffer_half_float'] })).not.toThrow();
         expect(() => create({ extensions: [] })).toThrow(/half-float/i);

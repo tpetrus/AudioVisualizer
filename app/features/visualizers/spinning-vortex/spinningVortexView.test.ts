@@ -279,6 +279,22 @@ describe('SpinningVortexView', () => {
             expect(dispose).not.toHaveBeenCalled();
         });
 
+        it('setHdrMaterial brings a material made before a tier change up to the current tier, once', () => {
+            const { view } = create();
+            const material = view.createMarchMaterial('x', {}, {});
+            view.setTier('low');
+            const version = material.version;
+
+            view.setHdrMaterial(material);
+
+            expect(material.defines.STEPS).toBe(40);
+            expect(material.version).toBeGreaterThan(version);
+            const lentVersion = material.version;
+            view.setHdrMaterial(material);
+            expect(material.version).toBe(lentVersion);
+            material.dispose();
+        });
+
         it('compileMarchMaterial compiles the pass with the material on the quad, then restores the quad', async () => {
             const { view, inside, renderer } = create();
             const material = view.createMarchMaterial('x', {}, {});
@@ -306,6 +322,44 @@ describe('SpinningVortexView', () => {
             await expect(view.compileMarchMaterial(material)).rejects.toThrow('link');
 
             expect(inside.quad.material).toBe(before);
+            material.dispose();
+        });
+
+        it('compileMarchMaterial compiles with a render target bound and restores the previous one', async () => {
+            const { view, renderer } = create();
+            const material = view.createMarchMaterial('x', {}, {});
+            const canvasTarget = renderer.getRenderTarget();
+            let during: unknown = 'unset';
+            Object.assign(renderer, {
+                compileAsync: vi.fn(() => {
+                    during = renderer.getRenderTarget();
+                    return Promise.resolve();
+                }),
+            });
+
+            await view.compileMarchMaterial(material);
+
+            expect(during).not.toBeNull();
+            expect(renderer.getRenderTarget()).toBe(canvasTarget);
+            material.dispose();
+        });
+
+        it('compileMarchMaterial restores the previous render target when the compile rejects', async () => {
+            const { view, renderer } = create();
+            const material = view.createMarchMaterial('x', {}, {});
+            const canvasTarget = renderer.getRenderTarget();
+            let during: unknown = 'unset';
+            Object.assign(renderer, {
+                compileAsync: vi.fn(() => {
+                    during = renderer.getRenderTarget();
+                    return Promise.reject(new Error('link'));
+                }),
+            });
+
+            await expect(view.compileMarchMaterial(material)).rejects.toThrow('link');
+
+            expect(during).not.toBeNull();
+            expect(renderer.getRenderTarget()).toBe(canvasTarget);
             material.dispose();
         });
     });

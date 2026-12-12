@@ -132,7 +132,7 @@ export const ENHANCED_SHADING = /* glsl */ `
     vec3 envAmbient = textureCubeUV(envMap, nW, 1.0).rgb;
     vec3 envReflect = textureCubeUV(envMap, reflect(rd, nW), roughness).rgb;
     float smoothness = 1.0 - roughness;
-    float fresnel = (f0 + (1.0 - f0) * pow(1.0 - ndv, 5.0)) * smoothness * smoothness;
+    float fresnel = (f0 + (1.0 - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0)) * smoothness * smoothness;
     enhanced += (albedo * envAmbient + envReflect * fresnel) * uEnvIntensity * tintShift;
 
     enhanced = enhSoftCap(enhanced);

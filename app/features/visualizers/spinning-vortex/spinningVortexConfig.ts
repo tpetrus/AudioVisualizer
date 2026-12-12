@@ -53,6 +53,9 @@ export const HELIX_PITCH = TWO_PI / HELIX_RIB_COUNT / RIB_SPACING;
 // The rib's round cross section and how far its center sits inside the wall (in the wall's ellipse-scaled radius).
 export const HELIX_RIB_RADIUS = 0.3;
 export const HELIX_RIB_INSET = 0.45;
+// Scales the helical ribs' distance so its gradient stays at or below 1 where the march reaches (the wall uses 0.7 for
+// the same reason). The ribs' sideways distance grows with the angle, and the ellipse scaling and the twist stretch it.
+export const HELIX_SCALE = 0.6;
 
 // The enhanced look's triplanar texture period along the nave, in world units (contract C3). It divides RIB_SPACING,
 // so the textures land on the same texel when ribTravel wraps and never swim or pop on the beat.

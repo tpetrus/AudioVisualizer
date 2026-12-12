@@ -14,11 +14,11 @@ import {
     HELIX_RIB_COUNT,
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
+    HELIX_SCALE,
     RIB_SPACING,
     TEXTURE_PERIOD,
     TWO_PI,
 } from './spinningVortexConfig';
-import { HELIX_SCALE } from './spinningVortexShaders';
 
 function inputs(over: Partial<ClearanceInputs> = {}): ClearanceInputs {
     return {
