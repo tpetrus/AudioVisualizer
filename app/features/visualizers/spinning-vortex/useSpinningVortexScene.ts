@@ -102,30 +102,25 @@ export function useSpinningVortexScene(
             const abortWithScene = () => controller.abort();
             signal.addEventListener('abort', abortWithScene, { once: true });
             reportStatus('loading');
-            void loadSpinningVortexEnhanced(controller.signal).then((result) => {
-                signal.removeEventListener('abort', abortWithScene);
-                // Turned off (or the scene went away) while loading: the result is not wanted any more.
-                if (controller.signal.aborted) return;
-                loadController = undefined;
-                if (!result.ok) {
-                    // The basic look keeps rendering; the stored preference is the visitor's to change.
-                    reportStatus('error');
-                    return;
-                }
-                try {
-                    look = new result.Look({
-                        renderer,
-                        width: view.targetSize.width,
-                        height: view.targetSize.height,
-                        reducedMotion,
-                    });
-                } catch (error) {
-                    console.warn('Enhanced Spinning Vortex could not be started, using the basic look.', error);
-                    reportStatus('error');
-                    return;
-                }
-                reportStatus('ready');
-            });
+            void loadSpinningVortexEnhanced(controller.signal, { renderer, host: view, reducedMotion }).then(
+                (result) => {
+                    signal.removeEventListener('abort', abortWithScene);
+                    // Turned off (or the scene went away) while loading: the result is not wanted any more, and a look that
+                    // arrived anyway is freed here because nobody else owns it.
+                    if (controller.signal.aborted) {
+                        result?.dispose();
+                        return;
+                    }
+                    loadController = undefined;
+                    if (!result) {
+                        // The basic look keeps rendering; the stored preference is the visitor's to change.
+                        reportStatus('error');
+                        return;
+                    }
+                    look = result;
+                    reportStatus('ready');
+                },
+            );
         };
 
         setEnhancedRef.current = (on) => {

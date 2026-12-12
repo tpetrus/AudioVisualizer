@@ -17,6 +17,7 @@ interface Inside {
     uniforms: Record<string, { value: number | THREE.Vector2 }>;
     marchMaterial: THREE.ShaderMaterial;
     hdrMaterial: THREE.ShaderMaterial | undefined;
+    quad: THREE.Mesh;
 }
 
 function create(tier: 'full' | 'low' = 'full', width = 800, height = 600, pixelRatio = 1) {
@@ -211,6 +212,101 @@ describe('SpinningVortexView', () => {
 
             expect(inside.marchMaterial.version).toBe(version);
             expect(view.targetSize).toEqual(size);
+        });
+    });
+
+    describe('the march host for a lazily loaded look', () => {
+        const extraUniforms = { uExtra: { value: 3 } };
+
+        it('createMarchMaterial shares the view uniform objects, adds the extras and defines HDR output and the steps', () => {
+            const { view, inside } = create();
+            view.update(labTestSignals({ beatPosition: 1 }), 1 / 60, LAB);
+
+            const material = view.createMarchMaterial('void main() {}', { ENHANCED_SURFACE: 1 }, extraUniforms);
+
+            expect(material.uniforms.uTan).toBe(inside.uniforms.uTan);
+            expect(material.uniforms.uRibTravel).toBe(inside.uniforms.uRibTravel);
+            expect(material.uniforms.uExtra).toBe(extraUniforms.uExtra);
+            expect(material.defines).toEqual({ STEPS: 96, HDR_OUTPUT: 1, ENHANCED_SURFACE: 1 });
+            expect(material.fragmentShader).toBe('void main() {}');
+            expect(material.depthTest).toBe(false);
+            expect(material.depthWrite).toBe(false);
+            // A later update reaches the new material through the shared object.
+            view.update(labTestSignals({ beatPosition: 2 }), 1 / 60, LAB);
+            expect(material.uniforms.uRibTravel.value).toBe(inside.uniforms.uRibTravel.value);
+            material.dispose();
+        });
+
+        it('lets the caller override the steps and takes the low tier steps after setTier', () => {
+            const { view } = create('low');
+
+            const material = view.createMarchMaterial('x', { STEPS: 7 }, {});
+
+            expect(material.defines.STEPS).toBe(7);
+            expect(view.createMarchMaterial('x', {}, {}).defines.STEPS).toBe(40);
+        });
+
+        it('renderHdr draws with the lent material in place of the built-in one, and back after it is taken away', () => {
+            const { view, inside, renderer } = create();
+            const hdrTarget = new THREE.WebGLRenderTarget(4, 4);
+            const lent = view.createMarchMaterial('x', {}, {});
+
+            view.setHdrMaterial(lent);
+            view.renderHdr(hdrTarget);
+            expect(inside.quad.material).toBe(lent);
+            expect(inside.hdrMaterial).toBeUndefined();
+
+            view.setHdrMaterial(undefined);
+            view.renderHdr(hdrTarget);
+            expect(inside.quad.material).toBe(inside.hdrMaterial);
+            expect(renderer.render).toHaveBeenCalledTimes(2);
+            hdrTarget.dispose();
+            lent.dispose();
+        });
+
+        it('setTier updates the lent material, and dispose never frees it', () => {
+            const { view } = create();
+            const lent = view.createMarchMaterial('x', {}, {});
+            const dispose = vi.spyOn(lent, 'dispose');
+            view.setHdrMaterial(lent);
+            const version = lent.version;
+
+            view.setTier('low');
+            view.dispose();
+
+            expect(lent.defines.STEPS).toBe(40);
+            expect(lent.version).toBeGreaterThan(version);
+            expect(dispose).not.toHaveBeenCalled();
+        });
+
+        it('compileMarchMaterial compiles the pass with the material on the quad, then restores the quad', async () => {
+            const { view, inside, renderer } = create();
+            const material = view.createMarchMaterial('x', {}, {});
+            const before = inside.quad.material;
+            let during: unknown;
+            const compileAsync = vi.fn(async () => {
+                during = inside.quad.material;
+            });
+            Object.assign(renderer, { compileAsync });
+
+            await view.compileMarchMaterial(material);
+
+            expect(compileAsync).toHaveBeenCalledTimes(1);
+            expect(during).toBe(material);
+            expect(inside.quad.material).toBe(before);
+            material.dispose();
+        });
+
+        it('compileMarchMaterial restores the quad even when the compile rejects', async () => {
+            const { view, inside, renderer } = create();
+            const material = view.createMarchMaterial('x', {}, {});
+            const before = inside.quad.material;
+            Object.assign(renderer, { compileAsync: vi.fn(() => Promise.reject(new Error('link'))) });
+
+            await expect(view.compileMarchMaterial(material)).rejects.toThrow('link');
+
+            expect(inside.quad.material).toBe(before);
+            material.dispose();
         });
     });
 

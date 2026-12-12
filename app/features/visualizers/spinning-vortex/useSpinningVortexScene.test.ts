@@ -42,10 +42,12 @@ vi.mock('./spinningVortexView', () => ({
 const loaderMock = vi.hoisted(() => ({
     load: undefined as unknown as (signal: AbortSignal) => Promise<unknown>,
     signals: [] as AbortSignal[],
+    options: [] as unknown[],
 }));
 vi.mock('./enhanced/loadSpinningVortexEnhanced', () => ({
-    loadSpinningVortexEnhanced: (signal: AbortSignal) => {
+    loadSpinningVortexEnhanced: (signal: AbortSignal, options: unknown) => {
         loaderMock.signals.push(signal);
+        loaderMock.options.push(options);
         return loaderMock.load(signal);
     },
 }));
@@ -82,7 +84,6 @@ interface FakeLook {
 }
 
 const looks: FakeLook[] = [];
-let lookThrows = false;
 class FakeLookClass {
     target = { width: 400, height: 300 };
     update = vi.fn();
@@ -93,7 +94,6 @@ class FakeLookClass {
     });
     dispose = vi.fn();
     constructor(readonly options: unknown) {
-        if (lookThrows) throw new Error('no half float');
         looks.push(this);
     }
 }
@@ -137,9 +137,9 @@ describe('useSpinningVortexScene', () => {
         viewMock.instances.length = 0;
         viewMock.softwareRenderer = false;
         looks.length = 0;
-        lookThrows = false;
         loaderMock.signals.length = 0;
-        loaderMock.load = () => Promise.resolve({ ok: true, Look: FakeLookClass });
+        loaderMock.options.length = 0;
+        loaderMock.load = () => Promise.resolve(new FakeLookClass({}));
         telemetry.register.mockClear();
         telemetry.unregister.mockClear();
         telemetry.tick.mockClear();
@@ -280,7 +280,7 @@ describe('useSpinningVortexScene', () => {
             await settle();
             expect(onEnhancedStatus).toHaveBeenLastCalledWith('ready');
             expect(looks).toHaveLength(1);
-            expect(looks[0].options).toMatchObject({ width: 400, height: 300, reducedMotion: false });
+            expect(loaderMock.options[0]).toMatchObject({ renderer, host: view, reducedMotion: false });
 
             valuesRef.current = { ...valuesRef.current, bloom: 0.8 };
             renderer.renderFrame(16);
@@ -314,7 +314,7 @@ describe('useSpinningVortexScene', () => {
             expect(view.renderHdr).not.toHaveBeenCalled();
         });
 
-        it('toggling off during the load aborts it and creates no look', async () => {
+        it('toggling off during the load aborts it, frees the late result and leaves the basic render', async () => {
             let finish!: (result: unknown) => void;
             loaderMock.load = () => new Promise((resolve) => (finish = resolve));
             const { rerender, onEnhancedStatus } = mount({}, true);
@@ -322,24 +322,27 @@ describe('useSpinningVortexScene', () => {
 
             rerender({ on: false });
             expect(loaderMock.signals[0].aborted).toBe(true);
-            finish({ ok: true, Look: FakeLookClass });
+            finish(new FakeLookClass({}));
             await settle();
 
-            expect(looks).toHaveLength(0);
+            // The late look is freed, never rendered, and no stale status is reported.
+            expect(looks).toHaveLength(1);
+            expect(looks[0].dispose).toHaveBeenCalledTimes(1);
             expect(onEnhancedStatus).toHaveBeenLastCalledWith(undefined);
         });
 
-        it('unmounting during the load aborts it and creates no look', async () => {
+        it('unmounting during the load aborts it and frees the late result', async () => {
             let finish!: (result: unknown) => void;
             loaderMock.load = () => new Promise((resolve) => (finish = resolve));
             const { unmount } = mount({}, true);
 
             unmount();
             expect(loaderMock.signals[0].aborted).toBe(true);
-            finish({ ok: true, Look: FakeLookClass });
+            finish(new FakeLookClass({}));
             await settle();
 
-            expect(looks).toHaveLength(0);
+            expect(looks).toHaveLength(1);
+            expect(looks[0].dispose).toHaveBeenCalledTimes(1);
         });
 
         it('unmounting with a look frees it', async () => {
@@ -352,7 +355,7 @@ describe('useSpinningVortexScene', () => {
         });
 
         it('a failed load reports error and the basic render continues', async () => {
-            loaderMock.load = () => Promise.resolve({ ok: false });
+            loaderMock.load = () => Promise.resolve(null);
             const { onEnhancedStatus, renderer, view } = mount({}, true);
             await settle();
 
@@ -361,17 +364,41 @@ describe('useSpinningVortexScene', () => {
             expect(view.render).toHaveBeenCalledTimes(1);
         });
 
-        it('a throwing constructor reports error, warns and the basic render continues', async () => {
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-            lookThrows = true;
-            const { onEnhancedStatus, renderer, view } = mount({}, true);
-            await settle();
+        it('toggling off during the load does not show the late look: the next frame is basic', async () => {
+            let finish!: (result: unknown) => void;
+            loaderMock.load = () => new Promise((resolve) => (finish = resolve));
+            const { rerender, renderer, view } = mount({}, true);
 
-            expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
-            expect(warn).toHaveBeenCalledTimes(1);
+            rerender({ on: false });
+            finish(new FakeLookClass({}));
+            await settle();
             renderer.renderFrame(0);
+
             expect(view.render).toHaveBeenCalledTimes(1);
-            warn.mockRestore();
+            expect(view.renderHdr).not.toHaveBeenCalled();
+        });
+
+        it('turning on and off many times frees every look and leaves nothing running', async () => {
+            const { rerender, renderer, view, unmount } = mount();
+            for (let i = 0; i < 5; i++) {
+                rerender({ on: true });
+                await settle();
+                rerender({ on: false });
+            }
+            // One more cycle is interrupted before its load finishes.
+            let finish!: (result: unknown) => void;
+            loaderMock.load = () => new Promise((resolve) => (finish = resolve));
+            rerender({ on: true });
+            rerender({ on: false });
+            finish(new FakeLookClass({}));
+            await settle();
+            renderer.renderFrame(0);
+            unmount();
+
+            expect(looks).toHaveLength(6);
+            for (const look of looks) expect(look.dispose).toHaveBeenCalledTimes(1);
+            expect(view.render).toHaveBeenCalledTimes(1);
+            expect(view.renderHdr).not.toHaveBeenCalled();
         });
 
         it('keeps the look in step with the march size after a tier change and on resize', async () => {
@@ -396,7 +423,7 @@ describe('useSpinningVortexScene', () => {
             mount({}, true);
             await settle();
 
-            expect(looks[0].options).toMatchObject({ reducedMotion: true });
+            expect(loaderMock.options[0]).toMatchObject({ reducedMotion: true });
         });
 
         it('tells the page when the enhanced look runs slowly, never in standard mode', async () => {

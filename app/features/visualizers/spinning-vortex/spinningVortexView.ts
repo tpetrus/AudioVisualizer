@@ -9,6 +9,7 @@ import {
     ShaderMaterial,
     Vector2,
     WebGLRenderTarget,
+    type IUniform,
     type WebGLRenderer,
 } from 'three';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
@@ -22,6 +23,7 @@ import {
 } from './spinningVortexBudget';
 import { BLIT_FRAGMENT, FULLSCREEN_VERTEX, MARCH_FRAGMENT } from './spinningVortexShaders';
 import { createSpinningVortexValues, mapSpinningVortexSignals } from './spinningVortexSignals';
+import type { SpinningVortexMarchHost } from './enhanced/spinningVortexEnhancedTypes';
 
 // The Controls panel's settings, read every frame.
 export interface SpinningVortexSettings {
@@ -46,7 +48,7 @@ export interface SpinningVortexViewOptions {
 // Spinning Vortex: a raymarched flight down an endless crystal nave, drawn at reduced scale into a render target and
 // upscaled to the canvas, so the cost follows the budget and not the screen size. The shader ignores the camera's
 // transform; the camera only carries the field of view and the aspect ratio the host keeps in step with the canvas.
-export class SpinningVortexView {
+export class SpinningVortexView implements SpinningVortexMarchHost {
     readonly camera: PerspectiveCamera;
     // The march size in device pixels for the current tier and canvas; updated in place.
     readonly targetSize: Readonly<TargetSize> = { width: 1, height: 1 };
@@ -61,6 +63,8 @@ export class SpinningVortexView {
     private readonly blitMaterial: ShaderMaterial;
     // Created on the first renderHdr, so the standard look never pays for a second program.
     private hdrMaterial: ShaderMaterial | undefined;
+    // The enhanced look's material, lent by the look that owns it; renderHdr uses it in place of the built-in one.
+    private lentHdrMaterial: ShaderMaterial | undefined;
     private readonly geometry: BufferGeometry;
     private readonly quad: Mesh;
     private readonly passScene = new Scene();
@@ -177,7 +181,7 @@ export class SpinningVortexView {
         }
         this.tier = tier;
         const config = spinningVortexBudgetFor(tier);
-        for (const material of [this.marchMaterial, this.hdrMaterial]) {
+        for (const material of [this.marchMaterial, this.hdrMaterial, this.lentHdrMaterial]) {
             if (material) {
                 material.defines.STEPS = config.steps;
                 material.needsUpdate = true;
@@ -201,19 +205,47 @@ export class SpinningVortexView {
     // The same march with linear, unclamped output straight into `target`, for the enhanced look's post-processing.
     renderHdr(target: WebGLRenderTarget): void {
         const { renderer } = this;
-        this.hdrMaterial ??= new ShaderMaterial({
-            uniforms: this.uniforms,
-            defines: { STEPS: spinningVortexBudgetFor(this.tier).steps, HDR_OUTPUT: 1 },
-            vertexShader: FULLSCREEN_VERTEX,
-            fragmentShader: MARCH_FRAGMENT,
-            depthTest: false,
-            depthWrite: false,
-        });
+        const material = this.lentHdrMaterial ?? this.builtInHdrMaterial();
         const previous = renderer.getRenderTarget();
-        this.quad.material = this.hdrMaterial;
+        this.quad.material = material;
         renderer.setRenderTarget(target);
         renderer.render(this.passScene, this.passCamera);
         renderer.setRenderTarget(previous);
+    }
+
+    // A march material for a lazily loaded look: the view's uniform objects, so every per-frame update reaches it, the
+    // view's loop bound and HDR output, plus the look's own defines and uniforms. The caller owns it and frees it.
+    createMarchMaterial(
+        fragmentShader: string,
+        defines: Record<string, string | number | boolean>,
+        extraUniforms: Record<string, IUniform>,
+    ): ShaderMaterial {
+        return new ShaderMaterial({
+            uniforms: { ...this.uniforms, ...extraUniforms },
+            defines: { STEPS: spinningVortexBudgetFor(this.tier).steps, HDR_OUTPUT: 1, ...defines },
+            vertexShader: FULLSCREEN_VERTEX,
+            fragmentShader,
+            depthTest: false,
+            depthWrite: false,
+        });
+    }
+
+    // Builds the program of `material` on the pass quad without drawing, off the render loop. The quad gets its own
+    // material back whatever happens, so a rejected compile never leaves it on the wrong program.
+    async compileMarchMaterial(material: ShaderMaterial): Promise<void> {
+        const previous = this.quad.material;
+        this.quad.material = material;
+        try {
+            await this.renderer.compileAsync(this.passScene, this.passCamera);
+        } finally {
+            this.quad.material = previous;
+        }
+    }
+
+    // renderHdr draws with `material` until it is set back to undefined. The view never frees it: the look that made it
+    // does, after it has set this back.
+    setHdrMaterial(material: ShaderMaterial | undefined): void {
+        this.lentHdrMaterial = material;
     }
 
     resize(width: number, height: number, pixelRatio: number): void {
@@ -229,6 +261,18 @@ export class SpinningVortexView {
         this.hdrMaterial?.dispose();
         this.blitMaterial.dispose();
         this.geometry.dispose();
+    }
+
+    private builtInHdrMaterial(): ShaderMaterial {
+        this.hdrMaterial ??= new ShaderMaterial({
+            uniforms: this.uniforms,
+            defines: { STEPS: spinningVortexBudgetFor(this.tier).steps, HDR_OUTPUT: 1 },
+            vertexShader: FULLSCREEN_VERTEX,
+            fragmentShader: MARCH_FRAGMENT,
+            depthTest: false,
+            depthWrite: false,
+        });
+        return this.hdrMaterial;
     }
 
     private resizeTarget(): void {

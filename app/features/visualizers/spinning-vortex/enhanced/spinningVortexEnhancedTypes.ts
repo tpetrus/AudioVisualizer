@@ -24,12 +24,28 @@ export interface SpinningVortexEnhancedLookApi {
     dispose(): void;
 }
 
+// What the host gives the lazy chunk's entry point: the renderer, the view as the march host, and the reduced-motion
+// preference read once per look.
+export interface SpinningVortexEnhancedLoadOptions {
+    renderer: import('three').WebGLRenderer;
+    host: SpinningVortexMarchHost;
+    reducedMotion: boolean;
+}
+
+// What the look is built from. The material, the textures and the environment target are created by the entry point
+// (so a failure along the way can free them in order) and are owned, and disposed, by the look from then on.
 export interface SpinningVortexEnhancedLookOptions {
     renderer: import('three').WebGLRenderer;
+    host: SpinningVortexMarchHost;
     // The march size in device pixels.
     width: number;
     height: number;
     reducedMotion: boolean;
+    // The enhanced march material, already compiled; it shares the view's uniforms.
+    material: import('three').ShaderMaterial;
+    textures: SpinningVortexTextures;
+    // The PMREM render target behind the material's `envMap`.
+    envTarget: import('three').WebGLRenderTarget;
 }
 
 // Contract C2 (docs/plans/spinning-vortex/enhanced-contracts.md): the three committed stone and ice images, loaded and
