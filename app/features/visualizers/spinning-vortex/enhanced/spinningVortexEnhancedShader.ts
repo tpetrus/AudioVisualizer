@@ -19,6 +19,7 @@ const {
     macroAmount,
     ribGlow,
     crystalBrighten,
+    translucency,
     fractureGain,
     frostWhiten,
     iceReflect,
@@ -66,6 +67,7 @@ const float ENH_DETAIL_LOD_DISTANCE = ${glslFloat(detailLodDistance)};
 const float ENH_MACRO_AMOUNT = ${glslFloat(macroAmount)};
 const float ENH_RIB_GLOW = ${glslFloat(ribGlow)};
 const float ENH_CRYSTAL_BRIGHTEN = ${glslFloat(crystalBrighten)};
+const float ENH_TRANSLUCENCY = ${glslFloat(translucency)};
 const float ENH_FRACTURE_GAIN = ${glslFloat(fractureGain)};
 const float ENH_FROST_WHITEN = ${glslFloat(frostWhiten)};
 const float ENH_ICE_REFLECT = ${glslFloat(iceReflect)};
@@ -130,7 +132,7 @@ vec3 enhSoftCap(vec3 c) {
 #endif
 `;
 
-// Shading: replaces the basic headlamp color. It runs in the hit branch with p, n, rd, ro, t, dist, lamp, diff, tint, cz,
+// Shading: replaces the basic headlamp color. It runs in the hit branch with p, n, rd, ro, t, dist, lamp, diff, tint, ribColor, ribBacklight, cz,
 // ribAmt, ribMask and col in scope, and ends with the fade mix, so at uEnhance = 0 the color is the basic one. The
 // material split is ribAmt (contract C4): the walls are dark cut slate with no hue of their own, the ribs are cold
 // crystal in the variant's hue.
@@ -178,12 +180,12 @@ export const ENHANCED_SHADING = /* glsl */ `
     float wallRough = mix(0.85, max(texRough, 0.7), detail);
     wallRough = mix(wallRough, 1.0, ENH_CRACK_ROUGH * crackMask);
 
-    // Ribs: crystal in the variant's hue. The ice detail's G channel is the fine internal fractures and R a slight
+    // Ribs: frosted white glass with a trace of the variant's hue (ribColor, contract C6). The ice detail's G channel is the fine internal fractures and R a slight
     // frost whitening. Its height (B) is only used for a tiny normal, from one more explicit sample.
     vec4 iceTex = enhTriplanar(uIceDetail, uvw, w, lod);
     vec4 iceTex2 = enhTriplanar(uIceDetail, uvw2, w, lod2);
     float fracture = clamp((mix(iceTex.g, iceTex2.g, detail2) - 0.13) * 8.0 * detail, -1.0, 1.0);
-    vec3 crystal = pow(tint, vec3(1.5)) * (ENH_CRYSTAL_BRIGHTEN + ENH_FRACTURE_GAIN * fracture);
+    vec3 crystal = ribColor * (ENH_CRYSTAL_BRIGHTEN + ENH_FRACTURE_GAIN * fracture);
     crystal = mix(crystal, vec3(0.8, 0.9, 1.0) * dot(crystal, vec3(0.3333333)), ENH_FROST_WHITEN * iceTex.r * detail);
 
     float albedoMix = ribAmt;
@@ -196,7 +198,13 @@ export const ENHANCED_SHADING = /* glsl */ `
     vec3 nW = normalize(vec3(transpose(enhTwist) * nT.xy, nT.z));
 
     float ndv = max(dot(nW, -rd), 0.0);
-    vec3 enhanced = albedo * (0.12 + 1.1 * ndv * lamp);
+    // Frosted glass: the ribs' light wraps past the facing angle, and a transmission term brightens their grazing
+    // edges (contract C6).
+    float enhShade = mix(ndv, (ndv + 0.5) / 1.5, ribAmt);
+    vec3 enhanced = albedo * (0.12 + 1.1 * enhShade * lamp);
+    enhanced += ribColor * pow(1.0 - ndv, 1.5) * ENH_TRANSLUCENCY * lamp * ribAmt;
+    // The end light through the glass, as in the basic look.
+    enhanced += vec3(1.0, 0.92, 0.8) * ribBacklight * (0.6 - 0.3 * ndv) * (1.0 + 0.5 * uIntensity) * ribAmt * 0.4;
 
     // GGX for a headlamp: light and view are both -rd, so the half vector is -rd, N.H = N.V and the Fresnel is F0.
     float f0 = mix(ENH_STONE_F0, ENH_ICE_F0, ribAmt);
@@ -207,7 +215,7 @@ export const ENHANCED_SHADING = /* glsl */ `
     float k = (roughness + 1.0) * (roughness + 1.0) * 0.125;
     float ggxG = ndv / (ndv * (1.0 - k) + k);
     float spec = ggxD * ggxG * ggxG / (4.0 * max(ndv, 0.05)) * f0 * uSpecular * lamp;
-    enhanced += vec3(spec) * mix(vec3(0.35), mix(vec3(1.0), tint * 1.6, 0.35), ribAmt);
+    enhanced += vec3(spec) * mix(vec3(0.35), mix(vec3(1.0), ribColor, 0.35), ribAmt);
 
     // The room's light: a blurred lookup for the ambient (all the walls take) and a lookup along the mirror direction
     // for the reflection, which only the smooth crystal shows, with a Fresnel that grows toward grazing views.
@@ -218,15 +226,15 @@ export const ENHANCED_SHADING = /* glsl */ `
     float reflectAmt = ribAmt * (ENH_ICE_REFLECT * fresnel + 0.1) * smoothness;
     enhanced += albedo * envAmbient * uEnvIntensity + envReflect * reflectAmt * uEnvIntensity * ENH_REFLECT_GAIN;
     // A faint rim in the crystal hue, so the ribs read as glass edges.
-    enhanced += tint * pow(1.0 - ndv, 3.0) * ENH_RIM * ribAmt * lamp;
+    enhanced += ribColor * pow(1.0 - ndv, 3.0) * ENH_RIM * ribAmt * lamp;
     // The ribs' subsurface glow, rising with the music's intensity (contract C5: at most 0.2 linear). It replaces the
     // basic block's rib glow through the uEnhance mix, so it is counted once.
     float fresnelish = pow(1.0 - ndv, 2.0);
-    enhanced += tint * (0.25 + 0.75 * fresnelish) * ENH_RIB_GLOW * uIntensity * uGlow * ribAmt;
+    enhanced += ribColor * (0.25 + 0.75 * fresnelish) * ENH_RIB_GLOW * uIntensity * uGlow * ribAmt;
 
     enhanced = enhSoftCap(enhanced);
     // The kick glow of the basic look, so the beat reads the same in both.
-    enhanced += mix(tint * 0.55, tint, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
+    enhanced += mix(tint * 0.55, ribColor, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
     col = mix(col, enhanced, uEnhance);
 }
 #endif

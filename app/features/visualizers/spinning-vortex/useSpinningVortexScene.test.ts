@@ -215,7 +215,16 @@ describe('useSpinningVortexScene', () => {
         const [signals, dt, settings] = view.update.mock.calls[1];
         expect(signals).toBeDefined();
         expect(dt).toBeCloseTo(0.016, 6);
-        expect(settings).toEqual({ speed: 1.5, brightness: 0.5, glow: 0.25, intensity: 0 });
+        // With no analyser the travel eases toward the aurora drift's idle crawl: slow, but never stopped.
+        expect(settings).toEqual({
+            speed: 1.5,
+            brightness: 0.5,
+            glow: 0.25,
+            intensity: 0,
+            travelRate: expect.any(Number) as number,
+        });
+        expect((settings as { travelRate: number }).travelRate).toBeGreaterThan(0);
+        expect((settings as { travelRate: number }).travelRate).toBeLessThan(0.5);
         expect(view.render).toHaveBeenCalledTimes(2);
     });
 

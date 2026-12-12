@@ -159,6 +159,22 @@ describe('createSpinningVortexIntensity', () => {
     });
 });
 
+describe('the section phase the travel reads', () => {
+    it('is undefined without an analyser, a tracker phase while one feeds it, and undefined again after a reset', () => {
+        const intensity = createSpinningVortexIntensity();
+        expect(intensity.phase).toBeUndefined();
+        intensity.step(input({ levels: null }), DT);
+        expect(intensity.phase).toBeUndefined();
+        for (let i = 0; i < 120; i++) intensity.step(loud(i * DT), DT);
+        expect([0, 1, 2, 3]).toContain(intensity.phase);
+        intensity.step(input({ levels: undefined }), DT);
+        expect(intensity.phase).toBeUndefined();
+        intensity.step(loud(0), DT);
+        intensity.reset();
+        expect(intensity.phase).toBeUndefined();
+    });
+});
+
 describe('the bass level helpers', () => {
     it('counts bins to the cutoff, at least one', () => {
         expect(intensityBassBinCount(48000, 2048, 120)).toBe(5);

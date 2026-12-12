@@ -16,6 +16,7 @@ import { loadSpinningVortexEnhanced } from './enhanced/loadSpinningVortexEnhance
 import type { SpinningVortexEnhancedControlValues } from './spinningVortexControls';
 import { resolveTier } from './spinningVortexBudget';
 import { createSpinningVortexValues, mapSpinningVortexSignals } from './spinningVortexSignals';
+import { createTunnelTravel, type TunnelTravelInput } from './spinningVortexTravel';
 import {
     createSpinningVortexIntensity,
     INTENSITY_BAND_COLUMNS,
@@ -95,7 +96,9 @@ export function useSpinningVortexScene(
         });
         const reader = new HubSignalReader();
         // Filled in place each frame from the control values.
-        const settings: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1, intensity: 0 };
+        const settings: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1, intensity: 0, travelRate: 0 };
+        const travel = createTunnelTravel();
+        const travelInput: TunnelTravelInput = { mid: 0, high: 0, bpm: 0, tempoConfidence: 0, phase: undefined };
         const fxFrame = { dt: 0, flash: 0, intensity: 0 };
         const fxSettings = { bloom: 0 };
 
@@ -235,6 +238,14 @@ export function useSpinningVortexScene(
                 intensityInput.bass = reader.signals.bass;
                 intensityInput.songChangeCount = rhythm.state.songChangeCount;
                 intensity.step(intensityInput, dt);
+                // The pace down the nave: bass ink's aurora drift from the same mid and high levels, tempo and section
+                // phase. Without an analyser the levels read 0, as bass ink's silent bands do, so it eases to the idle crawl.
+                travelInput.mid = source ? levels.mid : 0;
+                travelInput.high = source ? levels.high : 0;
+                travelInput.bpm = rhythm.state.bpm;
+                travelInput.tempoConfidence = rhythm.state.tempoConfidence;
+                travelInput.phase = intensity.phase;
+                settings.travelRate = travel.step(travelInput, dt);
                 const values = valuesRef.current;
                 settings.intensity = intensity.value;
                 settings.speed = values.speed;

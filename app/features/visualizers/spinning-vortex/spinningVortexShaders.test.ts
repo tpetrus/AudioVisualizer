@@ -189,17 +189,18 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
     });
 
     it('adds the rib inner glow within +0.2 and scales the beams by at most 1.6', () => {
-        expect(MARCH_FRAGMENT).toContain('col += tint * (0.3 + 0.7 * rim) * 0.2 * uIntensity * uGlow * ribMask;');
+        expect(MARCH_FRAGMENT).toContain('col += ribColor * (0.3 + 0.7 * rim) * 0.2 * uIntensity * uGlow * ribMask;');
         expect(MARCH_FRAGMENT).toContain('* depth * (1.0 + 0.6 * uIntensity);');
     });
 
     it('draws round sparkles that stay inside their cell, mostly on the ribs', () => {
         expect(MARCH_FRAGMENT).toContain('length(p - frostPoint) / sparkleRadius');
-        expect(MARCH_FRAGMENT).toContain('sparkle * sparkle * lit * mix(0.25, 1.0, ribAmt)');
+        expect(MARCH_FRAGMENT).toContain('sparkleLight * lit * mix(0.25, 1.0, ribAmt)');
+        // The jitter margin (0.15 of a 0.5 cell) is wider than the largest radius, so no sparkle meets a cell edge.
+        expect(MARCH_FRAGMENT).toContain('float sparkleRadius = clamp(0.03 + 0.008 * t, 0.04, 0.14);');
+        expect(MARCH_FRAGMENT).toContain('(frostCell + 0.3 + 0.4 * vec3(');
+        expect(0.3 * 0.5).toBeGreaterThan(0.14);
         expect(MARCH_FRAGMENT).toContain('hash31(frostCell + uGlintTick)');
-        // The point sits in [0.25, 0.75) of a 0.2 cell, so it is at least 0.05 from an edge and the radius cap is 0.04.
-        expect(MARCH_FRAGMENT).toContain('0.25 + 0.5 * vec3(');
-        expect(MARCH_FRAGMENT).toContain('clamp(0.013 * t, 0.01, 0.04)');
     });
 });
 
@@ -242,5 +243,24 @@ describe('MARCH_FRAGMENT helical ribs', () => {
     // Any change to the basic program is deliberate: update the snapshot with `vitest -u` when it is.
     it('matches the basic shader snapshot', () => {
         expect(MARCH_FRAGMENT).toMatchSnapshot();
+    });
+});
+
+describe('MARCH_FRAGMENT glass ribs and end light (contract C6)', () => {
+    it('gives the ribs a near-white color with a trace of the variant hue', () => {
+        expect(MARCH_FRAGMENT).toContain('vec3 ribColor = mix(vec3(0.86, 0.89, 0.93), tint, 0.12);');
+        expect(MARCH_FRAGMENT).toContain('vec3 albedo = mix(slate, ribColor * 0.5, ribAmt);');
+        expect(MARCH_FRAGMENT).not.toContain('tint * tint');
+    });
+
+    it('lights a steady source at the end of the nave that only slow intensity moves', () => {
+        expect(MARCH_FRAGMENT).toContain('vec3 endLight = vec3(1.0, 0.9, 0.75) * (1.0 + 0.5 * uIntensity);');
+        const block = MARCH_FRAGMENT.slice(
+            MARCH_FRAGMENT.indexOf('float farness'),
+            MARCH_FRAGMENT.indexOf('col += endLight'),
+        );
+        for (const fast of ['uStrobe', 'uFlash', 'uKickGlow', 'uFissure']) expect(block).not.toContain(fast);
+        // Only whole multiples of the wrapped phase, so the rays never jump when it wraps.
+        expect(block).not.toMatch(/\d\.\d+\s*\*\s*uTimePhase/);
     });
 });

@@ -55,8 +55,9 @@ export function glslFloat(value: number): string {
 // docs/plans/spinning-vortex/enhanced-contracts.md). They are GLSL comments, so the basic and HDR programs compile as
 // if they were not there, and the basic chunk ships no enhanced source. The declarations marker sits before main(); the
 // shading marker sits in the hit branch after the base headlamp and kick glow, where p, n, rd, ro, t, dist, lamp, diff,
-// tint, cz, ribAmt, ribMask, tp (the twisted point with the wrapped travel in z), crackMask (0..1, 1 inside a crack on
-// the walls) and col are in scope, and before the emissive rib glow, strobe, ember cracks and frost.
+// tint, ribColor, ribBacklight, cz, ribAmt, ribMask, tp (the twisted point with the wrapped travel in z), crackMask
+// (0..1, 1 inside a crack on the walls) and col are in scope, and before the emissive rib glow, strobe, ember cracks
+// and frost.
 export const ENHANCED_DECLARATIONS_MARKER = '// @enhanced-surface-declarations';
 export const ENHANCED_SHADING_MARKER = '// @enhanced-surface-shading';
 
@@ -340,6 +341,16 @@ void main() {
     vec3 fogColor = vec3(0.02, 0.03, 0.05);
     vec3 col = fogColor;
     vec3 tint = mix(variantTint(uFrom), variantTint(uTo), uMix);
+    // The ribs are frosted white glass with only a trace of the variant's hue (contract C6); the hue itself lives on in
+    // the walls' kick glow and the beams.
+    vec3 ribColor = mix(vec3(0.86, 0.89, 0.93), tint, 0.12);
+    // How far this pixel looks off the nave's axis (the tangent of the angle), for the end light and for the light it
+    // sends through the glass ribs.
+    vec2 axisUv = uv * uTan;
+    float axisOff = length(axisUv);
+    // The end light seen through the glass: ribs near the axis glow warm from behind, which is what reads as
+    // translucent rather than painted white.
+    float ribBacklight = exp(-axisOff * 2.5);
 
     if (hit > 0.5) {
         vec3 p = ro + rd * t;
@@ -359,11 +370,11 @@ void main() {
         float crackAa = 0.01 + 0.012 * t;
         float crackMask = smoothstep(-1.0, 1.0, (crackWidth - crackDist) / crackAa) * (1.0 - ribAmt);
 
-        // Dark neutral slate walls, a little darker inside the cracks even at rest, against bright cold crystal ribs in
-        // the variant's hue.
+        // Dark neutral slate walls, a little darker inside the cracks even at rest, against frosted white glass ribs.
         vec3 slate = vec3(0.15, 0.16, 0.18) * (1.0 - 0.5 * crackMask);
-        // The crystal is squared so its hue is deeper than the glow's, which keeps the lit ribs from washing to white.
-        vec3 albedo = mix(slate, tint * tint * 0.8, ribAmt);
+        // The glass albedo is held near the old crystal's luminance, so white ribs covering half the frame never wash it
+        // out.
+        vec3 albedo = mix(slate, ribColor * 0.5, ribAmt);
 
         // A headlamp at the camera lights the stone; kicks add a local glow close to it.
         float dist = length(p - ro);
@@ -372,22 +383,29 @@ void main() {
         // A contact shadow: a point 0.35 off the surface is nearer to stone in a window recess and where a rib meets the
         // wall than it is above a plain facet, where the distance is 0.35 * 0.7 = 0.245.
         float open = clamp(map(p + n * 0.35) / 0.245, 0.0, 1.0);
-        col = albedo * (0.12 + 1.1 * diff * lamp) * mix(0.4, 1.0, open);
-        col += mix(tint * 0.55, tint, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
+        // Glass takes light softly: on the ribs the diffuse wraps past the facing angle, and a transmission term lights
+        // their thin grazing edges more than their faces, which is what makes frosted glass read as translucent.
+        float shade = mix(diff, (diff + 0.5) / 1.5, ribAmt);
+        col = albedo * (0.12 + 1.1 * shade * lamp) * mix(0.4, 1.0, open);
+        col += ribColor * pow(1.0 - diff, 1.5) * 0.4 * lamp * ribAmt;
+        col += vec3(1.0, 0.92, 0.8) * ribBacklight * (0.6 - 0.3 * diff) * (1.0 + 0.5 * uIntensity) * ribAmt * 0.4;
+        col += mix(tint * 0.55, ribColor, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
 
         ${ENHANCED_SHADING_MARKER}
 
         // Rib crystal glows faintly; the scene-wide strobe is driven by flash only. Only the ribs take either. The ribs
         // are whole surfaces now, covering about half the frame where the old ring bumps covered a sixth, so the strobe
         // is a third of what it was: a flash adds about the same light to the screen as before, and a large area never
-        // flashes to white (the flash-safety point of the cap).
-        col += tint * 0.6 * ribMask * 0.4 * uGlow;
-        col += vec3(0.7, 0.85, 1.0) * ribMask * uStrobe * uGlow * 0.45;
-        col *= 1.0 + 0.15 * uStrobe;
+        // flashes to white (the flash-safety point of the cap). The white glass ribs (contract C6) already sit about
+        // twice as bright as the blue crystal did, so the strobe is halved again: at 0.45 a flash whited out the frame
+        // on a GPU through the bloom.
+        col += ribColor * 0.25 * ribMask * 0.4 * uGlow;
+        col += vec3(0.7, 0.85, 1.0) * ribMask * uStrobe * uGlow * 0.2;
+        col *= 1.0 + 0.08 * uStrobe;
 
         // Fresnel-weighted inner glow of the ribs that rises with the music's intensity (at most 0.2 linear).
         float rim = pow(1.0 - diff, 2.0);
-        col += tint * (0.3 + 0.7 * rim) * 0.2 * uIntensity * uGlow * ribMask;
+        col += ribColor * (0.3 + 0.7 * rim) * 0.2 * uIntensity * uGlow * ribMask;
 
         // Molten ember in the cracks. The heat is the nearness to a crack's center times a slow flow along it (whole
         // number frequencies and the wrapped time phase, so it never jumps). The snare drives the glow, intensity boosts
@@ -404,21 +422,36 @@ void main() {
         // crack stays orange and red, which the enhanced tone map would otherwise push toward gold.
         col += emberRamp(heat * 0.8) * crackMask * 2.0 * (1.0 - exp(-heat * heat * ember * 2.5));
 
-        // Cyan frost: small round sparkles. Each 0.2 cell holds one point, jittered away from the cell's edges by more
-        // than the sparkle's radius, so the light never meets a cell boundary and no lattice shows. Only a sparse
-        // subset is lit, re-rolled per glint tick, mostly on the ribs. The radius grows with the distance so a sparkle
-        // stays a few pixels across.
-        vec3 frostCell = floor(p * 5.0);
-        vec3 frostPoint = (frostCell + 0.25 + 0.5 * vec3(hash31(frostCell + 3.7), hash31(frostCell + 8.1),
-            hash31(frostCell + 12.9))) * 0.2;
-        float lit = step(0.88 - 0.08 * uFrost, hash31(frostCell + uGlintTick));
-        float sparkleRadius = clamp(0.013 * t, 0.01, 0.04);
+        // Cyan frost: round sparkles. Each 0.5 cell holds one point, jittered within 0.3..0.7 of the cell, a margin of
+        // 0.15 that the radius (at most 0.14) never reaches, so the light never meets a cell boundary and no lattice
+        // shows. A subset is lit, re-rolled per glint tick, mostly on the ribs. The radius grows with the distance so a
+        // sparkle stays clearly visible, and a bright core over a soft halo makes it bloom (contract C6).
+        vec3 frostCell = floor(p * 2.0);
+        vec3 frostPoint = (frostCell + 0.3 + 0.4 * vec3(hash31(frostCell + 3.7), hash31(frostCell + 8.1),
+            hash31(frostCell + 12.9))) * 0.5;
+        float lit = step(0.72 - 0.12 * uFrost, hash31(frostCell + uGlintTick));
+        float sparkleRadius = clamp(0.03 + 0.008 * t, 0.04, 0.14);
         float sparkle = clamp(1.0 - length(p - frostPoint) / sparkleRadius, 0.0, 1.0);
-        col += vec3(0.5, 1.0, 1.0) * sparkle * sparkle * lit * mix(0.25, 1.0, ribAmt) * uFrost * 3.0 * diff;
+        float sparkleLight = sparkle * sparkle * sparkle * 4.0 + sparkle * 0.5;
+        col += vec3(0.55, 0.95, 1.0) * sparkleLight * lit * mix(0.25, 1.0, ribAmt) * uFrost * 1.5 * max(diff, 0.3);
 
         float fog = 1.0 - exp(-t * 0.035);
         col = mix(col, fogColor, fog);
     }
+
+    // The light at the end of the nave (contract C6): a steady source on the axis far ahead, which the camera always
+    // travels toward. Its core shows only where the ray runs out into the distance, and its halo is light the haze
+    // scatters along the ray, so near stone hides it and the far ribs stand in silhouette against it. Faint rays fan out
+    // from it and turn slowly (whole-number multiples of the wrapped phase, so they never jump). The slow intensity
+    // brightens it; nothing fast drives it, so it never flashes.
+    float farness = hit > 0.5 ? smoothstep(20.0, MAX_DIST, t) : 1.0;
+    float haze = 1.0 - exp(-min(t, MAX_DIST) * 0.035);
+    float rayAngle = atan(axisUv.y, dot(axisUv, axisUv) > 1e-12 ? axisUv.x : 1e-6);
+    float shafts = 0.65 + 0.35 * sin(rayAngle * 7.0 + uTimePhase) * sin(rayAngle * 4.0 - uTimePhase + 1.3);
+    vec3 endLight = vec3(1.0, 0.9, 0.75) * (1.0 + 0.5 * uIntensity);
+    float endCore = exp(-axisOff * axisOff * 60.0) * 2.5 * farness;
+    float endHalo = exp(-axisOff * 3.0) * 0.45 * haze * shafts;
+    col += endLight * (endCore + endHalo);
 
     // Stained-glass light shafts in the haze: angular beams tinted by the lead's hue.
     float depth = hit > 0.5 ? clamp(t / 40.0, 0.0, 1.0) : 1.0;

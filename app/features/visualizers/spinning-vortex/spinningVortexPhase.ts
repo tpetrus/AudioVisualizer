@@ -41,19 +41,20 @@ function wrap(x: number, period: number): number {
 }
 
 // Adds one frame to the phases and writes the wrapped values to `out`. Speed scales the increments and never the
-// totals, so changing it mid-run does not move the picture. The first call only takes the beat position as its
-// baseline, and the beat position never counts backwards.
+// totals, so changing it mid-run does not move the picture. The position is the distance travelled in ribs (the view
+// accumulates it at the aurora drift's pace). The first call only takes it as its baseline, and it never counts
+// backwards.
 export function advancePhases(
     state: PhaseState,
     dtSeconds: number,
-    beatPosition: number,
+    position: number,
     speed: number,
     out: PhaseUniforms,
 ): void {
-    const previous = state.previousBeatPosition ?? beatPosition;
-    const travel = Math.max(0, beatPosition - previous) * RIB_SPACING * speed;
+    const previous = state.previousBeatPosition ?? position;
+    const travel = Math.max(0, position - previous) * RIB_SPACING * speed;
     const seconds = dtSeconds * speed;
-    state.previousBeatPosition = beatPosition;
+    state.previousBeatPosition = position;
 
     state.ribTravel = wrap(state.ribTravel + travel, RIB_SPACING);
     state.beamPhase = wrap(state.beamPhase + travel * BEAM_PHASE_PER_TRAVEL, TWO_PI);

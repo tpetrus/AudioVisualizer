@@ -10,7 +10,7 @@ vi.mock('three', async (importOriginal) => {
     return trackedThree(await importOriginal<typeof import('three')>());
 });
 
-const LAB: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1, intensity: 0 };
+const LAB: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1, intensity: 0, travelRate: 0 };
 
 // The view's private parts a spec has to look at.
 interface Inside {
@@ -50,13 +50,15 @@ describe('SpinningVortexView', () => {
         expect(inside.marchMaterial.defines.STEPS).toBe(96);
     });
 
-    it('moves travel one rib spacing per beat and time one second per second at speed 1', () => {
+    it('moves travel at the travel rate in ribs per second and time one second per second at speed 1', () => {
         const { view, inside } = create();
-        view.update(labTestSignals({ beatPosition: 2, time: 5 }), 1 / 60, LAB);
-        view.update(labTestSignals({ beatPosition: 3.5, time: 5 }), 1 / 60, LAB);
-        view.update(labTestSignals({ beatPosition: 3.5 }), 1 / 60, LAB);
+        const rate = { ...LAB, travelRate: 90 };
+        view.update(labTestSignals({ beatPosition: 2, time: 5 }), 1 / 60, rate);
+        view.update(labTestSignals({ beatPosition: 9, time: 5 }), 1 / 60, rate);
+        view.update(labTestSignals({ beatPosition: 30 }), 1 / 60, LAB);
 
-        // The first call is the baseline, so only the 1.5 beats of the second call count.
+        // The first call is the baseline, so only the 1.5 ribs of the second call count; the beat position moves
+        // nothing (the pace is the aurora drift's, not a rib per beat).
         expect(inside.uniforms.uRibTravel.value).toBeCloseTo((1.5 * RIB_SPACING) % RIB_SPACING, 12);
         expect(inside.uniforms.uBeamPhase.value).toBeCloseTo(1.5 * RIB_SPACING * 0.05, 12);
         expect(inside.uniforms.uTimePhase.value).toBeCloseTo((3 / 60) * 0.3, 12);
@@ -65,33 +67,36 @@ describe('SpinningVortexView', () => {
 
     it('scales the increments by speed and never the total, so a mid-run change does not jump', () => {
         const { view, inside } = create();
-        view.update(labTestSignals({ beatPosition: 0 }), 0, LAB);
-        view.update(labTestSignals({ beatPosition: 1 }), 0.1, LAB);
+        const rate = { ...LAB, travelRate: 10 };
+        view.update(labTestSignals(), 0, rate);
+        view.update(labTestSignals(), 0.1, rate);
         const travelBefore = inside.uniforms.uBeamPhase.value as number;
         const timeBefore = inside.uniforms.uTimePhase.value as number;
 
-        // Speed changes with no beat or time passing: nothing moves.
-        view.update(labTestSignals({ beatPosition: 1 }), 0, { ...LAB, speed: 2 });
+        // Speed changes with no time passing: nothing moves.
+        view.update(labTestSignals(), 0, { ...rate, speed: 2 });
         expect(inside.uniforms.uBeamPhase.value).toBe(travelBefore);
         expect(inside.uniforms.uTimePhase.value).toBe(timeBefore);
 
-        view.update(labTestSignals({ beatPosition: 2 }), 0.1, { ...LAB, speed: 2 });
+        view.update(labTestSignals(), 0.1, { ...rate, speed: 2 });
         expect(inside.uniforms.uBeamPhase.value).toBeCloseTo(travelBefore + 2 * RIB_SPACING * 0.05, 12);
         expect(inside.uniforms.uTimePhase.value).toBeCloseTo(timeBefore + 0.2 * 0.3, 12);
 
-        view.update(labTestSignals({ beatPosition: 3 }), 0.1, { ...LAB, speed: 0.25 });
+        view.update(labTestSignals(), 0.1, { ...rate, speed: 0.25 });
         expect(inside.uniforms.uBeamPhase.value).toBeCloseTo(
             travelBefore + (2 * RIB_SPACING + 0.25 * RIB_SPACING) * 0.05,
             12,
         );
     });
 
-    it('never travels backwards when the beat position does', () => {
+    it('never travels backwards on a negative or non-finite rate or time step', () => {
         const { view, inside } = create();
-        view.update(labTestSignals({ beatPosition: 5 }), 0, LAB);
-        view.update(labTestSignals({ beatPosition: 4 }), 0, LAB);
+        view.update(labTestSignals(), 0, { ...LAB, travelRate: 5 });
+        view.update(labTestSignals(), 1, { ...LAB, travelRate: -5 });
+        view.update(labTestSignals(), 1, { ...LAB, travelRate: Number.NaN });
+        view.update(labTestSignals(), -1, { ...LAB, travelRate: 5 });
         expect(inside.uniforms.uBeamPhase.value).toBe(0);
-        view.update(labTestSignals({ beatPosition: 5 }), 0, LAB);
+        view.update(labTestSignals(), 0.1, { ...LAB, travelRate: 10 });
         expect(inside.uniforms.uBeamPhase.value).toBeCloseTo(RIB_SPACING * 0.05, 12);
         expect(inside.uniforms.uRibTravel.value).toBe(0);
     });
@@ -100,6 +105,7 @@ describe('SpinningVortexView', () => {
         const { view, inside } = create();
         view.camera.aspect = 2;
         view.update(labTestSignals({ kickStrength: 1, flash: 1 }), 1 / 60, {
+            travelRate: 0,
             speed: 1,
             brightness: 0.4,
             glow: 0.25,

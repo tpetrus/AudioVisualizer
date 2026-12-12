@@ -37,6 +37,8 @@ export interface SpinningVortexSettings {
     glow: number;
     // 0..1, the music's slew-limited intensity (spinningVortexIntensity.ts); the shader lifts its glow with it.
     intensity: number;
+    // Ribs per second down the nave (spinningVortexTravel.ts, bass ink's aurora drift); the speed control scales it.
+    travelRate: number;
 }
 
 export interface SpinningVortexViewOptions {
@@ -76,6 +78,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     private canvasHeight: number;
     private pixelRatio: number;
     // Float64 accumulators, each wrapped to its own period, so a session of hours never reaches float32 as a big number.
+    private travelPosition = 0;
     private readonly phaseState = createPhaseState();
     private readonly phases: PhaseUniforms = { ribTravel: 0, beamPhase: 0, timePhase: 0, glintTick: 0 };
 
@@ -151,7 +154,11 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         mapSpinningVortexSignals(signals, values);
 
         // Speed scales the increments and not the totals, so changing it mid-run never moves the picture.
-        advancePhases(this.phaseState, dtSeconds, signals.beatPosition, settings.speed, this.phases);
+        // The distance down the nave in ribs, at the aurora drift's pace. Only its increments are used, and a float64
+        // keeps them exact for far longer than any session, so it is never wrapped.
+        const rate = Number.isFinite(settings.travelRate) ? Math.max(0, settings.travelRate) : 0;
+        this.travelPosition += rate * Math.max(0, dtSeconds);
+        advancePhases(this.phaseState, dtSeconds, this.travelPosition, settings.speed, this.phases);
         uniforms.uRibTravel.value = this.phases.ribTravel;
         uniforms.uBeamPhase.value = this.phases.beamPhase;
         uniforms.uTimePhase.value = this.phases.timePhase;

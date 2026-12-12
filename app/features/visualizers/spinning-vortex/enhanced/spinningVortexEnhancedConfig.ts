@@ -57,7 +57,9 @@ export const spinningVortexEnhancedConfig = {
     // The ribs' subsurface glow at full intensity (linear, the C5 bound).
     ribGlow: 0.2,
     // The crystal's brightness as a multiple of the variant tint, and how far the ice detail's fractures move it.
-    crystalBrighten: 0.3,
+    crystalBrighten: 0.5,
+    // Edge light of the frosted-glass ribs (contract C6): brighter at grazing angles, so they read as translucent.
+    translucency: 0.3,
     fractureGain: 0.16,
     // How much the ice frost mask turns the crystal toward white.
     frostWhiten: 0.08,

@@ -78,7 +78,7 @@ describe('injectEnhancedSurface', () => {
         expect(ENHANCED_SHADING).toMatch(/mix\(slate, crystal, albedoMix\)/);
     });
 
-    it('keeps the wall lines free of tint and tintShift, and gives the crystal the variant hue', () => {
+    it('keeps the wall lines free of tint and tintShift, and gives the crystal the frosted glass color', () => {
         expect(ENHANCED_SHADING).not.toContain('tintShift');
         const lines = ENHANCED_SHADING.split('\n');
         const wall = lines.filter((line) => /\b(slate|nStone|wallRough|luma)\b/.test(line) && !/crystal/.test(line));
@@ -86,7 +86,7 @@ describe('injectEnhancedSurface', () => {
         for (const line of wall) expect(line).not.toMatch(/\btint\b/);
         const crystalLines = lines.filter((line) => /^\s*vec3 crystal = /.test(line));
         expect(crystalLines).toHaveLength(1);
-        expect(crystalLines[0]).toMatch(/\btint\b/);
+        expect(crystalLines[0]).toMatch(/\bribColor\b/);
     });
 
     it('uses the basic shader crack mask instead of the block joints', () => {
@@ -107,7 +107,7 @@ describe('injectEnhancedSurface', () => {
     it('adds the ribs subsurface glow once, inside the 0.2 bound of contract C5', () => {
         expect(config.ribGlow).toBeLessThanOrEqual(0.2);
         expect(ENHANCED_SHADING).toContain(
-            'tint * (0.25 + 0.75 * fresnelish) * ENH_RIB_GLOW * uIntensity * uGlow * ribAmt',
+            'ribColor * (0.25 + 0.75 * fresnelish) * ENH_RIB_GLOW * uIntensity * uGlow * ribAmt',
         );
     });
 

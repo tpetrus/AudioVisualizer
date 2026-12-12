@@ -1,6 +1,6 @@
 import type { AnalyserSettings } from '~/features/audio/types';
 import { createOnsetRate, createSectionEnergyTracker, SECTION_PHASE } from '~/features/rhythm/sectionEnergy';
-import type { SectionEnergyInput } from '~/features/rhythm/sectionEnergy';
+import type { SectionEnergyInput, SectionPhase } from '~/features/rhythm/sectionEnergy';
 import { SIGNAL_MAX_DT } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { INTENSITY_FALL_SECONDS, INTENSITY_RISE_SECONDS } from './spinningVortexConfig';
 
@@ -71,6 +71,8 @@ function clamp01(value: number): number {
 export interface SpinningVortexIntensity {
     // 0..1, slew-limited: it moves at most dt / INTENSITY_RISE_SECONDS up and dt / INTENSITY_FALL_SECONDS down per step.
     readonly value: number;
+    // The section energy tracker's phase while the analyser feeds it, undefined otherwise (the aurora drift's input).
+    readonly phase: SectionPhase | undefined;
     step(input: Readonly<SpinningVortexIntensityInput>, dtSeconds: number): number;
     // Back to 0 with a cold tracker (source loss, or on demand).
     reset(): void;
@@ -98,6 +100,9 @@ export function createSpinningVortexIntensity(): SpinningVortexIntensity {
     return {
         get value() {
             return value;
+        },
+        get phase() {
+            return hadSource ? tracker.state.phase : undefined;
         },
         step(input, dtSeconds) {
             const dt = Math.min(SIGNAL_MAX_DT, Math.max(0, finite(dtSeconds)));

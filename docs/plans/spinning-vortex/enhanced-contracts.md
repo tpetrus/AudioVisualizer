@@ -146,3 +146,30 @@ rises with the music's intensity, the way bass-ink's does.
   WebP quality 85 or more.
 - **Unchanged:** the geometry (octagon, ribs, windows, clearance), the wall/rib split, the fade, `VARIANT_COUNT`,
   the markers and the strobe gain.
+
+## C6: translucent white ribs and larger sparkles (review round 3)
+
+The user asked for "more of a translucent white instead of teal/blue" ribs, and for the round sparkles to be "larger so
+they're more obvious". This amends the rib hue in C4 and C5 and the sparkle size in C5's Frost bullet.
+
+- **Rib color.** A new `ribColor`, declared next to `tint` and in scope at the shading marker, is a cool near-white
+  with only a faint trace of the variant hue (`mix(vec3(0.86, 0.89, 0.93), tint, 0.12)`). Every rib term that used
+  `tint` (albedo, glow, kick glow on the ribs, intensity glow, and in the enhanced look the crystal, specular, rim and
+  glow) uses `ribColor` instead. The walls' kick glow and the beams keep their hue.
+- **Translucency.** The ribs read as frosted glass: wrapped (softer) diffuse light, and a transmission term that
+  brightens their thin grazing edges more than their faces. The rib albedo stays at about the old crystal's luminance,
+  so a white rib cannot whiten the frame, and the strobe and C5 intensity bounds are unchanged.
+- **Sparkles.** Cells are 0.5 (instead of 0.2), the point is jittered within 0.3..0.7 of the cell (a 0.15 margin), and
+  the radius is `clamp(0.03 + 0.008 * t, 0.04, 0.14)`, always below the margin, so no sparkle meets a cell edge. A bright
+  core plus a soft halo makes them read and bloom; more cells are lit. They stay round and unlatticed.
+- **End light.** A steady warm light (`vec3(1.0, 0.9, 0.75)`) on the nave's axis far ahead: a core that shows only
+  where the ray runs into the distance (`smoothstep(20, MAX_DIST, t)`), a halo scattered by the haze along the ray,
+  and faint rays that turn with whole-number multiples of the wrapped time phase. Only `uIntensity` (slow) brightens it,
+  by up to 1.5 times; no fast term drives it. The ribs carry it through as `ribBacklight` (in scope at the marker).
+- **Strobe.** White glass is about twice the old crystal's brightness, so the rib strobe drops from 0.45 to 0.2 and its
+  scene multiplier from 0.15 to 0.08 (at 0.45 a GPU flash whited out the frame through the bloom).
+- **Travel speed.** The pace down the nave is bass ink's aurora drift (user request: "match the speed of the auroras on
+  bass-ink, use the same data"): `stepAuroraDrive` on the analyser's absolute mid and high band levels (bass ink's band
+  edges and column count), the tracker's BPM and confidence, and the section energy tracker's phase, then
+  `auroraDriftRate` (extracted from `mapAurora`, same math), times `TUNNEL_RIBS_PER_AURORA_CYCLE = 8` ribs per cycle.
+  It no longer steps one rib per beat. The speed control still scales it.

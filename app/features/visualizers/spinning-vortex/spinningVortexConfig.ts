@@ -83,3 +83,8 @@ export const WINDOW_ARC_OFFSET = WINDOW_ARC_RADIUS - WINDOW_HALF_WIDTH;
 // it can never become a flash, which stays the capped hub flash's job alone.
 export const INTENSITY_RISE_SECONDS = 1.5;
 export const INTENSITY_FALL_SECONDS = 3;
+
+// Ribs passed per cycle of bass ink's aurora drift, which sets the pace down the nave. The drift runs from about 0.005
+// cycles per second (a quiet, off-peak passage) to about 0.3 (a loud, fast peak), so the nave crawls at under a rib a
+// second when the music is calm and passes over two a second at a drop.
+export const TUNNEL_RIBS_PER_AURORA_CYCLE = 8;
