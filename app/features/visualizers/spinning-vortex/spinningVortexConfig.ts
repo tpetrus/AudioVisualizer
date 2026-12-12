@@ -58,7 +58,7 @@ export const HELIX_SCALE = 0.6;
 
 // The enhanced look's triplanar texture period along the nave, in world units (contract C3). It divides RIB_SPACING,
 // so the textures land on the same texel when ribTravel wraps and never swim or pop on the beat.
-export const TEXTURE_PERIOD = 2;
+export const TEXTURE_PERIOD = 1;
 
 // The architecture pass (contract C4 in docs/plans/spinning-vortex/enhanced-contracts.md). Every variant's ring ribs are
 // hard-edged stone beams with a square profile: this is half their width along z (the depth is 0.55 plus the rib push).
@@ -88,3 +88,10 @@ export const BLOCK_HEIGHT = (TWO_PI * BLOCK_RADIUS) / BLOCK_ROWS;
 export const BLOCK_LENGTH = 1;
 // Width of the joint's soft edge in world units.
 export const JOINT_WIDTH = 0.04;
+
+// The music intensity (contract C5): a slow 0..1 level from the shared section energy tracker that makes the cracks
+// burn, the ribs glow from within and the bloom rise as the music builds. It is slew-limited on the CPU, so however
+// the music jumps it takes at least INTENSITY_RISE_SECONDS to go from 0 to 1 and INTENSITY_FALL_SECONDS to come back:
+// it can never become a flash, which stays the capped hub flash's job alone.
+export const INTENSITY_RISE_SECONDS = 1.5;
+export const INTENSITY_FALL_SECONDS = 3;

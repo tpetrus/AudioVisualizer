@@ -24,6 +24,7 @@ uniform float uTo;
 uniform float uMix;
 uniform float uBrightness;  // multiplies the final linear color, 0..1
 uniform float uGlow;        // multiplies the kick glow, the rib crystal glow and the rib strobe, 0..1
+uniform float uIntensity;   // 0..1 slow, slew-limited music intensity (contract C5); never a flash
 varying vec2 vUv;
 
 const float MAX_DIST = 60.0;

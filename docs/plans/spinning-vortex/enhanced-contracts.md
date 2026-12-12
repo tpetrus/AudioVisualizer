@@ -103,3 +103,42 @@ supersede the matching parts of C1 and C3.
   environment reflection. The stone-to-ice blend uses `ribAmt`, not the frost mask.
 - **Unchanged:** uniforms, the audio mapping (heave, twist, sway, rib push), `CLEARANCE_*`, `VARIANT_COUNT`, the
   markers, the fade and the bloom rules. New constants go in `spinningVortexConfig.ts`.
+
+## C5 Modern look and music intensity (second user review on PR #238)
+
+The user liked the architecture pass and asked for three things: finer, more modern textures in place of the "early
+2000s" ones; something more organic and less geometric than the glowing block grid and its orange joints; and glow that
+rises with the music's intensity, the way bass-ink's does.
+
+- **`uIntensity`** (declared in `MARCH_FRAGMENT`, 0..1). The CPU computes it in
+  `spinningVortexIntensity.ts`, from the shared `createSectionEnergyTracker`/`createOnsetRate`
+  (`app/features/rhythm/sectionEnergy.ts`). It is fed the way bass-ink feeds it: the page's analyser byte spectrum
+  through `bassLevel` and `readBandLevels`, plus `rhythm.state.bandOnsets` and `songChangeCount`. The result is
+  slew-limited: per frame it changes by at most `dt / INTENSITY_RISE_SECONDS` upward and `dt / INTENSITY_FALL_SECONDS`
+  downward. With no analyser it falls back to the hub's `sub` and `bass`, under the same slew. It is the only new
+  driver of brightness.
+- **Amended flash rule.** The old rule said bloom and global brightness may be driven only by the capped `flash`.
+  Now the slew-limited `uIntensity` may raise these, within bounds:
+  - crack emissive: up to 2.5 times its snare-only level;
+  - the ribs' inner glow: at most +0.2 linear on the rib color;
+  - the beams: up to 1.6 times;
+  - the enhanced bloom strength: by a factor of `0.7 + 0.6 * intensity`, times the fade.
+
+  Anything fast stays on `flash` alone.
+- **Walls: fracture network instead of the grid.** The masonry block grid and its joint glow and darkening are
+  removed. The walls get a natural fracture network: domain-warped Voronoi or worley cell edges in the twisted frame
+  (`z + uRibTravel`), with a z period that divides `RIB_SPACING` so it wraps exactly. Crack width varies along each
+  crack, and the cracks read as cracked basalt or obsidian: mineral, never veins or cells of tissue.
+  `float crackEdge(vec3 tp, out float width)` returns the distance to the nearest crack. At the shading marker,
+  `float crackMask` (0..1, 1 inside a crack) and `vec3 tp` (the twisted texture-space point) are in scope.
+- **Ember glow.** The cracks glow as molten ember, a heat gradient from deep red through orange to a yellow core,
+  with a slow flow of noise along them. The strength is `uFissure` (the snare) boosted by `uIntensity` as above. At
+  rest the cracks are dark, so nothing glows on a quiet passage.
+- **Ribs.** They keep their crystal hue, and with `uIntensity` they gain an inner glow, for example a fresnel-weighted
+  core light, inside the bound above.
+- **Frost.** Small sharp point sparkles, a few pixels across with a falloff, replace the cube-cell glints.
+- **Textures.** `TEXTURE_PERIOD` is now 1 (it was 2). The enhanced look adds a second detail octave at
+  `TEXTURE_PERIOD / 4`. Both divide `RIB_SPACING`. The images are re-encoded at higher quality, with the albedo at
+  WebP quality 85 or more.
+- **Unchanged:** the geometry (octagon, ribs, windows, clearance), the wall/rib split, the fade, `VARIANT_COUNT`,
+  the markers and the strobe gain.
