@@ -14,4 +14,10 @@ export const VISUALIZATIONS: readonly Visualization[] = [
     { to: '/trio-color-wave', title: 'Trio color wave', image: '/visualization-images/trio-color-wave.png' },
     { to: '/dancing-character', title: 'Dancing character', image: '/visualization-images/dancing-character.png' },
     { to: '/bass-ink', title: 'Bass ink', image: '/visualization-images/bass-ink.png' },
+    {
+        to: '/spinning-vortex',
+        title: 'Spinning Vortex',
+        image: '/visualization-images/spinning-vortex.png',
+        cameraControls: false,
+    },
 ];

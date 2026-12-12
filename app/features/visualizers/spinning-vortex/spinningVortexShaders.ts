@@ -39,6 +39,8 @@ uniform float uTime;
 uniform float uFrom;
 uniform float uTo;
 uniform float uMix;
+uniform float uBrightness;  // multiplies the final linear color, 0..1
+uniform float uGlow;        // multiplies the kick glow, the rib crystal glow and the rib strobe, 0..1
 varying vec2 vUv;
 
 const float MAX_DIST = 60.0;
@@ -146,11 +148,11 @@ void main() {
         float lamp = 1.0 / (1.0 + 0.05 * dist * dist);
         float diff = max(dot(n, -rd), 0.0);
         col = tint * (0.12 + 1.1 * diff * lamp);
-        col += tint * uKickGlow * 1.2 * exp(-dist * 0.35) * diff;
+        col += tint * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
 
         // Rib crystal glows faintly; the scene-wide strobe is driven by flash only.
-        col += tint * 0.6 * ribMask * 0.4;
-        col += vec3(0.7, 0.85, 1.0) * ribMask * uStrobe * 1.4;
+        col += tint * 0.6 * ribMask * 0.4 * uGlow;
+        col += vec3(0.7, 0.85, 1.0) * ribMask * uStrobe * uGlow * 1.4;
         col *= 1.0 + 0.35 * uStrobe;
 
         // Orange fissures: thin bright cracks, strength from the snare.
@@ -173,6 +175,13 @@ void main() {
     beams *= smoothstep(-0.6, 0.8, uv.y);
     col += hue(uLeadHue) * beams * uLead * 0.5 * depth;
 
+    col *= uBrightness;
+
+#ifdef HDR_OUTPUT
+    // The enhanced look: linear and unclamped, so the bloom pass can see how far above white a flash goes.
+    gl_FragColor = vec4(col, 1.0);
+#else
     gl_FragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(0.4545)), 1.0);
+#endif
 }
 `;

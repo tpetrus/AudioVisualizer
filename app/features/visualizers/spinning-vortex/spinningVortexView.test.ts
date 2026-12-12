@@ -1,0 +1,227 @@
+import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import { createLabTestRenderer, createdGpuObjectCount, labTestSignals, undisposedGpuObjects } from '~/test/labThree';
+import { RIB_SPACING } from './spinningVortexConfig';
+import { MARCH_FRAGMENT } from './spinningVortexShaders';
+import { SpinningVortexView, type SpinningVortexSettings } from './spinningVortexView';
+
+vi.mock('three', async (importOriginal) => {
+    const { trackedThree } = await import('~/test/labThree');
+    return trackedThree(await importOriginal<typeof import('three')>());
+});
+
+const LAB: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1 };
+
+// The view's private parts a spec has to look at.
+interface Inside {
+    uniforms: Record<string, { value: number | THREE.Vector2 }>;
+    marchMaterial: THREE.ShaderMaterial;
+    hdrMaterial: THREE.ShaderMaterial | undefined;
+}
+
+function create(tier: 'full' | 'low' = 'full', width = 800, height = 600, pixelRatio = 1) {
+    const renderer = createLabTestRenderer();
+    const view = new SpinningVortexView(renderer as unknown as THREE.WebGLRenderer, {
+        width,
+        height,
+        pixelRatio,
+        tier,
+    });
+    return { renderer, view, inside: view as unknown as Inside };
+}
+
+describe('SpinningVortexView', () => {
+    it('starts with the uniform values the lab used', () => {
+        const { view, inside } = create();
+        view.update(labTestSignals({ beatPosition: 0 }), 0, LAB);
+
+        const { uniforms } = inside;
+        expect(uniforms.uBrightness.value).toBe(1);
+        expect(uniforms.uGlow.value).toBe(1);
+        expect(uniforms.uTravel.value).toBe(0);
+        expect(uniforms.uTime.value).toBe(0);
+        expect(uniforms.uSpacing.value).toBe(RIB_SPACING);
+        expect(view.camera.fov).toBe(70);
+        expect(inside.marchMaterial.defines.STEPS).toBe(96);
+    });
+
+    it('moves travel one rib spacing per beat and time one second per second at speed 1', () => {
+        const { view, inside } = create();
+        view.update(labTestSignals({ beatPosition: 2, time: 5 }), 1 / 60, LAB);
+        view.update(labTestSignals({ beatPosition: 3.5, time: 5 }), 1 / 60, LAB);
+        view.update(labTestSignals({ beatPosition: 3.5 }), 1 / 60, LAB);
+
+        // The first call is the baseline, so only the 1.5 beats of the second call count.
+        expect(inside.uniforms.uTravel.value).toBeCloseTo(1.5 * RIB_SPACING, 12);
+        expect(inside.uniforms.uTime.value).toBeCloseTo(3 / 60, 12);
+    });
+
+    it('scales the increments by speed and never the total, so a mid-run change does not jump', () => {
+        const { view, inside } = create();
+        view.update(labTestSignals({ beatPosition: 0 }), 0, LAB);
+        view.update(labTestSignals({ beatPosition: 1 }), 0.1, LAB);
+        const travelBefore = inside.uniforms.uTravel.value as number;
+        const timeBefore = inside.uniforms.uTime.value as number;
+
+        // Speed changes with no beat or time passing: nothing moves.
+        view.update(labTestSignals({ beatPosition: 1 }), 0, { ...LAB, speed: 2 });
+        expect(inside.uniforms.uTravel.value).toBe(travelBefore);
+        expect(inside.uniforms.uTime.value).toBe(timeBefore);
+
+        view.update(labTestSignals({ beatPosition: 2 }), 0.1, { ...LAB, speed: 2 });
+        expect(inside.uniforms.uTravel.value).toBeCloseTo(travelBefore + 2 * RIB_SPACING, 12);
+        expect(inside.uniforms.uTime.value).toBeCloseTo(timeBefore + 0.2, 12);
+
+        view.update(labTestSignals({ beatPosition: 3 }), 0.1, { ...LAB, speed: 0.25 });
+        expect(inside.uniforms.uTravel.value).toBeCloseTo(travelBefore + 2 * RIB_SPACING + 0.25 * RIB_SPACING, 12);
+    });
+
+    it('never travels backwards when the beat position does', () => {
+        const { view, inside } = create();
+        view.update(labTestSignals({ beatPosition: 5 }), 0, LAB);
+        view.update(labTestSignals({ beatPosition: 4 }), 0, LAB);
+        expect(inside.uniforms.uTravel.value).toBe(0);
+        view.update(labTestSignals({ beatPosition: 5 }), 0, LAB);
+        expect(inside.uniforms.uTravel.value).toBe(RIB_SPACING);
+    });
+
+    it('hands brightness and glow to the shader and keeps the camera aspect in the view frustum', () => {
+        const { view, inside } = create();
+        view.camera.aspect = 2;
+        view.update(labTestSignals({ kickStrength: 1, flash: 1 }), 1 / 60, { speed: 1, brightness: 0.4, glow: 0.25 });
+
+        expect(inside.uniforms.uBrightness.value).toBe(0.4);
+        expect(inside.uniforms.uGlow.value).toBe(0.25);
+        const tan = inside.uniforms.uTan.value as THREE.Vector2;
+        expect(tan.x).toBeCloseTo(tan.y * 2, 12);
+    });
+
+    it('applies glow to the kick glow, the rib crystal glow and the rib strobe in the shader', () => {
+        expect(MARCH_FRAGMENT).toContain('uKickGlow * uGlow');
+        expect(MARCH_FRAGMENT).toContain('0.4 * uGlow');
+        expect(MARCH_FRAGMENT).toContain('uStrobe * uGlow');
+        expect(MARCH_FRAGMENT).toContain('col *= uBrightness;');
+    });
+
+    it('maps the signals into the reaction uniforms', () => {
+        const { view, inside } = create();
+        view.update(
+            labTestSignals({ sub: 1, kickStrength: 1, snareStrength: 0.5, sectionCount: 1, sectionAge: 0.2 }),
+            1 / 60,
+            LAB,
+        );
+        expect(inside.uniforms.uWallHeave.value).toBeGreaterThan(0);
+        expect(inside.uniforms.uKickGlow.value).toBeGreaterThan(0);
+        expect(inside.uniforms.uFissure.value).toBe(0.5);
+        expect(inside.uniforms.uMix.value).toBeGreaterThan(0);
+    });
+
+    describe('render', () => {
+        it('marches into its target, then blits to the target that was bound before', () => {
+            const { renderer, view } = create();
+            const before = { before: true };
+            renderer.setRenderTarget(before);
+            renderer.setRenderTarget.mockClear();
+
+            view.render();
+
+            expect(renderer.render).toHaveBeenCalledTimes(2);
+            expect(renderer.setRenderTarget).toHaveBeenCalledTimes(2);
+            expect(renderer.setRenderTarget.mock.calls[0][0]).toBeInstanceOf(THREE.WebGLRenderTarget);
+            expect(renderer.setRenderTarget.mock.calls[1][0]).toBe(before);
+        });
+    });
+
+    describe('renderHdr', () => {
+        it('marches into the given target with HDR_OUTPUT defined, restores the binding and makes no blit', () => {
+            const { renderer, view, inside } = create();
+            const hdrTarget = new THREE.WebGLRenderTarget(4, 4);
+            expect(inside.hdrMaterial).toBeUndefined();
+
+            view.renderHdr(hdrTarget);
+
+            expect(renderer.render).toHaveBeenCalledTimes(1);
+            expect(renderer.setRenderTarget.mock.calls[0][0]).toBe(hdrTarget);
+            expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(null);
+            expect(inside.hdrMaterial?.defines).toMatchObject({ HDR_OUTPUT: 1, STEPS: 96 });
+            expect(inside.hdrMaterial?.uniforms).toBe(inside.uniforms);
+            expect(MARCH_FRAGMENT).toContain('#ifdef HDR_OUTPUT');
+            hdrTarget.dispose();
+        });
+
+        it('creates the HDR material once, and dispose frees it with everything else', () => {
+            const { view, inside } = create();
+            const hdrTarget = new THREE.WebGLRenderTarget(4, 4);
+            view.renderHdr(hdrTarget);
+            const created = createdGpuObjectCount();
+            const material = inside.hdrMaterial;
+
+            view.renderHdr(hdrTarget);
+            expect(createdGpuObjectCount()).toBe(created);
+            expect(inside.hdrMaterial).toBe(material);
+
+            view.dispose();
+            hdrTarget.dispose();
+            expect(undisposedGpuObjects()).toEqual([]);
+        });
+    });
+
+    describe('setTier', () => {
+        it('changes the march steps and the target size and recompiles the material', () => {
+            const { view, inside } = create('full', 800, 600, 2);
+            expect(view.targetSize).toEqual({ width: 800, height: 600 });
+            const version = inside.marchMaterial.version;
+
+            view.setTier('low');
+
+            expect(inside.marchMaterial.defines.STEPS).toBe(40);
+            expect(inside.marchMaterial.version).toBeGreaterThan(version);
+            expect(view.targetSize).toEqual({ width: Math.floor(1600 * 0.33), height: Math.floor(1200 * 0.33) });
+        });
+
+        it('also updates the HDR material once it exists', () => {
+            const { view, inside } = create();
+            const hdrTarget = new THREE.WebGLRenderTarget(4, 4);
+            view.renderHdr(hdrTarget);
+            const version = inside.hdrMaterial!.version;
+
+            view.setTier('low');
+
+            expect(inside.hdrMaterial?.defines.STEPS).toBe(40);
+            expect(inside.hdrMaterial!.version).toBeGreaterThan(version);
+            hdrTarget.dispose();
+        });
+
+        it('is a no-op when the tier is unchanged', () => {
+            const { view, inside } = create('low');
+            const version = inside.marchMaterial.version;
+            const size = { ...view.targetSize };
+
+            view.setTier('low');
+
+            expect(inside.marchMaterial.version).toBe(version);
+            expect(view.targetSize).toEqual(size);
+        });
+    });
+
+    describe('resize and dispose', () => {
+        it('follows the canvas size and pixel ratio, never below one pixel', () => {
+            const { view } = create();
+            view.resize(1000, 500, 2);
+            expect(view.targetSize).toEqual({ width: 1000, height: 500 });
+            view.resize(0, 0, 1);
+            expect(view.targetSize).toEqual({ width: 1, height: 1 });
+        });
+
+        it.each(['full', 'low'] as const)('frees everything it created on the %s tier', (tier) => {
+            const { view } = create(tier);
+            view.update(labTestSignals({ beatPosition: 1 }), 1 / 60, LAB);
+            view.render();
+            expect(createdGpuObjectCount()).toBeGreaterThan(0);
+
+            view.dispose();
+
+            expect(undisposedGpuObjects()).toEqual([]);
+        });
+    });
+});

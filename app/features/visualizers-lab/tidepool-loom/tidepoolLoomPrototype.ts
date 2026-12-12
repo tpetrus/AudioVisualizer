@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { LabContext, LabInstance, LabPrototype, LabSignals } from '~/features/visualizers-lab/core/labTypes';
+import type { LabContext, LabInstance, LabPrototype } from '~/features/visualizers-lab/core/labTypes';
+import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { tidepoolLoomBudget } from './tidepoolLoomBudget';
 import { createTidepoolLoomValues, mapTidepoolLoomSignals } from './tidepoolLoomSignals';
 import { TidepoolLoomSim } from './tidepoolLoomSim';
@@ -28,7 +29,7 @@ export const tidepoolLoomPrototype: LabPrototype = {
 
         return {
             camera,
-            update(signals: Readonly<LabSignals>, dtSeconds: number) {
+            update(signals: Readonly<HubSignals>, dtSeconds: number) {
                 mapTidepoolLoomSignals(signals, dtSeconds, values);
             },
             render() {

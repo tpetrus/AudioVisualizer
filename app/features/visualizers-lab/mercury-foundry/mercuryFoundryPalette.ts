@@ -30,7 +30,7 @@ function wrapIndex(index: number): number {
 }
 
 // Which two palettes are blended and by how much. Each section change moves on to the next palette; sectionAge is
-// LAB_NEVER before the first change, which settles on the current palette with no fade.
+// SIGNAL_NEVER before the first change, which settles on the current palette with no fade.
 export function paletteBlend(sectionCount: number, sectionAge: number, out: PaletteBlend): PaletteBlend {
     out.to = wrapIndex(sectionCount);
     out.from = wrapIndex(sectionCount - 1);

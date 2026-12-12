@@ -1,12 +1,10 @@
-import type { LabSignals } from '../core/labTypes';
-import { createVariantBlend, pickVariants, type CathedralVariantBlend } from './cathedralVariants';
-
-// Distance between two ribs: the camera flies exactly one rib per beat.
-export const RIB_SPACING = 4;
+import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import { KICK_GLOW_MAX, RIB_SPACING } from './spinningVortexConfig';
+import { createVariantBlend, pickVariants, type VariantBlend } from './spinningVortexVariants';
 
 // The values the shader reads, in the concept's own terms.
-export interface CathedralValues {
-    // Forward distance along the nave, beatPosition * RIB_SPACING.
+export interface SpinningVortexValues {
+    // Forward distance along the nave, beatPosition * RIB_SPACING. The view keeps its own, speed-scaled accumulator.
     travel: number;
     // Wall radius and vault height changes from the ungated low end (sub and bass), in world units.
     wallHeave: number;
@@ -26,13 +24,10 @@ export interface CathedralValues {
     lead: number;
     leadHue: number;
     time: number;
-    variant: CathedralVariantBlend;
+    variant: VariantBlend;
 }
 
-// The largest kick glow, see mapCathedralSignals.
-export const KICK_GLOW_MAX = 0.12;
-
-export function createCathedralValues(): CathedralValues {
+export function createSpinningVortexValues(): SpinningVortexValues {
     return {
         travel: 0,
         wallHeave: 0,
@@ -54,7 +49,10 @@ export function createCathedralValues(): CathedralValues {
 
 // Turns one frame's signals into the shader values, in place. Dominant motion (travel, heave, twist) comes from the
 // ungated beat position, sub, bass and bar phase; the gated layers are accents on their own channels.
-export function mapCathedralSignals(signals: Readonly<LabSignals>, out: CathedralValues): CathedralValues {
+export function mapSpinningVortexSignals(
+    signals: Readonly<HubSignals>,
+    out: SpinningVortexValues,
+): SpinningVortexValues {
     out.travel = signals.beatPosition * RIB_SPACING;
     out.wallHeave = 0.9 * signals.sub + 0.5 * signals.bass;
     out.vaultHeave = 0.6 * signals.bass + 0.8 * signals.sub;

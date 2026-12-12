@@ -1,7 +1,8 @@
 import { afterEach, vi } from 'vitest';
 import type { Scene, WebGLRenderer } from 'three';
-import type { LabBudget, LabContext, LabInstance, LabSignals } from '~/features/visualizers-lab/core/labTypes';
-import { createLabSignals } from '~/features/visualizers-lab/core/labSignals';
+import type { LabBudget, LabContext, LabInstance } from '~/features/visualizers-lab/core/labTypes';
+import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import { createHubSignals } from '~/features/visualizers/hub-signals/hubSignals';
 import { FakePmrem } from './fakeThree';
 
 // Test helpers for the visualizer lab's prototypes (docs/plans/visualizer-lab): a dispose ledger, a renderer stand-in
@@ -140,6 +141,6 @@ export function labTestContext(
 }
 
 // Signals at rest with some values set.
-export function labTestSignals(values: Partial<LabSignals> = {}): LabSignals {
-    return Object.assign(createLabSignals(), values);
+export function labTestSignals(values: Partial<HubSignals> = {}): HubSignals {
+    return Object.assign(createHubSignals(), values);
 }

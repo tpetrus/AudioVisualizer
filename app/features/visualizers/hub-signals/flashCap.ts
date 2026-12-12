@@ -1,5 +1,5 @@
-// The lab's photosensitivity rule (AC9), the same one bass-ink's BrightnessGovernor keeps: no more than `maxPerSecond`
-// global flashes in any one-second window, however busy the music is. A copy rather than an import, so the lab does
+// The photosensitivity rule (AC9), the same one bass-ink's BrightnessGovernor keeps: no more than `maxPerSecond`
+// global flashes in any one-second window, however busy the music is. A copy rather than an import, so this folder does
 // not depend on another visualizer's folder.
 export class FlashCap {
     private readonly grants: Float64Array;

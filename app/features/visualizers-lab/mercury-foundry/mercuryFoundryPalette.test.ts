@@ -1,13 +1,13 @@
 import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
-import { LAB_NEVER } from '../core/labTypes';
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { MERCURY_PALETTES, PALETTE_CROSSFADE_SECONDS, PaletteMixer, paletteBlend } from './mercuryFoundryPalette';
 
 const blend = { from: 0, to: 0, mix: 0 };
 
 describe('paletteBlend', () => {
     it('settles on the current palette when no change has happened', () => {
-        expect(paletteBlend(0, LAB_NEVER, blend)).toEqual({ from: MERCURY_PALETTES.length - 1, to: 0, mix: 1 });
+        expect(paletteBlend(0, SIGNAL_NEVER, blend)).toEqual({ from: MERCURY_PALETTES.length - 1, to: 0, mix: 1 });
     });
 
     it('starts a section change on the previous palette', () => {
@@ -35,7 +35,7 @@ describe('PaletteMixer', () => {
         const mixer = new PaletteMixer();
         const background = new Color();
         const chrome = new Color();
-        mixer.mix(1, LAB_NEVER, background, chrome);
+        mixer.mix(1, SIGNAL_NEVER, background, chrome);
         expect(background.getHex()).toBe(MERCURY_PALETTES[1].background);
         expect(chrome.getHex()).toBe(MERCURY_PALETTES[1].chrome);
 

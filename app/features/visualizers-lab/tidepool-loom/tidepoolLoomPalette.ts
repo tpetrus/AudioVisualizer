@@ -1,4 +1,4 @@
-// The section change: the oil-film palette flips and the pool flushes. Both are timed from LabSignals.sectionAge so
+// The section change: the oil-film palette flips and the pool flushes. Both are timed from HubSignals.sectionAge so
 // nothing ever cuts.
 export const PALETTE_CROSSFADE_SECONDS = 1;
 export const FLUSH_SECONDS = 1;
