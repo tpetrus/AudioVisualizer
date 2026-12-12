@@ -34,6 +34,8 @@ function makeInput(patch: Partial<AuroraInput> = {}): AuroraInput {
         percussive: 0,
         energy: 0,
         tempoRate: 0.5,
+        phaseTarget: 0,
+        phaseWeight: 0,
         ...patch,
     };
 }
