@@ -7,10 +7,15 @@ import {
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
     HELIX_SCALE,
+    RIB_SPACING,
     TWO_PI,
 } from './spinningVortexConfig';
 import {
     BLIT_FRAGMENT,
+    CRACK_BIG_ALONG,
+    CRACK_BIG_AROUND,
+    CRACK_FINE_ALONG,
+    CRACK_FINE_AROUND,
     ENHANCED_SHADING_MARKER,
     FULLSCREEN_VERTEX,
     glslFloat,
@@ -44,7 +49,7 @@ describe('MARCH_FRAGMENT smoothstep edges', () => {
 
     it('finds the sites it is meant to check', () => {
         expect(sites.map((s) => s.text)).toEqual(
-            expect.arrayContaining(['smoothstep(-0.03, 0.03,', 'smoothstep(0.0, JOINT_WIDTH,']),
+            expect.arrayContaining(['smoothstep(-0.03, 0.03,', 'smoothstep(0.5, 0.8,']),
         );
         expect(sites.length).toBe((MARCH_FRAGMENT.match(/smoothstep\(/g) ?? []).length);
     });
@@ -126,31 +131,73 @@ describe('MARCH_FRAGMENT architecture (contract C4)', () => {
             'WINDOW_ARC_RADIUS',
             'WINDOW_ARC_OFFSET',
             'WINDOW_SECTOR',
-            'BLOCK_ROWS',
-            'BLOCK_ROW_ANGLE',
-            'BLOCK_HEIGHT',
-            'BLOCK_LENGTH',
-            'BLOCKS_PER_SPACING',
-            'JOINT_WIDTH',
+            'RIB_SPACING',
+            'CRACK_BIG_AROUND',
+            'CRACK_BIG_ALONG',
+            'CRACK_FINE_AROUND',
+            'CRACK_FINE_ALONG',
         ]) {
             expect(MARCH_FRAGMENT).toMatch(new RegExp(`const float ${name} = [\\d.]+;`));
         }
-        expect(MARCH_FRAGMENT).toContain('const float BLOCKS_PER_SPACING = 4.0;');
     });
 
-    it('keeps ribAmt in scope before the shading marker and lists it in the marker comment', () => {
-        const hit = MARCH_FRAGMENT.indexOf('float ribAmt = surfaceRib(p);');
+    it('keeps ribAmt, tp and crackMask in scope before the shading marker and lists them in the marker comment', () => {
         const marker = MARCH_FRAGMENT.indexOf(ENHANCED_SHADING_MARKER);
-        expect(hit).toBeGreaterThan(0);
-        expect(marker).toBeGreaterThan(hit);
+        for (const decl of ['float ribAmt = surfaceRib(p);', 'vec3 tp = twistedFrame(p);', 'float crackMask = ']) {
+            const at = MARCH_FRAGMENT.indexOf(decl);
+            expect(at).toBeGreaterThan(0);
+            expect(marker).toBeGreaterThan(at);
+        }
         expect(MARCH_FRAGMENT.slice(marker)).toContain('col += vec3(0.7, 0.85, 1.0) * ribMask');
     });
+});
 
-    it('draws the joints on the walls only, and the frost mostly on the ribs', () => {
+describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
+    it('has no grid, no joints and no square glint left', () => {
+        expect(MARCH_FRAGMENT).not.toContain('floor(p * 14.0)');
+        expect(MARCH_FRAGMENT).not.toMatch(/BLOCK_|JOINT_|\bjoint\b|mortar/);
+    });
+
+    it('lays the cracks out in the traveling twisted frame with a period that divides the rib spacing', () => {
+        expect(MARCH_FRAGMENT).toContain('float crackEdge(vec3 tp, out float width) {');
+        expect(MARCH_FRAGMENT).toContain('vec3 tp = twistedFrame(p);\n        tp.z += uRibTravel;');
+        expect(MARCH_FRAGMENT).toContain('float crackDist = crackEdge(tp, crackWidth);');
+        expect(MARCH_FRAGMENT).toContain('return vec2(a, mod(tp.z, RIB_SPACING) / RIB_SPACING);');
+        for (const count of [CRACK_BIG_ALONG, CRACK_FINE_ALONG]) {
+            expect(Number.isInteger(count)).toBe(true);
+            expect(RIB_SPACING % (RIB_SPACING / count)).toBe(0);
+        }
+        for (const count of [CRACK_BIG_AROUND, CRACK_FINE_AROUND]) {
+            expect(Number.isInteger(count)).toBe(true);
+        }
+        expect(MARCH_FRAGMENT).toContain(`const float CRACK_BIG_ALONG = ${glslFloat(CRACK_BIG_ALONG)};`);
+        expect(MARCH_FRAGMENT).toContain(`const float CRACK_FINE_AROUND = ${glslFloat(CRACK_FINE_AROUND)};`);
+    });
+
+    it('darkens the walls in the cracks at rest and keeps the cracks off the ribs', () => {
         expect(MARCH_FRAGMENT).toContain('* (1.0 - ribAmt);');
-        expect(MARCH_FRAGMENT).toContain('float fissure = joint * uFissure;');
-        expect(MARCH_FRAGMENT).toContain('col += vec3(1.0, 0.42, 0.08) * fissure * 2.2;');
-        expect(MARCH_FRAGMENT).toContain('glint * mix(0.25, 1.0, ribAmt)');
+        expect(MARCH_FRAGMENT).toContain('vec3 slate = vec3(0.15, 0.16, 0.18) * (1.0 - 0.5 * crackMask);');
+    });
+
+    it('boosts the ember by the intensity within the contract bounds', () => {
+        expect(MARCH_FRAGMENT).toContain('float ember = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;');
+        // 1 + 1.5 is the 2.5 times the snare-only level the contract allows.
+        expect(1 + 1.5).toBeLessThanOrEqual(2.5);
+        expect(MARCH_FRAGMENT).toContain('col += emberRamp(heat) * (0.5 + heat) * ember * crackMask * 2.2;');
+    });
+
+    it('adds the rib inner glow within +0.2 and scales the beams by at most 1.6', () => {
+        expect(MARCH_FRAGMENT).toContain('col += tint * (0.3 + 0.7 * rim) * 0.2 * uIntensity * uGlow * ribMask;');
+        expect(MARCH_FRAGMENT).toContain('* depth * (1.0 + 0.6 * uIntensity);');
+    });
+
+    it('draws round sparkles that stay inside their cell, mostly on the ribs', () => {
+        expect(MARCH_FRAGMENT).toContain('length(p - frostPoint) / sparkleRadius');
+        expect(MARCH_FRAGMENT).toContain('sparkle * sparkle * lit * mix(0.25, 1.0, ribAmt)');
+        expect(MARCH_FRAGMENT).toContain('hash31(frostCell + uGlintTick)');
+        // The point sits in [0.25, 0.75) of a 0.2 cell, so it is at least 0.05 from an edge and the radius cap is 0.04.
+        expect(MARCH_FRAGMENT).toContain('0.25 + 0.5 * vec3(');
+        expect(MARCH_FRAGMENT).toContain('clamp(0.013 * t, 0.01, 0.04)');
     });
 });
 
