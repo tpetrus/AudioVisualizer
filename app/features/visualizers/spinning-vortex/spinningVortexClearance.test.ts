@@ -11,7 +11,6 @@ import {
     variantParts,
 } from './spinningVortexClearance';
 import {
-    BLOCK_LENGTH,
     CLEARANCE_RADIUS,
     CLEARANCE_SOFTNESS,
     HELIX_PITCH,
@@ -430,10 +429,6 @@ describe('octagonal nave: ring ribs, lancet windows and the surface material', (
         const half = surfaceRib({ x: 3.2, y: 0.4, z: 2 }, 0, 1, 0.5, input);
         expect(half).toBeGreaterThanOrEqual(0);
         expect(half).toBeLessThanOrEqual(1);
-    });
-
-    it('divides the rib spacing into whole blocks, so the joints wrap exactly', () => {
-        expect(Number.isInteger(RIB_SPACING / BLOCK_LENGTH)).toBe(true);
     });
 
     // The gradient of the new parts. The wall (ellipse scaling radius / height times 0.7) is the only term that goes

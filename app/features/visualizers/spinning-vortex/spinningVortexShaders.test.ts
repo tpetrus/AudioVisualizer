@@ -183,7 +183,9 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
         expect(MARCH_FRAGMENT).toContain('float ember = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;');
         // 1 + 1.5 is the 2.5 times the snare-only level the contract allows.
         expect(1 + 1.5).toBeLessThanOrEqual(2.5);
-        expect(MARCH_FRAGMENT).toContain('col += emberRamp(heat) * (0.5 + heat) * ember * crackMask * 2.2;');
+        expect(MARCH_FRAGMENT).toContain(
+            'col += emberRamp(heat * 0.8) * crackMask * 2.0 * (1.0 - exp(-heat * heat * ember * 2.5));',
+        );
     });
 
     it('adds the rib inner glow within +0.2 and scales the beams by at most 1.6', () => {

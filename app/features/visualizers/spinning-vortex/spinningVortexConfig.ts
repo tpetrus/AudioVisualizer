@@ -77,18 +77,6 @@ export const WINDOW_ARC_RADIUS =
     (WINDOW_HALF_WIDTH + (WINDOW_HALF_LENGTH * WINDOW_HALF_LENGTH) / WINDOW_HALF_WIDTH) / 2;
 export const WINDOW_ARC_OFFSET = WINDOW_ARC_RADIUS - WINDOW_HALF_WIDTH;
 
-// The masonry of the walls: an ashlar grid of mortar joints in the twisted frame. The rows are an exact number of equal
-// angles, so they close around the circle without a seam (and with 32 rows the joints meet every octagon corner);
-// BLOCK_RADIUS is only the reference radius that turns a row's angle into a height (BLOCK_HEIGHT), so the joints do not
-// slide when the walls heave. Every other row is offset half a block (running bond). BLOCK_LENGTH divides RIB_SPACING,
-// so the joints travel with the nave and land on themselves when the travel wraps.
-export const BLOCK_ROWS = 32;
-export const BLOCK_RADIUS = 3.2;
-export const BLOCK_HEIGHT = (TWO_PI * BLOCK_RADIUS) / BLOCK_ROWS;
-export const BLOCK_LENGTH = 1;
-// Width of the joint's soft edge in world units.
-export const JOINT_WIDTH = 0.04;
-
 // The music intensity (contract C5): a slow 0..1 level from the shared section energy tracker that makes the cracks
 // burn, the ribs glow from within and the bloom rise as the music builds. It is slew-limited on the CPU, so however
 // the music jumps it takes at least INTENSITY_RISE_SECONDS to go from 0 to 1 and INTENSITY_FALL_SECONDS to come back:

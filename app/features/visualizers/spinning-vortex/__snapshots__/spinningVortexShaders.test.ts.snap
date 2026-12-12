@@ -338,7 +338,12 @@ void main() {
             + 0.25 * sin(11.0 * crackPos.x - 6.0 * crackPos.y + 2.0 * uTimePhase + 1.1);
         float heat = clamp((1.0 - clamp(crackDist / (crackWidth + crackAa), 0.0, 1.0)) * (0.5 + 0.7 * flow), 0.0, 1.0);
         float ember = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;
-        col += emberRamp(heat) * (0.5 + heat) * ember * crackMask * 2.2;
+        // The light sits in the crack's core (heat squared) and fades to dark at its lips, so a wide crack reads as a
+        // crevice with a molten line in it, never as a lit tube. The soft saturation tops the emission out near 2.0
+        // linear, so a loud, intense passage stays orange through the enhanced tone map instead of going beige.
+        // The ramp is read at 0.8 of the heat, so only the hottest centers reach the yellow-white core and most of a
+        // crack stays orange and red, which the enhanced tone map would otherwise push toward gold.
+        col += emberRamp(heat * 0.8) * crackMask * 2.0 * (1.0 - exp(-heat * heat * ember * 2.5));
 
         // Cyan frost: small round sparkles. Each 0.2 cell holds one point, jittered away from the cell's edges by more
         // than the sparkle's radius, so the light never meets a cell boundary and no lattice shows. Only a sparse
