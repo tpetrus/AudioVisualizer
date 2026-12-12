@@ -19,9 +19,9 @@ export interface CreateSpinningVortexEnhancedDeps {
     loadTextures?: (signal: AbortSignal) => Promise<SpinningVortexTextures>;
 }
 
-// The part of three's per-material bookkeeping the program check reads.
+// The part of three's per-material bookkeeping the program check reads: the WebGLProgram wrapper and its GL program.
 interface MaterialProperties {
-    currentProgram?: { diagnostics?: { runnable?: boolean } };
+    currentProgram?: { program: WebGLProgram };
 }
 
 // The sigma of the room's blur, as cubes uses it: a little softening so the panels do not alias in the reflection.
@@ -93,8 +93,12 @@ export async function createSpinningVortexEnhanced(
         // Compiling now, off the first enhanced frame, is what keeps the toggle from stalling the page.
         await host.compileMarchMaterial(material);
         if (signal.aborted) return fail(undefined);
+        // three fills a program's `diagnostics` only on its first use, so right after compileAsync it is always empty.
+        // The link status is asked of GL instead: compileAsync has waited for the compile, so this does not stall, and
+        // a program that failed is never used, so three never logs its error to the console.
         const program = (renderer.properties.get(material) as MaterialProperties).currentProgram;
-        if (!program || program.diagnostics?.runnable === false) {
+        const gl = renderer.getContext();
+        if (!program || gl.getProgramParameter(program.program, gl.LINK_STATUS) !== true) {
             return fail(new Error('The enhanced march program did not compile.'));
         }
 

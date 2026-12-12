@@ -23,10 +23,10 @@ export const spinningVortexEnhancedConfig = {
     exposure: 1,
     // Multiplies the headlamp's GGX highlight. The ice is smooth enough to glint head-on, and 0.35 makes that a sheen
     // on the nearest walls without a hot spot, which the surface cap below limits anyway.
-    specular: 0.35,
+    specular: 0.2,
     // Multiplies the PMREM room's ambient and reflection. The room is much brighter than the cathedral's own light, so
     // this stays under 0.5 to keep the nave moody and the stone's own tint in charge.
-    envIntensity: 0.4,
+    envIntensity: 0.2,
     // Past this distance (world units) the stone and ice detail fades to the plain tint, so the far walls stay calm
     // instead of shimmering. The march's fog already hides most of what is beyond.
     lodDistance: 22,
@@ -39,4 +39,7 @@ export const spinningVortexEnhancedConfig = {
     // the reflection never starts a bloom of its own; only the emissive terms may.
     surfaceKnee: 0.5,
     surfaceCap: 0.7,
+    // The generated stone albedo is pale (linear 0.25 to 0.5) so it reads in the image; scaled down here it sits at the
+    // basic look's tint brightness, so the textures add detail rather than light.
+    stoneScale: 0.6,
 } as const;

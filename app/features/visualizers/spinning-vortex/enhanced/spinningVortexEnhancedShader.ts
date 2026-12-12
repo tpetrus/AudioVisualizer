@@ -3,7 +3,8 @@
 import { ENHANCED_DECLARATIONS_MARKER, ENHANCED_SHADING_MARKER, glslFloat } from '../spinningVortexShaders';
 import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
 
-const { lodDistance, normalStrength, triplanarSharpness, surfaceKnee, surfaceCap } = spinningVortexEnhancedConfig;
+const { lodDistance, normalStrength, triplanarSharpness, surfaceKnee, surfaceCap, stoneScale } =
+    spinningVortexEnhancedConfig;
 
 // The textures are 512 px and the stone's mean linear color (measured from the committed albedo), which is what far
 // walls fade to so the detail never changes the average brightness.
@@ -34,10 +35,11 @@ const float ENH_TRIPLANAR_SHARPNESS = ${glslFloat(triplanarSharpness)};
 const float ENH_TEXTURE_SIZE = ${glslFloat(TEXTURE_SIZE)};
 const float ENH_KNEE = ${glslFloat(surfaceKnee)};
 const float ENH_CAP = ${glslFloat(surfaceCap)};
-const float ENH_ICE_ROUGHNESS = 0.16;
+const float ENH_ICE_ROUGHNESS = 0.3;
 const float ENH_ICE_F0 = 0.05;
 const float ENH_STONE_F0 = 0.04;
 const vec3 ENH_STONE_MEAN = ${STONE_MEAN};
+const float ENH_STONE_SCALE = ${glslFloat(stoneScale)};
 
 // Weights of the three projections from the normal: the x axis projects onto zy, y onto xz and z onto xy.
 vec3 enhTriplanarWeights(vec3 tn) {
@@ -97,11 +99,11 @@ export const ENHANCED_SHADING = /* glsl */ `
     float lod = log2(max(1.0, t * uPixelFootprint * ENH_TEXTURE_SIZE * uTexScale / max(diff, 0.25)));
     float detail = 1.0 - smoothstep(0.55 * ENH_LOD_DISTANCE, ENH_LOD_DISTANCE, t);
 
-    vec3 stone = mix(ENH_STONE_MEAN, enhTriplanar(uStoneAlbedo, uvw, w, lod).rgb, detail);
+    vec3 stone = mix(ENH_STONE_MEAN, enhTriplanar(uStoneAlbedo, uvw, w, lod).rgb, detail) * ENH_STONE_SCALE;
     vec4 iceTex = enhTriplanar(uIceDetail, uvw, w, lod);
     // Frost patches and the high spots of the ice height become ice; the rib rings always read as ice.
-    float iceAmt = max(ribMask, detail * smoothstep(0.6, 0.8, 0.5 * iceTex.r + 0.5 * iceTex.b));
-    vec3 ice = vec3(0.68, 0.86, 1.0) * (0.85 + 0.3 * (iceTex.g - 0.13) * detail);
+    float iceAmt = max(0.7 * ribMask, detail * smoothstep(0.6, 0.8, 0.5 * iceTex.r + 0.5 * iceTex.b));
+    vec3 ice = vec3(0.42, 0.56, 0.68) * (0.85 + 0.3 * (iceTex.g - 0.13) * detail);
     // Each variant's own cold tint shifts the stone's hue without changing its brightness.
     vec3 tintShift = mix(vec3(1.0), tint / dot(tint, vec3(0.3333333)), 0.5);
     vec3 albedo = mix(stone, ice, iceAmt) * tintShift;
@@ -127,8 +129,8 @@ export const ENHANCED_SHADING = /* glsl */ `
 
     // The room's light: a blurred lookup for the ambient and a lookup along the mirror direction for the reflection,
     // which only smooth ice shows much of.
-    vec3 envAmbient = textureCubeUV(envMap, nW, 1.0);
-    vec3 envReflect = textureCubeUV(envMap, reflect(rd, nW), roughness);
+    vec3 envAmbient = textureCubeUV(envMap, nW, 1.0).rgb;
+    vec3 envReflect = textureCubeUV(envMap, reflect(rd, nW), roughness).rgb;
     float smoothness = 1.0 - roughness;
     float fresnel = (f0 + (1.0 - f0) * pow(1.0 - ndv, 5.0)) * smoothness * smoothness;
     enhanced += (albedo * envAmbient + envReflect * fresnel) * uEnvIntensity * tintShift;

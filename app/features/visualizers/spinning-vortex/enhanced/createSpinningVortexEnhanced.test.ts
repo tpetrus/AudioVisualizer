@@ -62,18 +62,21 @@ function fakeTextures() {
 interface Setup {
     maxAnisotropy?: number;
     extensions?: string[];
-    program?: unknown;
+    linked?: boolean;
 }
 
-function setup({ maxAnisotropy = 16, extensions = ['EXT_color_buffer_float'], program }: Setup = {}) {
+function setup({ maxAnisotropy = 16, extensions = ['EXT_color_buffer_float'], linked = true }: Setup = {}) {
     const textures = fakeTextures();
     const materials: ShaderMaterial[] = [];
     const material = { value: undefined as ShaderMaterial | undefined };
-    const properties = { currentProgram: program === undefined ? { diagnostics: { runnable: true } } : program };
+    const glProgram = {};
+    const properties = { currentProgram: { program: glProgram } };
+    const gl = { LINK_STATUS: 0x8b82, getProgramParameter: vi.fn(() => linked) };
     const renderer = {
         extensions: { has: (name: string) => extensions.includes(name) },
         capabilities: { getMaxAnisotropy: () => maxAnisotropy },
         properties: { get: vi.fn(() => properties) },
+        getContext: () => gl,
         getRenderTarget: vi.fn(() => null),
         setRenderTarget: vi.fn(),
         render: vi.fn(),
@@ -103,7 +106,7 @@ function setup({ maxAnisotropy = 16, extensions = ['EXT_color_buffer_float'], pr
             { renderer: renderer as never, host: host as never, reducedMotion },
             { loadTextures: loadTextures as never },
         );
-    return { textures, materials, renderer, host, loadTextures, run, properties };
+    return { textures, materials, renderer, host, loadTextures, run, properties, gl, glProgram };
 }
 
 // Every GPU resource a failed or aborted build made must be freed exactly once.
@@ -240,8 +243,8 @@ describe('createSpinningVortexEnhanced', () => {
         expect(warn).toHaveBeenCalledTimes(1);
     });
 
-    it('a compile that is not runnable resolves null and frees everything (AC10)', async () => {
-        const s = setup({ program: { diagnostics: { runnable: false } } });
+    it('a program that did not link resolves null and frees everything (AC10)', async () => {
+        const s = setup({ linked: false });
 
         expect(await s.run()).toBeNull();
 
@@ -259,10 +262,11 @@ describe('createSpinningVortexEnhanced', () => {
         expectNothingLeaked(s);
     });
 
-    it('a program without diagnostics counts as runnable', async () => {
-        const s = setup({ program: {} });
+    it('asks GL for the link status of the material program', async () => {
+        const s = setup();
 
         expect(await s.run()).not.toBeNull();
+        expect(s.gl.getProgramParameter).toHaveBeenCalledWith(s.glProgram, s.gl.LINK_STATUS);
     });
 
     it('a compile that rejects resolves null and frees everything', async () => {
