@@ -7,7 +7,7 @@ export const RIB_SPACING = 4;
 // The largest kick glow, see mapSpinningVortexSignals.
 export const KICK_GLOW_MAX = 0.12;
 
-// The vortex has three architecture variants (pillars, spires, arches). A section change blends the previous variant
+// The vortex has three architecture variants (helical ribs, spires, arches). A section change blends the previous variant
 // into the next one over about a second, so the architecture never cuts.
 export const VARIANT_COUNT = 3;
 export const VARIANT_BLEND_SECONDS = 1;
@@ -43,3 +43,17 @@ export const CLEARANCE_RADIUS = 0.6;
 // (0.0625), which is the most the march can overstep a surface near the tube's edge; the hit test (d < 0.004) still
 // fires when the ray lands that far inside, so the surface is only ever a hair late, never missed.
 export const CLEARANCE_SOFTNESS = 0.25;
+
+// Variant 0's helical ice ribs (contract C1 in docs/plans/spinning-vortex/enhanced-contracts.md). Three ribs wind along
+// the wall in the twisted frame with phase HELIX_PITCH * (z + ribTravel), so they travel with the nave. The pitch is
+// one third of a turn per rib spacing: ribTravel wraps every RIB_SPACING, and with three ribs a third of a turn maps
+// the helix onto itself, so the wrap never shows.
+export const HELIX_RIB_COUNT = 3;
+export const HELIX_PITCH = TWO_PI / HELIX_RIB_COUNT / RIB_SPACING;
+// The rib's round cross section and how far its center sits inside the wall (in the wall's ellipse-scaled radius).
+export const HELIX_RIB_RADIUS = 0.3;
+export const HELIX_RIB_INSET = 0.45;
+
+// The enhanced look's triplanar texture period along the nave, in world units (contract C3). It divides RIB_SPACING,
+// so the textures land on the same texel when ribTravel wraps and never swim or pop on the beat.
+export const TEXTURE_PERIOD = 2;

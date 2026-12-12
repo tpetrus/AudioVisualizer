@@ -27,6 +27,14 @@ export function glslFloat(value: number): string {
     return Number.isInteger(value) ? value.toFixed(1) : String(value);
 }
 
+// Where the enhanced look's lazy chunk injects its ENHANCED_SURFACE source (contract C3 in
+// docs/plans/spinning-vortex/enhanced-contracts.md). They are GLSL comments, so the basic and HDR programs compile as
+// if they were not there, and the basic chunk ships no enhanced source. The declarations marker sits before main(); the
+// shading marker sits in the hit branch after the base headlamp and kick glow, where p, n, rd, ro, t, dist, lamp, diff,
+// tint, cz, ribMask and col are in scope, and before the emissive rib glow, strobe, fissures and frost.
+export const ENHANCED_DECLARATIONS_MARKER = '// @enhanced-surface-declarations';
+export const ENHANCED_SHADING_MARKER = '// @enhanced-surface-shading';
+
 export const MARCH_FRAGMENT = /* glsl */ `
 uniform vec2 uTan;          // tan(fov / 2) scaled by the aspect ratio in x
 uniform float uRibTravel;  // travel wrapped to the rib spacing, so ribs repeat exactly
@@ -141,6 +149,8 @@ vec3 variantTint(float id) {
     return vec3(0.28, 0.46, 0.46);
 }
 
+${ENHANCED_DECLARATIONS_MARKER}
+
 void main() {
     vec2 uv = (vUv - 0.5) * 2.0;
     vec3 ro = vec3(uSway.x, uSway.y, 0.0);
@@ -171,6 +181,8 @@ void main() {
         float diff = max(dot(n, -rd), 0.0);
         col = tint * (0.12 + 1.1 * diff * lamp);
         col += tint * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
+
+        ${ENHANCED_SHADING_MARKER}
 
         // Rib crystal glows faintly; the scene-wide strobe is driven by flash only.
         col += tint * 0.6 * ribMask * 0.4 * uGlow;

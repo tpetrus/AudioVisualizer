@@ -1,6 +1,6 @@
 import { VARIANT_BLEND_SECONDS, VARIANT_COUNT } from './spinningVortexConfig';
 
-// The nave has three architecture variants (pillars, spires, arches). A section change blends the previous variant
+// The nave has three architecture variants (helical ribs, spires, arches). A section change blends the previous variant
 // into the next one over about a second, so the architecture never cuts.
 export interface VariantBlend {
     // Variant indices 0..2 and how far the blend has moved from `from` to `to`, 0..1.
