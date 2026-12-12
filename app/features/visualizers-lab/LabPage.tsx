@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router';
 import { Button } from '~/components/ui';
 import { LabCanvas } from './LabCanvas';
 import { findPrototype, LAB_PROTOTYPES } from './core/prototypes';
-import type { LabBudget, LabPrototype, LabSignals } from './core/labTypes';
+import type { LabBudget, LabPrototype } from './core/labTypes';
+import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 
 // DEV only (docs/plans/visualizer-lab): a page to compare the concept prototypes on the current audio source. The /lab
 // route reaches it only through an `import.meta.env.DEV`-guarded lazy import, so production has none of it; e2e/lab.spec.ts
@@ -22,7 +23,7 @@ export function LabPage({ prototypes = LAB_PROTOTYPES }: LabPageProps) {
     const [searchParams, setSearchParams] = useSearchParams();
     const selected = findPrototype(prototypes, searchParams.get('p'));
     const [budget, setBudget] = useState<LabBudget | undefined>(undefined);
-    const signalsRef = useRef<LabSignals | null>(null);
+    const signalsRef = useRef<HubSignals | null>(null);
     const unsupported = selected?.needsFloatTargets === true && budget !== undefined && !budget.halfFloat;
 
     return (
@@ -56,7 +57,7 @@ export function LabPage({ prototypes = LAB_PROTOTYPES }: LabPageProps) {
 }
 
 // The meters of the readout: a label and how to read the value from the signals.
-const READOUT_ROWS: ReadonlyArray<{ label: string; read: (signals: LabSignals) => number }> = [
+const READOUT_ROWS: ReadonlyArray<{ label: string; read: (signals: HubSignals) => number }> = [
     { label: 'Bass', read: (s) => Math.max(s.sub, s.bass) },
     { label: 'Bassline', read: (s) => s.bassline },
     { label: 'Kick', read: (s) => s.kickStrength },
@@ -70,7 +71,7 @@ const READOUT_ROWS: ReadonlyArray<{ label: string; read: (signals: LabSignals) =
 
 // Shows whether each signal fired, so a quiet channel reads as a fact about the music rather than the prototype (risk
 // K6). It writes the meters directly from a timer: per-frame values never go into React state.
-function LabReadout({ signalsRef }: { signalsRef: RefObject<LabSignals | null> }) {
+function LabReadout({ signalsRef }: { signalsRef: RefObject<HubSignals | null> }) {
     const metersRef = useRef<Array<HTMLMeterElement | null>>([]);
     const tempoRef = useRef<HTMLParagraphElement>(null);
 
@@ -109,7 +110,7 @@ function LabReadout({ signalsRef }: { signalsRef: RefObject<LabSignals | null> }
     );
 }
 
-export function describeTempo(signals: Readonly<LabSignals> | null): string {
+export function describeTempo(signals: Readonly<HubSignals> | null): string {
     if (!signals || signals.tempo <= 0) return 'Tempo: unknown';
     return `Tempo: ${Math.round(signals.tempo)} BPM${signals.locked ? ', locked' : ''}`;
 }

@@ -1,4 +1,4 @@
-import type { LabSignals } from '../core/labTypes';
+import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { beatSecondsFor, sectionState, type SectionState } from './pinWallSection';
 
 // Seconds the snare scan line takes to cross the wall, and the seconds a kick ring stays alive.
@@ -59,7 +59,7 @@ export function createPinWallFrame(): PinWallFrame {
 
 // Wires every music channel into the wall's own values, in place. The dominant motion is the ungated bass; the gated
 // layers each drive one separate accent.
-export function mapSignalsToFrame(signals: Readonly<LabSignals>, out: PinWallFrame): PinWallFrame {
+export function mapSignalsToFrame(signals: Readonly<HubSignals>, out: PinWallFrame): PinWallFrame {
     // Dominant motion: sub and bass set how tall the relief waves are, brightness how tight they are, and the bar and
     // beat counts set where they are, so they travel in step with the music.
     out.waveAmp = 0.04 + 0.3 * signals.bass + 0.2 * signals.sub;

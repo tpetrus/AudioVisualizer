@@ -37,4 +37,6 @@ export const CARD_RECIPES: Readonly<Record<string, CardRecipe>> = {
     // The pink particle shell early in the track, while the music is still calm enough for the aurora to stand tall
     // behind it (the aurora recedes once the drums take over, so a later frame would barely show it).
     'bass-ink': { track: 'summer2000.wav', seconds: 5.5 },
+    // Deep in the vortex while the snare's orange fissures and the hats' cyan frost are both up.
+    'spinning-vortex': { track: 'summer2000.wav', seconds: 26 },
 };

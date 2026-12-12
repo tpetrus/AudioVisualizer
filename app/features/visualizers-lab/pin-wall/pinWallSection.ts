@@ -1,4 +1,4 @@
-import { LAB_NEVER } from '../core/labTypes';
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 
 // The four relief patterns, in the order a section change cycles through them.
 export const PIN_WALL_PATTERNS = ['ridge', 'spiral', 'tiles', 'rings'] as const;
@@ -28,10 +28,10 @@ export function beatSecondsFor(tempo: number): number {
 }
 
 // The wall retracts flat over one beat while the old pattern is still named, then the new pattern rises over the next
-// beat. Nothing happens before the first section change (sectionAge reads LAB_NEVER), so mounting mid-song shows the
+// beat. Nothing happens before the first section change (sectionAge reads SIGNAL_NEVER), so mounting mid-song shows the
 // current pattern fully raised. Writes into `out`.
 export function sectionState(sectionCount: number, sectionAge: number, beatSeconds: number, out: SectionState): void {
-    if (sectionAge >= LAB_NEVER * 0.5) {
+    if (sectionAge >= SIGNAL_NEVER * 0.5) {
         out.pattern = patternForSection(sectionCount);
         out.amount = 1;
         return;

@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import { ENHANCED_DECLARATIONS_MARKER, ENHANCED_SHADING_MARKER, MARCH_FRAGMENT } from '../spinningVortexShaders';
+import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
+import {
+    ENHANCED_DECLARATIONS,
+    ENHANCED_OUTPUT_FRAGMENT,
+    ENHANCED_SHADING,
+    cubeUvDefines,
+    injectEnhancedSurface,
+    neutralToneMap,
+} from './spinningVortexEnhancedShader';
+
+const config = spinningVortexEnhancedConfig;
+
+describe('injectEnhancedSurface', () => {
+    it('replaces both markers and leaves the rest of the march alone', () => {
+        const source = injectEnhancedSurface(MARCH_FRAGMENT);
+
+        expect(source).not.toContain(ENHANCED_DECLARATIONS_MARKER);
+        expect(source).not.toContain(ENHANCED_SHADING_MARKER);
+        expect(source).toContain(ENHANCED_DECLARATIONS);
+        expect(source).toContain(ENHANCED_SHADING);
+        expect(
+            source
+                .replace(ENHANCED_DECLARATIONS, ENHANCED_DECLARATIONS_MARKER)
+                .replace(ENHANCED_SHADING, ENHANCED_SHADING_MARKER),
+        ).toBe(MARCH_FRAGMENT);
+    });
+
+    it('throws when either marker is missing', () => {
+        expect(() => injectEnhancedSurface(MARCH_FRAGMENT.replace(ENHANCED_DECLARATIONS_MARKER, ''))).toThrow(/marker/);
+        expect(() => injectEnhancedSurface(MARCH_FRAGMENT.replace(ENHANCED_SHADING_MARKER, ''))).toThrow(/marker/);
+        expect(() => injectEnhancedSurface('void main() {}')).toThrow(/marker/);
+    });
+
+    it('is behind ENHANCED_SURFACE, so a program without the define is the basic one', () => {
+        for (const block of [ENHANCED_DECLARATIONS, ENHANCED_SHADING]) {
+            expect(block.trim().startsWith('#ifdef ENHANCED_SURFACE')).toBe(true);
+            expect(block.trim().endsWith('#endif')).toBe(true);
+        }
+    });
+
+    it('declares every uniform of contract C3 and the cube-UV sampler', () => {
+        for (const name of [
+            'uStoneAlbedo',
+            'uStoneNormalRough',
+            'uIceDetail',
+            'envMap',
+            'uEnvIntensity',
+            'uSpecular',
+            'uTexScale',
+            'uEnhance',
+            'uPixelFootprint',
+        ]) {
+            expect(ENHANCED_DECLARATIONS).toMatch(new RegExp(`uniform \\w+ ${name};`));
+        }
+        expect(ENHANCED_DECLARATIONS).toContain('#include <cube_uv_reflection_fragment>');
+        expect(ENHANCED_SHADING).toContain('textureCubeUV(envMap');
+    });
+
+    it('samples with explicit LODs only: no implicit derivatives in the shading block or its helpers', () => {
+        expect(ENHANCED_SHADING).not.toMatch(/texture2D\(|texture\(|dFdx|dFdy|fwidth/);
+        expect(ENHANCED_DECLARATIONS).not.toMatch(/texture2D\(|texture\(|dFdx|dFdy|fwidth/);
+        expect(ENHANCED_DECLARATIONS).toContain('textureLod');
+    });
+
+    it('rebuilds the twist as map() does, scrolls the stone with the rib travel and ends with the fade mix', () => {
+        expect(ENHANCED_SHADING).toContain('uTwist * p.z');
+        expect(ENHANCED_SHADING).toContain('mat2(enhC, -enhS, enhS, enhC)');
+        expect(ENHANCED_SHADING).toContain('p.z + uRibTravel');
+        expect(ENHANCED_SHADING).toContain('transpose(enhTwist)');
+        expect(ENHANCED_SHADING).toContain('col = mix(col, enhanced, uEnhance);');
+    });
+
+    it('caps the surface under the bloom threshold, so only the emissive terms can bloom', () => {
+        expect(config.surfaceKnee).toBeLessThan(config.surfaceCap);
+        expect(config.surfaceCap).toBeLessThan(config.bloomThreshold);
+        expect(ENHANCED_SHADING).toContain('enhSoftCap(enhanced)');
+    });
+});
+
+describe('cubeUvDefines', () => {
+    // three r186 WebGLProgram generateCubeUVSize, written out again here.
+    function reference(imageHeight: number) {
+        const maxMip = Math.log2(imageHeight) - 2;
+        return {
+            texelHeight: 1 / imageHeight,
+            texelWidth: 1 / (3 * Math.max(Math.pow(2, maxMip), 7 * 16)),
+            maxMip,
+        };
+    }
+
+    it.each([256, 512, 1024])('matches three for an image height of %d', (height) => {
+        const expected = reference(height);
+        expect(cubeUvDefines(height)).toEqual({
+            CUBEUV_TEXEL_WIDTH: expected.texelWidth,
+            CUBEUV_TEXEL_HEIGHT: expected.texelHeight,
+            CUBEUV_MAX_MIP: `${expected.maxMip}.0`,
+        });
+    });
+
+    it('writes the max mip with a decimal point', () => {
+        expect(cubeUvDefines(256).CUBEUV_MAX_MIP).toBe('6.0');
+        expect(cubeUvDefines(512).CUBEUV_MAX_MIP).toBe('7.0');
+    });
+});
+
+describe('neutralToneMap', () => {
+    const out = [0, 0, 0];
+
+    // Hue in degrees from RGB.
+    function hue([r, g, b]: number[]): number {
+        const max = Math.max(r, g, b);
+        const delta = max - Math.min(r, g, b);
+        if (delta === 0) return 0;
+        let h: number;
+        if (max === r) h = ((g - b) / delta) % 6;
+        else if (max === g) h = (b - r) / delta + 2;
+        else h = (r - g) / delta + 4;
+        return (h * 60 + 360) % 360;
+    }
+    const hueDistance = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+
+    it('passes values below the compression start through apart from the toe offset', () => {
+        neutralToneMap([0.5, 0.3, 0.2], 1, out);
+        // The smallest channel 0.2 is above the toe (0.08), so the offset is a constant 0.04.
+        expect(out[0]).toBeCloseTo(0.46, 12);
+        expect(out[1]).toBeCloseTo(0.26, 12);
+        expect(out[2]).toBeCloseTo(0.16, 12);
+        neutralToneMap([0.7, 0.05, 0.05], 1, out);
+        const toe = 0.05 - 6.25 * 0.05 * 0.05;
+        expect(out[0]).toBeCloseTo(0.7 - toe, 12);
+        expect(out[1]).toBeCloseTo(0.05 - toe, 12);
+    });
+
+    it('applies the exposure before the curve and can write over its input', () => {
+        const rgb = [0.25, 0.25, 0.25];
+        neutralToneMap(rgb, 2, rgb);
+        expect(rgb[0]).toBeCloseTo(0.5 - 0.04, 12);
+    });
+
+    it('compresses a peak above the start, never past 1, and monotonically', () => {
+        let previous = 0;
+        for (let peak = 0.8; peak < 50; peak *= 1.3) {
+            neutralToneMap([peak, 0.2, 0.2], 1, out);
+            expect(Math.max(...out)).toBeLessThan(1);
+            expect(Math.max(...out)).toBeGreaterThan(previous);
+            previous = Math.max(...out);
+        }
+    });
+
+    it.each([
+        ['the orange fissures', [1.0 * 2.2, 0.42 * 2.2, 0.08 * 2.2]],
+        ['the cyan frost', [0.5 * 1.5, 1.0 * 1.5, 1.0 * 1.5]],
+    ])('keeps %s in their hue and channel order at the config exposure', (_name, emissive) => {
+        const base = [0.12, 0.16, 0.22];
+        const color = emissive.map((value, index) => value + base[index]);
+
+        neutralToneMap(color, config.exposure, out);
+
+        expect(hueDistance(hue(out), hue(color))).toBeLessThan(10);
+        const order = (rgb: number[]) => [0, 1, 2].sort((a, b) => rgb[b] - rgb[a] || a - b);
+        expect(order(out)).toEqual(order(color));
+    });
+});
+
+describe('the output fragment', () => {
+    it('mixes the basic gamma picture with the tone-mapped one by uEnhance', () => {
+        expect(ENHANCED_OUTPUT_FRAGMENT).toContain('vec3 basic = pow(clamp(col, 0.0, 1.0), vec3(0.4545));');
+        expect(ENHANCED_OUTPUT_FRAGMENT).toContain(
+            'vec3 toned = pow(clamp(NeutralToneMap(col, uExposure), 0.0, 1.0), vec3(0.4545));',
+        );
+        expect(ENHANCED_OUTPUT_FRAGMENT).toContain('gl_FragColor = vec4(mix(basic, toned, uEnhance), 1.0);');
+    });
+
+    it('has the same tone map as the TypeScript port, line for line', () => {
+        for (const line of [
+            'const float StartCompression = 0.8 - 0.04;',
+            'const float Desaturation = 0.15;',
+            'color *= exposure;',
+            'float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;',
+            'color -= offset;',
+            'if (peak < StartCompression) return color;',
+            'float newPeak = 1.0 - d * d / (peak + d - StartCompression);',
+            'color *= newPeak / peak;',
+            'float g = 1.0 - 1.0 / (Desaturation * (peak - newPeak) + 1.0);',
+            'return mix(color, vec3(newPeak), g);',
+        ]) {
+            expect(ENHANCED_OUTPUT_FRAGMENT).toContain(line);
+        }
+    });
+});

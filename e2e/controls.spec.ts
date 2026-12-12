@@ -69,6 +69,7 @@ for (const visualizer of VISUALIZERS_UNDER_TEST) {
         });
 
         test('camera lock, dragging the view and resetting it', async ({ page }) => {
+            test.skip(!visualizer.cameraControls, 'this scene flies a fixed path and has no camera lock or reset view');
             await startVisualizer(page, visualizer);
 
             const locked = page.getByRole('button', { name: 'Camera locked. Click to unlock' });

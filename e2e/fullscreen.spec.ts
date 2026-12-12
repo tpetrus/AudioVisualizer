@@ -62,7 +62,8 @@ for (const visualizer of VISUALIZERS_UNDER_TEST) {
             'title',
             'Fullscreen (F)',
         );
-        await expect(lockButton(page)).toBeVisible();
+        // A scene whose view cannot be moved has no lock button at all.
+        if (visualizer.cameraControls) await expect(lockButton(page)).toBeVisible();
 
         await button.click();
         await expect.poll(() => fullscreenElementIsWrapper(page)).toBe(true);

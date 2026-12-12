@@ -1,0 +1,444 @@
+// @vitest-environment jsdom
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defaultValues } from '~/components/ControlPanel/controls';
+import { SIGNAL_MAX_DT } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import { FakeAudioHub } from '~/test/fakeAudioHub';
+import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
+import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
+import { FakeRenderer } from '~/test/fakeThree';
+import {
+    spinningVortexEnhancedControls,
+    type SpinningVortexEnhancedControlValues as SpinningVortexControlValues,
+} from './spinningVortexControls';
+import { useSpinningVortexScene } from './useSpinningVortexScene';
+
+vi.mock('three', async (importOriginal) => {
+    const { threeFakes } = await import('~/test/fakeThree');
+    return { ...(await importOriginal<typeof import('three')>()), ...threeFakes };
+});
+
+// The view has its own spec; here only how the hook drives it matters.
+const viewMock = vi.hoisted(() => ({ instances: [] as unknown[], softwareRenderer: false }));
+vi.mock('./spinningVortexView', () => ({
+    SpinningVortexView: class {
+        camera = { aspect: 1, updateProjectionMatrix: vi.fn() };
+        update = vi.fn();
+        setTier = vi.fn();
+        render = vi.fn();
+        renderHdr = vi.fn();
+        targetSize = { width: 400, height: 300 };
+        resize = vi.fn();
+        dispose = vi.fn();
+        constructor(
+            readonly renderer: unknown,
+            readonly options: unknown,
+        ) {
+            viewMock.instances.push(this);
+        }
+    },
+}));
+// The loader is replaced so a test decides when, and whether, the enhanced chunk "arrives".
+const loaderMock = vi.hoisted(() => ({
+    load: undefined as unknown as (signal: AbortSignal) => Promise<unknown>,
+    signals: [] as AbortSignal[],
+    options: [] as unknown[],
+}));
+vi.mock('./enhanced/loadSpinningVortexEnhanced', () => ({
+    loadSpinningVortexEnhanced: (signal: AbortSignal, options: unknown) => {
+        loaderMock.signals.push(signal);
+        loaderMock.options.push(options);
+        return loaderMock.load(signal);
+    },
+}));
+vi.mock('~/lib/three/renderBudget', () => ({ isSoftwareRenderer: () => viewMock.softwareRenderer }));
+
+const telemetry = vi.hoisted(() => ({ register: vi.fn(), unregister: vi.fn(), tick: vi.fn() }));
+vi.mock('~/features/audio/devTelemetry', () => ({
+    registerTelemetryProbe: (...args: unknown[]) => {
+        telemetry.register(...args);
+        return telemetry.unregister;
+    },
+    tickTelemetry: telemetry.tick,
+}));
+
+interface FakeView {
+    options: { tier: string; width: number; height: number; pixelRatio: number };
+    update: ReturnType<typeof vi.fn>;
+    setTier: ReturnType<typeof vi.fn>;
+    render: ReturnType<typeof vi.fn>;
+    renderHdr: ReturnType<typeof vi.fn>;
+    targetSize: { width: number; height: number };
+    resize: ReturnType<typeof vi.fn>;
+    dispose: ReturnType<typeof vi.fn>;
+    camera: { aspect: number };
+}
+
+interface FakeLook {
+    options: unknown;
+    target: { width: number; height: number };
+    update: ReturnType<typeof vi.fn>;
+    render: ReturnType<typeof vi.fn>;
+    resize: ReturnType<typeof vi.fn>;
+    dispose: ReturnType<typeof vi.fn>;
+}
+
+const looks: FakeLook[] = [];
+class FakeLookClass {
+    target = { width: 400, height: 300 };
+    update = vi.fn();
+    render = vi.fn();
+    resize = vi.fn((width: number, height: number) => {
+        this.target.width = width;
+        this.target.height = height;
+    });
+    dispose = vi.fn();
+    constructor(readonly options: unknown) {
+        looks.push(this);
+    }
+}
+
+// Lets the promise chain the hook starts settle.
+const settle = () => act(async () => {});
+
+function mount(overrides: Partial<SpinningVortexControlValues> = {}, enhanced = false) {
+    const resizes = installFakeResizeObserver();
+    const hub = new FakeAudioHub();
+    const layers = new FakeAudioHubLayers(hub);
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'clientWidth', { value: 800 });
+    Object.defineProperty(container, 'clientHeight', { value: 600 });
+    const valuesRef: { current: SpinningVortexControlValues } = {
+        current: { ...defaultValues(spinningVortexEnhancedControls), ...overrides },
+    };
+    // Stable across renders, like a real ref, so a rerender never rebuilds the scene.
+    const containerRef = { current: container };
+    const onEnhancedStatus = vi.fn();
+    const onSlowFrames = vi.fn();
+    const hook = renderHook(
+        ({ on }) =>
+            useSpinningVortexScene(containerRef, {
+                hub,
+                layersReader: layers,
+                valuesRef,
+                enhanced: on,
+                onEnhancedStatus,
+                onSlowFrames,
+            }),
+        { initialProps: { on: enhanced } },
+    );
+    const renderer = FakeRenderer.last;
+    const view = viewMock.instances.at(-1) as FakeView;
+    return { ...hook, renderer, view, hub, layers, valuesRef, resizes, container, onEnhancedStatus, onSlowFrames };
+}
+
+describe('useSpinningVortexScene', () => {
+    beforeEach(() => {
+        viewMock.instances.length = 0;
+        viewMock.softwareRenderer = false;
+        looks.length = 0;
+        loaderMock.signals.length = 0;
+        loaderMock.options.length = 0;
+        loaderMock.load = () => Promise.resolve(new FakeLookClass({}));
+        telemetry.register.mockClear();
+        telemetry.unregister.mockClear();
+        telemetry.tick.mockClear();
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('builds one view sized to the canvas, on the full tier for a real GPU', () => {
+        const { view, renderer } = mount();
+
+        expect(viewMock.instances).toHaveLength(1);
+        expect(view.options).toMatchObject({ width: 800, height: 600, tier: 'full' });
+        expect(renderer.parameters).toBeDefined();
+    });
+
+    it('picks the low tier on a software renderer on auto, and honors an explicit quality', () => {
+        viewMock.softwareRenderer = true;
+        expect(mount().view.options.tier).toBe('low');
+        expect(mount({ quality: 'high' }).view.options.tier).toBe('full');
+        viewMock.softwareRenderer = false;
+        expect(mount({ quality: 'low' }).view.options.tier).toBe('low');
+    });
+
+    it('falls back to a pixel ratio of 1 and registers no probe outside dev', () => {
+        vi.stubEnv('DEV', false);
+        vi.stubGlobal('devicePixelRatio', 0);
+        const { view, renderer } = mount();
+
+        renderer.renderFrame(0);
+        renderer.renderFrame(16);
+
+        expect(view.options.pixelRatio).toBe(1);
+        expect(telemetry.register).not.toHaveBeenCalled();
+        expect(telemetry.tick).not.toHaveBeenCalled();
+        vi.unstubAllEnvs();
+    });
+
+    it('caps the pixel ratio at 2', () => {
+        vi.stubGlobal('devicePixelRatio', 3);
+        expect(mount().view.options.pixelRatio).toBe(2);
+    });
+
+    it('each frame updates the layers, applies the settings and the tier, and renders through the view', () => {
+        const { view, renderer, layers, valuesRef } = mount();
+        valuesRef.current = { ...valuesRef.current, speed: 1.5, brightness: 0.5, glow: 0.25, quality: 'low' };
+
+        renderer.renderFrame(0);
+        renderer.renderFrame(16);
+
+        expect(layers.update).toHaveBeenCalledTimes(2);
+        expect(view.setTier).toHaveBeenLastCalledWith('low');
+        expect(view.update).toHaveBeenCalledTimes(2);
+        const [signals, dt, settings] = view.update.mock.calls[1];
+        expect(signals).toBeDefined();
+        expect(dt).toBeCloseTo(0.016, 6);
+        expect(settings).toEqual({ speed: 1.5, brightness: 0.5, glow: 0.25 });
+        expect(view.render).toHaveBeenCalledTimes(2);
+    });
+
+    it('reuses one settings object and clamps a long frame to the signal limit', () => {
+        const { view, renderer } = mount();
+
+        renderer.renderFrame(0);
+        renderer.renderFrame(5000);
+
+        expect(view.update.mock.calls[1][1]).toBe(SIGNAL_MAX_DT);
+        expect(view.update.mock.calls[1][2]).toBe(view.update.mock.calls[0][2]);
+    });
+
+    it('follows control changes without rebuilding the scene', () => {
+        const { view, renderer, valuesRef } = mount();
+        renderer.renderFrame(0);
+
+        valuesRef.current = { ...valuesRef.current, speed: 2 };
+        renderer.renderFrame(16);
+
+        expect(viewMock.instances).toHaveLength(1);
+        expect(FakeRenderer.instances).toHaveLength(1);
+        expect(view.update.mock.calls[1][2]).toMatchObject({ speed: 2 });
+    });
+
+    it('resizes the view in device pixels of the capped ratio', () => {
+        const { view, resizes } = mount();
+
+        resizes.resize(1000, 400);
+
+        expect(view.resize).toHaveBeenCalledWith(1000, 400, 1);
+    });
+
+    it('registers the telemetry probe in dev, ticks it per frame and reports the reaction values', () => {
+        const { renderer } = mount();
+        expect(telemetry.register).toHaveBeenCalledWith(
+            'spinning-vortex',
+            expect.arrayContaining(['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix']),
+            expect.any(Function),
+        );
+
+        renderer.renderFrame(0);
+        renderer.renderFrame(16);
+        expect(telemetry.tick).toHaveBeenCalledTimes(2);
+
+        const out = new Float32Array(5);
+        (telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void)(out);
+        expect(Array.from(out).every(Number.isFinite)).toBe(true);
+    });
+
+    it('disposes the view and the probe on unmount, and nothing before', () => {
+        const { view, unmount, renderer } = mount();
+        expect(view.dispose).not.toHaveBeenCalled();
+
+        unmount();
+
+        expect(view.dispose).toHaveBeenCalledTimes(1);
+        expect(telemetry.unregister).toHaveBeenCalledTimes(1);
+        expect(renderer.dispose).toHaveBeenCalledTimes(1);
+        expect(renderer.animationLoop).toBeNull();
+    });
+
+    describe('enhanced look', () => {
+        it('reports no status and loads nothing in standard mode', async () => {
+            const { onEnhancedStatus, renderer, view } = mount();
+            await settle();
+
+            renderer.renderFrame(0);
+
+            expect(onEnhancedStatus).toHaveBeenCalledWith(undefined);
+            expect(loaderMock.signals).toHaveLength(0);
+            expect(view.render).toHaveBeenCalledTimes(1);
+            expect(view.renderHdr).not.toHaveBeenCalled();
+        });
+
+        it('toggling on goes loading then ready without rebuilding, and renders through the look', async () => {
+            const { rerender, onEnhancedStatus, renderer, view, valuesRef } = mount({ bloom: 0.4 });
+            rerender({ on: true });
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('loading');
+            renderer.renderFrame(0);
+            expect(view.render).toHaveBeenCalledTimes(1);
+
+            await settle();
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('ready');
+            expect(looks).toHaveLength(1);
+            expect(loaderMock.options[0]).toMatchObject({ renderer, host: view, reducedMotion: false });
+
+            valuesRef.current = { ...valuesRef.current, bloom: 0.8 };
+            renderer.renderFrame(16);
+            expect(viewMock.instances).toHaveLength(1);
+            expect(view.renderHdr).toHaveBeenCalledWith(looks[0].target);
+            expect(looks[0].render).toHaveBeenCalledTimes(1);
+            expect(view.render).toHaveBeenCalledTimes(1);
+            expect(looks[0].update).toHaveBeenLastCalledWith(
+                { dt: expect.any(Number), flash: expect.any(Number) },
+                { bloom: 0.8 },
+            );
+        });
+
+        it('starts loading at once when the scene is built with enhanced already on', async () => {
+            const { onEnhancedStatus } = mount({}, true);
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('loading');
+            await settle();
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('ready');
+        });
+
+        it('toggling off frees the look and the basic render resumes', async () => {
+            const { rerender, onEnhancedStatus, renderer, view } = mount({}, true);
+            await settle();
+
+            rerender({ on: false });
+
+            expect(looks[0].dispose).toHaveBeenCalledTimes(1);
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith(undefined);
+            renderer.renderFrame(0);
+            expect(view.render).toHaveBeenCalledTimes(1);
+            expect(view.renderHdr).not.toHaveBeenCalled();
+        });
+
+        it('toggling off during the load aborts it, frees the late result and leaves the basic render', async () => {
+            let finish!: (result: unknown) => void;
+            loaderMock.load = () => new Promise((resolve) => (finish = resolve));
+            const { rerender, onEnhancedStatus } = mount({}, true);
+            expect(loaderMock.signals[0].aborted).toBe(false);
+
+            rerender({ on: false });
+            expect(loaderMock.signals[0].aborted).toBe(true);
+            finish(new FakeLookClass({}));
+            await settle();
+
+            // The late look is freed, never rendered, and no stale status is reported.
+            expect(looks).toHaveLength(1);
+            expect(looks[0].dispose).toHaveBeenCalledTimes(1);
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith(undefined);
+        });
+
+        it('unmounting during the load aborts it and frees the late result', async () => {
+            let finish!: (result: unknown) => void;
+            loaderMock.load = () => new Promise((resolve) => (finish = resolve));
+            const { unmount } = mount({}, true);
+
+            unmount();
+            expect(loaderMock.signals[0].aborted).toBe(true);
+            finish(new FakeLookClass({}));
+            await settle();
+
+            expect(looks).toHaveLength(1);
+            expect(looks[0].dispose).toHaveBeenCalledTimes(1);
+        });
+
+        it('unmounting with a look frees it', async () => {
+            const { unmount } = mount({}, true);
+            await settle();
+
+            unmount();
+
+            expect(looks[0].dispose).toHaveBeenCalledTimes(1);
+        });
+
+        it('a failed load reports error and the basic render continues', async () => {
+            loaderMock.load = () => Promise.resolve(null);
+            const { onEnhancedStatus, renderer, view } = mount({}, true);
+            await settle();
+
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
+            renderer.renderFrame(0);
+            expect(view.render).toHaveBeenCalledTimes(1);
+        });
+
+        it('toggling off during the load does not show the late look: the next frame is basic', async () => {
+            let finish!: (result: unknown) => void;
+            loaderMock.load = () => new Promise((resolve) => (finish = resolve));
+            const { rerender, renderer, view } = mount({}, true);
+
+            rerender({ on: false });
+            finish(new FakeLookClass({}));
+            await settle();
+            renderer.renderFrame(0);
+
+            expect(view.render).toHaveBeenCalledTimes(1);
+            expect(view.renderHdr).not.toHaveBeenCalled();
+        });
+
+        it('turning on and off many times frees every look and leaves nothing running', async () => {
+            const { rerender, renderer, view, unmount } = mount();
+            for (let i = 0; i < 5; i++) {
+                rerender({ on: true });
+                await settle();
+                rerender({ on: false });
+            }
+            // One more cycle is interrupted before its load finishes.
+            let finish!: (result: unknown) => void;
+            loaderMock.load = () => new Promise((resolve) => (finish = resolve));
+            rerender({ on: true });
+            rerender({ on: false });
+            finish(new FakeLookClass({}));
+            await settle();
+            renderer.renderFrame(0);
+            unmount();
+
+            expect(looks).toHaveLength(6);
+            for (const look of looks) expect(look.dispose).toHaveBeenCalledTimes(1);
+            expect(view.render).toHaveBeenCalledTimes(1);
+            expect(view.renderHdr).not.toHaveBeenCalled();
+        });
+
+        it('keeps the look in step with the march size after a tier change and on resize', async () => {
+            const { renderer, view, resizes } = mount({}, true);
+            await settle();
+            renderer.renderFrame(0);
+            expect(looks[0].resize).not.toHaveBeenCalled();
+
+            view.targetSize = { width: 200, height: 150 };
+            renderer.renderFrame(16);
+            expect(looks[0].resize).toHaveBeenCalledWith(200, 150);
+            renderer.renderFrame(32);
+            expect(looks[0].resize).toHaveBeenCalledTimes(1);
+
+            view.targetSize = { width: 100, height: 80 };
+            resizes.resize(500, 300);
+            expect(looks[0].resize).toHaveBeenLastCalledWith(100, 80);
+        });
+
+        it('passes reduced motion to the look', async () => {
+            vi.stubGlobal('matchMedia', () => ({ matches: true }));
+            mount({}, true);
+            await settle();
+
+            expect(loaderMock.options[0]).toMatchObject({ reducedMotion: true });
+        });
+
+        it('tells the page when the enhanced look runs slowly, never in standard mode', async () => {
+            const { renderer, onSlowFrames } = mount({}, true);
+            await settle();
+
+            let time = 0;
+            for (let i = 0; i < 600; i++) renderer.renderFrame((time += 100));
+
+            expect(onSlowFrames).toHaveBeenCalled();
+
+            const standard = mount();
+            time = 0;
+            for (let i = 0; i < 600; i++) standard.renderer.renderFrame((time += 100));
+            expect(standard.onSlowFrames).not.toHaveBeenCalled();
+        });
+    });
+});

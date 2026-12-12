@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
-import { createCathedralValues, KICK_GLOW_MAX, mapCathedralSignals, RIB_SPACING } from './cathedralSignals';
+import { KICK_GLOW_MAX, RIB_SPACING } from './spinningVortexConfig';
+import { createSpinningVortexValues, mapSpinningVortexSignals } from './spinningVortexSignals';
 
 function map(values: Parameters<typeof labTestSignals>[0]) {
-    return mapCathedralSignals(labTestSignals(values), createCathedralValues());
+    return mapSpinningVortexSignals(labTestSignals(values), createSpinningVortexValues());
 }
 
-describe('mapCathedralSignals', () => {
+describe('mapSpinningVortexSignals', () => {
     it('is calm at rest', () => {
         const v = map({});
         expect(v).toMatchObject({
@@ -67,7 +68,7 @@ describe('mapCathedralSignals', () => {
     });
 
     it('writes into the object it was given', () => {
-        const out = createCathedralValues();
-        expect(mapCathedralSignals(labTestSignals({ sub: 1 }), out)).toBe(out);
+        const out = createSpinningVortexValues();
+        expect(mapSpinningVortexSignals(labTestSignals({ sub: 1 }), out)).toBe(out);
     });
 });

@@ -7,7 +7,7 @@ import {
     teardownLikeHost,
     undisposedGpuObjects,
 } from '~/test/labThree';
-import { LAB_NEVER } from '../core/labTypes';
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { applyMercuryShader, createMercuryUniforms, mercuryFoundryPrototype } from './mercuryFoundryPrototype';
 
 vi.mock('three', async (importOriginal) => {
@@ -38,7 +38,7 @@ describe('mercuryFoundryPrototype', () => {
             { hats: 1, time: 4 },
             { lead: 1, leadHue: 0.6, time: 5 },
             { sectionCount: 1, sectionAge: 0.2, time: 6 },
-            { sectionCount: 1, sectionAge: LAB_NEVER, time: 7 },
+            { sectionCount: 1, sectionAge: SIGNAL_NEVER, time: 7 },
             { flash: 1, time: 8 },
         ];
         const background = new THREE.Color();

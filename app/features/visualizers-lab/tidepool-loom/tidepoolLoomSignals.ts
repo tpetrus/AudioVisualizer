@@ -1,4 +1,4 @@
-import { LAB_NEVER, type LabSignals } from '~/features/visualizers-lab/core/labTypes';
+import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { MAX_FORCE_ACCEL } from './tidepoolLoomLimits';
 import { flushRateFor, paletteMixFor } from './tidepoolLoomPalette';
 import { lissajous, type PathPoint } from './tidepoolLoomPath';
@@ -119,7 +119,7 @@ export function createTidepoolLoomValues(): TidepoolLoomValues {
         paletteMix: 0,
         brightness: 1,
         flushRate: 0,
-        previousSnareAge: LAB_NEVER,
+        previousSnareAge: SIGNAL_NEVER,
         crackCount: 0,
     };
 }
@@ -145,7 +145,7 @@ const pathB: PathPoint = { x: 0, y: 0 };
 const hueColor: Rgb = { r: 0, g: 0, b: 0 };
 
 export function mapTidepoolLoomSignals(
-    signals: Readonly<LabSignals>,
+    signals: Readonly<HubSignals>,
     dtSeconds: number,
     out: TidepoolLoomValues,
 ): TidepoolLoomValues {
@@ -183,7 +183,7 @@ export function mapTidepoolLoomSignals(
 }
 
 // A new snare shows up as its age dropping below the last frame's age.
-function mapCrack(signals: Readonly<LabSignals>, out: TidepoolLoomValues): void {
+function mapCrack(signals: Readonly<HubSignals>, out: TidepoolLoomValues): void {
     out.crackFire = signals.snareAge < out.previousSnareAge && signals.snareStrength > MIN_SNARE_FOR_CRACK;
     out.previousSnareAge = signals.snareAge;
     if (!out.crackFire) {
@@ -210,7 +210,7 @@ function mapCrack(signals: Readonly<LabSignals>, out: TidepoolLoomValues): void 
 }
 
 // The filament is the stretch of the Lissajous curve this frame covers, colored by leadHue.
-function mapLead(signals: Readonly<LabSignals>, dtSeconds: number, out: TidepoolLoomValues): void {
+function mapLead(signals: Readonly<HubSignals>, dtSeconds: number, out: TidepoolLoomValues): void {
     lissajous(signals.time * LEAD_PATH_SPEED, pathB);
     lissajous((signals.time - dtSeconds) * LEAD_PATH_SPEED, pathA);
     out.leadAx = pathA.x;

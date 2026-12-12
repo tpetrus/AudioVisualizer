@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { LabContext, LabInstance, LabPrototype, LabSignals } from '../core/labTypes';
+import type { LabContext, LabInstance, LabPrototype } from '../core/labTypes';
+import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { mercuryFoundryBudgetFor } from './mercuryFoundryBudget';
 import { PaletteMixer } from './mercuryFoundryPalette';
 import {
@@ -105,7 +106,7 @@ function create(context: LabContext): LabInstance {
 
     return {
         camera,
-        update(signals: Readonly<LabSignals>) {
+        update(signals: Readonly<HubSignals>) {
             const v = mapMercurySignals(signals, values);
             uniforms.uSwell.value = v.swell;
             uniforms.uSpike.value = v.spike;
