@@ -256,8 +256,16 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     }
 
     // renderHdr draws with `material` until it is set back to undefined. The view never frees it: the look that made it
-    // does, after it has set this back.
+    // does, after it has set this back. A material made before a tier change still has the old loop bound, and setTier
+    // never reached it, so it is brought up to the current tier here, recompiling only when the bound changed.
     setHdrMaterial(material: ShaderMaterial | undefined): void {
+        if (material) {
+            const { steps } = spinningVortexBudgetFor(this.tier);
+            if (material.defines.STEPS !== steps) {
+                material.defines.STEPS = steps;
+                material.needsUpdate = true;
+            }
+        }
         this.lentHdrMaterial = material;
     }
 

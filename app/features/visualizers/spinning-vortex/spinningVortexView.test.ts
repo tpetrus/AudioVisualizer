@@ -279,6 +279,22 @@ describe('SpinningVortexView', () => {
             expect(dispose).not.toHaveBeenCalled();
         });
 
+        it('setHdrMaterial brings a material made before a tier change up to the current tier, once', () => {
+            const { view } = create();
+            const material = view.createMarchMaterial('x', {}, {});
+            view.setTier('low');
+            const version = material.version;
+
+            view.setHdrMaterial(material);
+
+            expect(material.defines.STEPS).toBe(40);
+            expect(material.version).toBeGreaterThan(version);
+            const lentVersion = material.version;
+            view.setHdrMaterial(material);
+            expect(material.version).toBe(lentVersion);
+            material.dispose();
+        });
+
         it('compileMarchMaterial compiles the pass with the material on the quad, then restores the quad', async () => {
             const { view, inside, renderer } = create();
             const material = view.createMarchMaterial('x', {}, {});
