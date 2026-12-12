@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ENHANCED_DECLARATIONS_MARKER, ENHANCED_SHADING_MARKER, MARCH_FRAGMENT } from '../spinningVortexShaders';
+import { BLOCK_LENGTH, JOINT_WIDTH } from '../spinningVortexConfig';
+import {
+    ENHANCED_DECLARATIONS_MARKER,
+    ENHANCED_SHADING_MARKER,
+    MARCH_FRAGMENT,
+    glslFloat,
+} from '../spinningVortexShaders';
 import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
 import {
     ENHANCED_DECLARATIONS,
@@ -70,6 +76,34 @@ describe('injectEnhancedSurface', () => {
         expect(ENHANCED_SHADING).toContain('p.z + uRibTravel');
         expect(ENHANCED_SHADING).toContain('transpose(enhTwist)');
         expect(ENHANCED_SHADING).toContain('col = mix(col, enhanced, uEnhance);');
+    });
+
+    it('splits the material by ribAmt, with no stone-to-ice blend', () => {
+        expect(ENHANCED_SHADING).toContain('ribAmt');
+        expect(ENHANCED_SHADING).not.toContain('iceAmt');
+        expect(ENHANCED_SHADING).toMatch(/mix\(slate, crystal, albedoMix\)/);
+    });
+
+    it('keeps the wall lines free of tint and tintShift, and gives the crystal the variant hue', () => {
+        expect(ENHANCED_SHADING).not.toContain('tintShift');
+        const lines = ENHANCED_SHADING.split('\n');
+        const wall = lines.filter((line) => /\b(slate|nStone|wallRough|luma)\b/.test(line) && !/crystal/.test(line));
+        expect(wall.length).toBeGreaterThan(3);
+        for (const line of wall) expect(line).not.toMatch(/\btint\b/);
+        const crystalLines = lines.filter((line) => /^\s*vec3 crystal = /.test(line));
+        expect(crystalLines).toHaveLength(1);
+        expect(crystalLines[0]).toMatch(/\btint\b/);
+    });
+
+    it("darkens the walls along the joints with the basic look's grid constants", () => {
+        expect(ENHANCED_SHADING).toContain('(1.0 - ENH_JOINT_DARKEN * enhJoint)');
+        expect(ENHANCED_DECLARATIONS).toContain(`const float ENH_BLOCK_LENGTH = ${glslFloat(BLOCK_LENGTH)};`);
+        expect(ENHANCED_DECLARATIONS).toContain(`const float ENH_JOINT_WIDTH = ${glslFloat(JOINT_WIDTH)};`);
+    });
+
+    it('keeps the crystal smooth and the walls rough', () => {
+        expect(config.iceRoughness).toBeGreaterThanOrEqual(0.15);
+        expect(config.iceRoughness).toBeLessThanOrEqual(0.25);
     });
 
     it('caps the surface under the bloom threshold, so only the emissive terms can bloom', () => {

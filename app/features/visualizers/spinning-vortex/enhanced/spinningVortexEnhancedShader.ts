@@ -1,10 +1,27 @@
 // The enhanced look's GLSL and the two helpers that must agree with it. Import this module only from the lazy enhanced
 // chunk: the basic look never ships this source (contract C3 in docs/plans/spinning-vortex/enhanced-contracts.md).
+import { BLOCK_HEIGHT, BLOCK_LENGTH, BLOCK_ROWS, JOINT_WIDTH, TWO_PI } from '../spinningVortexConfig';
 import { ENHANCED_DECLARATIONS_MARKER, ENHANCED_SHADING_MARKER, glslFloat } from '../spinningVortexShaders';
 import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
 
-const { lodDistance, normalStrength, triplanarSharpness, surfaceKnee, surfaceCap, stoneScale } =
-    spinningVortexEnhancedConfig;
+const {
+    lodDistance,
+    normalStrength,
+    triplanarSharpness,
+    surfaceKnee,
+    surfaceCap,
+    stoneScale,
+    iceRoughness,
+    jointDarken,
+    crystalBrighten,
+    fractureGain,
+    frostWhiten,
+    iceReflect,
+    reflectGain,
+    rimStrength,
+    grainGain,
+    wallNormalGain,
+} = spinningVortexEnhancedConfig;
 
 // The textures are 512 px and the stone's mean linear color (measured from the committed albedo), which is what far
 // walls fade to so the detail never changes the average brightness.
@@ -35,7 +52,22 @@ const float ENH_TRIPLANAR_SHARPNESS = ${glslFloat(triplanarSharpness)};
 const float ENH_TEXTURE_SIZE = ${glslFloat(TEXTURE_SIZE)};
 const float ENH_KNEE = ${glslFloat(surfaceKnee)};
 const float ENH_CAP = ${glslFloat(surfaceCap)};
-const float ENH_ICE_ROUGHNESS = 0.3;
+const float ENH_ICE_ROUGHNESS = ${glslFloat(iceRoughness)};
+const float ENH_JOINT_DARKEN = ${glslFloat(jointDarken)};
+const float ENH_CRYSTAL_BRIGHTEN = ${glslFloat(crystalBrighten)};
+const float ENH_FRACTURE_GAIN = ${glslFloat(fractureGain)};
+const float ENH_FROST_WHITEN = ${glslFloat(frostWhiten)};
+const float ENH_ICE_REFLECT = ${glslFloat(iceReflect)};
+const float ENH_REFLECT_GAIN = ${glslFloat(reflectGain)};
+const float ENH_GRAIN_GAIN = ${glslFloat(grainGain)};
+const float ENH_WALL_NORMAL_GAIN = ${glslFloat(wallNormalGain)};
+const vec3 ENH_LUMA = vec3(0.2126, 0.7152, 0.0722);
+const vec3 ENH_SLATE = vec3(0.25, 0.27, 0.3);
+const float ENH_RIM = ${glslFloat(rimStrength)};
+const float ENH_BLOCK_ROW_ANGLE = ${glslFloat(TWO_PI / BLOCK_ROWS)};
+const float ENH_BLOCK_HEIGHT = ${glslFloat(BLOCK_HEIGHT)};
+const float ENH_BLOCK_LENGTH = ${glslFloat(BLOCK_LENGTH)};
+const float ENH_JOINT_WIDTH = ${glslFloat(JOINT_WIDTH)};
 const float ENH_ICE_F0 = 0.05;
 const float ENH_STONE_F0 = 0.04;
 const vec3 ENH_STONE_MEAN = ${STONE_MEAN};
@@ -80,7 +112,9 @@ vec3 enhSoftCap(vec3 c) {
 `;
 
 // Shading: replaces the basic headlamp color. It runs in the hit branch with p, n, rd, ro, t, dist, lamp, diff, tint, cz,
-// ribMask and col in scope, and ends with the fade mix, so at uEnhance = 0 the color is the basic one.
+// ribAmt, ribMask and col in scope, and ends with the fade mix, so at uEnhance = 0 the color is the basic one. The
+// material split is ribAmt (contract C4): the walls are dark cut slate with no hue of their own, the ribs are cold
+// crystal in the variant's hue.
 export const ENHANCED_SHADING = /* glsl */ `
 #ifdef ENHANCED_SURFACE
 {
@@ -95,49 +129,72 @@ export const ENHANCED_SHADING = /* glsl */ `
     vec3 uvw = tp * uTexScale;
 
     // The LOD follows the pixel's footprint on the wall (a grazing view smears it), and far walls fade to the plain
-    // tint so they stay calm.
+    // slate so they stay calm.
     float lod = log2(max(1.0, t * uPixelFootprint * ENH_TEXTURE_SIZE * uTexScale / max(diff, 0.25)));
     float detail = 1.0 - smoothstep(0.55 * ENH_LOD_DISTANCE, ENH_LOD_DISTANCE, t);
 
-    vec3 stone = mix(ENH_STONE_MEAN, enhTriplanar(uStoneAlbedo, uvw, w, lod).rgb, detail) * ENH_STONE_SCALE;
-    vec4 iceTex = enhTriplanar(uIceDetail, uvw, w, lod);
-    // Frost patches and the high spots of the ice height become ice; the rib rings always read as ice.
-    float iceAmt = max(0.7 * ribMask, detail * smoothstep(0.6, 0.8, 0.5 * iceTex.r + 0.5 * iceTex.b));
-    vec3 ice = vec3(0.42, 0.56, 0.68) * (0.85 + 0.3 * (iceTex.g - 0.13) * detail);
-    // Each variant's own cold tint shifts the stone's hue without changing its brightness.
-    vec3 tintShift = mix(vec3(1.0), tint / dot(tint, vec3(0.3333333)), 0.5);
-    vec3 albedo = mix(stone, ice, iceAmt) * tintShift;
+    // The mortar joints again, with the basic shader's constants, so the masonry reads without the fissure glow.
+    float enhRowPos = atan(tp.y, dot(tp.xy, tp.xy) > 1e-12 ? tp.x : 1e-6) / ENH_BLOCK_ROW_ANGLE;
+    float enhRow = floor(enhRowPos);
+    float enhAlong = tp.z / ENH_BLOCK_LENGTH + 0.5 * mod(enhRow, 2.0);
+    float enhRowEdge = min(fract(enhRowPos), 1.0 - fract(enhRowPos)) * ENH_BLOCK_HEIGHT;
+    float enhBlockEdge = min(fract(enhAlong), 1.0 - fract(enhAlong)) * ENH_BLOCK_LENGTH;
+    float enhJoint = (1.0 - smoothstep(0.0, ENH_JOINT_WIDTH, min(enhRowEdge, enhBlockEdge))) * (1.0 - ribAmt);
 
+    // Walls: the slate's own albedo and normal, neutral, with no hue from the variant.
+    // Only the grain (the albedo's luminance against its mean) is taken from the texture; the color is a fixed cool
+    // neutral, so the walls carry no hue of their own whatever the texture's tint.
+    float grain = dot(enhTriplanar(uStoneAlbedo, uvw, w, lod).rgb, ENH_LUMA) / dot(ENH_STONE_MEAN, ENH_LUMA);
+    float luma = 1.0 + (grain - 1.0) * ENH_GRAIN_GAIN * detail;
+    vec3 slate = ENH_SLATE * ENH_STONE_SCALE * luma * (1.0 - ENH_JOINT_DARKEN * enhJoint);
     float texRough;
-    vec3 nT = enhTriplanarNormal(uvw, w, tn, lod, ENH_NORMAL_STRENGTH * detail * (1.0 - 0.6 * iceAmt), texRough);
-    float roughness = mix(mix(0.74, texRough, detail), ENH_ICE_ROUGHNESS, iceAmt);
-    // Back to the world frame with the transpose of the twist.
+    vec3 nStone = enhTriplanarNormal(uvw, w, tn, lod, ENH_NORMAL_STRENGTH * ENH_WALL_NORMAL_GAIN * detail, texRough);
+    float wallRough = mix(0.85, max(texRough, 0.7), detail);
+
+    // Ribs: crystal in the variant's hue. The ice detail's G channel is the fine internal fractures and R a slight
+    // frost whitening. Its height (B) is only used for a tiny normal, from one more explicit sample.
+    vec4 iceTex = enhTriplanar(uIceDetail, uvw, w, lod);
+    float fracture = clamp((iceTex.g - 0.13) * 8.0 * detail, -1.0, 1.0);
+    vec3 crystal = pow(tint, vec3(1.5)) * (ENH_CRYSTAL_BRIGHTEN + ENH_FRACTURE_GAIN * fracture);
+    crystal = mix(crystal, vec3(0.8, 0.9, 1.0) * dot(crystal, vec3(0.3333333)), ENH_FROST_WHITEN * iceTex.r * detail);
+
+    float albedoMix = ribAmt;
+    vec3 albedo = mix(slate, crystal, albedoMix);
+    float roughness = mix(wallRough, ENH_ICE_ROUGHNESS, ribAmt);
+
+    // The geometric normal on the ribs (they are smooth glass), the stone's on the walls; back to the world frame with
+    // the transpose of the twist.
+    vec3 nT = normalize(mix(nStone, tn, ribAmt));
     vec3 nW = normalize(vec3(transpose(enhTwist) * nT.xy, nT.z));
 
     float ndv = max(dot(nW, -rd), 0.0);
     vec3 enhanced = albedo * (0.12 + 1.1 * ndv * lamp);
 
     // GGX for a headlamp: light and view are both -rd, so the half vector is -rd, N.H = N.V and the Fresnel is F0.
-    float f0 = mix(ENH_STONE_F0, ENH_ICE_F0, iceAmt);
+    float f0 = mix(ENH_STONE_F0, ENH_ICE_F0, ribAmt);
     float a = max(roughness * roughness, 0.05);
     float a2 = a * a;
     float denom = ndv * ndv * (a2 - 1.0) + 1.0;
     float ggxD = a2 / (ENH_PI * denom * denom);
     float k = (roughness + 1.0) * (roughness + 1.0) * 0.125;
     float ggxG = ndv / (ndv * (1.0 - k) + k);
-    enhanced += vec3(ggxD * ggxG * ggxG / (4.0 * max(ndv, 0.05)) * f0 * uSpecular * lamp) * tintShift;
+    float spec = ggxD * ggxG * ggxG / (4.0 * max(ndv, 0.05)) * f0 * uSpecular * lamp;
+    enhanced += vec3(spec) * mix(vec3(0.35), mix(vec3(1.0), tint * 1.6, 0.35), ribAmt);
 
-    // The room's light: a blurred lookup for the ambient and a lookup along the mirror direction for the reflection,
-    // which only smooth ice shows much of.
+    // The room's light: a blurred lookup for the ambient (all the walls take) and a lookup along the mirror direction
+    // for the reflection, which only the smooth crystal shows, with a Fresnel that grows toward grazing views.
     vec3 envAmbient = textureCubeUV(envMap, nW, 1.0).rgb;
     vec3 envReflect = textureCubeUV(envMap, reflect(rd, nW), roughness).rgb;
     float smoothness = 1.0 - roughness;
-    float fresnel = (f0 + (1.0 - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0)) * smoothness * smoothness;
-    enhanced += (albedo * envAmbient + envReflect * fresnel) * uEnvIntensity * tintShift;
+    float fresnel = f0 + (1.0 - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
+    float reflectAmt = ribAmt * (ENH_ICE_REFLECT * fresnel + 0.1) * smoothness;
+    enhanced += albedo * envAmbient * uEnvIntensity + envReflect * reflectAmt * uEnvIntensity * ENH_REFLECT_GAIN;
+    // A faint rim in the crystal hue, so the ribs read as glass edges.
+    enhanced += tint * pow(1.0 - ndv, 3.0) * ENH_RIM * ribAmt * lamp;
 
     enhanced = enhSoftCap(enhanced);
     // The kick glow of the basic look, so the beat reads the same in both.
-    enhanced += tint * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
+    enhanced += mix(tint * 0.55, tint, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
     col = mix(col, enhanced, uEnhance);
 }
 #endif

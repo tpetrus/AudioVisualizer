@@ -39,7 +39,23 @@ export const spinningVortexEnhancedConfig = {
     // the reflection never starts a bloom of its own; only the emissive terms may.
     surfaceKnee: 0.5,
     surfaceCap: 0.7,
-    // The generated stone albedo is pale (linear 0.25 to 0.5) so it reads in the image; scaled down here it sits at the
-    // basic look's tint brightness, so the textures add detail rather than light.
-    stoneScale: 0.6,
+    // Multiplies the slate's neutral base color (about 0.25), which puts the walls at the basic look's dark slate
+    // brightness, so the stone texture adds grain rather than light.
+    stoneScale: 1.7,
+    // Crystal ribs: low roughness for a crisp highlight and reflection.
+    iceRoughness: 0.2,
+    // How much the wall's albedo darkens along the masonry joints, so the blocks read without the fissure glow.
+    jointDarken: 0.5,
+    // The crystal's brightness as a multiple of the variant tint, and how far the ice detail's fractures move it.
+    crystalBrighten: 0.3,
+    fractureGain: 0.16,
+    // How much the ice frost mask turns the crystal toward white.
+    frostWhiten: 0.08,
+    // The crystal's room reflection and its gain over the walls' ambient, and the strength of its rim light.
+    iceReflect: 1,
+    reflectGain: 2.5,
+    rimStrength: 0.6,
+    // How far the slate's grain departs from its mean color, and the wall normal's strength over the texture's own.
+    grainGain: 1.5,
+    wallNormalGain: 1.6,
 } as const;
