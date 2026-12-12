@@ -36,6 +36,8 @@ interface ControlPanelProps {
     onToggleFullscreen?: () => void;
     // Extra content at the top of the open panel, above the first section and outside the control table.
     header?: ReactNode;
+    // A page's own readout, shown above the rhythm stats while "Show rhythm stats" is on (and not in fullscreen).
+    rhythmExtra?: ReactNode;
 }
 
 export function ControlPanel({
@@ -50,6 +52,7 @@ export function ControlPanel({
     fullscreenActive = false,
     onToggleFullscreen,
     header,
+    rhythmExtra,
 }: ControlPanelProps) {
     // Opening and closing run in steps, so the width animates between two pixel widths. A width transition from or to
     // "auto" keeps re-measuring auto against the contents being added or removed: the panel overshot, then shrank.
@@ -331,6 +334,10 @@ export function ControlPanel({
             </div>
 
             {!fullscreenActive && showStats && <PerformanceStats />}
+            {!fullscreenActive && showRhythm && rhythmExtra && (
+                // Its own fixed box directly above the rhythm stats (bottom-3 plus their height and a gap).
+                <div className="pointer-events-none fixed bottom-48 right-3 z-10 w-56">{rhythmExtra}</div>
+            )}
             {!fullscreenActive && showRhythm && <RhythmStats />}
             {!fullscreenActive && audioDialogOpen && <AudioSourceDialog onClose={() => setAudioDialogOpen(false)} />}
         </>
