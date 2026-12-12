@@ -55,13 +55,19 @@ function ribCell(z: number, inputs: ClearanceInputs): number {
     return glslMod(z + inputs.ribTravel + 0.5 * inputs.spacing, inputs.spacing) - 0.5 * inputs.spacing;
 }
 
+// The shader's guard for atan, which is undefined at exactly (0, 0), the camera axis: within a millionth of a unit of
+// the axis the angle is taken from a fixed +x direction, and everywhere else it is the plain atan2.
+function guardedAngle(x: number, y: number): number {
+    return Math.atan2(y, x * x + y * y > 1e-12 ? x : 1e-6);
+}
+
 // The helical ribs' distance in the twisted frame (variant 0's id == 0 branch of the shader, line for line). `len` is
 // the wall's ellipse-scaled radial coordinate at (x, y).
 export function helixDistance(x: number, y: number, z: number, len: number, radius: number, ribTravel: number): number {
     const ringRadius = radius - HELIX_RIB_INSET;
     const sector = TWO_PI / HELIX_RIB_COUNT;
     const phase = HELIX_PITCH * (z + ribTravel);
-    let ang = Math.atan2(y, x) - phase;
+    let ang = guardedAngle(x, y) - phase;
     ang = glslMod(ang + 0.5 * sector, sector) - 0.5 * sector;
     const along =
         (ang * Math.min(len, ringRadius)) / Math.sqrt(1 + ringRadius * ringRadius * HELIX_PITCH * HELIX_PITCH);
