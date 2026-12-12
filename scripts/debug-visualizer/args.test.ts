@@ -377,6 +377,29 @@ describe('--toggle', () => {
     });
 });
 
+describe('--character', () => {
+    const base = ['--dir', 'd', '--track', 't.wav', '--viz', 'dancing-character'];
+
+    it('reads a kebab-case id and defaults to none', () => {
+        const parsed = parseArgs([...base, '--character', ' detective ']);
+        expect(parsed.kind === 'run' && parsed.args.character).toBe('detective');
+        const none = parseArgs(base);
+        expect(none.kind === 'run' && none.args.character).toBeUndefined();
+    });
+
+    it('needs an id', () => {
+        for (const tail of [
+            ['--character'],
+            ['--character', '--headless'],
+            ['--character', 'Bad Id'],
+            ['--character', ' '],
+        ]) {
+            const parsed = parseArgs([...base, ...tail]);
+            expect(parsed.kind === 'error' && parsed.message).toContain('--character needs a character id');
+        }
+    });
+});
+
 describe('parseSummaryArgs', () => {
     it('reads the path, --bpm and --window', () => {
         expect(parseSummaryArgs(['a.csv', '--bpm', '120', '--window', '2.5'])).toEqual({

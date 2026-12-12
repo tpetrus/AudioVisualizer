@@ -13,7 +13,7 @@ export const MAX_SETTLE = 10;
 export const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.flac', '.ogg', '.m4a'];
 
 export const USAGE =
-    'Usage: npm run debug:viz -- --dir <folder> --track <file> --viz <name> [--seconds N] [--from T] [--shots t1,t2] [--reselect N] [--then <viz> [--settle S]] [--toggle <label>]... [--no-normalize] [--headless]';
+    'Usage: npm run debug:viz -- --dir <folder> --track <file> --viz <name> [--seconds N] [--from T] [--shots t1,t2] [--reselect N] [--then <viz> [--settle S]] [--toggle <label>]... [--character <id>] [--no-normalize] [--headless]';
 
 export const SUMMARY_USAGE =
     'Usage: npm run debug:summary -- <telemetry.csv> [--bpm N] [--window S] [--reaction <column>]';
@@ -38,6 +38,8 @@ export interface RunArgs {
     // Accessible names of settings-panel checkboxes to click once each visualizer is playing, in order: `Focused`
     // records the full-spectrum mode of cubes and bass-ink.
     toggles: string[];
+    // Id of the dancing-character visualizer's character to select before recording (the Character select's value).
+    character: string | undefined;
 }
 
 export type ParsedArgs = { kind: 'help' } | { kind: 'run'; args: RunArgs } | { kind: 'error'; message: string };
@@ -53,6 +55,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     let headless = false;
     let noNormalize = false;
     const toggles: string[] = [];
+    let character: string | undefined;
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
         if (arg === '--help' || arg === '-h') return { kind: 'help' };
@@ -67,6 +70,16 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
                 return { kind: 'error', message: '--toggle needs the label of a checkbox.' };
             }
             toggles.push(value.trim());
+            i++;
+        } else if (arg === '--character') {
+            const value = argv[i + 1]?.trim();
+            if (value === undefined || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)) {
+                return {
+                    kind: 'error',
+                    message: '--character needs a character id in kebab-case, such as "detective".',
+                };
+            }
+            character = value;
             i++;
         } else if (
             [
@@ -161,6 +174,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
             headless,
             noNormalize,
             toggles,
+            character,
         },
     };
 }

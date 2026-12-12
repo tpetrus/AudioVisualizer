@@ -148,4 +148,4 @@ in the Character select and checks for one live WebGL context and no console err
 
 Then watch it dance in `npm run dev` on a track, with the character chosen in the Character select (dancing on the beat,
 textures, tint, scale, attribution), run the gates in AGENTS.md, and open a `feat` pull request with screenshots of it
-dancing. (`npm run debug:viz` cannot choose a character yet.)
+dancing. Screenshots can be scripted: `npm run debug:viz -- --dir <folder> --track <file> --viz dancing-character --character <id> --shots t1,t2`.
