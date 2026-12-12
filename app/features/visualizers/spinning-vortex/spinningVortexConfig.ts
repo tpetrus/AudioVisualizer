@@ -7,7 +7,7 @@ export const RIB_SPACING = 4;
 // The largest kick glow, see mapSpinningVortexSignals.
 export const KICK_GLOW_MAX = 0.12;
 
-// The vortex has three architecture variants (helical ribs, spires, arches). A section change blends the previous variant
+// The vortex has three architecture variants (helical ribs, lancet windows, pointed arches). A section change blends the previous variant
 // into the next one over about a second, so the architecture never cuts.
 export const VARIANT_COUNT = 3;
 export const VARIANT_BLEND_SECONDS = 1;
@@ -35,9 +35,8 @@ export const GLINT_TICKS_PER_SECOND = 8;
 export const GLINT_TICKS = 4096;
 
 // The camera flies along a straight line, which the twisted nave sees as a helix (pathXY in the shader). Nothing may
-// be solid closer than this to that line, or a column or spire fills the frame. 0.6 is the smallest round value that
-// leaves the near plane (0.1) and the spire radius at the camera's height (about 0.38) comfortably clear once the
-// softness below is taken off the edge; the lab's sway never leaves the line itself, so no extra margin is spent on it.
+// be solid closer than this to that line, or a column fills the frame. 0.6 is the smallest round value that
+// leaves the near plane (0.1) and the ribs comfortably clear once the softness below is taken off the edge; the lab's sway never leaves the line itself, so no extra margin is spent on it.
 export const CLEARANCE_RADIUS = 0.6;
 // Width of the polynomial smooth max that carves the clearance. It raises the distance by at most a quarter of this
 // (0.0625), which is the most the march can overstep a surface near the tube's edge; the hit test (d < 0.004) still
@@ -60,3 +59,32 @@ export const HELIX_SCALE = 0.6;
 // The enhanced look's triplanar texture period along the nave, in world units (contract C3). It divides RIB_SPACING,
 // so the textures land on the same texel when ribTravel wraps and never swim or pop on the beat.
 export const TEXTURE_PERIOD = 2;
+
+// The architecture pass (contract C4 in docs/plans/spinning-vortex/enhanced-contracts.md). Every variant's ring ribs are
+// hard-edged stone beams with a square profile: this is half their width along z (the depth is 0.55 plus the rib push).
+export const RING_RIB_HALF_WIDTH = 0.22;
+
+// Variant 1's lancet windows: narrow pointed slots recessed into the wall facets midway between two ring ribs, one per
+// facet of the octagon. A window is a lens, the overlap of two discs, so its ends are pointed: about 0.36 wide along z and
+// 1.7 long around the circumference, and it cuts WINDOW_DEPTH into the stone. It only removes stone behind the wall.
+export const WINDOW_FACETS = 8;
+export const WINDOW_DEPTH = 0.35;
+export const WINDOW_HALF_WIDTH = 0.18;
+export const WINDOW_HALF_LENGTH = 0.85;
+// The two discs' radius and how far each center sits from the lens's axis, so the lens is exactly HALF_WIDTH wide and
+// HALF_LENGTH long: R - c = HALF_WIDTH and R^2 - c^2 = HALF_LENGTH^2.
+export const WINDOW_ARC_RADIUS =
+    (WINDOW_HALF_WIDTH + (WINDOW_HALF_LENGTH * WINDOW_HALF_LENGTH) / WINDOW_HALF_WIDTH) / 2;
+export const WINDOW_ARC_OFFSET = WINDOW_ARC_RADIUS - WINDOW_HALF_WIDTH;
+
+// The masonry of the walls: an ashlar grid of mortar joints in the twisted frame. The rows are an exact number of equal
+// angles, so they close around the circle without a seam (and with 32 rows the joints meet every octagon corner);
+// BLOCK_RADIUS is only the reference radius that turns a row's angle into a height (BLOCK_HEIGHT), so the joints do not
+// slide when the walls heave. Every other row is offset half a block (running bond). BLOCK_LENGTH divides RIB_SPACING,
+// so the joints travel with the nave and land on themselves when the travel wraps.
+export const BLOCK_ROWS = 32;
+export const BLOCK_RADIUS = 3.2;
+export const BLOCK_HEIGHT = (TWO_PI * BLOCK_RADIUS) / BLOCK_ROWS;
+export const BLOCK_LENGTH = 1;
+// Width of the joint's soft edge in world units.
+export const JOINT_WIDTH = 0.04;

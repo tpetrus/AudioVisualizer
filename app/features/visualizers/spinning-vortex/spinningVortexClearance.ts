@@ -6,7 +6,12 @@ import {
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
     HELIX_SCALE,
+    RING_RIB_HALF_WIDTH,
     TWO_PI,
+    WINDOW_ARC_OFFSET,
+    WINDOW_ARC_RADIUS,
+    WINDOW_DEPTH,
+    WINDOW_FACETS,
 } from './spinningVortexConfig';
 
 export interface Vec3Like {
@@ -74,31 +79,86 @@ export function helixDistance(x: number, y: number, z: number, len: number, radi
     return (Math.hypot(len - ringRadius, along) - HELIX_RIB_RADIUS) * HELIX_SCALE;
 }
 
-// variantSdf of the shader, line for line.
-function variantSdf(x: number, y: number, z: number, cz: number, id: number, inputs: ClearanceInputs): number {
+// The octagonal cross section's distance, as in the shader.
+export function oct(x: number, y: number): number {
+    return Math.max(Math.max(Math.abs(x), Math.abs(y)), (Math.abs(x) + Math.abs(y)) * 0.70710678);
+}
+
+export interface VariantParts {
+    wall: number;
+    rib: number;
+}
+
+// variantParts of the shader, line for line: the wall (with variant 1's windows cut in) and the union of the ribs.
+export function variantParts(
+    x: number,
+    y: number,
+    z: number,
+    cz: number,
+    id: number,
+    inputs: ClearanceInputs,
+): VariantParts {
     const radius = 3.2 + inputs.wallHeave;
     const height = 3 + inputs.vaultHeave;
-    const ribW = 0.28;
-    const rib = (0.55 + inputs.ribPush) * (1 - smoothstep(0, ribW, Math.abs(cz)));
     let len: number;
     if (id === 2) {
-        const round = Math.hypot(x, (y * radius) / height);
+        const octagon = oct(x, (y * radius) / height);
         const diamond = (Math.abs(x) + (Math.max(y, 0) * radius) / height) * 0.82 + Math.max(-y, 0) * 0.6;
-        len = round * (1 - 0.55) + diamond * 0.55;
+        len = octagon * (1 - 0.55) + diamond * 0.55;
     } else {
-        len = Math.hypot(x, (y * radius) / height);
+        len = oct(x, (y * radius) / height);
     }
-    let d = (radius - rib - len) * 0.7;
+    let wall = (radius - len) * 0.7;
+    const depth = 0.55 + inputs.ribPush;
+    const boxX = Math.abs(cz) - RING_RIB_HALF_WIDTH;
+    const boxY = Math.abs(len - (radius - 0.5 * depth)) - 0.5 * depth;
+    let rib = (Math.hypot(Math.max(boxX, 0), Math.max(boxY, 0)) + Math.min(Math.max(boxX, boxY), 0)) * 0.7;
     if (id === 0) {
-        d = Math.min(d, helixDistance(x, y, z, len, radius, inputs.ribTravel));
+        rib = Math.min(rib, helixDistance(x, y, z, len, radius, inputs.ribTravel));
     } else if (id === 1) {
         const cz2 = ribCell(z + 0.5 * inputs.spacing, inputs);
-        const t = Math.min(Math.max((y + height) / (height * 1.2), 0), 1);
-        const r = 0.04 * (1 - t) + 0.45 * t;
-        const spire = Math.max(Math.hypot(x, cz2) - r, -y - 0.2);
-        d = Math.min(d, spire * 0.8);
+        const sector = TWO_PI / WINDOW_FACETS;
+        const ang = glslMod(guardedAngle(x, y) + 0.5 * sector, sector) - 0.5 * sector;
+        const along = ang * Math.min(len, radius);
+        const slot = Math.min(
+            WINDOW_ARC_RADIUS - Math.hypot(cz2 - WINDOW_ARC_OFFSET, along),
+            WINDOW_ARC_RADIUS - Math.hypot(cz2 + WINDOW_ARC_OFFSET, along),
+        );
+        const recess = Math.min(slot, radius + WINDOW_DEPTH - len) * 0.7;
+        wall = Math.max(wall, recess);
     }
-    return d;
+    return { wall, rib };
+}
+
+function variantSdf(x: number, y: number, z: number, cz: number, id: number, inputs: ClearanceInputs): number {
+    const parts = variantParts(x, y, z, cz, id, inputs);
+    return Math.min(parts.wall, parts.rib);
+}
+
+// surfaceRib of the shader: 1 where a rib is the nearer surface and 0 on the wall, crossfaded like the shape.
+export function surfaceRib(
+    p: Vec3Like,
+    variantA: number,
+    variantB: number,
+    blend: number,
+    inputs: ClearanceInputs,
+): number {
+    const a = inputs.twist * p.z;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const x = c * p.x + s * p.y;
+    const y = -s * p.x + c * p.y;
+    const cz = ribCell(p.z, inputs);
+    const amount = (id: number) => {
+        const parts = variantParts(x, y, p.z, cz, id, inputs);
+        return 1 - smoothstep(-0.03, 0.03, parts.rib - parts.wall);
+    };
+    let result = amount(Math.trunc(variantA + 0.5));
+    if (blend > 0.001) {
+        const other = amount(Math.trunc(variantB + 0.5));
+        result = result * (1 - blend) + other * blend;
+    }
+    return result;
 }
 
 // map() of the shader without the clearance: the twist, then the two variants blended by `blend`.
