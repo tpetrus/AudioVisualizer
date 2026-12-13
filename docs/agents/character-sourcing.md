@@ -30,7 +30,7 @@ section in `assets/CREDITS.md`. No other code changes.
 | CC0 | yes | `license: 'CC0'`, author may be empty |
 | CC-BY (any version) | yes, with credit | `license: 'CC-BY'`, author required, credit in the attribution and CREDITS.md |
 | CC-BY-SA | yes, with credit; the converted files stay under CC-BY-SA | `license: 'CC-BY-SA'` |
-| AI tool output owned outright under a paid plan | yes | `kind: 'ai-generated'`, `license: 'ai-generated-owned'` and the `ai` block |
+| AI tool output owned outright under a paid plan | yes | `kind: 'ai-generated'`, `license: 'ai-generated-owned'` and the `ai` block; author may be empty |
 | AI tool free-tier export licensed CC BY | yes, with credit | `kind: 'ai-generated'`, `license: 'CC-BY'`, the tool credited, and the `ai` block |
 | Non-commercial (NC), no-derivatives (ND), "personal use", "do not redistribute", unknown | **no** | |
 
@@ -106,9 +106,11 @@ It then, in order:
    `assets/characters/wario/bone-map.json` and pass it with `--map`, or re-rig the model in Mixamo.
 3. **Chooses the tint.** One material: not tinted (`bodyMaterialNames: []`). Several: the one whose name matches
    `skin` or `body`, if exactly one does; otherwise not tinted, with a note telling you to pass `--skin-material`.
-4. **Converts** with `scripts/blender-characters/convert.py` (`--keep-textures`, at most `--max-mb`), retrying at
-   `--decimate` 0.7, 0.5, 0.4 and 0.3 when the file is too big, then runs `check_glb.py` on the result. The only
-   failure it accepts is a missing `Skin` material for an untinted character.
+4. **Converts** with `scripts/blender-characters/convert.py` (`--keep-textures`, at most `--max-mb`). The converter
+   drops any animation in the file and resets its pose first, so a file saved mid-animation converts from its rest
+   pose. When the file is too big it retries at `--decimate` 0.7 and 0.5, then with the textures at 512 px
+   (`--texture-px 512`) and `--decimate` 0.5, 0.4 and 0.3. Then it runs `check_glb.py` on the result, with `--no-skin`
+   for an untinted character (it then checks only that the material names are unique).
 5. **Builds the dances** with the CMU inputs (downloaded once into `node_modules/.cache/cmu-mocap` and checked against the
    pinned hashes), trying these tunings in order and keeping the first that passes the build's hard rules: none, Wario's,
    Mr Incredible's, Mr Incredible's with the twist legs at 0.85, and the same with the arms at 0.5 in every dance. If none
@@ -125,7 +127,9 @@ goes into git").
 **Missing bones.** The fingers (index, middle, pinky or ring) and the toe must be real bones: the dances move them. A rig
 without them fails. Tools that can rig fingers should be asked to.
 
-The pieces can still be run on their own: `convert.py` and `check_glb.py` (their headers list the options; `python -I
+The pieces can still be run on their own: `convert.py` and `check_glb.py` (their headers list the options). On its
+own, `convert.py --map-preset mixamo` also reads Sketchfab's numbered bone names and uses the ring finger when there
+is no pinky, and `--texture-px N` (64 to 4096, default 1024) caps the kept textures. `python -I
 scripts/blender-characters/test_convert.py` tests the converter and needs Blender), and the dance build
 (`npx esbuild scripts/dancing-character-dances/build.ts ...` as in AGENTS.md, then `node node_modules/.cache/build-dances.mjs
 --model <model.glb>`, with a `tuning.json` beside the model). A `tuning.json` adjusts arm amplitude, ground lock and sole
@@ -138,10 +142,10 @@ it with the pieces above and add its registry entry by hand, following the rules
 
 `npm run test` runs `characterAssets.test.ts`, which reads every registered `model.glb` from disk (size, all 44 joints,
 the tinted materials) and checks its `dances.glb` exists; `validateCharacterEntry` rejects an entry without its license,
-license version, https source URL, author (unless CC0), a fan-art entry without `trademarkNote` and `licenseNote`, an AI
+license version, https source URL, author (unless CC0 or `ai-generated-owned`), a fan-art entry without `trademarkNote` and `licenseNote`, an AI
 entry without every `ai` field, or one that excludes too many dances. `npm run test:e2e` switches through every character
 in the Character select and checks for one live WebGL context and no console errors.
 
 Then watch it dance in `npm run dev` on a track, with the character chosen in the Character select (dancing on the beat,
 textures, tint, scale, attribution), run the gates in AGENTS.md, and open a `feat` pull request with screenshots of it
-dancing. (`npm run debug:viz` cannot choose a character yet.)
+dancing. Screenshots can be scripted: `npm run debug:viz -- --dir <folder> --track <file> --viz dancing-character --character <id> --shots t1,t2`.

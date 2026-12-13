@@ -19,18 +19,22 @@
 #                         Without "armature" (or with "auto") the scene's only armature is used.
 #   --input <file>        import an FBX/GLB/glTF instead of using the opened .blend (see above)
 #   --out <glb>           the output
-#   --max-mb 3            size limit; --height 1.68 meters; --subdiv 2,1,0 levels tried; --fallback-bone spine01
-#   --keep-textures       keep each material's Base Color image (downscaled to at most 1024 px on its longest side) instead
-#                         of a flat color
+#   --max-mb 3            size limit; --height 1.68 meters; --subdiv 2,1,0 levels tried (with --input only the first: an
+#                         imported mesh has no Subdivision or Multires, so every level would give the same file);
+#                         --fallback-bone spine01
+#   --keep-textures       keep each material's Base Color image (downscaled to at most --texture-px on its longest side)
+#                         instead of a flat color
+#   --texture-px N        the longest side kept textures may have, 64 to 4096 (default 1024)
 #   --decimate <ratio>    collapse-decimate each mesh to this share of its triangles (0 < ratio <= 1), vertex groups kept
 #
 # Source bone names in a map: an exact name wins; otherwise the one bone whose name, with any prefix up to the last ":"
 # removed (or a "mixamorig" prefix removed, which exporters write with the colon dropped), equals the name. A list value is
 # [required first, more...]; a name written with a leading "?" is optional and skipped (listed as "optional_missing" in
-# the report) when the rig has no such bone.
+# the report) when the rig has no such bone. One trailing "_<digits>" (Sketchfab's "mixamorig:Hips_01") is ignored the same
+# way, as long as it leaves a single bone. When the rig has no pinky chain, finger5-1 takes the ring chain (Ring1 required).
 #
 # What it does:
-#   0. Imports the file (--input), then turns the character to stand +Z up and face -Y with its left at +X (decided from the
+#   0. Imports the file (--input), clears its animation and resets the pose so it converts from the rest pose, then turns the character to stand +Z up and face -Y with its left at +X (decided from the
 #      hips and head, the toes and the legs), and levels an A-pose's arms to horizontal, skinning kept.
 #   1. Reads the joint positions of the source bones in the rest pose.
 #   2. Builds a new armature with exactly the C-BONES bones (MakeHuman names and hierarchy). A bone whose map value is a
@@ -164,7 +168,7 @@ def parse_args():
         fail(
             "usage: blender --factory-startup --disable-autoexec --background [<file.blend>] --python convert.py -- "
             "(--map <bone-map.json> | --map-preset <name>) [--map <bone-map.json>] --out <model.glb> [--input <file.fbx|file.glb|file.gltf>] "
-            "[--max-mb 3] [--height 1.68] [--subdiv 2,1,0] [--fallback-bone spine01] [--keep-textures] [--decimate <ratio>]"
+            "[--max-mb 3] [--height 1.68] [--subdiv 2,1,0] [--fallback-bone spine01] [--keep-textures] [--texture-px 1024] [--decimate <ratio>]"
         )
     preset_path = None
     if preset:
@@ -178,7 +182,11 @@ def parse_args():
         decimate = float(decimate)
         if not 0 < decimate <= 1:
             fail(f"--decimate {decimate} must be above 0 and at most 1")
+    texture_px = int(option("--texture-px", "1024"))
+    if not 64 <= texture_px <= 4096:
+        fail(f"--texture-px {texture_px} must be between 64 and 4096")
     return {
+        "texture_px": texture_px,
         "map": Path(map_path) if map_path else None,
         "preset": preset_path,
         "input": Path(source) if source else None,
@@ -271,8 +279,10 @@ def find_armature(info):
 def bone_aliases(name):
     """The names a source bone answers to: itself without any prefix up to its last ':' (Mixamo's 'mixamorig:Hips',
     'mixamorig1:Hips'), and without a 'mixamorig' prefix whose separator an exporter dropped or replaced (three.js and some
-    converters write 'mixamorigHips' or 'mixamorig_Hips')."""
-    return {name[name.rfind(":") + 1 :], re.sub(r"^mixamorig\d*[:_.]?", "", name)}
+    converters write 'mixamorigHips' or 'mixamorig_Hips'). Each of those also answers without one trailing '_<digits>'
+    (Sketchfab numbers its bones: 'mixamorig:Hips_01')."""
+    base = {name[name.rfind(":") + 1 :], re.sub(r"^mixamorig\d*[:_.]?", "", name)}
+    return base | {re.sub(r"_\d+$", "", alias) for alias in base}
 
 
 def resolve_sources(armature, declared):
@@ -289,7 +299,11 @@ def resolve_sources(armature, declared):
     sources = {}
     for target in BONE_ORDER:
         resolved = []
-        for name, optional in declared[target]:
+        pairs = declared[target]
+        # A rig without a pinky has its fifth finger on the ring chain: the same names with "Ring" for "Pinky", Ring1 required.
+        if target.startswith("finger5-1") and pairs and "Pinky" in pairs[0][0] and pairs[0][0] not in exact and not aliases.get(pairs[0][0]):
+            pairs = [(n.replace("Pinky", "Ring"), optional) for n, optional in pairs if "Ring" not in n]
+        for name, optional in pairs:
             candidates = sorted(aliases.get(name, ()))
             if name in exact:
                 resolved.append(name)
@@ -675,18 +689,18 @@ def base_color_image(material):
     return None
 
 
-def downscale_image(image):
+def downscale_image(image, limit=TEXTURE_MAX_SIDE):
     width, height = image.size
     longest = max(width, height)
-    if longest > TEXTURE_MAX_SIDE:
-        factor = TEXTURE_MAX_SIDE / longest
+    if longest > limit:
+        factor = limit / longest
         image.scale(max(1, round(width * factor)), max(1, round(height * factor)))
         # Pack the scaled pixels, or the exporter would embed the file as it was loaded.
         image.pack()
     return list(image.size)
 
 
-def rebuild_materials(obj, keep_textures=False, report=None):
+def rebuild_materials(obj, keep_textures=False, report=None, texture_px=TEXTURE_MAX_SIDE):
     names = []
     for slot in obj.material_slots:
         material = slot.material
@@ -707,7 +721,7 @@ def rebuild_materials(obj, keep_textures=False, report=None):
         shader.inputs["Roughness"].default_value = 0.7
         tree.links.new(shader.outputs["BSDF"], output.inputs["Surface"])
         if image is not None:
-            size = downscale_image(image)
+            size = downscale_image(image, texture_px)
             texture = tree.nodes.new("ShaderNodeTexImage")
             texture.image = image
             uv_layers = obj.data.uv_layers
@@ -803,7 +817,7 @@ def run(args, levels, first):
     report["scale"] = scale
 
     report["dropped_groups"], report["unweighted_vertices"], report["weighted_bones"] = reweight(obj, sources, args["fallback"])
-    report["materials"] = rebuild_materials(obj, args["keep_textures"], report)
+    report["materials"] = rebuild_materials(obj, args["keep_textures"], report, args["texture_px"])
     report["has_skin_material"] = "Skin" in report["materials"]
 
     new_armature = build_armature(head, tail, transform)
@@ -862,6 +876,18 @@ def import_input(path, folder):
         fail(f"--input {path.name}: expected .fbx, .glb or .gltf")
     if not any(o.type == "ARMATURE" for o in bpy.data.objects):
         fail(f"{path.name} has no armature")
+    # A file saved with a keyed action would otherwise convert from whatever pose the action holds at the current frame.
+    for obj in bpy.data.objects:
+        if obj.type != "ARMATURE":
+            continue
+        obj.animation_data_clear()
+        for bone in obj.pose.bones:
+            bone.location = (0.0, 0.0, 0.0)
+            bone.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+            bone.rotation_euler = (0.0, 0.0, 0.0)
+            bone.rotation_axis_angle = (0.0, 0.0, 1.0, 0.0)
+            bone.scale = (1.0, 1.0, 1.0)
+    bpy.context.view_layer.update()
     # Texture files next to the import would be gone with the temp folder; keep their pixels inside the .blend.
     for image in bpy.data.images:
         if image.source == "FILE" and image.packed_file is None and image.size[0] > 0:
@@ -889,7 +915,8 @@ def main():
             fail("no .blend file loaded: pass it before --python, or use --input")
         limit = args["max_mb"] * 1024 * 1024
         report = None
-        for i, levels in enumerate(args["subdiv"]):
+        # An imported mesh has no Subdivision or Multires modifier, so retrying lower levels would write the same file.
+        for i, levels in enumerate([0] if args["input"] is not None else args["subdiv"]):
             report = run(args, levels, first=i == 0)
             print(f"subdivision level {levels}: {report['bytes'] / 1024 / 1024:.2f} MB")
             if report["bytes"] <= limit:

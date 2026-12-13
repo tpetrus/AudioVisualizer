@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { REQUIRED_BONES } from '../../../../scripts/dancing-character-dances/build-args';
 import { CHARACTER_REGISTRY } from './characterRegistry';
@@ -19,6 +20,7 @@ interface GltfJson {
     nodes?: { name?: string }[];
     skins?: { joints: number[] }[];
     materials?: { name?: string }[];
+    animations?: { channels?: { target?: { node?: number } }[] }[];
 }
 
 // The glTF JSON chunk of a GLB, or a sentence saying why there is none.
@@ -28,7 +30,11 @@ export function readGlbJson(bytes: Uint8Array): GltfJson | string {
     if (view.getUint32(0, true) !== GLB_MAGIC) return 'is not a GLB';
     const length = view.getUint32(12, true);
     if (view.getUint32(16, true) !== JSON_CHUNK || 20 + length > bytes.length) return 'has no JSON chunk';
-    return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length))) as GltfJson;
+    try {
+        return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length))) as GltfJson;
+    } catch {
+        return 'has a JSON chunk that does not parse';
+    }
 }
 
 // A glTF node name as GLTFLoader gives it to three.js ("upperarm01.L" loads as "upperarm01L").
@@ -50,6 +56,23 @@ export function modelProblems(gltf: GltfJson, bodyMaterialNames: readonly string
     ];
 }
 
+// Every way a dances file breaks the contract: no animation at all, or a channel that moves a node the model has no
+// joint for (the clip would silently not play on that character).
+export function danceProblems(dances: GltfJson, model: GltfJson): string[] {
+    const animations = dances.animations ?? [];
+    if (animations.length === 0) return ['has no animation'];
+    const nodes = dances.nodes ?? [];
+    const joints = new Set(
+        (model.skins ?? []).flatMap((skin) => skin.joints.map((index) => loadedName(model.nodes?.[index]?.name ?? ''))),
+    );
+    const targets = new Set(
+        animations.flatMap((animation) =>
+            (animation.channels ?? []).map((channel) => loadedName(nodes[channel.target?.node ?? -1]?.name ?? '')),
+        ),
+    );
+    return [...targets].filter((name) => !joints.has(name)).map((name) => `animates "${name}", which is no joint`);
+}
+
 // A GLB holding just the given JSON, for the specs of the checks themselves.
 function glb(json: unknown): Uint8Array {
     const text = new TextEncoder().encode(JSON.stringify(json));
@@ -64,7 +87,14 @@ function glb(json: unknown): Uint8Array {
     return bytes;
 }
 
-const fromUrl = (url: string) => join(process.cwd(), url);
+// The repo root, found from this file so the spec does not depend on the working directory.
+const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+
+// A registry url ("/app/...", possibly with a ?query) as a file path under the repo root.
+export function fromUrl(url: string): string {
+    if (!url.startsWith('/')) throw new Error(`Asset url "${url}" does not start with "/", so it is not a repo path.`);
+    return join(ROOT, url.replace(/\?.*$/, ''));
+}
 
 describe('the GLB contract checks', () => {
     const complete = {
@@ -88,6 +118,28 @@ describe('the GLB contract checks', () => {
         expect(readGlbJson(truncated)).toBe('has no JSON chunk');
     });
 
+    it('reports a JSON chunk that does not parse', () => {
+        const bytes = glb({});
+        bytes.set(new TextEncoder().encode('{{'), 20);
+        expect(readGlbJson(bytes)).toBe('has a JSON chunk that does not parse');
+    });
+
+    it('checks that dances animate joints of the model', () => {
+        const model = { nodes: [{ name: 'root' }], skins: [{ joints: [0] }] };
+        const dances = (name: string) => ({
+            nodes: [{ name }],
+            animations: [{ channels: [{ target: { node: 0 } }] }],
+        });
+        expect(danceProblems(dances('root'), model)).toEqual([]);
+        expect(danceProblems({ nodes: [] }, model)).toEqual(['has no animation']);
+        expect(danceProblems(dances('tail'), model)).toEqual(['animates "tail", which is no joint']);
+    });
+
+    it('maps registry urls to repo files and rejects odd ones', () => {
+        expect(fromUrl('/package.json?url')).toBe(join(ROOT, 'package.json'));
+        expect(() => fromUrl('app/x.glb')).toThrow('does not start with "/"');
+    });
+
     it('names a missing joint and a missing body material', () => {
         const nodes = [...complete.nodes];
         const missing = { ...complete, skins: [{ joints: complete.skins[0].joints.slice(1) }], nodes };
@@ -95,6 +147,10 @@ describe('the GLB contract checks', () => {
         // A bone that is a node but not a joint of any skin does not count.
         expect(modelProblems({ nodes }, [])).toHaveLength(REQUIRED_BONES.length);
     });
+});
+
+it('registers at least one character', () => {
+    expect(CHARACTER_REGISTRY.length).toBeGreaterThan(0);
 });
 
 describe.each(CHARACTER_REGISTRY.map((entry) => [entry.id, entry] as const))('character %s', (_, entry) => {
@@ -108,8 +164,12 @@ describe.each(CHARACTER_REGISTRY.map((entry) => [entry.id, entry] as const))('ch
         expect(modelProblems(gltf as GltfJson, entry.bodyMaterialNames)).toEqual([]);
     });
 
-    it('has a dances file', () => {
+    it('has a dances file that animates joints of the model', () => {
         expect(existsSync(fromUrl(entry.urls.dances))).toBe(true);
-        expect(typeof readGlbJson(readFileSync(fromUrl(entry.urls.dances)))).toBe('object');
+        const dances = readGlbJson(readFileSync(fromUrl(entry.urls.dances)));
+        const model = readGlbJson(readFileSync(fromUrl(entry.urls.model)));
+        expect(typeof dances).toBe('object');
+        expect(typeof model).toBe('object');
+        expect(danceProblems(dances as GltfJson, model as GltfJson)).toEqual([]);
     });
 });

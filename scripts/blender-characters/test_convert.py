@@ -24,8 +24,9 @@ def check(ok, message):
     results.append(ok)
 
 
-def blender(script, *args):
-    run = subprocess.run([BLENDER, *FLAGS, "--python", str(HERE / script), "--", *args], capture_output=True, text=True, timeout=600)
+def blender(script, *args, blend=None, env=None):
+    command = [BLENDER, *FLAGS, *([str(blend)] if blend else []), "--python", str(HERE / script), "--", *args]
+    run = subprocess.run(command, capture_output=True, text=True, timeout=600, env=env)
     return run.returncode, run.stdout + run.stderr
 
 
@@ -36,8 +37,8 @@ def convert(source, out, *extra, preset=True):
     return blender("convert.py", *arguments, *extra)
 
 
-def check_glb(path, max_mb="3"):
-    run = subprocess.run([sys.executable, "-I", str(HERE / "check_glb.py"), str(path), "--max-mb", max_mb], capture_output=True, text=True)
+def check_glb(path, max_mb="3", *extra):
+    run = subprocess.run([sys.executable, "-I", str(HERE / "check_glb.py"), str(path), "--max-mb", max_mb, *extra], capture_output=True, text=True)
     return run.returncode, run.stdout
 
 
@@ -70,13 +71,21 @@ def glb_images(path):
     return sizes
 
 
+def glb_x_extent(path):
+    """The x range of the mesh's POSITION accessor, which is where the arms reach in a T-pose."""
+    doc = glb_json(path)
+    primitive = doc["meshes"][0]["primitives"][0]
+    accessor = doc["accessors"][primitive["attributes"]["POSITION"]]
+    return accessor["min"][0], accessor["max"][0]
+
+
 def main():
     work = Path(tempfile.mkdtemp(prefix="convert-test-"))
     try:
         if not Path(BLENDER).is_file():
             sys.exit(f"Blender not found at {BLENDER}; set the BLENDER environment variable")
         code, log = blender("make_test_rig.py", str(work / "rigs"))
-        check(code == 0 and (work / "rigs" / "f_unprefixed.glb").is_file(), "make_test_rig.py builds the six inputs")
+        check(code == 0 and (work / "rigs" / "i_numbered.glb").is_file(), "make_test_rig.py builds the inputs")
         rigs = work / "rigs"
 
         # Inputs that must convert and pass check_glb.
@@ -150,9 +159,71 @@ def main():
         code, log = convert(rigs / "c_facing_y.glb", work / "bad_ratio.glb", "--decimate", "1.5")
         check(code != 0 and "ERROR:" in log, "--decimate 1.5 fails")
 
-        # The temp folder of the import is gone.
-        left = [p for p in Path(tempfile.gettempdir()).glob("convert-input-*")]
-        check(not left, f"no convert-input-* temp folder left behind ({[p.name for p in left]})")
+        # --texture-px caps the kept texture.
+        small = work / "e_small.glb"
+        code, log = convert(rigs / "e_texture.glb", small, "--keep-textures", "--texture-px", "512")
+        sizes = glb_images(small) if code == 0 else []
+        check(code == 0 and len(sizes) == 1 and max(sizes[0]) <= 512, f"--texture-px 512 gives an image of {sizes} (<= 512)")
+        code, log = convert(rigs / "e_texture.glb", work / "bad_px.glb", "--keep-textures", "--texture-px", "8")
+        check(code != 0 and "ERROR:" in log, "--texture-px 8 fails")
+
+        # --no-skin: an atlas without a Skin material fails the plain check and passes with the flag; duplicates would not.
+        code, report = check_glb(small)
+        check(code == 0, "a Skin material passes check_glb.py with and without --no-skin")
+        code, report = check_glb(small, "3", "--no-skin")
+        check(code == 0 and "material names are unique" in report, "check_glb.py --no-skin passes")
+
+        # The legacy path: Blender opens a .blend, the map names its armature, there is no --input.
+        legacy_map = json.loads((HERE / "maps" / "mixamo.json").read_text())
+        legacy_map["armature"] = "Armature"
+        legacy_json = work / "legacy.json"
+        legacy_json.write_text(json.dumps(legacy_map))
+        legacy = work / "legacy.glb"
+        code, log = blender("convert.py", "--map", str(legacy_json), "--out", str(legacy), blend=rigs / "g_legacy.blend")
+        check(code == 0 and legacy.is_file(), f"a .blend converts the legacy way (exit {code})")
+        if code != 0:
+            print(log[-1500:])
+        else:
+            code, report = check_glb(legacy)
+            check(code == 0, "the .blend output passes check_glb.py")
+
+        # A missing input and an unsupported extension both fail with a clear message.
+        code, log = convert(work / "nothing.glb", work / "missing.glb")
+        check(code != 0 and "ERROR:" in log and "not found" in log, "a missing --input file fails with ERROR")
+        odd = work / "odd.obj"
+        odd.write_text("o nothing\n")
+        code, log = convert(odd, work / "odd.glb")
+        check(code != 0 and "ERROR:" in log and "expected .fbx, .glb or .gltf" in log, "an unsupported extension fails with ERROR")
+
+        # An imported file is converted from its rest pose, not from the pose its action holds.
+        keyed = work / "keyed.glb"
+        plain_arms = work / "plain_arms.glb"
+        code, log = convert(rigs / "h_keyed.glb", keyed)
+        check(code == 0, f"h_keyed.glb (a keyed action) converts (exit {code})")
+        code, log_plain = convert(rigs / "b_apose.glb", plain_arms)
+        if code == 0 and keyed.is_file():
+            code, report = check_glb(keyed)
+            check(code == 0, "the keyed rig's output passes check_glb.py")
+            a, b = glb_x_extent(keyed), glb_x_extent(plain_arms)
+            check(max(abs(a[0] - b[0]), abs(a[1] - b[1])) < 0.01, f"keyed arm extents {a} match the plain rig's {b} within 1 cm")
+
+        # Numbered bone names and no pinky: the mixamo preset alone is enough.
+        numbered = work / "numbered.glb"
+        code, log = convert(rigs / "i_numbered.glb", numbered)
+        check(code == 0 and numbered.is_file(), f"i_numbered.glb converts with --map-preset mixamo alone (exit {code})")
+        if code != 0:
+            print(log[-1500:])
+        else:
+            code, report = check_glb(numbered)
+            check(code == 0, "the numbered, pinky-less output passes check_glb.py")
+
+        # The temp folder of the import is gone: the child gets a private temp folder, which must be empty afterwards.
+        private = work / "tmp"
+        private.mkdir()
+        env = {**os.environ, "TMP": str(private), "TEMP": str(private), "TMPDIR": str(private)}
+        code, log = blender("convert.py", "--input", str(rigs / "f_unprefixed.glb"), "--out", str(work / "leak.glb"), "--map-preset", "mixamo", env=env)
+        left = [p.name for p in private.iterdir()]
+        check(code == 0 and not left, f"no convert-input-* temp folder left behind (exit {code}, {left})")
     finally:
         shutil.rmtree(work, ignore_errors=True)
     failed = results.count(False)
