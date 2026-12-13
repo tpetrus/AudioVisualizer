@@ -13,6 +13,9 @@ const DEG = Math.PI / 180;
 // copies). The hands unit test measures all of this on the real rig, so a rig change that flips it fails loudly.
 const FLEXION_AXIS = new THREE.Vector3(0, 0, -1);
 
+// Keep this table even though no shipped character has MakeHuman's full finger chains any more: its first column also
+// bends finger2-1, finger3-1 and finger5-1 of the converted rigs, before the bundled curl below adds to it, and the two
+// together make the curled hands the characters have now. Removing it would open their hands.
 // Curl in degrees for the three joints of a finger (proximal, middle, distal). Increasing toward the tip is what makes
 // a relaxed hand read as natural; the sums stay well short of a fist. The little finger curls a bit more than the
 // index, as in a resting hand. The thumb gets a gentler, separate curve.

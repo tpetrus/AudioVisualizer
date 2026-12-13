@@ -124,6 +124,11 @@ track's report prints its tap noise floor beside the beat error.
     not have is an error. `--toggle Focused` records cubes or bass-ink in their full-spectrum mode, so a pair of runs
     with and without it compares the focused layers against the old mapping. The labels go into `options.json` as
     `toggles`.
+  - **Character:** `--character <id>` (kebab-case) selects that value in the settings panel's "Character" select after
+    the toggles and before the recording, then waits 1.5 s for the swap and fails if the select or option is absent
+    (any visualizer but dancing-character), the page logged a console error, or the select fell back to another value.
+    It applies to the first visualizer only; a `--then` visualizer keeps its default. The id goes into `options.json`
+    as `character`.
 - **Regression spec:** `scripts/ground-truth/alignment.test.ts` asserts what the pipeline meets today; the plan's targets
   are `it.fails` tests that start failing (and must lose `.fails`) once the pipeline reaches them.
 
@@ -409,7 +414,7 @@ export function summarizeTelemetry(table: TelemetryTable, options?: SummaryOptio
   the window is widened. Total output never exceeds `maxLines` lines.
 
 `scripts/debug-visualizer/run.ts`, run as
-`npm run debug:viz -- --dir <folder> --track <file> --viz <name> [--seconds N] [--from T] [--shots t1,t2] [--toggle <label>]... [--no-normalize] [--headless]`:
+`npm run debug:viz -- --dir <folder> --track <file> --viz <name> [--seconds N] [--from T] [--shots t1,t2] [--toggle <label>]... [--character <id>] [--no-normalize] [--headless]`:
 - `--viz` is one of the paths in `app/features/landing/visualizations.ts` without the slash. Starts `react-router dev`
   on a free port, waits for it, launches Chromium (headed unless `--headless`) with
   `--autoplay-policy=no-user-gesture-required`, opens `/<viz>`, uploads the track through the `Audio file` input with

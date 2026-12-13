@@ -127,6 +127,8 @@ interface PlayOptions {
     settle: number;
     // The settings-panel checkboxes clicked on this visualizer before the recording (--toggle).
     toggles: readonly string[];
+    // The character chosen before this recording, if any (--character, first visualizer only).
+    character: string | undefined;
 }
 
 // Opens another visualizer without reloading the page: to the landing page, then the visualizer's own card, as a
@@ -237,6 +239,52 @@ async function applyToggles(page: Page, toggles: readonly string[]): Promise<voi
     }
 }
 
+// Picks a character in the dancing-character visualizer's Character select, as a user would, then waits for the swap:
+// the select must hold the value again after a settle (a character that fails to load puts the default back) and the
+// page must not have logged an error meanwhile. An absent select or option is an error, so a wrong --viz is caught.
+async function applyCharacter(page: Page, character: string | undefined): Promise<void> {
+    if (character === undefined) return;
+    await closeSourceDialog(page);
+    const settings = page.getByRole('button', { name: '☰ Settings' });
+    let openedPanel = false;
+    if (await settings.count()) {
+        await settings.click();
+        openedPanel = true;
+    }
+    const select = page.getByLabel('Character', { exact: true });
+    // The panel renders after the click, so give the select a moment to appear before calling it absent.
+    await select
+        .first()
+        .waitFor({ state: 'attached', timeout: 5000 })
+        .catch(() => undefined);
+    if (!(await select.count()))
+        throw new UserError('No "Character" setting on this visualizer; use --viz dancing-character.');
+    const values = await select
+        .first()
+        .getByRole('option')
+        .evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+    if (!values.includes(character)) {
+        throw new UserError(`No character "${character}"; the Character select offers ${values.join(', ')}.`);
+    }
+    const errors: string[] = [];
+    const onError = (message: { type(): string; text(): string }) => {
+        if (message.type() === 'error') errors.push(message.text());
+    };
+    page.on('console', onError);
+    await select.first().selectOption(character);
+    // Long enough for the files to load and the swap to happen, the same wait the end-to-end spec uses.
+    await sleep(1500);
+    page.off('console', onError);
+    if (errors.length > 0) throw new UserError(`Choosing character "${character}" logged an error: ${errors[0]}`);
+    const chosen = await select.first().inputValue();
+    if (chosen !== character)
+        throw new UserError(`Character "${character}" did not load; the select went back to "${chosen}".`);
+    if (openedPanel) {
+        const close = page.getByRole('button', { name: '✕ Close' });
+        if (await close.count()) await close.click();
+    }
+}
+
 // Records one play of the track that is already running: resets the recorder, waits for the range to be played, then
 // writes the CSV and prints the summary. Returns the last playback position seen.
 async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
@@ -255,6 +303,7 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
         then,
         settle,
         toggles,
+        character,
     } = options;
     await closeSourceDialog(page);
 
@@ -290,6 +339,7 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
             ...(after === undefined ? {} : { after }),
             ...(settle > 0 ? { settle } : {}),
             ...(toggles.length > 0 ? { toggles } : {}),
+            ...(character !== undefined ? { character } : {}),
         }) + '\n',
     );
     // The same for ground-truth beats, so debug:summary can print the alignment report.
@@ -371,6 +421,7 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
     const playNote = plays > 1 ? ` play=${play}/${plays}` : '';
     console.log(`Run: viz=${viz} track=${track}${playNote} from=${num(from)} s seconds=${num(seconds)}${clampNote}`);
     if (noNormalize) console.log('Options: volume normalization off (--no-normalize)');
+    if (character !== undefined) console.log(`Options: character ${character} (--character)`);
     if (toggles.length > 0) console.log(`Options: toggled ${toggles.join(', ')} (--toggle)`);
     console.log(`Rows: ${rowCount}, measured mean fps: ${num(fps)}`);
     if (snapshot.overflowed)
@@ -404,6 +455,7 @@ async function main(): Promise<void> {
         headless,
         noNormalize,
         toggles,
+        character,
     } = parsed.args;
 
     // Validate everything that needs no browser first, so a typo costs nothing.
@@ -521,6 +573,8 @@ async function main(): Promise<void> {
             // The first play and a --then play each start on a freshly mounted visualizer with its default controls;
             // a reselect keeps the page, and its controls, as they were.
             if (play === 1 || then !== undefined) await applyToggles(page, toggles);
+            // Only the first visualizer is the one --character names; a --then visualizer keeps its own default.
+            if (play === 1) await applyCharacter(page, character);
             lastPosition = await recordPlay(page, {
                 viz: play === 2 && then !== undefined ? then : viz,
                 track,
@@ -536,6 +590,7 @@ async function main(): Promise<void> {
                 then: play === 1 ? then : undefined,
                 settle: play === 2 && then !== undefined ? settle : 0,
                 toggles,
+                character: play === 1 ? character : undefined,
             });
         }
     } finally {

@@ -37,6 +37,10 @@ describe('credits text', () => {
         expect(text).toContain('mesh decimated to 0.5');
         expect(text).toContain('`model.glb` 20 bytes sha256 `bb`');
     });
+    it('records a smaller texture size only when one was used', () => {
+        expect(creditsSection(input)).toContain('textures kept at 1024 px at most');
+        expect(creditsSection({ ...input, texturePx: 512 })).toContain('textures kept at 512 px at most');
+    });
     it('omits tuning, trademark and optional parts, and adds notes when given', () => {
         const text = creditsSection({
             ...input,

@@ -156,6 +156,7 @@ test.describe('Dancing character dance select', () => {
         }
 
         await page.goBack();
+        await expect(page).toHaveURL('/');
         await expect(page.locator('canvas')).toHaveCount(0);
         await expect
             .poll(() => liveWebGLContexts(page), { message: 'live contexts after leaving the visualizer' })
