@@ -32,6 +32,12 @@ import { SpinningVortexView, type SpinningVortexSettings } from './spinningVorte
 // The same cap useThreeScene puts on the renderer's pixel ratio, so the march target is sized like the canvas.
 const MAX_PIXEL_RATIO = 2;
 
+// How long an enhanced load may stay at "loading" before it is given up as an error. It has to cover the whole load: the
+// lazy chunk and about 0.5 MB of textures on a slow link, plus the shader compile, which on software WebGL (SwiftShader
+// in the e2e run) takes up to about 90 s, the wait e2e/spinning-vortex-enhanced.spec.ts allows. So it is longer than
+// that wait, and a healthy load never trips it; only one that is stuck (a fetch that never settles) does.
+export const ENHANCED_LOAD_TIMEOUT_MS = 120_000;
+
 // The toggle's setter before the scene exists and after it is gone.
 const noop = () => {};
 
@@ -124,6 +130,9 @@ export function useSpinningVortexScene(
         let look: SpinningVortexEnhancedLookApi | undefined;
         let wanted = false;
         let loadController: AbortController | undefined;
+        let loadTimer: ReturnType<typeof setTimeout> | undefined;
+        // DEV telemetry: how long the latest enhanced load took to settle (ready, failed or timed out), 0 before any.
+        let loadMs = 0;
         const monitor = new FrameRateMonitor(SLOW_FRAME_OPTIONS);
         // Read once per look: the look has no live reduced-motion switch, so a change applies on the next toggle.
         const reducedMotion =
@@ -135,7 +144,13 @@ export function useSpinningVortexScene(
             onEnhancedStatusRef.current?.(status);
         };
 
+        const clearLoadTimer = () => {
+            clearTimeout(loadTimer);
+            loadTimer = undefined;
+        };
+
         const stopEnhanced = () => {
+            clearLoadTimer();
             loadController?.abort();
             loadController = undefined;
             look?.dispose();
@@ -149,9 +164,21 @@ export function useSpinningVortexScene(
             const abortWithScene = () => controller.abort();
             signal.addEventListener('abort', abortWithScene, { once: true });
             reportStatus('loading');
+            const startedAt = performance.now();
+            // A stalled load must not leave the status at loading forever. Aborting makes the loader free a look that
+            // arrives later, and the basic look keeps rendering, as for any other failed load.
+            loadTimer = setTimeout(() => {
+                loadTimer = undefined;
+                signal.removeEventListener('abort', abortWithScene);
+                loadMs = performance.now() - startedAt;
+                loadController = undefined;
+                controller.abort();
+                reportStatus('error');
+            }, ENHANCED_LOAD_TIMEOUT_MS);
             void loadSpinningVortexEnhanced(controller.signal, { renderer, host: view, reducedMotion }).then(
                 (result) => {
                     signal.removeEventListener('abort', abortWithScene);
+                    clearLoadTimer();
                     // Turned off (or the scene went away) while loading: the result is not wanted any more, and a look that
                     // arrived anyway is freed here because nobody else owns it.
                     if (controller.signal.aborted) {
@@ -159,6 +186,7 @@ export function useSpinningVortexScene(
                         return;
                     }
                     loadController = undefined;
+                    loadMs = performance.now() - startedAt;
                     if (!result) {
                         // The basic look keeps rendering; the stored preference is the visitor's to change.
                         reportStatus('error');
@@ -190,7 +218,7 @@ export function useSpinningVortexScene(
             const probed = createSpinningVortexValues();
             unregisterProbe = registerTelemetryProbe(
                 'spinning-vortex',
-                ['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix', 'intensity'],
+                ['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix', 'intensity', 'enhancedLoadMs'],
                 (out) => {
                     mapSpinningVortexSignals(reader.signals, probed);
                     out[0] = probed.travel;
@@ -199,6 +227,7 @@ export function useSpinningVortexScene(
                     out[3] = probed.strobe;
                     out[4] = probed.variant.mix;
                     out[5] = intensity.value;
+                    out[6] = loadMs;
                 },
             );
         }
