@@ -83,6 +83,7 @@
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
+    "glslang-wasm": "1.2.1",
     "jsdom": "^31.0.1",
     "prettier": "^3.10.2",
     "semver": "^7.8.6",
