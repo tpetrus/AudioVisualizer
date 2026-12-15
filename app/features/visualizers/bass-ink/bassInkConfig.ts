@@ -225,6 +225,41 @@ export const bassInkConfig = {
             fallbackPeriodSeconds: 0.5,
         },
     },
+    // The core's pulse on high-band hits (hats, claps) and sweeps, gated by loudness (bassInkCorePulse.ts).
+    corePulse: {
+        // A hit needs the high-band onset strength (0..1, raised to a new peak on every onset) to be at least this, so
+        // faint flutter in the high band never pulses the core.
+        hitThreshold: 0.35,
+        // The onset strength must also have risen by more than this since the last frame. Rapid hats may never fall back
+        // under the threshold between hits, so a rise, not a re-arm below the threshold, tells hits apart.
+        riseEpsilon: 0.02,
+        // A hit drives the pulse to 1 in this long; the reduced-motion attack is slower so the flash is gentler.
+        attackSeconds: 0.06,
+        reducedAttackSeconds: 0.15,
+        // Time constant of the exponential fall after a hit. Short enough that 8 hits per second each read separately.
+        decaySeconds: 0.18,
+        // How much of the bass swell the core follows loosely, so the core keeps breathing with the bass between hits.
+        followWeight: 0.35,
+        // The high level must rise this far above its own slow baseline before it counts as a sweep, so steady hats and
+        // small level wobble lift nothing.
+        sweepFloor: 0.08,
+        // Further excess over the floor at which the sweep lift reaches 1 (a smoothstep between floor and floor + range).
+        sweepRange: 0.15,
+        // Time constant of the baseline the high level is compared with; slow, so a sweep lasting a second or more
+        // stays above it while the level drifting between sections does not.
+        sweepBaselineSeconds: 1.5,
+        // Time constant smoothing the lift, so it rises and falls without snapping.
+        sweepSmoothSeconds: 0.25,
+        // The loudness gate reads EnergyTracker.fast (analyser RMS). Silence is under its silenceFloor of 0.005 and
+        // ordinary music is well over 0.03, so the gate opens above 0.02 and closes under 0.01: a margin over the
+        // silence floor, with a gap between the two so a level hovering near one number does not flicker.
+        gateOn: 0.02,
+        gateOff: 0.01,
+        // The level must stay under gateOff this long before the gate closes, so the gap between two beats is not a pause.
+        gateHoldSeconds: 0.35,
+        // Reduced motion scales the whole output by this, so the core pulses less.
+        reducedAmplitude: 0.6,
+    },
 };
 
 export type EnergyConfig = typeof bassInkConfig.energy;
@@ -234,3 +269,4 @@ export type DirectorConfig = typeof bassInkConfig.director;
 export type BrightnessConfig = typeof bassInkConfig.brightness;
 export type FormationsConfig = typeof bassInkConfig.formations;
 export type BeatTrustConfig = typeof bassInkConfig.bounce.trust;
+export type CorePulseConfig = typeof bassInkConfig.corePulse;
