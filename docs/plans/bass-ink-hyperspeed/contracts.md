@@ -58,3 +58,10 @@ dcc6ad5830b75a1f). Workers implement against these and never change them; a chan
   `#include <colorspace_fragment>`; it reads a caller-declared `float mask`.
 - `auroraFragmentShader` is assembled from these and must equal, byte for byte, the pre-change source, which the test
   stores as a fixture (`aurora/__fixtures__/auroraFragment.pre.glsl`, written from the base revision's output).
+
+## C5 Telemetry and readout (D16)
+- The bass-ink DEV probe keeps every column index. Column 49, formerly `bounceMode`, becomes `coreGate` (1 while the
+  core pulse's level gate is open, 0 closed). One new column `corePulse` (the CorePulse output before the phase scale)
+  is appended after the last existing column. `coreSwell` (column 37) keeps its name and is the shown core swell.
+- `SectionReadout.bounceMode` becomes `coreGate: 0 | 1`, and `SectionStats` shows it as `core gate: open|closed`.
+- `phase:check --bounce` is retired with its scripts and docs, since the trust-weighted bounce it scored is gone.
