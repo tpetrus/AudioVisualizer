@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { defaultValues, groupBySection } from '~/components/ControlPanel/controls';
-import { BASS_INK_AURORA_DEFAULT, BASS_INK_FOCUSED_DEFAULT, bassInkControls } from './bassInkControls';
+import {
+    BASS_INK_AURORA_DEFAULT,
+    BASS_INK_AURORA_STYLE_DEFAULT,
+    BASS_INK_FOCUSED_DEFAULT,
+    bassInkControls,
+    parseAuroraStyle,
+} from './bassInkControls';
 
 describe('bassInkControls', () => {
     it('has unique keys', () => {
@@ -48,10 +54,15 @@ describe('bassInkControls', () => {
         ]);
     });
 
-    it('appends Trails, Glow and Aurora at the end of the Look section', () => {
+    it('appends Trails, Glow, Aurora and Aurora style at the end of the Look section, style last', () => {
         const look = groupBySection(bassInkControls).find((section) => section.name === 'Look')!;
-        expect(look.controls.slice(-3).map((control) => control.key)).toEqual(['trails', 'glow', 'aurora']);
-        expect(look.controls.slice(-3)).toEqual([
+        expect(look.controls.slice(-4).map((control) => control.key)).toEqual([
+            'trails',
+            'glow',
+            'aurora',
+            'auroraStyle',
+        ]);
+        expect(look.controls.slice(-4)).toEqual([
             {
                 section: 'Look',
                 key: 'trails',
@@ -64,12 +75,37 @@ describe('bassInkControls', () => {
             },
             { section: 'Look', key: 'glow', label: 'Glow', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4 },
             { section: 'Look', key: 'aurora', label: 'Aurora', type: 'checkbox', default: BASS_INK_AURORA_DEFAULT },
+            {
+                section: 'Look',
+                key: 'auroraStyle',
+                label: 'Aurora style',
+                type: 'select',
+                options: [
+                    { value: 'horizontal', label: 'Horizontal' },
+                    { value: 'conical', label: 'Conical' },
+                ],
+                default: 'conical',
+                shownWhen: 'aurora',
+            },
         ]);
     });
 
     it('turns the aurora on by default', () => {
         expect(BASS_INK_AURORA_DEFAULT).toBe(true);
         expect(defaultValues(bassInkControls).aurora).toBe(true);
+    });
+
+    it('defaults the aurora style to conical, matching its control default', () => {
+        const control = bassInkControls.find((entry) => entry.key === 'auroraStyle');
+        expect(control?.default).toBe(BASS_INK_AURORA_STYLE_DEFAULT);
+        expect(defaultValues(bassInkControls).auroraStyle).toBe('conical');
+    });
+
+    it('parses only the exact horizontal value as horizontal; everything else reads as conical', () => {
+        expect(parseAuroraStyle('horizontal')).toBe('horizontal');
+        for (const value of ['conical', 'Horizontal', '', undefined, null, 42]) {
+            expect(parseAuroraStyle(value)).toBe('conical');
+        }
     });
 
     it('adds three color pickers and a bounded color speed with a small nonzero default', () => {
