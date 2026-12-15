@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { SECTION_PHASE } from '~/features/rhythm/sectionEnergy';
-import { createAuroraDriveState, stepAuroraDrive } from '~/features/visualizers/bass-ink/aurora/auroraDrive';
 import {
     createAuroraState,
     createAuroraUniforms,
     mapAurora,
 } from '~/features/visualizers/bass-ink/aurora/auroraMapping';
 import type { AuroraInput } from '~/features/visualizers/bass-ink/aurora/auroraTypes';
+import {
+    auroraDriftRate,
+    createAuroraDriveState,
+    stepAuroraDrive,
+    type AuroraDriveOutput,
+} from '~/features/visualizers/shared/auroraDrift';
 import { TUNNEL_RIBS_PER_AURORA_CYCLE } from './spinningVortexConfig';
 import { createTunnelTravel, type TunnelTravelInput } from './spinningVortexTravel';
 
@@ -50,23 +55,35 @@ function frame(i: number): TunnelTravelInput {
 }
 
 describe('createTunnelTravel', () => {
-    it('moves at exactly bass ink aurora drift speed on the same data, times the ribs per cycle', () => {
+    it('moves at exactly the shared aurora drift rate on the same data, times the ribs per cycle', () => {
         const travel = createTunnelTravel();
+        const state = createAuroraDriveState();
+        const drive: AuroraDriveOutput = { energy: 0, tempoRate: 0.5, phaseTarget: 0, phaseWeight: 0 };
+        for (let i = 0; i < 2000; i++) {
+            const music = frame(i);
+            const ribs = travel.step(music, DT);
+            stepAuroraDrive(music.mid, music.high, music.bpm, music.tempoConfidence, DT, state, drive, music.phase);
+            const rate = auroraDriftRate(drive.energy, drive.tempoRate, drive.phaseTarget, drive.phaseWeight);
+            expect(ribs).toBeCloseTo(rate * TUNNEL_RIBS_PER_AURORA_CYCLE, 9);
+            expect(travel.ribsPerSecond).toBe(ribs);
+        }
+    });
+
+    it("matches bass ink's mapAurora drift advance: its cycles per frame are the same rate times dt", () => {
         const state = createAuroraDriveState();
         const input = auroraInput();
         const aurora = createAuroraState();
         const uniforms = createAuroraUniforms();
         for (let i = 0; i < 2000; i++) {
             const music = frame(i);
-            const ribs = travel.step(music, DT);
             // Bass ink's own path: the drive, then mapAurora, whose drift advances by its rate times dt.
             stepAuroraDrive(music.mid, music.high, music.bpm, music.tempoConfidence, DT, state, input, music.phase);
+            const rate = auroraDriftRate(input.energy, input.tempoRate, input.phaseTarget, input.phaseWeight);
             const before = aurora.drift;
             mapAurora(input, aurora, uniforms);
             let cycles = aurora.drift - before;
             if (cycles < 0) cycles += 1;
-            expect(ribs).toBeCloseTo((cycles / DT) * TUNNEL_RIBS_PER_AURORA_CYCLE, 9);
-            expect(travel.ribsPerSecond).toBe(ribs);
+            expect(cycles).toBeCloseTo(rate * DT, 9);
         }
     });
 

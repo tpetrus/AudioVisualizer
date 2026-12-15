@@ -32,7 +32,7 @@ export interface AuroraInput {
     // Revision D12b: the kick and snare onset counters fire on pad and melody attacks too, so a beatless track read as
     // busier than a drum loop; the percussive balance separates them.
     percussive: number;
-    // 0..1: the song's overall energy from the absolute mid and high levels (stepAuroraDrive in auroraDrive.ts), 0 in
+    // 0..1: the song's overall energy from the absolute mid and high levels (stepAuroraDrive in visualizers/shared/auroraDrift.ts), 0 in
     // silence and gaps. Raises the intensity and the drift speed.
     energy: number;
     // 0..1: the tempo mapped over the configured BPM range, held while the tracker is not confident, 0.5 until known.

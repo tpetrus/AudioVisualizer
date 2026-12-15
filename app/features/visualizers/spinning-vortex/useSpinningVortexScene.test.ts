@@ -13,7 +13,7 @@ import {
     spinningVortexEnhancedControls,
     type SpinningVortexEnhancedControlValues as SpinningVortexControlValues,
 } from './spinningVortexControls';
-import { useSpinningVortexScene } from './useSpinningVortexScene';
+import { ENHANCED_LOAD_TIMEOUT_MS, useSpinningVortexScene } from './useSpinningVortexScene';
 
 vi.mock('three', async (importOriginal) => {
     const { threeFakes } = await import('~/test/fakeThree');
@@ -357,6 +357,102 @@ describe('useSpinningVortexScene', () => {
     });
 
     describe('enhanced look', () => {
+        describe('load timeout', () => {
+            beforeEach(() => vi.useFakeTimers());
+            afterEach(() => vi.useRealTimers());
+
+            it('a stalled load reports error after the timeout and aborts the load', async () => {
+                loaderMock.load = () => new Promise(() => {});
+                const { onEnhancedStatus } = mount({}, true);
+                vi.advanceTimersByTime(ENHANCED_LOAD_TIMEOUT_MS - 1);
+                expect(onEnhancedStatus).toHaveBeenLastCalledWith('loading');
+
+                vi.advanceTimersByTime(1);
+
+                expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
+                expect(loaderMock.signals[0].aborted).toBe(true);
+            });
+
+            it('a load that finishes in time clears the timer and never reports error', async () => {
+                let finish!: (result: unknown) => void;
+                loaderMock.load = () => new Promise((resolve) => (finish = resolve));
+                const { onEnhancedStatus } = mount({}, true);
+                const loading = vi.getTimerCount();
+                finish(new FakeLookClass({}));
+                await settle();
+                expect(onEnhancedStatus).toHaveBeenLastCalledWith('ready');
+
+                vi.advanceTimersByTime(ENHANCED_LOAD_TIMEOUT_MS * 2);
+
+                expect(onEnhancedStatus).not.toHaveBeenCalledWith('error');
+                expect(vi.getTimerCount()).toBe(loading - 1);
+            });
+
+            it('a late settle of an aborted load does not clear the timeout of the load that replaced it', async () => {
+                let calls = 0;
+                loaderMock.load = () => {
+                    calls++;
+                    return calls === 1 ? Promise.resolve(undefined) : new Promise(() => {});
+                };
+                const { rerender, onEnhancedStatus } = mount({}, true);
+                // Off then on in one tick: load A is aborted but its settle only runs as a microtask afterwards.
+                rerender({ on: false });
+                rerender({ on: true });
+                await settle();
+
+                vi.advanceTimersByTime(ENHANCED_LOAD_TIMEOUT_MS);
+
+                expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
+            });
+
+            it('frees a look that resolves after the timeout', async () => {
+                let finish!: (result: unknown) => void;
+                loaderMock.load = () => new Promise((resolve) => (finish = resolve));
+                const { onEnhancedStatus } = mount({}, true);
+                vi.advanceTimersByTime(ENHANCED_LOAD_TIMEOUT_MS);
+
+                finish(new FakeLookClass({}));
+                await settle();
+
+                expect(looks[0].dispose).toHaveBeenCalledTimes(1);
+                expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
+            });
+
+            it('unmounting before the timeout clears the timer', async () => {
+                loaderMock.load = () => new Promise(() => {});
+                const before = vi.getTimerCount();
+                const { unmount, onEnhancedStatus } = mount({}, true);
+                const during = vi.getTimerCount();
+                unmount();
+
+                expect(vi.getTimerCount()).toBeLessThan(during);
+                expect(vi.getTimerCount()).toBeLessThanOrEqual(before);
+                vi.advanceTimersByTime(ENHANCED_LOAD_TIMEOUT_MS);
+                expect(onEnhancedStatus).not.toHaveBeenCalledWith('error');
+            });
+
+            it('records the load duration in the dev telemetry probe', async () => {
+                let finish!: (result: unknown) => void;
+                loaderMock.load = () => new Promise((resolve) => (finish = resolve));
+                mount({}, true);
+                const [, columns, read] = telemetry.register.mock.calls.at(-1) as [
+                    string,
+                    string[],
+                    (out: number[]) => void,
+                ];
+                const out = new Array<number>(columns.length).fill(0);
+                read(out);
+                expect(out[columns.indexOf('enhancedLoadMs')]).toBe(0);
+
+                vi.advanceTimersByTime(1500);
+                finish(new FakeLookClass({}));
+                await settle();
+                read(out);
+
+                expect(out[columns.indexOf('enhancedLoadMs')]).toBeGreaterThanOrEqual(1500);
+            });
+        });
+
         it('reports no status and loads nothing in standard mode', async () => {
             const { onEnhancedStatus, renderer, view } = mount();
             await settle();

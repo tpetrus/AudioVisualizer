@@ -1,3 +1,5 @@
+import { createGlslang } from 'glslang-wasm';
+import { ShaderChunk } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ENHANCED_DECLARATIONS_MARKER, ENHANCED_SHADING_MARKER, MARCH_FRAGMENT } from '../spinningVortexShaders';
 import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
@@ -232,5 +234,67 @@ describe('the output fragment', () => {
         ]) {
             expect(ENHANCED_OUTPUT_FRAGMENT).toContain(line);
         }
+    });
+});
+
+// A real GLSL front end (glslang, type checking included) over the shaders as three assembles them, so a type slip such
+// as a vec4 assigned to a vec3 fails here and not only in the browser. The wasm loads once per file.
+const glslang = await createGlslang();
+
+// three's WebGL 2 prefix, reduced to what these shaders use: the version line, the precision, the defines and a fragment
+// output, then the ShaderChunk includes expanded the way three's resolveIncludes does.
+function assembleFragment(body: string, defines: Record<string, string | number>): string {
+    const defineLines = Object.entries(defines).map(([name, value]) => `#define ${name} ${value}`);
+    const expanded = body.replace(/^[ \t]*#include <(\w+)>/gm, (_match, name: string) => {
+        const chunk = (ShaderChunk as Record<string, string>)[name];
+        if (chunk === undefined) throw new Error(`Unknown shader chunk ${name}`);
+        return chunk;
+    });
+    return [
+        '#version 300 es',
+        'precision highp float;',
+        'precision highp int;',
+        'precision highp sampler2D;',
+        'layout(location = 0) out highp vec4 pc_fragColor;',
+        '#define gl_FragColor pc_fragColor',
+        '#define varying in',
+        '#define texture2D texture',
+        // Declared by three's prefix too, so a shader that redeclares them must fail here as it would in the app.
+        'uniform mat4 viewMatrix;',
+        'uniform vec3 cameraPosition;',
+        'uniform bool isOrthographic;',
+        ...defineLines,
+        expanded,
+    ].join('\n');
+}
+
+async function errorsOf(source: string): Promise<string[]> {
+    const { diagnostics } = await glslang.check(source, { stage: 'fragment', link: true });
+    return diagnostics.filter((entry) => entry.severity === 'error').map((entry) => entry.message);
+}
+
+describe('assembled march shaders type-check', () => {
+    const enhancedDefines = {
+        STEPS: 40,
+        HDR_OUTPUT: 1,
+        ENHANCED_SURFACE: 1,
+        ENVMAP_TYPE_CUBE_UV: 1,
+        ...cubeUvDefines(256),
+    };
+    const enhancedSource = injectEnhancedSurface(MARCH_FRAGMENT);
+
+    it('accepts the basic, the HDR and the enhanced march and the enhanced output', async () => {
+        expect(await errorsOf(assembleFragment(MARCH_FRAGMENT, { STEPS: 40 }))).toEqual([]);
+        expect(await errorsOf(assembleFragment(MARCH_FRAGMENT, { STEPS: 40, HDR_OUTPUT: 1 }))).toEqual([]);
+        expect(await errorsOf(assembleFragment(enhancedSource, enhancedDefines))).toEqual([]);
+        expect(await errorsOf(assembleFragment(ENHANCED_OUTPUT_FRAGMENT, {}))).toEqual([]);
+    });
+
+    it('rejects a vec4 assigned to a vec3 in the enhanced shading', async () => {
+        const slip = 'textureCubeUV(envMap, nW, 1.0).rgb';
+        expect(enhancedSource).toContain(slip);
+        const broken = enhancedSource.replace(slip, 'textureCubeUV(envMap, nW, 1.0)');
+        const errors = await errorsOf(assembleFragment(broken, enhancedDefines));
+        expect(errors.join('\n')).toMatch(/cannot convert from .*4-component vector.* to .*3-component vector/);
     });
 });
