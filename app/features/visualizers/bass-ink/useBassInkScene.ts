@@ -25,7 +25,7 @@ import { formationOuterRadius, grownFitScale } from './framing';
 import { createInertia, holdInertia, stepInertia } from './coreInertia';
 import { DUST_SPARK_GROUPS, DustField } from './dustField';
 import { AuroraCurtain } from './aurora/auroraCurtain';
-import { createAuroraDriveState, stepAuroraDrive } from './aurora/auroraDrive';
+import { createAuroraDriveState, stepAuroraDrive } from '~/features/visualizers/shared/auroraDrift';
 import { auroraCap, createAuroraState, createAuroraUniforms, mapAurora, readAuroraBands } from './aurora/auroraMapping';
 import type { AuroraInput } from './aurora/auroraTypes';
 import { richLevelFor } from './aurora/auroraCurtainConfig';

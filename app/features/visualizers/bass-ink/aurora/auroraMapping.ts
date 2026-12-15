@@ -1,4 +1,5 @@
 import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
+import { auroraDriftRate } from '~/features/visualizers/shared/auroraDrift';
 import type { AuroraInput, AuroraUniforms } from './auroraTypes';
 import {
     AURORA_BUSY_PERCUSSIVE,
@@ -7,10 +8,6 @@ import {
     AURORA_CALM_RISE_SECONDS,
     AURORA_CAP_ENHANCED,
     AURORA_CAP_STANDARD,
-    AURORA_DRIFT_IDLE,
-    AURORA_DRIFT_MAX,
-    AURORA_DRIFT_TEMPO_FAST,
-    AURORA_DRIFT_TEMPO_SLOW,
     AURORA_ENERGY_CURVE,
     AURORA_FULL_INTENSITY,
     AURORA_FREE_SWAY_SECONDS,
@@ -19,11 +16,6 @@ import {
     AURORA_HUE_RANGE,
     AURORA_HUE_SECONDS,
     AURORA_PERCUSSIVE_SECONDS,
-    AURORA_OFF_PEAK_SPEED,
-    AURORA_PHASE_SPEED_FAST,
-    AURORA_PHASE_SPEED_SLOW,
-    AURORA_PHASE_TARGETS,
-    AURORA_PHASE_WEIGHT,
     AURORA_REST_INTENSITY,
     AURORA_RIPPLE_SECONDS,
     AURORA_SECTION_DIP,
@@ -147,39 +139,6 @@ export function readAuroraBands(bands: ArrayLike<number>, out: AuroraInput): voi
     out.midBand = mid;
     out.highBand = high;
     out.brightness = mid + high < TILT_EPSILON ? 0.5 : high / (mid + high);
-}
-
-// The drift-speed multiplier of a phase target: slow at 0, fastest at 1.
-function phaseSpeed(target: number): number {
-    return AURORA_PHASE_SPEED_SLOW + (AURORA_PHASE_SPEED_FAST - AURORA_PHASE_SPEED_SLOW) * target;
-}
-
-// The build-up target, at and below which the drift is fully off the peak.
-const OFF_PEAK_TOP = AURORA_PHASE_TARGETS[1];
-const PEAK_TARGET = AURORA_PHASE_TARGETS[2];
-
-// The off-peak slowdown of a phase target and weight: AURORA_OFF_PEAK_SPEED up to the build-up target, rising to 1 at
-// the peak target, and applied only as far as the phase is known (weight over its full value).
-function offPeakSpeed(target: number, weight: number): number {
-    const toPeak = clamp01((target - OFF_PEAK_TOP) / (PEAK_TARGET - OFF_PEAK_TOP));
-    const share = AURORA_OFF_PEAK_SPEED + (1 - AURORA_OFF_PEAK_SPEED) * toPeak;
-    return 1 + (share - 1) * clamp01(weight / AURORA_PHASE_WEIGHT);
-}
-
-// The drift's speed in cycles per second, from the song's energy and tempo rate and the section phase's glided target
-// and weight (all from stepAuroraDrive): faster with energy and tempo, slowest off the peak, never 0 (the idle rate).
-// Spinning vortex reads the same speed for its travel down the nave, so the two visualizers move at one pace.
-export function auroraDriftRate(energy: number, tempoRate: number, phaseTarget: number, phaseWeight: number): number {
-    const shaped = Math.pow(clamp01(finiteOr0(energy)), AURORA_ENERGY_CURVE);
-    const tempo = Number.isFinite(tempoRate) ? clamp01(tempoRate) : 0.5;
-    const target = clamp01(finiteOr0(phaseTarget));
-    const weight = clamp01(finiteOr0(phaseWeight));
-    return (
-        (AURORA_DRIFT_IDLE + (AURORA_DRIFT_MAX - AURORA_DRIFT_IDLE) * shaped) *
-        (AURORA_DRIFT_TEMPO_SLOW + (AURORA_DRIFT_TEMPO_FAST - AURORA_DRIFT_TEMPO_SLOW) * tempo) *
-        (1 + (phaseSpeed(target) - 1) * weight) *
-        offPeakSpeed(target, weight)
-    );
 }
 
 export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out: AuroraUniforms): void {

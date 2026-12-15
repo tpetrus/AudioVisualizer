@@ -1,22 +1,38 @@
 import {
+    AURORA_ENERGY_RISE_SECONDS,
     AURORA_ENERGY_FALL_SECONDS,
     AURORA_ENERGY_NOISE_FLOOR,
-    AURORA_ENERGY_REFERENCE_FLOOR,
     AURORA_ENERGY_REFERENCE_SECONDS,
-    AURORA_ENERGY_RISE_SECONDS,
-    AURORA_HIGH_WEIGHT,
+    AURORA_ENERGY_REFERENCE_FLOOR,
+    AURORA_ENERGY_CURVE,
     AURORA_MID_WEIGHT,
-    AURORA_PHASE_SECONDS,
-    AURORA_PHASE_TARGETS,
-    AURORA_PHASE_WEIGHT,
+    AURORA_HIGH_WEIGHT,
+    AURORA_TEMPO_SLOW_BPM,
     AURORA_TEMPO_FAST_BPM,
     AURORA_TEMPO_MIN_CONFIDENCE,
     AURORA_TEMPO_SECONDS,
-    AURORA_TEMPO_SLOW_BPM,
     AURORA_TEMPO_START,
-} from './auroraConfig';
+    AURORA_PHASE_TARGETS,
+    AURORA_PHASE_SECONDS,
+    AURORA_PHASE_WEIGHT,
+    AURORA_PHASE_SPEED_SLOW,
+    AURORA_PHASE_SPEED_FAST,
+    AURORA_OFF_PEAK_SPEED,
+    AURORA_DRIFT_IDLE,
+    AURORA_DRIFT_MAX,
+    AURORA_DRIFT_TEMPO_SLOW,
+    AURORA_DRIFT_TEMPO_FAST,
+} from './auroraDriftConfig';
 import type { SectionPhase } from '~/features/rhythm/sectionEnergy';
-import type { AuroraInput } from './auroraTypes';
+
+// What stepAuroraDrive writes each frame: the song's energy and the tempo and phase inputs of the drift. Bass ink's
+// AuroraInput has these fields too, so it can be passed as the output; spinning vortex passes a plain object.
+export interface AuroraDriveOutput {
+    energy: number;
+    tempoRate: number;
+    phaseTarget: number;
+    phaseWeight: number;
+}
 
 // What the song-energy and tempo drive remembers between frames. Preallocated once; stepAuroraDrive overwrites it.
 export interface AuroraDriveState {
@@ -68,7 +84,7 @@ export function stepAuroraDrive(
     tempoConfidence: number,
     dt: number,
     state: AuroraDriveState,
-    out: AuroraInput,
+    out: AuroraDriveOutput,
     phase?: SectionPhase,
 ): void {
     const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
@@ -112,4 +128,37 @@ export function stepAuroraDrive(
     }
     out.phaseTarget = state.phaseTarget;
     out.phaseWeight = state.phaseWeight;
+}
+
+// The drift-speed multiplier of a phase target: slow at 0, fastest at 1.
+function phaseSpeed(target: number): number {
+    return AURORA_PHASE_SPEED_SLOW + (AURORA_PHASE_SPEED_FAST - AURORA_PHASE_SPEED_SLOW) * target;
+}
+
+// The build-up target, at and below which the drift is fully off the peak.
+const OFF_PEAK_TOP = AURORA_PHASE_TARGETS[1];
+const PEAK_TARGET = AURORA_PHASE_TARGETS[2];
+
+// The off-peak slowdown of a phase target and weight: AURORA_OFF_PEAK_SPEED up to the build-up target, rising to 1 at
+// the peak target, and applied only as far as the phase is known (weight over its full value).
+function offPeakSpeed(target: number, weight: number): number {
+    const toPeak = clamp01((target - OFF_PEAK_TOP) / (PEAK_TARGET - OFF_PEAK_TOP));
+    const share = AURORA_OFF_PEAK_SPEED + (1 - AURORA_OFF_PEAK_SPEED) * toPeak;
+    return 1 + (share - 1) * clamp01(weight / AURORA_PHASE_WEIGHT);
+}
+
+// The drift's speed in cycles per second, from the song's energy and tempo rate and the section phase's glided target
+// and weight (all from stepAuroraDrive): faster with energy and tempo, slowest off the peak, never 0 (the idle rate).
+// Spinning vortex reads the same speed for its travel down the nave, so the two visualizers move at one pace.
+export function auroraDriftRate(energy: number, tempoRate: number, phaseTarget: number, phaseWeight: number): number {
+    const shaped = Math.pow(clamp01(finiteOr0(energy)), AURORA_ENERGY_CURVE);
+    const tempo = Number.isFinite(tempoRate) ? clamp01(tempoRate) : 0.5;
+    const target = clamp01(finiteOr0(phaseTarget));
+    const weight = clamp01(finiteOr0(phaseWeight));
+    return (
+        (AURORA_DRIFT_IDLE + (AURORA_DRIFT_MAX - AURORA_DRIFT_IDLE) * shaped) *
+        (AURORA_DRIFT_TEMPO_SLOW + (AURORA_DRIFT_TEMPO_FAST - AURORA_DRIFT_TEMPO_SLOW) * tempo) *
+        (1 + (phaseSpeed(target) - 1) * weight) *
+        offPeakSpeed(target, weight)
+    );
 }
