@@ -343,7 +343,10 @@ function createContainer(width: number, height: number): HTMLDivElement {
     return container;
 }
 
-function mountScene(initial: Partial<Props> = {}, options: { strict?: boolean } = {}) {
+function mountScene(
+    initial: Partial<Props> = {},
+    options: { strict?: boolean; auroraStyle?: BassInkControlValues['auroraStyle'] } = {},
+) {
     const resizes = installFakeResizeObserver();
     const tracker = new FakeRhythmTracker();
     const hub = new FakeAudioHub();
@@ -361,9 +364,14 @@ function mountScene(initial: Partial<Props> = {}, options: { strict?: boolean } 
     });
     const containerRef = { current: createContainer(800, 600) };
     // The specs outside "the focused look" cover the full-spectrum path (the Focused control off); that describe turns it
-    // on.
+    // on. They also run the Horizontal aurora (the curtain on the camera), so the specs written for it hold unchanged
+    // (plan AC5) and the ink's scene slots stay as they were; "the conical aurora" covers the default tunnel.
     const valuesRef: { current: BassInkControlValues } = {
-        current: { ...defaultValues(bassInkControls), focused: false },
+        current: {
+            ...defaultValues(bassInkControls),
+            focused: false,
+            auroraStyle: options.auroraStyle ?? 'horizontal',
+        },
     };
     const onViewChanged = vi.fn();
     const onEnhancedStatus = vi.fn();
@@ -2058,6 +2066,129 @@ describe('useBassInkScene', () => {
             // The scene teardown walks the children as well, so a second dispose is harmless.
             expect(dustDispose).toHaveBeenCalled();
             expect(sprayDispose).toHaveBeenCalled();
+        });
+    });
+
+    describe('the conical aurora', () => {
+        const tunnelOf = (scene: Scene) => {
+            const found = scene.children.find((child) => (child as Mesh).isMesh && child.renderOrder === -1);
+            return found as Mesh | undefined;
+        };
+        const intensityOf = (mesh: Mesh) => (mesh.material as ShaderMaterial).uniforms.uIntensity.value as number;
+        // The tunnel's -Z (its axis from the wide camera end toward the ink) in world space.
+        const axisOf = (mesh: Mesh) => new Vector3(0, 0, -1).applyQuaternion(mesh.quaternion);
+
+        it('is the default style: a tunnel in the scene after the camera, and nothing on the camera', () => {
+            expect(defaultValues(bassInkControls).auroraStyle).toBe('conical');
+            const { scene, camera } = mountScene({}, { auroraStyle: 'conical' });
+
+            const tunnel = tunnelOf(scene);
+            expect(tunnel).toBeDefined();
+            expect(camera.children).toHaveLength(0);
+            // The ink's four objects keep the first slots, then the camera, then the tunnel.
+            expect(scene.children.indexOf(tunnel!)).toBe(scene.children.indexOf(camera) + 1);
+            expect(tunnel!.visible).toBe(true);
+        });
+
+        it('lies on the line from the camera to the ink, posed after the camera moved in the same frame', () => {
+            const { frame, scene, camera, valuesRef } = mountScene({}, { auroraStyle: 'conical' });
+            valuesRef.current = { ...valuesRef.current, cameraDrift: 1 };
+            for (let i = 0; i < 120; i++) frame();
+            const tunnel = tunnelOf(scene)!;
+            const toInk = new Vector3().sub(camera.position).normalize();
+
+            expect(axisOf(tunnel).dot(toInk)).toBeCloseTo(1, 6);
+            // The origin (the wide end) sits just in front of the camera, on that line.
+            const offset = tunnel.position.clone().sub(camera.position);
+            expect(offset.clone().normalize().dot(toInk)).toBeCloseTo(1, 6);
+            expect(offset.length()).toBeLessThan(camera.position.length());
+        });
+
+        it('follows a camera the orbit controls moved, on the next frame', () => {
+            const { frame, scene, camera, rerender } = mountScene({}, { auroraStyle: 'conical' });
+            rerender({ analyser: undefined, cameraLocked: false } as Props);
+            camera.position.set(3, 2, 1);
+            frame();
+            const toInk = new Vector3().sub(camera.position).normalize();
+
+            expect(axisOf(tunnelOf(scene)!).dot(toInk)).toBeCloseTo(1, 6);
+        });
+
+        it('switches styles live: the old aurora is freed and taken out, the new one fades in', () => {
+            const { frame, scene, camera, valuesRef } = mountScene(
+                { analyser: createAnalyser().node },
+                { auroraStyle: 'horizontal' },
+            );
+            for (let i = 0; i < 30; i++) frame();
+            const curtain = camera.children[0] as Mesh;
+            const curtainGeometry = vi.spyOn(curtain.geometry, 'dispose');
+            const curtainMaterial = vi.spyOn(curtain.material as ShaderMaterial, 'dispose');
+
+            valuesRef.current = { ...valuesRef.current, auroraStyle: 'conical' };
+            frame();
+            expect(curtainGeometry).toHaveBeenCalledTimes(1);
+            expect(curtainMaterial).toHaveBeenCalledTimes(1);
+            expect(camera.children).toHaveLength(0);
+            const tunnel = tunnelOf(scene)!;
+            const first = intensityOf(tunnel);
+            for (let i = 0; i < 60; i++) frame();
+            const settled = intensityOf(tunnel);
+            expect(settled).toBeGreaterThan(0);
+            expect(first).toBeLessThan(settled * 0.2);
+
+            const tunnelGeometry = vi.spyOn(tunnel.geometry, 'dispose');
+            valuesRef.current = { ...valuesRef.current, auroraStyle: 'horizontal' };
+            frame();
+            expect(tunnelGeometry).toHaveBeenCalledTimes(1);
+            expect(scene.children).not.toContain(tunnel);
+            expect(camera.children).toHaveLength(1);
+            // An unknown value reads as the default, the tunnel.
+            valuesRef.current = { ...valuesRef.current, auroraStyle: 'sideways' };
+            frame();
+            expect(camera.children).toHaveLength(0);
+            expect(tunnelOf(scene)).toBeDefined();
+        });
+
+        it('hides when the aurora is switched off and fades back in when it is switched on', () => {
+            const { frame, scene, valuesRef } = mountScene(
+                { analyser: createAnalyser().node },
+                { auroraStyle: 'conical' },
+            );
+            for (let i = 0; i < 60; i++) frame();
+            const tunnel = tunnelOf(scene)!;
+            const shown = intensityOf(tunnel);
+            expect(shown).toBeGreaterThan(0);
+
+            valuesRef.current = { ...valuesRef.current, aurora: false };
+            frame();
+            expect(tunnel.visible).toBe(false);
+
+            valuesRef.current = { ...valuesRef.current, aurora: true };
+            frame();
+            expect(tunnel.visible).toBe(true);
+            expect(intensityOf(tunnel)).toBeLessThan(shown * 0.2);
+        });
+
+        it('frees the tunnel and takes it out of the scene on unmount', () => {
+            const { scene, unmount } = mountScene({}, { auroraStyle: 'conical' });
+            const tunnel = tunnelOf(scene)!;
+            const geometryDispose = vi.spyOn(tunnel.geometry, 'dispose');
+            const materialDispose = vi.spyOn(tunnel.material as ShaderMaterial, 'dispose');
+
+            unmount();
+
+            expect(geometryDispose).toHaveBeenCalledTimes(1);
+            expect(materialDispose).toHaveBeenCalledTimes(1);
+            expect(scene.children).not.toContain(tunnel);
+        });
+
+        it('follows the viewport aspect across a style switch', () => {
+            const { frame, scene, valuesRef, resizes } = mountScene({}, { auroraStyle: 'horizontal' });
+            resizes.resize(1000, 500);
+            valuesRef.current = { ...valuesRef.current, auroraStyle: 'conical' };
+            frame();
+
+            expect((tunnelOf(scene)!.material as ShaderMaterial).uniforms.uAspect.value).toBeCloseTo(2, 6);
         });
     });
 

@@ -2,7 +2,7 @@ import { type RefObject, useCallback, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { bassInkConfig } from './bassInkConfig';
 import { orbitAngularSpeed, smoothCombined, stepOrbitAngle, writeOrbitPose } from './bassInkOrbit';
-import type { BassInkControlValues } from './bassInkControls';
+import { parseAuroraStyle, type BassInkControlValues } from './bassInkControls';
 import { BassInkPost, type PostSettings } from './bassInkPost';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { FORMATION_COUNT, type PalettePair } from './bassInkTypes';
@@ -19,7 +19,10 @@ import { DUST_SPARK_GROUPS, DustField } from './dustField';
 import { AuroraCurtain } from './aurora/auroraCurtain';
 import { createAuroraDriveState, stepAuroraDrive } from '~/features/visualizers/shared/auroraDrift';
 import { auroraCap, createAuroraState, createAuroraUniforms, mapAurora, readAuroraBands } from './aurora/auroraMapping';
-import type { AuroraInput } from './aurora/auroraTypes';
+import type { AuroraCurtainApi, AuroraInput, AuroraStyle } from './aurora/auroraTypes';
+import { AuroraTunnel } from './aurora/auroraTunnel';
+import { auroraTunnelConfig } from './aurora/auroraTunnelConfig';
+import { poseTunnel } from './aurora/auroraTunnelPose';
 import { richLevelFor } from './aurora/auroraCurtainConfig';
 import { InkCloud } from './inkCloud';
 import { KickRing } from './kickRing';
@@ -122,11 +125,33 @@ export function useBassInkScene(
         camera.position.set(0, 0, cameraConfig.distance);
         scene.background = new THREE.Color(0x000000);
 
-        // The aurora curtain: one fullscreen quad that rides the camera, so it sits behind the orbiting cloud from every
-        // angle. It is built once here and never touched by the density rebuild, which only swaps the cloud's objects.
-        const aurora = new AuroraCurtain({ standard: auroraCap('standard'), enhanced: auroraCap('enhanced') });
-        camera.add(aurora.object3d);
-        aurora.setAspect(size.height > 0 ? size.width / size.height : 1);
+        // The aurora, in the style the settings ask for (contract C2: the scene holds exactly one at a time). The curtain
+        // is one fullscreen quad that rides the camera, so it sits behind the orbiting cloud from every angle. The tunnel
+        // is a cone in world space that is posed on the line from the camera to the ink every frame, so the bands stream
+        // past the camera from any orbit angle. Neither is touched by the density rebuild, which only swaps the cloud's
+        // objects; a style change disposes the one shown and builds the other (an allocation on a user action, never per
+        // frame).
+        const auroraCaps = { standard: auroraCap('standard'), enhanced: auroraCap('enhanced') };
+        let auroraAspect = size.height > 0 ? size.width / size.height : 1;
+        let auroraStyle: AuroraStyle = parseAuroraStyle(valuesRef.current.auroraStyle);
+        // The tunnel while it is the aurora shown, so the frame can pose it; undefined while the curtain is shown.
+        let tunnel: AuroraTunnel | undefined;
+        const buildAurora = (style: AuroraStyle): AuroraCurtainApi => {
+            const built = style === 'conical' ? new AuroraTunnel(auroraCaps) : new AuroraCurtain(auroraCaps);
+            tunnel = built instanceof AuroraTunnel ? built : undefined;
+            built.setAspect(auroraAspect);
+            return built;
+        };
+        // The curtain hangs on the camera; the tunnel lives in the scene (added after the ink's objects, see below).
+        const attachAurora = (shown: AuroraCurtainApi) => {
+            if (shown === tunnel) scene.add(shown.object3d);
+            else camera.add(shown.object3d);
+        };
+        let aurora = buildAurora(auroraStyle);
+        // 0..1 fade-in of the aurora after a style switch or after it is switched back on, so it swells in rather than
+        // popping. The aurora shown at mount starts at full strength.
+        let auroraFade = 1;
+        let auroraWasOn = valuesRef.current.aurora;
         // What the scene hands the mapper each frame, preallocated, and the hub's bands as zeros for a frame with no source.
         const auroraInput: AuroraInput = {
             midBand: 0,
@@ -339,9 +364,10 @@ export function useBassInkScene(
         };
         syncRotation();
         scene.add(cloud.object, core.object, dust.object, spray.object);
-        // The aurora is a child of the camera, and a camera's children render only while the camera is in the scene.
-        // Added after the ink's objects so they keep the first child slots.
+        // The curtain is a child of the camera, and a camera's children render only while the camera is in the scene.
+        // Added after the ink's objects so they keep the first child slots; the tunnel, when shown, comes after it.
         scene.add(camera);
+        attachAurora(aurora);
 
         // Fit the cloud to the view: the camera stays put and the cloud's world radius is scaled instead. Each formation
         // has its own outermost point, so each has its own fit, solved so the cloud stays on screen at the peak of every
@@ -891,6 +917,19 @@ export function useBassInkScene(
                 // The aurora hears only this frame's mids and highs (and the bar and section), after the tints above so
                 // it shows this frame's colors. Off, none of it runs and the curtain is hidden.
                 const auroraOn = values.aurora;
+                const style = parseAuroraStyle(values.auroraStyle);
+                if (style !== auroraStyle) {
+                    auroraStyle = style;
+                    aurora.object3d.removeFromParent();
+                    aurora.dispose();
+                    aurora = buildAurora(style);
+                    attachAurora(aurora);
+                    auroraFade = 0;
+                }
+                if (auroraOn && !auroraWasOn) auroraFade = 0;
+                auroraWasOn = auroraOn;
+                auroraFade = Math.min(1, auroraFade + dt / auroraTunnelConfig.switchFadeSeconds);
+                aurora.setFade(auroraFade);
                 aurora.setEnabled(auroraOn);
                 if (auroraOn) {
                     const snapshot = hub.snapshot;
@@ -1007,6 +1046,9 @@ export function useBassInkScene(
                     orbitAngle = stepOrbitAngle(orbitAngle, orbitSpeed, dt);
                     placeCamera();
                 }
+                // The tunnel is posed after the camera has moved this frame (the auto-orbit above, or the orbit controls
+                // before the frame), so it never trails the view by a frame and slips against the ink.
+                if (tunnel && values.aurora) poseTunnel(camera.position, orbitTarget, tunnel.object3d);
 
                 // A bass hit throws points off the shell, from where its points are now (its local, unrotated space).
                 if (sprayTrigger.step(swellOut.raw, now)) {
@@ -1054,7 +1096,8 @@ export function useBassInkScene(
                 computeFits(next.width, next.height);
                 applyFit(0);
                 post.setSize(next);
-                aurora.setAspect(next.width / next.height);
+                auroraAspect = next.width / next.height;
+                aurora.setAspect(auroraAspect);
                 enhancedLook?.setSize(next);
             },
 
@@ -1066,7 +1109,7 @@ export function useBassInkScene(
                 core.dispose();
                 dust.dispose();
                 spray.dispose();
-                camera.remove(aurora.object3d);
+                aurora.object3d.removeFromParent();
                 aurora.dispose();
                 // Before the post: the look takes its passes out of the composer and frees them itself.
                 enhancedLook?.dispose();
