@@ -29,6 +29,8 @@ export class AuroraCurtain implements AuroraCurtainApi {
     private lastTintMix = 1;
     private hasPalette = false;
     private disposed = false;
+    // The style-switch fade-in (setFade), multiplied into the intensity on every update.
+    private fade = 1;
 
     constructor(private readonly caps: AuroraCaps) {
         const rest = auroraCurtainConfig.restTint;
@@ -74,7 +76,7 @@ export class AuroraCurtain implements AuroraCurtainApi {
 
     update(u: Readonly<AuroraUniforms>): void {
         const uniforms = this.uniforms;
-        uniforms.uIntensity.value = finiteOr(u.intensity, 0);
+        uniforms.uIntensity.value = finiteOr(u.intensity, 0) * this.fade;
         this.applyTints(Math.min(1, Math.max(0, finiteOr(u.vividness, 0))));
         uniforms.uHeight.value = finiteOr(u.height, 0);
         uniforms.uRipple.value = finiteOr(u.ripple, 0);
@@ -146,6 +148,10 @@ export class AuroraCurtain implements AuroraCurtainApi {
     setEnabled(on: boolean): void {
         this.enabled = on;
         this.object3d.visible = on;
+    }
+
+    setFade(level: number): void {
+        this.fade = Math.min(1, Math.max(0, finiteOr(level, 1)));
     }
 
     dispose(): void {

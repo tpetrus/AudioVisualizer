@@ -73,6 +73,24 @@ describe('AuroraCurtain mesh', () => {
         expect(curtain.enabled).toBe(true);
         expect(curtain.object3d.visible).toBe(true);
     });
+    it('scales the intensity by setFade, clamped, and treats a non-finite fade as 1', () => {
+        const { curtain, u } = make();
+        const uniforms: AuroraUniforms = { ...rest, intensity: 0.8 };
+        curtain.update(uniforms);
+        expect(u.uIntensity.value).toBeCloseTo(0.8, 6);
+        curtain.setFade(0.25);
+        curtain.update(uniforms);
+        expect(u.uIntensity.value).toBeCloseTo(0.2, 6);
+        curtain.setFade(-1);
+        curtain.update(uniforms);
+        expect(u.uIntensity.value).toBe(0);
+        curtain.setFade(Number.NaN);
+        curtain.update(uniforms);
+        expect(u.uIntensity.value).toBeCloseTo(0.8, 6);
+        curtain.setFade(2);
+        curtain.update(uniforms);
+        expect(u.uIntensity.value).toBeCloseTo(0.8, 6);
+    });
 });
 
 describe('AuroraCurtain.setVariant', () => {

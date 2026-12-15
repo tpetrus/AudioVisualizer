@@ -1,0 +1,60 @@
+# Frozen contracts: bass ink hyperspeed aurora tunnel and core pulse
+
+Frozen by the wf-build orchestrator before any worker started (plan `bass-ink-hyperspeed-aurora` r1, hash
+dcc6ad5830b75a1f). Workers implement against these and never change them; a change needed here is an escalation.
+
+## C1 auroraStyle control (settings value)
+- `bassInkControls` gains, right after the `aurora` checkbox in section `Look`:
+  `{ section: 'Look', key: 'auroraStyle', label: 'Aurora style', type: 'select', options: [{ value: 'horizontal', label: 'Horizontal' }, { value: 'conical', label: 'Conical' }], default: 'conical', shownWhen: 'aurora' }`.
+- `bassInkControls.ts` exports `BASS_INK_AURORA_STYLE_DEFAULT = 'conical'` and
+  `parseAuroraStyle(value: unknown): AuroraStyle`, which returns `'horizontal'` only for exactly `'horizontal'` and
+  `'conical'` for everything else (unknown, missing, wrong type).
+- `AuroraStyle` (`'horizontal' | 'conical'`) lives in `aurora/auroraTypes.ts` (already added by the orchestrator).
+- Control values are session state only in this app (`useControlValues` keeps no storage), so "persists like other
+  bass-ink controls" means it survives within the session exactly as the other controls do.
+
+## C2 Aurora object surface (class interface)
+- `AuroraCurtainApi` in `aurora/auroraTypes.ts` is the one surface for both styles (already updated by the
+  orchestrator): `object3d`, `update(u)`, `setTints(palette)`, `setVariant(variant, level?)`, `setAspect(aspect)`,
+  `setEnabled(on)`, `enabled`, `setFade(level)`, `dispose()`.
+- `AuroraCurtain` already implements `setFade` (multiplies `uIntensity`, default 1, non-finite counts as 1, clamped to
+  0..1). `AuroraTunnel` must implement the full interface the same way; `setAspect` may store the aspect and do nothing
+  else.
+- The tunnel's pose is not part of the interface: `aurora/auroraTunnelPose.ts` exports a pure
+  `poseTunnel(cameraPosition: Readonly<Vector3>, inkCenter: Readonly<Vector3>, out: Object3D): void` (allocation-free,
+  module-level scratch, degenerate-length guard keeps the last pose) that the scene calls after `placeCamera` and the
+  orbit view have moved the camera in the same frame.
+
+## C3 CorePulse (pure module)
+- `bassInkCorePulse.ts` exports `createCorePulse(config = bassInkConfig.corePulse): CorePulse` and the type
+  `CorePulse { step(dt, highOnset, highLevel, gateLevel, bassSwell, reducedMotion): number; readonly gateOpen: boolean;
+  readonly value: number; reset(): void }`.
+- Inputs: `highOnset` = `rhythm.state.bandOnsets[2]` (a counter-like or level-like onset value; a *rise* over
+  `hitThreshold` while the gate is open fires a hit), `highLevel` = the absolute high-band level the scene already reads
+  (`auroraBandLevels.highs`, 0 with no source), `gateLevel` = `energy.fast` (EnergyTracker), `bassSwell` = 0..1 swell to
+  follow loosely, `reducedMotion` = prefers-reduced-motion.
+- Output 0..1: `max(pulse, followWeight * bassSwell)` clamped to 1, times `reducedAmplitude` under reduced motion. A hit
+  snaps the pulse to 1 over `attackSeconds` (0.06; `reducedAttackSeconds` 0.15) and decays with `decaySeconds` (0.18);
+  a sustained high-level rise over `sweepFloor` lifts the pulse smoothly. While the gate is closed the whole output
+  (pulse and bass follow) decays to 0 and no hit fires. The gate opens when `gateLevel > gateOn`, closes when it stays
+  under `gateOff` (< gateOn) for `gateHoldSeconds`. `reset()` clears all state.
+- Config lives in `bassInkConfig.corePulse` with every key above (`hitThreshold` 0.35, `attackSeconds` 0.06,
+  `reducedAttackSeconds` 0.15, `decaySeconds` 0.18, `followWeight`, `sweepFloor`, sweep smoothing, `gateOn`, `gateOff`,
+  `gateHoldSeconds`, `reducedAmplitude`), each with a why-comment.
+- Scene composition: standard look `coreSwell = pulse.step(..., bassSwell = shellSwellOut.swell, ...) * phaseScaleShown`.
+  Focused look: the inertia body follows `swellOut.swell` (0 while the gate is closed) and alone feeds the `shellWave`
+  divisor; the shown core is `max(body, corePulse.step(..., bassSwell = 0, ...) * phaseScaleShown)`.
+
+## C4 Shared aurora GLSL (orchestrator-owned split, implemented in S5)
+`aurora/auroraShaders.ts` keeps exporting `glslFloat`, `AURORA_MAX_LAYERS`, `auroraVertexShader` and
+`auroraFragmentShader`, and adds:
+- `auroraFragmentPrelude: string` - everything before `void main()` in today's fragment shader (define, TAU, uniforms,
+  the `vUv` varying, layer functions, `hash21`, `periodicNoise`, `hueRotate`, `depthTint`).
+- `auroraLayerSum(cellExpr: string, yExpr: string): string` - GLSL statements that declare `sway`, `rise`,
+  `foldAmount`, `rayDensity`, `fineDensity` and `vec3 sum`, then run today's layer loop with today's `cell`
+  expression replaced by `cellExpr` (which may read `i`, `fi`, `period`, `ndc` or any caller local) and every read of
+  `vUv.y` replaced by `yExpr`.
+- `auroraFragmentFinish: string` - the tail from `vec3 c = max(hueRotate(sum, uHueShift), 0.0) * ...` through
+  `#include <colorspace_fragment>`; it reads a caller-declared `float mask`.
+- `auroraFragmentShader` is assembled from these and must equal, byte for byte, the pre-change source, which the test
+  stores as a fixture (`aurora/__fixtures__/auroraFragment.pre.glsl`, written from the base revision's output).
