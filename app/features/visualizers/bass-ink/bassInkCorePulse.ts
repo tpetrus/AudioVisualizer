@@ -54,6 +54,7 @@ export function createCorePulse(config: CorePulseConfig = bassInkConfig.corePuls
         step(dtSeconds, highOnset, highLevel, gateLevel, bassSwell, reducedMotion) {
             const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 0;
             const gate = Number.isFinite(gateLevel) ? gateLevel : 0;
+            const wasOpen = gateOpen;
             if (gate > config.gateOn) {
                 gateOpen = true;
                 belowSeconds = 0;
@@ -90,7 +91,9 @@ export function createCorePulse(config: CorePulseConfig = bassInkConfig.corePuls
 
             // The sweep: the excess of the high level over a slow baseline, through a smoothstep, smoothed again.
             const level = unit(highLevel);
-            if (!baselineKnown) {
+            // While the gate is closed, and on the frame it opens, the baseline is the level itself: a song that starts
+            // after silence or a pause is a jump in the high level, not a sweep, and must not swell the core.
+            if (!baselineKnown || !wasOpen) {
                 baseline = level;
                 baselineKnown = true;
             }

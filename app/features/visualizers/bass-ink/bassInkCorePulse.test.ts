@@ -102,6 +102,21 @@ describe('createCorePulse', () => {
         expect(run(p, 8, 60, 0, 1, LOUD)).toBeLessThan(0.05);
     });
 
+    it('does not read a song starting after silence or a pause as a sweep', () => {
+        const p = createCorePulse();
+        // Silence, then music whose high level is already up on its first loud frame.
+        run(p, 1, 60, 0, 0, 0);
+        let peak = 0;
+        for (let i = 0; i < 120; i++) peak = Math.max(peak, p.step(1 / 60, 0, 0.5, LOUD, 0, false));
+        expect(peak).toBe(0);
+        // A pause that closes the gate, then the music back at a higher level: still no sweep.
+        run(p, 1, 60, 0, 0, 0);
+        expect(p.gateOpen).toBe(false);
+        peak = 0;
+        for (let i = 0; i < 120; i++) peak = Math.max(peak, p.step(1 / 60, 0, 0.8, LOUD, 0, false));
+        expect(peak).toBe(0);
+    });
+
     it('falls to 0 in silence, bass follow included', () => {
         const p = createCorePulse();
         run(p, 0.2, 60, 0, 0, LOUD, 1);
