@@ -47,6 +47,7 @@ describe('LandingPage', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'AudioVisualizer' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Cubes' })).toHaveAttribute('href', '/cubes');
         expect(screen.getByRole('link', { name: 'Trio color wave' })).toHaveAttribute('href', '/trio-color-wave');
+        expect(screen.getByRole('link', { name: 'Spinning Vortex' })).toHaveAttribute('href', '/spinning-vortex');
         expect(screen.getByText('More coming soon')).toBeInTheDocument();
     });
 

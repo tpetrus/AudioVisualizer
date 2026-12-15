@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAB_MAX_DT } from '~/features/visualizers-lab/core/labTypes';
+import { SIGNAL_MAX_DT } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { tidepoolLoomBudget } from './tidepoolLoomBudget';
 import {
     cflCells,
@@ -14,8 +14,8 @@ describe('stability limits', () => {
     it('keeps the fastest water under 3 cells per step on both grids at the host dt cap', () => {
         const full = tidepoolLoomBudget({ tier: 'full', halfFloat: true, float: false }, false);
         const low = tidepoolLoomBudget({ tier: 'low', halfFloat: true, float: false }, false);
-        expect(cflCells(LAB_MAX_DT, full.grid)).toBeLessThan(3);
-        expect(cflCells(LAB_MAX_DT, low.grid)).toBeLessThan(cflCells(LAB_MAX_DT, full.grid));
+        expect(cflCells(SIGNAL_MAX_DT, full.grid)).toBeLessThan(3);
+        expect(cflCells(SIGNAL_MAX_DT, low.grid)).toBeLessThan(cflCells(SIGNAL_MAX_DT, full.grid));
     });
 
     it('scales the CFL bound with dt and grid', () => {

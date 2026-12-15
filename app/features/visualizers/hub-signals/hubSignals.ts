@@ -1,7 +1,7 @@
 import type { HubLayers } from '~/features/audio/hub/layers/types';
 import type { AudioHubSnapshot } from '~/features/audio/hub/types';
 import { FlashCap } from './flashCap';
-import { LAB_MAX_DT, LAB_MAX_FLASHES_PER_SECOND, LAB_NEVER, type LabSignals } from './labTypes';
+import { SIGNAL_MAX_DT, MAX_FLASHES_PER_SECOND, SIGNAL_NEVER, type HubSignals } from './hubSignalTypes';
 
 // Index of each band in AudioHubSnapshot.bands (HUB_BANDS order).
 const SUB_BAND = 0;
@@ -25,16 +25,16 @@ const HUE_WALK_LEAD = 0.04;
 // How far the spectral brightness shifts the hue.
 const HUE_BRIGHTNESS_SHIFT = 0.25;
 
-// A fresh signals object at rest. The lab host makes one per canvas.
-export function createLabSignals(): LabSignals {
+// A fresh signals object at rest. The host makes one per canvas.
+export function createHubSignals(): HubSignals {
     return {
         sub: 0,
         bass: 0,
         bassline: 0,
         kickStrength: 0,
         snareStrength: 0,
-        kickAge: LAB_NEVER,
-        snareAge: LAB_NEVER,
+        kickAge: SIGNAL_NEVER,
+        snareAge: SIGNAL_NEVER,
         hats: 0,
         lead: 0,
         leadHue: 0,
@@ -45,18 +45,18 @@ export function createLabSignals(): LabSignals {
         locked: false,
         beatPosition: 0,
         sectionCount: 0,
-        sectionAge: LAB_NEVER,
+        sectionAge: SIGNAL_NEVER,
         flash: 0,
-        flashBudget: LAB_MAX_FLASHES_PER_SECOND,
+        flashBudget: MAX_FLASHES_PER_SECOND,
         time: 0,
     };
 }
 
-// Contract C1's reader: fills one LabSignals from the hub snapshot and the layers, once per frame, after
+// The reader: fills one HubSignals from the hub snapshot and the layers, once per frame, after
 // AudioHubLayersReader.update() (which updates the hub too). Allocates nothing per frame.
-export class LabSignalReader {
-    readonly signals: LabSignals = createLabSignals();
-    private readonly cap = new FlashCap(LAB_MAX_FLASHES_PER_SECOND);
+export class HubSignalReader {
+    readonly signals: HubSignals = createHubSignals();
+    private readonly cap = new FlashCap(MAX_FLASHES_PER_SECOND);
     private started = false;
     private kickCount = 0;
     private snareCount = 0;
@@ -64,7 +64,7 @@ export class LabSignalReader {
 
     read(snapshot: Readonly<AudioHubSnapshot>, layers: Readonly<HubLayers>, dtSeconds: number): void {
         const s = this.signals;
-        const dt = Number.isFinite(dtSeconds) ? Math.min(LAB_MAX_DT, Math.max(0, dtSeconds)) : 0;
+        const dt = Number.isFinite(dtSeconds) ? Math.min(SIGNAL_MAX_DT, Math.max(0, dtSeconds)) : 0;
         s.time += dt;
 
         s.sub = follow(s.sub, unit(snapshot.bands[SUB_BAND]), dt);
@@ -88,7 +88,7 @@ export class LabSignalReader {
 
     // Back to rest, as a new reader would be.
     reset(): void {
-        Object.assign(this.signals, createLabSignals());
+        Object.assign(this.signals, createHubSignals());
         this.cap.reset();
         this.started = false;
         this.kickCount = 0;
@@ -132,14 +132,14 @@ export class LabSignalReader {
             this.kickCount = kickCount;
             this.snareCount = snareCount;
             s.sectionCount = sectionCount;
-            s.sectionAge = LAB_NEVER;
+            s.sectionAge = SIGNAL_NEVER;
         } else {
             if (sectionCount !== s.sectionCount) {
                 s.sectionCount = sectionCount;
                 s.sectionAge = 0;
                 this.flashTo(1);
             } else {
-                s.sectionAge = Math.min(LAB_NEVER, s.sectionAge + dt);
+                s.sectionAge = Math.min(SIGNAL_NEVER, s.sectionAge + dt);
             }
             if (kickCount > this.kickCount && s.kickStrength >= KICK_FLASH_MIN) {
                 this.flashTo(s.kickStrength);
@@ -173,7 +173,7 @@ function unit(value: number | undefined): number {
 }
 
 function age(seconds: number): number {
-    return Number.isFinite(seconds) ? Math.min(LAB_NEVER, Math.max(0, seconds)) : LAB_NEVER;
+    return Number.isFinite(seconds) ? Math.min(SIGNAL_NEVER, Math.max(0, seconds)) : SIGNAL_NEVER;
 }
 
 function fract(value: number): number {

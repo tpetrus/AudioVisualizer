@@ -166,6 +166,22 @@ function offPeakSpeed(target: number, weight: number): number {
     return 1 + (share - 1) * clamp01(weight / AURORA_PHASE_WEIGHT);
 }
 
+// The drift's speed in cycles per second, from the song's energy and tempo rate and the section phase's glided target
+// and weight (all from stepAuroraDrive): faster with energy and tempo, slowest off the peak, never 0 (the idle rate).
+// Spinning vortex reads the same speed for its travel down the nave, so the two visualizers move at one pace.
+export function auroraDriftRate(energy: number, tempoRate: number, phaseTarget: number, phaseWeight: number): number {
+    const shaped = Math.pow(clamp01(finiteOr0(energy)), AURORA_ENERGY_CURVE);
+    const tempo = Number.isFinite(tempoRate) ? clamp01(tempoRate) : 0.5;
+    const target = clamp01(finiteOr0(phaseTarget));
+    const weight = clamp01(finiteOr0(phaseWeight));
+    return (
+        (AURORA_DRIFT_IDLE + (AURORA_DRIFT_MAX - AURORA_DRIFT_IDLE) * shaped) *
+        (AURORA_DRIFT_TEMPO_SLOW + (AURORA_DRIFT_TEMPO_FAST - AURORA_DRIFT_TEMPO_SLOW) * tempo) *
+        (1 + (phaseSpeed(target) - 1) * weight) *
+        offPeakSpeed(target, weight)
+    );
+}
+
 export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out: AuroraUniforms): void {
     const dt = Number.isFinite(input.dt) && input.dt > 0 ? input.dt : 0;
     const mid = clamp01(finiteOr0(input.midBand));
@@ -265,11 +281,7 @@ export function mapAurora(input: Readonly<AuroraInput>, state: AuroraState, out:
 
     // Drift: the pattern's flow, faster with energy and tempo, never 0 (the idle rate), held still under reduced motion.
     if (!input.reducedMotion) {
-        const rate =
-            (AURORA_DRIFT_IDLE + (AURORA_DRIFT_MAX - AURORA_DRIFT_IDLE) * shaped) *
-            (AURORA_DRIFT_TEMPO_SLOW + (AURORA_DRIFT_TEMPO_FAST - AURORA_DRIFT_TEMPO_SLOW) * tempoRate) *
-            (1 + (phaseSpeed(phaseTarget) - 1) * phaseWeight) *
-            offPeakSpeed(phaseTarget, phaseWeight);
+        const rate = auroraDriftRate(energy, tempoRate, phaseTarget, phaseWeight);
         state.drift = wrapPositive(state.drift + rate * dt, 1);
     }
     out.drift = state.drift;

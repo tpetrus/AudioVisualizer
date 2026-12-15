@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAB_NEVER } from '../core/labTypes';
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { labTestSignals } from '~/test/labThree';
 import { KEY_BASE, createPinWallFrame, mapSignalsToFrame } from './pinWallSignals';
 
@@ -37,7 +37,7 @@ describe('mapSignalsToFrame', () => {
         expect(early.ringStrength).toBe(1);
         expect(late.ringRadius).toBeGreaterThan(early.ringRadius);
         expect(map({ kickStrength: 1, kickAge: 2 }).ringStrength).toBe(0);
-        expect(map({ kickStrength: 0, kickAge: LAB_NEVER }).ringStrength).toBe(0);
+        expect(map({ kickStrength: 0, kickAge: SIGNAL_NEVER }).ringStrength).toBe(0);
     });
     it('snare drives the scan line down the wall', () => {
         const early = map({ snareStrength: 1, snareAge: 0.05 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAB_NEVER } from '../core/labTypes';
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { beatSecondsFor, patternForSection, sectionState, type SectionState } from './pinWallSection';
 
 describe('patternForSection', () => {
@@ -21,7 +21,7 @@ describe('beatSecondsFor', () => {
 describe('sectionState', () => {
     const out: SectionState = { pattern: 0, amount: 0 };
     it('shows the current pattern fully raised before any change', () => {
-        sectionState(2, LAB_NEVER, 0.5, out);
+        sectionState(2, SIGNAL_NEVER, 0.5, out);
         expect(out).toEqual({ pattern: 2, amount: 1 });
     });
     it('retracts the old pattern during the first beat', () => {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { LAB_NEVER } from '../core/labTypes';
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import {
     createdGpuObjectCount,
     labTestContext,
@@ -42,7 +42,7 @@ describe('pinWallPrototype', () => {
                 { flash: 1 },
             ];
             for (const state of states) instance.update(labTestSignals(state), 1 / 30);
-            instance.update(labTestSignals({ kickAge: LAB_NEVER }), 0);
+            instance.update(labTestSignals({ kickAge: SIGNAL_NEVER }), 0);
 
             const z = pins.instanceMatrix.array as Float32Array;
             let tallest = 0;

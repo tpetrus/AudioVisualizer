@@ -10,7 +10,7 @@ const CLIENT_BUILD = resolve(import.meta.dirname, '../build/client');
 
 // Text only the lab renders: the prototype labels and the page's data-lab value (LAB_DATA_VALUE). Rendered strings
 // rather than identifiers, because the minifier renames identifiers but keeps strings.
-const LAB_MARKERS = ['Mercury Foundry', 'Tidepool Loom', 'Pin Wall', 'Subterranean Cathedral', 'visualizer-lab'];
+const LAB_MARKERS = ['Mercury Foundry', 'Tidepool Loom', 'Pin Wall', 'visualizer-lab'];
 
 function filesUnder(directory: string): string[] {
     return readdirSync(directory).flatMap((name) => {

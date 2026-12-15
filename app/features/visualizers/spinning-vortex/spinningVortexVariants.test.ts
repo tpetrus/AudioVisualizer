@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createVariantBlend, pickVariants } from './cathedralVariants';
+import { createVariantBlend, pickVariants } from './spinningVortexVariants';
 
 describe('pickVariants', () => {
     it('shows variant count % 3 once the blend is over', () => {

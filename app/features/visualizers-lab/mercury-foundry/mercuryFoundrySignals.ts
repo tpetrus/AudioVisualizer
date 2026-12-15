@@ -1,4 +1,4 @@
-import { LAB_NEVER, type LabSignals } from '../core/labTypes';
+import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 
 // Everything the shaders, the mesh and the camera need for one frame.
 export interface MercuryValues {
@@ -61,7 +61,7 @@ export function createMercuryValues(): MercuryValues {
 
 // Writes the foundry's values for one frame into `out`. Dominant motion is the ungated sub, bass and phases; kick,
 // snare, hats and lead only drive their own local accents.
-export function mapMercurySignals(signals: Readonly<LabSignals>, out: MercuryValues): MercuryValues {
+export function mapMercurySignals(signals: Readonly<HubSignals>, out: MercuryValues): MercuryValues {
     const { sub, bass } = signals;
     out.swell = 0.2 * sub + 0.12 * bass;
     out.spike = 0.9 * bass + 0.3 * sub;
@@ -70,8 +70,8 @@ export function mapMercurySignals(signals: Readonly<LabSignals>, out: MercuryVal
     out.spinY = TAU * signals.barPhase;
     out.spinX = 0.5 * Math.sin(TAU * signals.beatPhase);
 
-    // A kick that never happened has an age of LAB_NEVER, which the decays turn into 0.
-    const kickAge = Math.min(LAB_NEVER, Math.max(0, signals.kickAge));
+    // A kick that never happened has an age of SIGNAL_NEVER, which the decays turn into 0.
+    const kickAge = Math.min(SIGNAL_NEVER, Math.max(0, signals.kickAge));
     out.rippleFront = kickAge * RIPPLE_SPEED;
     out.rippleAmp = RIPPLE_HEIGHT * signals.kickStrength * Math.exp(-kickAge * RIPPLE_DECAY);
     out.punch = PUNCH_SCALE * signals.kickStrength * Math.exp(-kickAge * PUNCH_DECAY);

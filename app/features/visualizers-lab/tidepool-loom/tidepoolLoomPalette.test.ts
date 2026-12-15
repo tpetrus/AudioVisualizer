@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { LAB_NEVER } from '~/features/visualizers-lab/core/labTypes';
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { FLUSH_RATE, FLUSH_SECONDS, flushRateFor, paletteMixFor } from './tidepoolLoomPalette';
 
 describe('paletteMixFor', () => {
     it('sits on palette A before any change and on the parity target long after one', () => {
-        expect(paletteMixFor(0, LAB_NEVER)).toBe(0);
-        expect(paletteMixFor(1, LAB_NEVER)).toBe(1);
-        expect(paletteMixFor(2, LAB_NEVER)).toBe(0);
+        expect(paletteMixFor(0, SIGNAL_NEVER)).toBe(0);
+        expect(paletteMixFor(1, SIGNAL_NEVER)).toBe(1);
+        expect(paletteMixFor(2, SIGNAL_NEVER)).toBe(0);
     });
 
     it('crossfades over about one second without a cut', () => {
@@ -25,7 +25,7 @@ describe('paletteMixFor', () => {
 
     it('ignores a negative age and a negative count', () => {
         expect(paletteMixFor(1, -1)).toBe(0);
-        expect(paletteMixFor(-1, LAB_NEVER)).toBe(1);
+        expect(paletteMixFor(-1, SIGNAL_NEVER)).toBe(1);
     });
 });
 
@@ -37,7 +37,7 @@ describe('flushRateFor', () => {
     });
 
     it('is zero before any section change and for a negative age', () => {
-        expect(flushRateFor(LAB_NEVER)).toBe(0);
+        expect(flushRateFor(SIGNAL_NEVER)).toBe(0);
         expect(flushRateFor(-0.1)).toBe(0);
     });
 

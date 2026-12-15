@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
-import { createLabSignals, LabSignalReader } from './labSignals';
-import { LAB_MAX_DT, LAB_MAX_FLASHES_PER_SECOND, LAB_NEVER } from './labTypes';
+import { createHubSignals, HubSignalReader } from './hubSignals';
+import { SIGNAL_MAX_DT, MAX_FLASHES_PER_SECOND, SIGNAL_NEVER } from './hubSignalTypes';
 
 const DT = 1 / 60;
 
 function setup() {
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
-    const reader = new LabSignalReader();
+    const reader = new HubSignalReader();
     const step = (seconds = DT) => reader.read(hub.snapshot, layers.layers, seconds);
     return { hub, layers, reader, step, s: reader.signals };
 }
@@ -22,16 +22,16 @@ function hit(hub: FakeAudioHub, kind: 'kick' | 'snare') {
     onset.strength = 1;
 }
 
-describe('createLabSignals', () => {
+describe('createHubSignals', () => {
     it('starts at rest with never-happened ages and a full flash budget', () => {
-        const s = createLabSignals();
+        const s = createHubSignals();
 
-        expect(s).toMatchObject({ sub: 0, kickAge: LAB_NEVER, sectionAge: LAB_NEVER, flash: 0, locked: false });
-        expect(s.flashBudget).toBe(LAB_MAX_FLASHES_PER_SECOND);
+        expect(s).toMatchObject({ sub: 0, kickAge: SIGNAL_NEVER, sectionAge: SIGNAL_NEVER, flash: 0, locked: false });
+        expect(s.flashBudget).toBe(MAX_FLASHES_PER_SECOND);
     });
 });
 
-describe('LabSignalReader', () => {
+describe('HubSignalReader', () => {
     it('copies the gated layers and clamps them to 0..1', () => {
         const { layers, step, s } = setup();
         layers.set({ bassline: 0.4, kick: 0.9, snare: 2, hats: Number.NaN, lead: 0.3, brightness: -1 });
@@ -59,23 +59,23 @@ describe('LabSignalReader', () => {
     it('turns onset ages into finite seconds', () => {
         const { hub, step, s } = setup();
         step();
-        expect(s.kickAge).toBe(LAB_NEVER);
+        expect(s.kickAge).toBe(SIGNAL_NEVER);
 
         hub.snapshot.onsets.kick.sinceSeconds = 0.25;
         hub.snapshot.onsets.snare.sinceSeconds = 5000;
         step();
 
         expect(s.kickAge).toBe(0.25);
-        expect(s.snareAge).toBe(LAB_NEVER);
+        expect(s.snareAge).toBe(SIGNAL_NEVER);
     });
 
     it('clamps the frame delta and treats a non-finite one as no time', () => {
         const { step, s } = setup();
         step(1);
-        expect(s.time).toBeCloseTo(LAB_MAX_DT);
+        expect(s.time).toBeCloseTo(SIGNAL_MAX_DT);
         step(Number.NaN);
         step(-1);
-        expect(s.time).toBeCloseTo(LAB_MAX_DT);
+        expect(s.time).toBeCloseTo(SIGNAL_MAX_DT);
     });
 
     describe('beat', () => {
@@ -133,7 +133,7 @@ describe('LabSignalReader', () => {
             step();
 
             expect(s.sectionCount).toBe(4);
-            expect(s.sectionAge).toBe(LAB_NEVER);
+            expect(s.sectionAge).toBe(SIGNAL_NEVER);
             expect(s.flash).toBe(0);
         });
 
@@ -189,7 +189,7 @@ describe('LabSignalReader', () => {
             layers.set({ snare: 0.8 });
             step();
             expect(s.flash).toBe(0.8);
-            expect(s.flashBudget).toBe(LAB_MAX_FLASHES_PER_SECOND - 1);
+            expect(s.flashBudget).toBe(MAX_FLASHES_PER_SECOND - 1);
         });
 
         it('decays within a quarter second', () => {
@@ -230,7 +230,7 @@ describe('LabSignalReader', () => {
             expect(grantTimes.length).toBeGreaterThan(20);
             for (const time of grantTimes) {
                 const inWindow = grantTimes.filter((t) => t > time - 1 && t <= time).length;
-                expect(inWindow).toBeLessThanOrEqual(LAB_MAX_FLASHES_PER_SECOND);
+                expect(inWindow).toBeLessThanOrEqual(MAX_FLASHES_PER_SECOND);
             }
         });
     });
@@ -243,7 +243,7 @@ describe('LabSignalReader', () => {
         step();
         reader.reset();
 
-        expect(s).toEqual(createLabSignals());
+        expect(s).toEqual(createHubSignals());
         // The first frame after a reset takes the counters again rather than flashing.
         layers.set({ kick: 1 });
         hit(hub, 'kick');

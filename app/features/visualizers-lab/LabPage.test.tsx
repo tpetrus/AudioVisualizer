@@ -13,7 +13,7 @@ import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { describeTempo, LAB_DATA_VALUE, LabPage } from './LabPage';
 import { LAB_PROTOTYPES } from './core/prototypes';
-import { createLabSignals } from './core/labSignals';
+import { createHubSignals } from '~/features/visualizers/hub-signals/hubSignals';
 import type { LabInstance, LabPrototype } from './core/labTypes';
 
 vi.mock('three', async (importOriginal) => {
@@ -170,7 +170,7 @@ describe('LabPage', () => {
 
 describe('describeTempo', () => {
     it('describes the tempo and the lock', () => {
-        const signals = createLabSignals();
+        const signals = createHubSignals();
         expect(describeTempo(null)).toBe('Tempo: unknown');
         expect(describeTempo(signals)).toBe('Tempo: unknown');
         signals.tempo = 140;

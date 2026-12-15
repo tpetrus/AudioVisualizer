@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { LabContext, LabInstance, LabPrototype, LabSignals } from '../core/labTypes';
+import type { LabContext, LabInstance, LabPrototype } from '../core/labTypes';
+import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { pinWallBudgetFor } from './pinWallBudget';
 import { fillPinColors } from './pinWallColors';
 import { createPinGrid, fillHeightField, stepSprings } from './pinWallField';
@@ -77,7 +78,7 @@ export const pinWallPrototype: LabPrototype = {
 
         return {
             camera,
-            update(signals: Readonly<LabSignals>, dtSeconds: number) {
+            update(signals: Readonly<HubSignals>, dtSeconds: number) {
                 mapSignalsToFrame(signals, frame);
                 fillHeightField(targets, grid, frame);
                 stepSprings(positions, velocities, targets, dtSeconds, STIFFNESS, DAMPING);

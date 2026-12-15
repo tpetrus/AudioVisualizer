@@ -1,0 +1,960 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "spinning-vortex-enhanced-20261212t151521z-21f676e3",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R1",
+  "created": "2026-12-12T15:15:21.666Z",
+  "updated": "2026-12-12T15:25:13.836Z",
+  "feature": {
+    "slug": "spinning-vortex-enhanced",
+    "title": "Spinning vortex enhanced look and pillar removal",
+    "request": "the PR #238 has a new spinning vortex visualization. The original iteration doesnt have much of an enhanced graphics mode. I want to add textures, lighting, bloom - all the things that other enhanced visualizations have already.  I also want to remove the pillars from the pillar variation of it. they dont provide any value."
+  },
+  "project": {
+    "name": "visualizer-lab",
+    "is_git": true,
+    "base_revision": "ad2e7f56aca83b2ef68a10fc3d7c028cd01d7977"
+  },
+  "problem": {
+    "statement": "Spinning vortex (PR #238) is a raymarched nave whose enhanced look only adds an HDR target and bloom; its surfaces are flat-tinted with a headlamp, so turning enhanced graphics on changes little compared with other visualizers' enhanced looks (textured, environment-lit, tone-mapped, bloomed). Separately, the pillar variant (variant 0) adds pillars that the user finds add no value.",
+    "users": [
+      "Viewer who turns on enhanced graphics and expects the vortex to look as rich as other enhanced visualizers",
+      "Viewer watching the vortex cycle its three variants across song sections"
+    ],
+    "evidence": [
+      "context-brief: SpinningVortexEnhancedLook.ts adds only HalfFloat target, UnrealBloomPass and gamma output; controls add only bloom",
+      "spinningVortexShaders.ts lines 91-94: pillar branch for id 0; lighting is headlamp plus fissure, frost, strobe; no textures",
+      "User request on PR #238"
+    ]
+  },
+  "goals": [
+    "Enhanced look adds image-textured surfaces (sampled in the raymarch shader), richer lighting and tone-mapped bloom, at parity with the effects other enhanced visualizers use",
+    "Basic look stays visually and computationally as it is, apart from variant 0's new shape",
+    "Variant 0 replaces its pillars with a new distinct shape in both looks; the CPU clearance port and its tests match the shader",
+    "Textures read as cold stone and ice, matching the existing cold crystal palette, orange fissures and cyan frost"
+  ],
+  "non_goals": [
+    "No effect new to the repo (no depth of field, chromatic aberration, volumetric fog)",
+    "No change to variant cadence, audio reactions, the flash cap or kick-glow contract",
+    "No three.js upgrade and no changes to other visualizers or shared helpers beyond reuse",
+    "No new user controls beyond what the enhanced look needs to stay tunable like other enhanced looks"
+  ],
+  "success_metrics": [
+    "Pixel diff between basic and enhanced at the card recipe frame exceeds the stated threshold, and the screenshots show textured, lit surfaces",
+    "Enhanced frame time at most 1.5 times basic at the same render scale in PerformanceStats on the dev machine; low tier still renders in e2e",
+    "Total JS stays within budget or the raise is justified in the PR; texture bytes load only when enhanced is on"
+  ],
+  "constraints": [
+    "three.js r186 pinned; addons from three/addons",
+    "Enhanced chunk is loaded lazily via loadSpinningVortexEnhanced.ts only when on; abort-safe; failure keeps the basic look (architecture.md section 8)",
+    "Enhanced GLSL source, texture ?url imports, PMREM and RoomEnvironment live only in the lazy chunk",
+    "No per-frame allocation; every texture, render target, PMREM target and material disposed on stop and teardown",
+    "CPU clearance port must match the GLSL SDF line for line",
+    "Bloom may be driven only by the capped flash (docs/plans/spinning-vortex/contracts.md)",
+    "Image textures must be licensed for a public repo (CC0 preferred) with credits recorded",
+    "Visual baselines and the landing card must be regenerated; coverage stays at 95%; a Total JS budget raise needs a stated PR reason"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "any look and variant 0 active",
+      "when": "the vortex renders across many rib-travel wraps",
+      "then": "no pillars appear; three helical ribs travel with the nave with no visible jump at a wrap, distinct from spires (1) and pointed arches (2), and the camera line stays clear"
+    },
+    {
+      "id": "AC2",
+      "given": "the CPU clearance port",
+      "when": "its unit tests run",
+      "then": "the port has no pillar term, includes the new variant 0 shape, and tests confirm it matches the shader SDF and the clearance radius for all three variants"
+    },
+    {
+      "id": "AC3",
+      "given": "enhanced graphics on at full ramp",
+      "when": "the material is built",
+      "then": "it carries the ENHANCED_SURFACE define with the three texture uniforms bound, and a screenshot at the card frame differs from basic above a stated pixel-diff threshold"
+    },
+    {
+      "id": "AC4",
+      "given": "enhanced graphics on",
+      "when": "a frame renders",
+      "then": "the material has non-zero uSpecular and uEnvIntensity and a bound envMap, output passes through Neutral tone mapping, bloom input is still only the capped flash, and fissure and frost stay orange and cyan (hue test on the tone-map function)"
+    },
+    {
+      "id": "AC5",
+      "given": "enhanced graphics off",
+      "when": "the visualizer runs",
+      "then": "no texture or enhanced chunk request is made and the basic shader is unchanged except for pillar removal"
+    },
+    {
+      "id": "AC6",
+      "given": "enhanced graphics toggled on and off repeatedly or the route left",
+      "when": "the look stops",
+      "then": "all textures, render targets and passes are disposed, tone mapping is restored and no WebGL context warning appears"
+    },
+    {
+      "id": "AC7",
+      "given": "the texture load or half-float support fails",
+      "when": "enhanced is requested",
+      "then": "the basic look keeps rendering with no page error"
+    },
+    {
+      "id": "AC8",
+      "given": "the change is complete",
+      "when": "CI runs on PR #238",
+      "then": "format, lint, typecheck, coverage, build, size budget and e2e (with regenerated visual baselines and card image) pass"
+    },
+    {
+      "id": "AC9",
+      "given": "enhanced is switched on",
+      "when": "the fade runs",
+      "then": "uEnhance starts at 0 on the first enhanced frame, rises monotonically to 1 over about 0.6 s (snaps under reduced motion), output at 0 equals basic, and a toggle off mid-ramp returns to basic at once"
+    },
+    {
+      "id": "AC10",
+      "given": "the enhanced material fails to compile or link, or PMREM build fails",
+      "when": "the loader warms it up with compileAsync and checks program diagnostics",
+      "then": "the loader resolves null, disposes everything and the basic look keeps rendering with no page error"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "Where does the work land?",
+      "answer": "Commit onto feat/spinning-vortex (PR #238) before it merges.",
+      "decided_by": "user"
+    },
+    {
+      "id": "D2",
+      "question": "Texture source for the enhanced look?",
+      "answer": "Committed image files (licensed, e.g. CC0), loaded lazily with the enhanced look.",
+      "decided_by": "user"
+    },
+    {
+      "id": "D3",
+      "question": "Effect scope?",
+      "answer": "Parity with the effects other enhanced visualizers already use; no effect new to the repo.",
+      "decided_by": "user"
+    },
+    {
+      "id": "D4",
+      "question": "What does variant 0 become without pillars?",
+      "answer": "A new shape replaces the pillars in slot 0; three variant slots, VARIANT_COUNT and the cadence stay unchanged. The specific shape is chosen in Develop.",
+      "decided_by": "user",
+      "rationale": "User chose 'Replace with a new shape' over a plain nave or two variants."
+    },
+    {
+      "id": "D5",
+      "question": "Closest reference for the enhanced look?",
+      "answer": "cubes enhanced look (loader, EffectComposer, UnrealBloomPass, OutputPass, tone mapping restored on dispose); dancing-character for environment light.",
+      "decided_by": "repo-fact"
+    },
+    {
+      "id": "D6",
+      "question": "Material theme of the textures?",
+      "answer": "Cold stone and ice: weathered stone with frosted crystal detail.",
+      "decided_by": "user"
+    },
+    {
+      "id": "D7",
+      "question": "Framing confirmed?",
+      "answer": "Yes, framing confirmed as written.",
+      "decided_by": "user"
+    },
+    {
+      "id": "D8",
+      "question": "Which shape replaces the pillars in variant 0?",
+      "answer": "Three helical ice ribs that spiral along the wall with the twist, kept outside the clearance radius.",
+      "decided_by": "user"
+    },
+    {
+      "id": "D9",
+      "question": "Tone mapping operator, render ownership and environment light source?",
+      "answer": "Keep the look's own HDR target and output fragment (no EffectComposer swap, renderer.toneMapping untouched). The output fragment applies three's Neutral tone mapping (chosen over AgX because it keeps the orange fissure and cyan frost hues) with an exposure from the enhanced config, mixed with the existing gamma output by uEnhance. Environment light is a PMREM of RoomEnvironment (dancing-character pattern) sampled through three's cube_uv_reflection_fragment with the CUBEUV defines and envMap uniform wired by hand.",
+      "decided_by": "planner-assumption",
+      "rationale": "Parity effects (D3) while keeping the existing render ownership and avoiding a global tone-mapping leak (critic F2)."
+    },
+    {
+      "id": "D10",
+      "question": "How does the enhanced look appear when switched on?",
+      "answer": "Basic keeps rendering while the loader builds textures, PMREM and compiles the material; then uEnhance ramps 0 to 1 over about 0.6 s, driving the surface, specular, environment and tone-map mix together, so at uEnhance 0 the enhanced output equals basic. Reduced motion snaps to 1. Toggling off mid-ramp stops at once; a load finishing after toggle-off is disposed.",
+      "decided_by": "planner-assumption",
+      "rationale": "Removes the handoff pop the critic identified (F3)."
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "Add an ENHANCED shader define that triplanar-samples two small committed stone/ice textures and adds spec plus hemisphere ambient, wrap the existing HDR path in a cubes-style composer with tone mapping, and swap the pillars for periodic hoop ribs.",
+      "approach": [
+        "Variant 0 shape: replace the pillar branch with 'hoop ribs', a torus ring repeated along z: q = vec2(length(p.xy) - R, mod(p.z + h, P) - h); d = length(q) - r. R sits outside the clearance radius so the camera axis stays clear. Mirror line for line in spinningVortexClearance.ts; drop the pillar term and tint branch.",
+        "Add two ~512px tileable CC0 images under spinning-vortex/enhanced/textures/: stone albedo, and a packed normal(xy)+roughness map. Import with ?url in the lazy chunk; credits in docs/credits.",
+        "Enhanced look loads them with TextureLoader (abort-checked, RepeatWrapping, mipmaps, sRGB on albedo only). A rejected load throws, so the host keeps the basic look.",
+        "MARCH_FRAGMENT gets #ifdef ENHANCED: triplanar sample (3 taps x 2 maps) from hit position and normal. Albedo modulates the cold tint. Frost term lerps toward an ice colour with lower roughness. The normal map perturbs N. Add Blinn specular from the headlamp and a hemisphere ambient (cool sky, dark floor). Without ENHANCED the basic code path is untouched.",
+        "Reuse the cubes pattern: HDR target, EffectComposer, UnrealBloomPass, OutputPass with AgX tone mapping, restored on dispose. Keep bloom driven only by the capped flash.",
+        "Enhanced view builds the hdrMaterial with defines {HDR_OUTPUT, ENHANCED} and uniforms for the textures. Dispose the textures, material, target and passes in the look's dispose.",
+        "Update clearance tests, the e2e enhanced asset check, and the visual baselines and card image. Bump size-limit only if needed (the textures are not JS)."
+      ],
+      "components": [
+        {
+          "name": "Hoop ribs SDF",
+          "responsibility": "New variant 0 shape in GLSL and the CPU port",
+          "location": "spinning-vortex/spinningVortexShaders.ts, spinningVortexClearance.ts (+test)"
+        },
+        {
+          "name": "ENHANCED shader block",
+          "responsibility": "Triplanar textures, normal detail, specular, ambient",
+          "location": "spinning-vortex/spinningVortexShaders.ts"
+        },
+        {
+          "name": "Texture assets",
+          "responsibility": "Stone albedo and normal/roughness images, with credits",
+          "location": "spinning-vortex/enhanced/textures/"
+        },
+        {
+          "name": "Enhanced look update",
+          "responsibility": "Load and dispose textures, tone mapping, composer",
+          "location": "spinning-vortex/enhanced/SpinningVortexEnhancedLook.ts"
+        }
+      ],
+      "contracts": [
+        "Shader define ENHANCED, used with HDR_OUTPUT only",
+        "Uniforms uStoneAlbedo and uStoneNormalRough (sampler2D)",
+        "The enhanced view/material factory accepts the loaded textures",
+        "VARIANT_COUNT and the cadence are unchanged"
+      ],
+      "pros": [
+        "The basic shader and the basic cost stay as they are",
+        "Reuses the cubes composer and loader contracts",
+        "Only two small textures, with no PMREM or environment build",
+        "The hoop SDF is cheap and trivial to mirror on the CPU"
+      ],
+      "cons": [
+        "Ambient is analytic, not true environment light, so it is a lighter match to dancing-character",
+        "Ice is a tinted or blended stone, not a dedicated ice texture",
+        "Triplanar adds 6 taps per step-hit, a GPU cost at full render scale"
+      ],
+      "risks": [
+        "Texture seams or tiling visible at the card frame",
+        "Texture licence and credit gaps",
+        "Software-GL e2e and baselines may be flaky",
+        "Hoop ribs may read as arches in motion"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 2,
+        "risk": 4,
+        "effort": 4,
+        "ux": 3,
+        "reversibility": 4
+      },
+      "total": 3.25
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "Replace pillars with a fluted nave (8 continuous inward ridges that follow the twist), and build the enhanced variant as a separate #define-gated shader path with triplanar stone/ice textures, PMREM environment light, specular, AgX tone mapping and flash-only bloom, behind a fully tracked disposal ledger and a single failure path.",
+      "approach": [
+        "Variant 0 shape in variantSdf: fluted nave. theta = atan(q.y,q.x); flute = 0.2*pow(0.5+0.5*cos(8.0*theta),2.0); d = (radius - rib - len - flute)*0.6 (factor keeps the field Lipschitz under 1 so the march stays safe). Delete the pil branch and tint line stays. Mirror in spinningVortexClearance.ts with Math.atan2/cos (same constants, shared exported FLUTE_* consts), remove the pillar term, update tests for all three variants, including parity samples against golden values computed from the formula and clearance radius checks.",
+        "Shader: add #ifdef ENHANCED block to MARCH_FRAGMENT (alongside HDR_OUTPUT). Basic compiles identically except pillar removal (string-snapshot test on the basic source with defines absent). Enhanced adds uniform sampler2D uAlbedo, uNormalRough (R,G normal, B roughness), uEnv; triplanar sampling with blend weights from the SDF normal in the twisted frame, scrolling with the rib travel to avoid swimming, stone vs ice mix by height/fissure mask.",
+        "Lighting in enhanced: normal-map perturbed normal, GGX-ish specular from the headlamp, hemispheric ambient sampled from a small PMREM env (RoomEnvironment pattern from dancing-character, cold tinted), fresnel rim on ice; fissure, frost and strobe emission unchanged and still the only bloom drivers.",
+        "Assets: commit two compressed CC0 images (about 512px, albedo and normal+roughness, tileable) under enhanced/assets, imported with ?url inside the lazy chunk; record credits and license in docs; a unit check that the files exist and credits list them.",
+        "Texture lifecycle: new spinningVortexTextures.ts loads via TextureLoader with signal, sets wrapping, anisotropy capped, colorSpace (albedo sRGB, normal linear); returns {textures, dispose}. Look constructor receives them; the loader awaits them before constructing and checks signal.aborted after each await, disposing partial results on abort or failure. Any throw (texture error, no half-float) resolves to null so the host keeps basic with no page error.",
+        "Look: reuse cubes EffectComposer, UnrealBloomPass, OutputPass; set renderer.toneMapping AgX, remember and restore the previous value on dispose; dispose textures, PMREM target, env, composer targets, passes, enhanced material once in one ordered dispose() that is idempotent. Add enhanced-only controls: exposure plus existing bloom (tunable like cubes).",
+        "Tests and gates: mocked-GL lifecycle tests (toggle on/off x N, abort mid-load, texture failure) asserting dispose counts and tone mapping restore; update e2e enhanced asset-request check (no texture request when off); regenerate visual baselines and card; raise Total JS budget only with a reason; keep coverage 95%."
+      ],
+      "components": [
+        {
+          "name": "Fluted variant 0 SDF",
+          "responsibility": "Replace pillar branch; CPU/GLSL parity with shared constants",
+          "location": "spinning-vortex/spinningVortexShaders.ts, spinningVortexClearance.ts"
+        },
+        {
+          "name": "Enhanced shader chunk",
+          "responsibility": "#ifdef ENHANCED triplanar texturing, specular, env ambient",
+          "location": "spinning-vortex/spinningVortexShaders.ts"
+        },
+        {
+          "name": "Texture loader",
+          "responsibility": "Abort-safe load and owned disposal of image textures",
+          "location": "spinning-vortex/enhanced/spinningVortexTextures.ts"
+        },
+        {
+          "name": "Enhanced look",
+          "responsibility": "Composer, bloom, AgX, env, ordered idempotent dispose",
+          "location": "spinning-vortex/enhanced/SpinningVortexEnhancedLook.ts"
+        },
+        {
+          "name": "Assets and credits",
+          "responsibility": "CC0 stone and ice maps with license record",
+          "location": "spinning-vortex/enhanced/assets/, docs"
+        }
+      ],
+      "contracts": [
+        "SDF: variant 0 = fluted nave, shared FLUTE_COUNT/AMPLITUDE/STEP constants between GLSL and CPU port",
+        "Enhanced material gets ENHANCED define plus uAlbedo, uNormalRough, uEnv uniforms; basic material unchanged",
+        "loadSpinningVortexEnhanced resolves to look or null, never rejects; look.dispose() idempotent",
+        "Controls: enhanced adds exposure beside bloom; bloom input still only the capped flash"
+      ],
+      "pros": [
+        "Explicit failure and disposal paths cover AC6 and AC7 with testable counts",
+        "Basic shader provably unchanged via define gating and a snapshot test",
+        "Fluted shape is continuous, cheap, and keeps the camera line clear (no discrete obstacles)"
+      ],
+      "cons": [
+        "More files and tests than a minimal patch",
+        "Triplanar plus normal map plus env raises per-pixel cost on a raymarch; needs the render-scale tier to absorb it",
+        "Fluted nave may read as a subtle change versus the round nave in basic look"
+      ],
+      "risks": [
+        "Flute gradient breaking SDF Lipschitz bound causes march artifacts; mitigated by 0.6 factor and a numeric gradient test",
+        "Texture bytes and size budget; keep images small and compressed",
+        "Visual baseline churn and card regeneration",
+        "Software GL tier too slow with textures; fall back to fewer taps"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 3,
+        "risk": 4,
+        "effort": 2,
+        "ux": 3,
+        "reversibility": 4
+      },
+      "total": 3.15
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "experience",
+      "summary": "Enhanced look loads textures in the background while basic keeps rendering, then fades in triplanar stone/ice, specular plus environment light, tone mapping and bloom over about 0.6 s; variant 0 becomes helical ice ribs that spiral with the vortex.",
+      "approach": [
+        "Variant 0 shape: three helical ribs hugging the nave wall. In the SDF, twist the polar angle by z*k, repeat 3 times around, take a rounded box rib at radius R_wall, kept outside the clearance radius. Remove the pillar branch and tint; mirror the same math in spinningVortexClearance.ts and update its test (all three variants vs shader constants).",
+        "Basic shader: only the variant 0 branch changes. Enhanced adds a #define ENHANCED_SURFACE in the existing define path next to HDR_OUTPUT, so basic compiles no sampler code.",
+        "Lazy chunk imports 3 small ?url images (stone albedo, stone normal/roughness packed, ice frost detail; 512 px, CC0, about 150-300 kB total) and loads them with TextureLoader in parallel; sets RepeatWrapping, mipmaps, anisotropy capped, sRGB on albedo only.",
+        "Loader keeps basic rendering until all textures resolve; check signal.aborted after the await; any texture or half-float failure resolves null and keeps basic with no error UI (AC7).",
+        "Fragment: triplanar sampling (3 taps per map, blended by normal weights, step-distance LOD fade so far surfaces stay cheap), stone to ice blend by height and frost mask; add GGX-style specular, hemisphere/PMREM RoomEnvironment ambient, fissures stay emissive; output linear to existing HDR target.",
+        "Look pipeline mirrors cubes: EffectComposer, UnrealBloomPass fed only by the capped flash, OutputPass with Neutral tone mapping; a uEnhance uniform ramps 0 to 1 over 0.6 s on start so the swap is a fade, not a pop.",
+        "stop() disposes textures, PMREM target, composer, passes, render targets and restores tone mapping; update e2e asset-request check, credits file, baselines and card image."
+      ],
+      "components": [
+        {
+          "name": "Helical rib SDF",
+          "responsibility": "New variant 0 shape in GLSL and CPU port, no pillars",
+          "location": "spinning-vortex/spinningVortexShaders.ts, spinningVortexClearance.ts"
+        },
+        {
+          "name": "Surface texture loader",
+          "responsibility": "Load, configure and dispose the three image textures",
+          "location": "spinning-vortex/enhanced/spinningVortexTextures.ts"
+        },
+        {
+          "name": "Texture assets and credits",
+          "responsibility": "Committed CC0 images plus license credits",
+          "location": "spinning-vortex/enhanced/assets/, CREDITS"
+        },
+        {
+          "name": "Enhanced look",
+          "responsibility": "Composer, environment light, tone mapping, fade-in ramp, disposal",
+          "location": "spinning-vortex/enhanced/SpinningVortexEnhancedLook.ts"
+        }
+      ],
+      "contracts": [
+        "ENHANCED_SURFACE shader define with sampler uniforms uStoneAlbedo, uStoneNormalRough, uIceDetail, uEnhance",
+        "Enhanced look constructor receives loaded textures; loader still never rejects",
+        "Clearance port variant 0 term replaced; test asserts parity for ids 0-2"
+      ],
+      "pros": [
+        "No loading flash or stall: basic stays up, then a soft fade",
+        "Failure is invisible to the viewer",
+        "Helical ribs echo the spinning theme and read clearly different from spires and arches",
+        "Basic pays no texture cost"
+      ],
+      "cons": [
+        "Triplanar adds 9 taps per hit; needs LOD fade on low tier",
+        "Fade ramp adds one uniform and a small state machine",
+        "Helical twist makes the CPU port slightly more complex than box repeats"
+      ],
+      "risks": [
+        "Frame cost on integrated GPUs; mitigate with render-scale tier and distance LOD",
+        "Ribs near the camera path if radius is mis-tuned; covered by clearance test",
+        "Asset license provenance; record source URLs"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 3,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 3.8
+    },
+    {
+      "id": "O4",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "O3's experience (helical ice ribs, background texture load with fade-in, triplanar stone and ice with distance LOD, specular plus PMREM environment light, cubes-style tone mapping and flash-only bloom) hardened with O2's safety net: ordered idempotent disposal, abort and failure lifecycle tests, a basic-shader snapshot test and an SDF gradient test.",
+      "approach": [
+        "From O3: variant 0 becomes three helical ribs (polar angle twisted by z, repeated three times, rounded rib at the wall radius outside the clearance radius); the pillar branch is deleted; the CPU clearance port mirrors it with shared exported constants.",
+        "From O3: three small CC0 images (stone albedo, packed stone normal plus roughness, ice frost detail), imported with ?url only inside the lazy chunk and loaded in parallel by a new spinningVortexTextures.ts; basic keeps rendering until they resolve, then uEnhance ramps 0 to 1 over about 0.6 s.",
+        "From O3: ENHANCED_SURFACE define next to HDR_OUTPUT; triplanar sampling with a distance LOD fade, stone to ice blend by height and frost mask, normal-map perturbation, GGX-style headlamp specular, PMREM RoomEnvironment ambient; fissure, frost and strobe stay the only emissive bloom drivers.",
+        "From O2: one ordered idempotent dispose for textures, PMREM target, composer targets, passes and the enhanced material; tone mapping remembered and restored; abort checked after every await, partial results disposed; any failure resolves null so the host keeps basic.",
+        "From O2: mocked-GL lifecycle tests (toggle N times, abort mid-load, texture failure), a snapshot test of the basic shader source with no enhanced defines, and a numeric gradient test bounding the helical SDF so the march stays safe."
+      ],
+      "components": [
+        {
+          "name": "Helical rib SDF",
+          "responsibility": "Variant 0 shape in GLSL and the CPU port with shared constants",
+          "location": "spinning-vortex/spinningVortexShaders.ts, spinningVortexClearance.ts, spinningVortexConfig.ts"
+        },
+        {
+          "name": "Texture loader",
+          "responsibility": "Abort-safe parallel load, configuration and disposal of the three images",
+          "location": "spinning-vortex/enhanced/spinningVortexTextures.ts"
+        },
+        {
+          "name": "Texture assets and credits",
+          "responsibility": "Committed CC0 images with source URLs and license",
+          "location": "spinning-vortex/enhanced/assets/"
+        },
+        {
+          "name": "Enhanced surface shader block",
+          "responsibility": "Triplanar textures, specular, environment ambient, fade",
+          "location": "spinning-vortex/spinningVortexShaders.ts"
+        },
+        {
+          "name": "Enhanced look",
+          "responsibility": "Composer, bloom, tone mapping, PMREM, fade ramp, ordered disposal",
+          "location": "spinning-vortex/enhanced/SpinningVortexEnhancedLook.ts"
+        }
+      ],
+      "contracts": [
+        "C1 helical rib SDF parity",
+        "C2 texture loader",
+        "C3 ENHANCED_SURFACE shader interface"
+      ],
+      "pros": [
+        "The user's chosen shape and the smoothest switch-on experience",
+        "Failure and disposal paths are tested, not assumed",
+        "Basic look is provably unchanged apart from variant 0"
+      ],
+      "cons": [
+        "Effort L: more files and tests than the minimal option",
+        "Triplanar plus environment sampling raises GPU cost on the raymarch; relies on LOD fade and the render-scale tier"
+      ],
+      "risks": [
+        "Frame cost on integrated GPUs",
+        "Helical SDF gradient causing march artifacts",
+        "Texture license provenance",
+        "Visual baseline churn"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 4.05
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O4",
+  "decision_rationale": "O4 scores highest: it carries the user's chosen helical ribs (D8) and O3's no-pop switch-on, and adds O2's disposal and failure tests, which lower risk on AC6 and AC7 for little extra effort over O3. O1 is cheaper but uses hoop ribs and analytic ambient only; O2 uses the fluted shape the user did not pick.",
+  "design": {
+    "overview": "Two independent changes on PR #238. (1) The variant 0 pillar term becomes three helical ice ribs in both looks, continuous across rib-travel wraps and mirrored in the CPU clearance port. (2) The enhanced look keeps its own HDR target and output fragment but gains an ENHANCED_SURFACE shader block (source in enhanced/, injected by the lazy chunk) that samples three committed CC0 stone and ice textures triplanar with explicit LOD, adds whiteout-blended normal detail, GGX headlamp specular and PMREM RoomEnvironment ambient, and outputs through Neutral tone mapping mixed by uEnhance, with the existing UnrealBloomPass still fed only by the capped flash. The loader builds textures, PMREM and compiles the material before resolving, so basic keeps rendering and any failure falls back to basic.",
+    "components": [
+      {
+        "name": "variantSdf / map",
+        "responsibility": "Helical ribs for id 0; pillars removed",
+        "location": "app/features/visualizers/spinning-vortex/spinningVortexShaders.ts"
+      },
+      {
+        "name": "Clearance port",
+        "responsibility": "CPU mirror of the SDF incl. helical ribs",
+        "location": "app/features/visualizers/spinning-vortex/spinningVortexClearance.ts"
+      },
+      {
+        "name": "Texture loader",
+        "responsibility": "Load, configure and dispose textures",
+        "location": "app/features/visualizers/spinning-vortex/enhanced/spinningVortexTextures.ts"
+      },
+      {
+        "name": "Enhanced look",
+        "responsibility": "Composer, PMREM, tone mapping, fade, disposal",
+        "location": "app/features/visualizers/spinning-vortex/enhanced/SpinningVortexEnhancedLook.ts"
+      },
+      {
+        "name": "Enhanced config",
+        "responsibility": "Texture scale, LOD distance, specular, env intensity, fade time",
+        "location": "app/features/visualizers/spinning-vortex/enhanced/spinningVortexEnhancedConfig.ts"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "Helical rib SDF parity",
+        "kind": "internal module contract",
+        "definition": "Variant 0 SDF = three helical ribs in the twisted frame: phase = HELIX_PITCH * (z + ribTravel), angle repeated three times, rounded rib of HELIX_RIB_RADIUS at the wall, distance scaled to keep the gradient at or below 1. HELIX_PITCH * RIB_SPACING must be an integer multiple of 2*pi/3 so the helix is continuous across a ribTravel wrap. Constants exported from spinningVortexConfig.ts and interpolated into the GLSL; the CPU port reads the same values and takes ribTravel; ribs never enter CLEARANCE_RADIUS; VARIANT_COUNT stays 3."
+      },
+      {
+        "id": "C2",
+        "name": "Enhanced loader",
+        "kind": "function",
+        "definition": "loadSpinningVortexTextures(signal) resolves { stoneAlbedo, stoneNormalRough, iceDetail, dispose } or rejects, disposing partial results. loadSpinningVortexEnhanced then builds the RoomEnvironment PMREM and the enhanced material, calls renderer.compileAsync and checks program diagnostics; it checks signal.aborted after every await, never rejects, and resolves null (all disposed) on any failure."
+      },
+      {
+        "id": "C3",
+        "name": "ENHANCED_SURFACE shader interface",
+        "kind": "shader",
+        "definition": "The enhanced GLSL lives in enhanced/ and is injected into MARCH_FRAGMENT at a marker by the lazy chunk, so the basic chunk ships no enhanced source. Define ENHANCED_SURFACE (only with HDR_OUTPUT), plus ENVMAP_TYPE_CUBE_UV and the CUBEUV_TEXEL_WIDTH/HEIGHT/MAX_MIP defines from the PMREM target. Uniforms: uStoneAlbedo, uStoneNormalRough, uIceDetail, envMap, uEnvIntensity, uSpecular, uTexScale, uExposure, uEnhance. Sampling uses textureLod with LOD from hit distance t and the pixel footprint (no implicit derivatives in the divergent hit branch). Triplanar coordinates use the same twisted p as map() with ribTravel added along z; the texture period divides RIB_SPACING. Normal maps blend with the whiteout method in the twisted frame; the normal is rotated back to world for lighting. Without injection the basic shader source is unchanged."
+      }
+    ],
+    "data": "Three 512 px tileable images (WebP or AVIF supported by TextureLoader in Chromium, about 300 kB total) under enhanced/assets with a CREDITS.md listing source URLs and CC0 license.",
+    "ux": "Toggling enhanced on: no stall; basic stays until textures resolve, then a 0.6 s fade. Toggling off: immediate return to basic. The existing bloom control stays; no new controls are planned.",
+    "accessibility": "No change to controls or flashing: bloom input stays the capped flash, so the flash cap contract holds.",
+    "security_privacy": "Static first-party assets only; no new network origins.",
+    "observability": "PerformanceStats frame time basic vs enhanced in npm run dev with a stated threshold (enhanced at most 1.5 times basic at the same render scale); debug:viz recording to confirm reactions unchanged; npm run size run before S3 to record headroom.",
+    "rollout": "Commits onto feat/spinning-vortex before PR #238 merges; visual baselines and card regenerated in the PR; rollback by reverting the commits or the Cloudflare deployment."
+  },
+  "test_strategy": {
+    "unit": "Clearance port: helical term matches golden SDF samples, never enters the clearance radius, is continuous across a ribTravel wrap, and a config assertion checks HELIX_PITCH * RIB_SPACING is a multiple of 2*pi/3 and the texture period divides RIB_SPACING; numeric gradient at or below 1. Basic shader source snapshot (no injection). Neutral tone-map hue test for fissure orange and frost cyan. Loader: abort mid-load, texture failure, compile diagnostic failure each resolve null with everything disposed. Look: defines and uniforms bound (AC3, AC4), fade monotonic from 0, reduced-motion snap, toggle mid-ramp, idempotent dispose.",
+    "integration": "useSpinningVortexScene with injected fakes: start then stop enhanced during load leaves basic rendering with nothing leaked; a late load after toggle-off is disposed.",
+    "e2e": "New spinning-vortex enhanced e2e: no texture request when enhanced is off, texture requests when on, toggle loop keeps one live WebGL context, console clean (the fixtures already fail on console errors including shader errors). Pixel-diff check basic vs enhanced at a fixed frame. Regenerated visual baselines and landing card.",
+    "manual": "npm run dev: cycle all three variants in both looks, confirm helical ribs travel without jumps, stone and ice textures do not swim or pop at wraps, specular and bloom on flashes, fade on enable; watch for WebGL warnings.",
+    "non_functional": "npm run size before S3 and at the end; frame time threshold check; Lighthouse on / unchanged since assets are lazy."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "Triplanar plus environment sampling drops frame rate on integrated GPUs",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Distance LOD fade, sample only on hit, rely on the existing render-scale tier; tune uLodDistance."
+    },
+    {
+      "id": "K2",
+      "description": "Helical SDF breaks the Lipschitz bound and the march overshoots, causing holes",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Scale factor on the rib distance and a numeric gradient unit test."
+    },
+    {
+      "id": "K3",
+      "description": "Texture license or provenance gap in a public repo",
+      "likelihood": "low",
+      "impact": "high",
+      "mitigation": "Use CC0 sources only (ambientCG or Poly Haven), record URLs in CREDITS.md."
+    },
+    {
+      "id": "K4",
+      "description": "Visual baselines and card image churn or flake under software WebGL",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Regenerate via the Update visual snapshots workflow and cards:capture --install; review diffs."
+    },
+    {
+      "id": "K5",
+      "description": "Textures swim or pop at rib-travel wraps on the twisting nave",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "C3: triplanar coordinates from the twisted p with ribTravel along z, texture period dividing RIB_SPACING, asserted in a config unit test and checked manually."
+    },
+    {
+      "id": "K6",
+      "description": "Total JS headroom after the recent raise is unknown",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Enhanced GLSL and PMREM code stay in the lazy chunk; npm run size before S3; any raise justified in the PR."
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Helical ice ribs replace pillars",
+      "objective": "Variant 0 renders three helical ribs in both looks, continuous across wraps; CPU port and tests match.",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC1",
+        "AC2"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/spinning-vortex/spinningVortexShaders.ts",
+        "app/features/visualizers/spinning-vortex/spinningVortexClearance.ts",
+        "app/features/visualizers/spinning-vortex/spinningVortexClearance.test.ts",
+        "app/features/visualizers/spinning-vortex/spinningVortexConfig.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Texture assets, loader and warm-up",
+      "objective": "Three CC0 images with credits; abort-safe loader that builds textures and PMREM and compiles the enhanced material, resolving null on any failure; unit tested.",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC5",
+        "AC7",
+        "AC10"
+      ],
+      "contracts": [
+        "C2"
+      ],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/spinning-vortex/enhanced/assets/",
+        "app/features/visualizers/spinning-vortex/enhanced/spinningVortexTextures.ts",
+        "app/features/visualizers/spinning-vortex/enhanced/spinningVortexTextures.test.ts",
+        "app/features/visualizers/spinning-vortex/enhanced/loadSpinningVortexEnhanced.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Enhanced surface, lighting and tone-mapped bloom",
+      "objective": "Injected ENHANCED_SURFACE shader block, PMREM ambient, specular, Neutral tone mapping in the look's output fragment, uEnhance fade and ordered disposal, with lifecycle tests.",
+      "depends_on": [
+        "S1",
+        "S2"
+      ],
+      "acceptance_refs": [
+        "AC3",
+        "AC4",
+        "AC6",
+        "AC7",
+        "AC9"
+      ],
+      "contracts": [
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "L",
+      "draft_paths": [
+        "app/features/visualizers/spinning-vortex/spinningVortexShaders.ts",
+        "app/features/visualizers/spinning-vortex/spinningVortexView.ts",
+        "app/features/visualizers/spinning-vortex/enhanced/spinningVortexEnhancedShader.ts",
+        "app/features/visualizers/spinning-vortex/enhanced/SpinningVortexEnhancedLook.ts",
+        "app/features/visualizers/spinning-vortex/enhanced/spinningVortexEnhancedConfig.ts",
+        "app/features/visualizers/spinning-vortex/useSpinningVortexScene.ts"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Gates, baselines and card",
+      "objective": "New spinning-vortex enhanced e2e (requests, context, console, pixel diff), regenerated visual baselines and landing card, size budget, dev check; all CI gates green.",
+      "depends_on": [
+        "S3"
+      ],
+      "acceptance_refs": [
+        "AC3",
+        "AC5",
+        "AC8"
+      ],
+      "contracts": [],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "e2e/spinning-vortex-enhanced.spec.ts",
+        "public/visualization-images/",
+        "scripts/card-images/recipes.ts",
+        ".size-limit.json"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Which specific CC0 stone and ice textures (ambientCG or Poly Haven) best fit the cold palette?",
+      "owner": "implementer, reviewed by Trevor in npm run dev",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 1,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "high",
+        "area": "design",
+        "finding": "C1 defines the helical ribs as 'angle twisted by z times HELIX_PITCH' but does not say which z or how the helix scrolls and wraps. In spinningVortexShaders.ts map() the camera-relative p.z is what the existing twist uses, while everything that moves with the flight uses ribCell(), which adds uRibTravel. uRibTravel is wrapped to RIB_SPACING = 4 (spinningVortexConfig.ts). If the helix phase uses plain p.z, the ribs do not travel with the nave and read as a fixed screw. If it uses p.z + uRibTravel, the phase jumps at every wrap unless HELIX_PITCH * RIB_SPACING is a multiple of 2*pi/3. The plan has no such constraint, and AC1, AC2 and the numeric gradient test do not check it. The same CPU/GLSL phase must also be mirrored in spinningVortexClearance.ts, which takes ribTravel as an input.",
+        "suggestion": "Add to C1: helix phase = HELIX_PITCH * (z + ribTravel) and HELIX_PITCH * RIB_SPACING = k * 2*pi/3, asserted in a unit test. Also test that the SDF is continuous across a ribTravel wrap, in both the GLSL constants and the CPU port.",
+        "resolution": "Fixed: C1 now defines phase = HELIX_PITCH * (z + ribTravel) with HELIX_PITCH * RIB_SPACING a multiple of 2*pi/3; unit tests assert the constraint and continuity across a wrap in the CPU port; AC1 covers it."
+      },
+      {
+        "id": "F2",
+        "severity": "high",
+        "area": "design",
+        "finding": "D9 (planner-assumption) swaps the look's own gamma OUTPUT_FRAGMENT for a cubes-style EffectComposer, OutputPass and tone mapping. SpinningVortexEnhancedLook.ts documents that a Bloom of 0 gives the same picture as the standard look. The look does not use a composer today: the view's march writes into look.target and the host calls renderHdr/render. The plan lists no test or contract change for that guarantee or for the new render ownership. AgX or Neutral also compresses and desaturates the 2.2x orange fissure and 1.5x cyan frost emissives, which cuts against the goal of keeping the orange and cyan palette. The plan names no operator: O1 says AgX, O3 says Neutral, and D9 only says 'same as cubes'. A global renderer.toneMapping that OutputPass reads is also a leak risk if dispose misses a path.",
+        "suggestion": "Name the operator and exposure in the enhanced config. State the new Bloom=0 contract: either tone mapping is part of enhanced by design, or keep the gamma output and apply tone mapping only to the lit stone term. Update the existing look tests, and add an AC for fissure and frost hue under the tone map.",
+        "resolution": "Fixed: D9 keeps the look's own target and output fragment (no composer swap, renderer.toneMapping untouched), names Neutral tone mapping with uExposure, mixed by uEnhance so Bloom 0 and uEnhance 0 equal basic; AC4 adds a fissure and frost hue test."
+      },
+      {
+        "id": "F3",
+        "severity": "high",
+        "area": "design",
+        "finding": "D10 says the switch-on fades in through uEnhance over 0.6 s so there is no pop. But the basic look outputs gamma sRGB straight to the canvas, and enhanced goes through the HDR target, bloom and tone map. Even at uEnhance = 0 the enhanced pipeline differs from basic (tone curve, bloom base, exposure), so the pop happens at the handoff and the uniform ramp does not hide it. The ramp also does not cover toggling off during the fade, a texture load that completes after a toggle off then on, or reduced motion (the fade is motion-independent but needs a stated rule). The plan gives no AC for the fade.",
+        "suggestion": "Make uEnhance = 0 plus the enhanced output transform match basic, or ramp the tone-map and bloom mix too. Add an AC with a unit test: the fade starts from frame 0 of enhanced, is monotonic, and handles a toggle during the ramp. Honour reduced motion by snapping instead of ramping.",
+        "resolution": "Fixed: D10 ramps the surface and tone-map mix together so output at uEnhance 0 equals basic; AC9 covers start, monotonic ramp, reduced-motion snap and toggle mid-ramp; late loads after toggle-off are disposed."
+      },
+      {
+        "id": "F4",
+        "severity": "high",
+        "area": "design",
+        "finding": "ENHANCED_SURFACE samples textures inside `if (hit > 0.5)` after a data-dependent march loop (MARCH_FRAGMENT main). Implicit derivatives from texture2D in non-uniform control flow are undefined in GLSL. That gives shimmer or wrong mips along silhouettes and at the half-resolution upscale seams. The plan only says 'distance LOD fade' and never says how the mip level is chosen. Triplanar with a normal map also needs a stated blending scheme (whiteout or UDN). That scheme has to work with a normalAt() that is computed in the untwisted world frame while the SDF is evaluated in the twisted frame.",
+        "suggestion": "Specify in C3 that sampling uses textureLod or textureGrad with LOD from t, or samples outside the divergent branch. Pick one normal-blend method and name which frame the tangent space lives in.",
+        "resolution": "Fixed: C3 requires textureLod with LOD from t and pixel footprint, whiteout normal blend in the twisted frame, normal rotated back to world."
+      },
+      {
+        "id": "F5",
+        "severity": "medium",
+        "area": "design",
+        "finding": "K5's mitigation for texture swimming is 'twisted frame plus wrapped rib travel'. Wrapped travel resets every 4 units, so texture coordinates jump at each wrap unless the texture period divides RIB_SPACING. The mitigation is attributed to O2, which was not chosen, so no component or AC owns it. It will show up as a visible pop on every beat. The nave also twists with z, so world-space triplanar on a twisting surface shears.",
+        "suggestion": "Add the constraint 'uTexScale * texture tile length divides RIB_SPACING' to C3. Use the same twisted p that map() uses for triplanar coordinates. Add a manual check, or a unit assertion on the config, that the scroll is seamless across a wrap.",
+        "resolution": "Fixed: C3 owns it (twisted p plus ribTravel along z, texture period divides RIB_SPACING), K5 updated, config unit test and manual check added."
+      },
+      {
+        "id": "F6",
+        "severity": "high",
+        "area": "design",
+        "finding": "AC7 and C2 cover texture load and half-float failure. The riskier failures are not covered. The ENHANCED_SURFACE material compiles lazily at the first renderHdr, so a GLSL compile or link error would not throw in the constructor and would not resolve null; three.js only logs it and the frame goes black, with no fallback to basic. Sampling PMREM through three's cube_uv_reflection_fragment in a raw ShaderMaterial also needs ENVMAP_TYPE_CUBE_UV, CUBEUV_TEXEL_WIDTH, CUBEUV_TEXEL_HEIGHT and CUBEUV_MAX_MIP defines and the envMap uniform wired by hand. Those are easy to get wrong and invisible in mocked-GL tests. PMREM generation of RoomEnvironment plus a shader compile of a heavy march on the enable frame also contradicts the 'no stall' claim in UX and D10.",
+        "suggestion": "Add an AC: on a compile or link failure of the enhanced material (checked via program diagnostics after a warm-up render), fall back to basic. Build the PMREM and compile the material (renderer.compileAsync) in the loader before it resolves, behind the same abort and null contract. Add an e2e that fails on any shader error in the console.",
+        "resolution": "Fixed: C2 builds PMREM and compiles the material with compileAsync and checks program diagnostics before resolving; AC10 and loader tests cover compile failure; CUBEUV defines named in C3; e2e fixtures fail on shader console errors."
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "delivery",
+        "finding": "The plan puts the ENHANCED_SURFACE GLSL block in spinningVortexShaders.ts. The basic view imports that module eagerly, so the extra GLSL text ships in the main vortex chunk and counts toward Total JS even when enhanced is off. This conflicts with 'Enhanced chunk is loaded lazily'. The plan assumes the budget moves only if needed because 'textures are not JS'. The last commit just raised the Total JS limit to 424.75 kB, so headroom is unknown (the brief says npm run size was not run). RoomEnvironment, PMREM, OutputPass and the new loader add more JS that dancing-character and cubes may not share in the vortex chunk.",
+        "suggestion": "Keep the enhanced fragment source in enhanced/ and have the lazy chunk compose it onto MARCH_FRAGMENT. Run npm run size before S3 and record the headroom. State a PR reason if the budget is raised.",
+        "resolution": "Fixed: enhanced GLSL lives in enhanced/spinningVortexEnhancedShader.ts and is injected by the lazy chunk; npm run size runs before S3 (K6); any raise justified in the PR."
+      },
+      {
+        "id": "F8",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "Most criteria cannot be observed by CI as written. AC1 'visibly distinct' and AC3 'visibly differ' are verified only by manual screenshots. AC4 'lighting adds specular and ambient' has no measurable check. The e2e plan says the enhanced asset-request check is 'updated', but e2e/enhanced-graphics.spec.ts only covers the dancing-character route (its request regex lists only dancer assets) and has no spinning-vortex test. AC5, AC6 and AC7 therefore need a new vortex e2e, not an update, and they run on software GL (low tier), which may fall below the 32 px bloom floor. The frame-rate metric is 'comparable to cubes on the dev machine', which is subjective and ignores the low tier and integrated GPUs named in K1.",
+        "suggestion": "Make S4 add a vortex enhanced e2e (no texture request when off, toggle loop holds one live context, console clean). Turn AC3 and AC4 into assertions on the material defines and uniforms plus a pixel-diff threshold between basic and enhanced at the card frame. Replace the dev-machine metric with a measured frame time delta against a stated threshold.",
+        "resolution": "Fixed: S4 adds a new spinning-vortex enhanced e2e; AC3 and AC4 are assertions on defines, uniforms and a pixel diff; frame-time metric is now enhanced at most 1.5 times basic."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "f314ae2c1194f10fb28a4f1d08e822e57eaf70aabcd20cf27f87bdfa7e95fa6b",
+    "cards": {
+      "O1": "dcf8546e85ea74863c6873bcf71397dd7059beb5313d07d40f6238d68602cddf",
+      "O2": "7a624a9d36e114813a82ac6e3c56c08a482dcccf887362c8f974b3f961b69b66",
+      "O3": "678d0cb18b633f7a5ad9999d0bfd799f11c0db8146b9bf11762e66546f5cf091"
+    },
+    "critic_sha256": "8745d4d0a7cc571fe93089434ce735688811317ffb77e7307da81fc5e457d51a",
+    "critic_basis": {
+      "chosen_option": "O4",
+      "risk": "R1",
+      "contracts_sha256": "d4676b89372435f3",
+      "acs_sha256": "9b693be1acaad912"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "acbc11142282b00e",
+      "base_revision": "ad2e7f56aca83b2ef68a10fc3d7c028cd01d7977",
+      "risk": "R1",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "Helical rib SDF parity",
+          "kind": "internal module contract",
+          "definition": "Variant 0 SDF = three helical ribs in the twisted frame: phase = HELIX_PITCH * (z + ribTravel), angle repeated three times, rounded rib of HELIX_RIB_RADIUS at the wall, distance scaled to keep the gradient at or below 1. HELIX_PITCH * RIB_SPACING must be an integer multiple of 2*pi/3 so the helix is continuous across a ribTravel wrap. Constants exported from spinningVortexConfig.ts and interpolated into the GLSL; the CPU port reads the same values and takes ribTravel; ribs never enter CLEARANCE_RADIUS; VARIANT_COUNT stays 3."
+        },
+        {
+          "id": "C2",
+          "name": "Enhanced loader",
+          "kind": "function",
+          "definition": "loadSpinningVortexTextures(signal) resolves { stoneAlbedo, stoneNormalRough, iceDetail, dispose } or rejects, disposing partial results. loadSpinningVortexEnhanced then builds the RoomEnvironment PMREM and the enhanced material, calls renderer.compileAsync and checks program diagnostics; it checks signal.aborted after every await, never rejects, and resolves null (all disposed) on any failure."
+        },
+        {
+          "id": "C3",
+          "name": "ENHANCED_SURFACE shader interface",
+          "kind": "shader",
+          "definition": "The enhanced GLSL lives in enhanced/ and is injected into MARCH_FRAGMENT at a marker by the lazy chunk, so the basic chunk ships no enhanced source. Define ENHANCED_SURFACE (only with HDR_OUTPUT), plus ENVMAP_TYPE_CUBE_UV and the CUBEUV_TEXEL_WIDTH/HEIGHT/MAX_MIP defines from the PMREM target. Uniforms: uStoneAlbedo, uStoneNormalRough, uIceDetail, envMap, uEnvIntensity, uSpecular, uTexScale, uExposure, uEnhance. Sampling uses textureLod with LOD from hit distance t and the pixel footprint (no implicit derivatives in the divergent hit branch). Triplanar coordinates use the same twisted p as map() with ribTravel added along z; the texture period divides RIB_SPACING. Normal maps blend with the whiteout method in the twisted frame; the normal is rotated back to world for lighting. Without injection the basic shader source is unchanged."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Helical ice ribs replace pillars: Variant 0 renders three helical ribs in both looks, continuous across wraps; CPU port and tests match.",
+          "dependencies": [],
+          "base_revision": "ad2e7f56aca83b2ef68a10fc3d7c028cd01d7977",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/spinning-vortex/spinningVortexShaders.ts",
+            "app/features/visualizers/spinning-vortex/spinningVortexClearance.ts",
+            "app/features/visualizers/spinning-vortex/spinningVortexClearance.test.ts",
+            "app/features/visualizers/spinning-vortex/spinningVortexConfig.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Helical rib SDF parity (internal module contract): Variant 0 SDF = three helical ribs in the twisted frame: phase = HELIX_PITCH * (z + ribTravel), angle repeated three times, rounded rib of HELIX_RIB_RADIUS at the wall, distance scaled to keep the gradient at or below 1. HELIX_PITCH * RIB_SPACING must be an integer multiple of 2*pi/3 so the helix is continuous across a ribTravel wrap. Constants exported from spinningVortexConfig.ts and interpolated into the GLSL; the CPU port reads the same values and takes ribTravel; ribs never enter CLEARANCE_RADIUS; VARIANT_COUNT stays 3."
+          ],
+          "acceptance": [
+            "AC1: Given any look and variant 0 active, when the vortex renders across many rib-travel wraps, then no pillars appear; three helical ribs travel with the nave with no visible jump at a wrap, distinct from spires (1) and pointed arches (2), and the camera line stays clear",
+            "AC2: Given the CPU clearance port, when its unit tests run, then the port has no pillar term, includes the new variant 0 shape, and tests confirm it matches the shader SDF and the clearance radius for all three variants"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "Texture assets, loader and warm-up: Three CC0 images with credits; abort-safe loader that builds textures and PMREM and compiles the enhanced material, resolving null on any failure; unit tested.",
+          "dependencies": [],
+          "base_revision": "ad2e7f56aca83b2ef68a10fc3d7c028cd01d7977",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/spinning-vortex/enhanced/assets/",
+            "app/features/visualizers/spinning-vortex/enhanced/spinningVortexTextures.ts",
+            "app/features/visualizers/spinning-vortex/enhanced/spinningVortexTextures.test.ts",
+            "app/features/visualizers/spinning-vortex/enhanced/loadSpinningVortexEnhanced.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 Enhanced loader (function): loadSpinningVortexTextures(signal) resolves { stoneAlbedo, stoneNormalRough, iceDetail, dispose } or rejects, disposing partial results. loadSpinningVortexEnhanced then builds the RoomEnvironment PMREM and the enhanced material, calls renderer.compileAsync and checks program diagnostics; it checks signal.aborted after every await, never rejects, and resolves null (all disposed) on any failure."
+          ],
+          "acceptance": [
+            "AC5: Given enhanced graphics off, when the visualizer runs, then no texture or enhanced chunk request is made and the basic shader is unchanged except for pillar removal",
+            "AC7: Given the texture load or half-float support fails, when enhanced is requested, then the basic look keeps rendering with no page error",
+            "AC10: Given the enhanced material fails to compile or link, or PMREM build fails, when the loader warms it up with compileAsync and checks program diagnostics, then the loader resolves null, disposes everything and the basic look keeps rendering with no page error"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Enhanced surface, lighting and tone-mapped bloom: Injected ENHANCED_SURFACE shader block, PMREM ambient, specular, Neutral tone mapping in the look's output fragment, uEnhance fade and ordered disposal, with lifecycle tests.",
+          "dependencies": [
+            "S1",
+            "S2"
+          ],
+          "base_revision": "ad2e7f56aca83b2ef68a10fc3d7c028cd01d7977",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/spinning-vortex/spinningVortexShaders.ts",
+            "app/features/visualizers/spinning-vortex/spinningVortexView.ts",
+            "app/features/visualizers/spinning-vortex/enhanced/spinningVortexEnhancedShader.ts",
+            "app/features/visualizers/spinning-vortex/enhanced/SpinningVortexEnhancedLook.ts",
+            "app/features/visualizers/spinning-vortex/enhanced/spinningVortexEnhancedConfig.ts",
+            "app/features/visualizers/spinning-vortex/useSpinningVortexScene.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C2 Enhanced loader (function): loadSpinningVortexTextures(signal) resolves { stoneAlbedo, stoneNormalRough, iceDetail, dispose } or rejects, disposing partial results. loadSpinningVortexEnhanced then builds the RoomEnvironment PMREM and the enhanced material, calls renderer.compileAsync and checks program diagnostics; it checks signal.aborted after every await, never rejects, and resolves null (all disposed) on any failure.",
+            "C3 ENHANCED_SURFACE shader interface (shader): The enhanced GLSL lives in enhanced/ and is injected into MARCH_FRAGMENT at a marker by the lazy chunk, so the basic chunk ships no enhanced source. Define ENHANCED_SURFACE (only with HDR_OUTPUT), plus ENVMAP_TYPE_CUBE_UV and the CUBEUV_TEXEL_WIDTH/HEIGHT/MAX_MIP defines from the PMREM target. Uniforms: uStoneAlbedo, uStoneNormalRough, uIceDetail, envMap, uEnvIntensity, uSpecular, uTexScale, uExposure, uEnhance. Sampling uses textureLod with LOD from hit distance t and the pixel footprint (no implicit derivatives in the divergent hit branch). Triplanar coordinates use the same twisted p as map() with ribTravel added along z; the texture period divides RIB_SPACING. Normal maps blend with the whiteout method in the twisted frame; the normal is rotated back to world for lighting. Without injection the basic shader source is unchanged."
+          ],
+          "acceptance": [
+            "AC3: Given enhanced graphics on at full ramp, when the material is built, then it carries the ENHANCED_SURFACE define with the three texture uniforms bound, and a screenshot at the card frame differs from basic above a stated pixel-diff threshold",
+            "AC4: Given enhanced graphics on, when a frame renders, then the material has non-zero uSpecular and uEnvIntensity and a bound envMap, output passes through Neutral tone mapping, bloom input is still only the capped flash, and fissure and frost stay orange and cyan (hue test on the tone-map function)",
+            "AC6: Given enhanced graphics toggled on and off repeatedly or the route left, when the look stops, then all textures, render targets and passes are disposed, tone mapping is restored and no WebGL context warning appears",
+            "AC7: Given the texture load or half-float support fails, when enhanced is requested, then the basic look keeps rendering with no page error",
+            "AC9: Given enhanced is switched on, when the fade runs, then uEnhance starts at 0 on the first enhanced frame, rises monotonically to 1 over about 0.6 s (snaps under reduced motion), output at 0 equals basic, and a toggle off mid-ramp returns to basic at once"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Gates, baselines and card: New spinning-vortex enhanced e2e (requests, context, console, pixel diff), regenerated visual baselines and landing card, size budget, dev check; all CI gates green.",
+          "dependencies": [
+            "S3"
+          ],
+          "base_revision": "ad2e7f56aca83b2ef68a10fc3d7c028cd01d7977",
+          "worker_class": "builder",
+          "owned_paths": [
+            "e2e/spinning-vortex-enhanced.spec.ts",
+            "public/visualization-images/",
+            "scripts/card-images/recipes.ts",
+            ".size-limit.json"
+          ],
+          "forbidden_paths": [],
+          "contracts": [],
+          "acceptance": [
+            "AC3: Given enhanced graphics on at full ramp, when the material is built, then it carries the ENHANCED_SURFACE define with the three texture uniforms bound, and a screenshot at the card frame differs from basic above a stated pixel-diff threshold",
+            "AC5: Given enhanced graphics off, when the visualizer runs, then no texture or enhanced chunk request is made and the basic shader is unchanged except for pillar removal",
+            "AC8: Given the change is complete, when CI runs on PR #238, then format, lint, typecheck, coverage, build, size budget and e2e (with regenerated visual baselines and card image) pass"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 3,
+    "lane_changes": []
+  }
+}

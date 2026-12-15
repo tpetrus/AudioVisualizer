@@ -10,7 +10,8 @@ import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { installFakeResizeObserver, type InstalledResizeObservers } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { LabCanvas } from './LabCanvas';
-import { LAB_MAX_DT, type LabInstance, type LabPrototype, type LabSignals } from './core/labTypes';
+import { type LabInstance, type LabPrototype } from './core/labTypes';
+import { SIGNAL_MAX_DT, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 
 vi.mock('three', async (importOriginal) => {
     const { threeFakes } = await import('~/test/fakeThree');
@@ -67,7 +68,7 @@ describe('LabCanvas', () => {
 
     it('updates the layers and the signals once per frame and passes the delta in seconds, clamped', () => {
         const instance = fakeInstance();
-        const signalsRef = createRef<LabSignals | null>() as { current: LabSignals | null };
+        const signalsRef = createRef<HubSignals | null>() as { current: HubSignals | null };
         render(<LabCanvas prototype={fakePrototype(instance)} signalsRef={signalsRef} />, { wrapper });
         layers.set({ bassline: 0.6 });
 
@@ -79,7 +80,7 @@ describe('LabCanvas', () => {
         const deltas = vi.mocked(instance.update).mock.calls.map(([, dt]) => dt);
         expect(deltas[0]).toBe(0);
         expect(deltas[1]).toBeCloseTo(0.016);
-        expect(deltas[2]).toBe(LAB_MAX_DT);
+        expect(deltas[2]).toBe(SIGNAL_MAX_DT);
         const signals = vi.mocked(instance.update).mock.calls[0][0];
         expect(signals).toBe(signalsRef.current);
         expect(signals.bassline).toBe(0.6);
@@ -120,7 +121,7 @@ describe('LabCanvas', () => {
 
     it('disposes the instance and the renderer and clears the signals on unmount', () => {
         const instance = fakeInstance();
-        const signalsRef = createRef<LabSignals | null>() as { current: LabSignals | null };
+        const signalsRef = createRef<HubSignals | null>() as { current: HubSignals | null };
         const { unmount, container } = render(
             <LabCanvas prototype={fakePrototype(instance)} signalsRef={signalsRef} />,
             { wrapper },
@@ -137,7 +138,7 @@ describe('LabCanvas', () => {
     });
 
     it('leaves a newer canvas its signals when an older one unmounts', () => {
-        const signalsRef = { current: null as LabSignals | null };
+        const signalsRef = { current: null as HubSignals | null };
         const first = render(<LabCanvas prototype={fakePrototype(fakeInstance())} signalsRef={signalsRef} />, {
             wrapper,
         });

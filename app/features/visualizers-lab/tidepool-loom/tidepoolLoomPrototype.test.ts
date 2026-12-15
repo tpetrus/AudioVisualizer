@@ -8,7 +8,7 @@ import {
     teardownLikeHost,
     undisposedGpuObjects,
 } from '~/test/labThree';
-import { LAB_NEVER } from '~/features/visualizers-lab/core/labTypes';
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { tidepoolLoomPrototype } from './tidepoolLoomPrototype';
 
 vi.mock('three', async (importOriginal) => {
@@ -26,7 +26,7 @@ function runFrames(instance: ReturnType<typeof tidepoolLoomPrototype.create>) {
         { snareStrength: 0.8, snareAge: 0.02, hats: 0.8, time: 1.3 },
         { lead: 1, leadHue: 0.4, time: 1.4 },
         { sectionCount: 1, sectionAge: 0.2, time: 1.5 },
-        { sectionCount: 1, sectionAge: LAB_NEVER, flash: 1, time: 3 },
+        { sectionCount: 1, sectionAge: SIGNAL_NEVER, flash: 1, time: 3 },
     ];
     for (const state of states) {
         instance.update(labTestSignals(state), dt);

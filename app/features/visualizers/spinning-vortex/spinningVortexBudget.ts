@@ -1,0 +1,47 @@
+import { FULL_RENDER_SCALE, FULL_STEPS, LOW_RENDER_SCALE, LOW_STEPS } from './spinningVortexConfig';
+
+// 'low' on a software rasterizer (SwiftShader, llvmpipe: e2e and some CI machines), 'full' otherwise.
+export type SpinningVortexTier = 'full' | 'low';
+
+export interface SpinningVortexBudget {
+    // The raymarch target's size relative to the canvas in device pixels.
+    renderScale: number;
+    // The raymarch loop bound.
+    steps: number;
+}
+
+// Full tier marches at half resolution with about 96 steps; the low tier (software WebGL) at a third with about 40.
+export function spinningVortexBudgetFor(tier: SpinningVortexTier): SpinningVortexBudget {
+    return tier === 'low'
+        ? { renderScale: LOW_RENDER_SCALE, steps: LOW_STEPS }
+        : { renderScale: FULL_RENDER_SCALE, steps: FULL_STEPS };
+}
+
+// The Quality control's value to a tier: `auto` follows the device, `low` and `high` force it (`high` is the full tier).
+export function resolveTier(quality: string, isSoftware: boolean): SpinningVortexTier {
+    if (quality === 'low') {
+        return 'low';
+    }
+    if (quality === 'high') {
+        return 'full';
+    }
+    return isSoftware ? 'low' : 'full';
+}
+
+export interface TargetSize {
+    width: number;
+    height: number;
+}
+
+// The raymarch target's size for a canvas of width x height CSS pixels, at least 1 x 1.
+export function spinningVortexTargetSize(
+    width: number,
+    height: number,
+    pixelRatio: number,
+    scale: number,
+    out: TargetSize,
+): TargetSize {
+    out.width = Math.max(1, Math.floor(width * pixelRatio * scale));
+    out.height = Math.max(1, Math.floor(height * pixelRatio * scale));
+    return out;
+}

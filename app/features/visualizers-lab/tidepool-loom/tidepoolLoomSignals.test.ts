@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
-import { LAB_MAX_DT, LAB_NEVER } from '~/features/visualizers-lab/core/labTypes';
+import { SIGNAL_MAX_DT, SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { MAX_FORCE_ACCEL } from './tidepoolLoomLimits';
 import {
     createTidepoolLoomValues,
@@ -78,12 +78,12 @@ describe('mapTidepoolLoomSignals', () => {
         expect(later.ringRadius).toBeGreaterThan(fresh.ringRadius);
         expect(later.ringAccel).toBeGreaterThan(0);
         expect(gone.ringAccel).toBe(0);
-        expect(map({ kickStrength: 1, kickAge: LAB_NEVER }).ringAccel).toBe(0);
+        expect(map({ kickStrength: 1, kickAge: SIGNAL_NEVER }).ringAccel).toBe(0);
     });
 
     it('snare fires one crack per new snare, at a hashed angle', () => {
         const out = createTidepoolLoomValues();
-        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0, snareAge: LAB_NEVER }), DT, out);
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0, snareAge: SIGNAL_NEVER }), DT, out);
         expect(out.crackFire).toBe(false);
         mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.8, snareAge: 0.01 }), DT, out);
         expect(out.crackFire).toBe(true);
@@ -174,7 +174,7 @@ describe('mapTidepoolLoomSignals', () => {
             expect(Math.abs(accel)).toBeLessThanOrEqual(MAX_FORCE_ACCEL);
         }
         expect(Math.hypot(v.leadPushX, v.leadPushY)).toBeLessThan(1);
-        expect(LAB_MAX_DT).toBeGreaterThan(0);
+        expect(SIGNAL_MAX_DT).toBeGreaterThan(0);
     });
 });
 
