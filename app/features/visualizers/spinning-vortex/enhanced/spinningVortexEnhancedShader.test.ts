@@ -259,6 +259,10 @@ function assembleFragment(body: string, defines: Record<string, string | number>
         '#define gl_FragColor pc_fragColor',
         '#define varying in',
         '#define texture2D texture',
+        // Declared by three's prefix too, so a shader that redeclares them must fail here as it would in the app.
+        'uniform mat4 viewMatrix;',
+        'uniform vec3 cameraPosition;',
+        'uniform bool isOrthographic;',
         ...defineLines,
         expanded,
     ].join('\n');
@@ -291,6 +295,6 @@ describe('assembled march shaders type-check', () => {
         expect(enhancedSource).toContain(slip);
         const broken = enhancedSource.replace(slip, 'textureCubeUV(envMap, nW, 1.0)');
         const errors = await errorsOf(assembleFragment(broken, enhancedDefines));
-        expect(errors.join('\n')).toMatch(/assign|convert|type/i);
+        expect(errors.join('\n')).toMatch(/cannot convert from .*4-component vector.* to .*3-component vector/);
     });
 });

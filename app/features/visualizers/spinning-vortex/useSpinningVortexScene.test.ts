@@ -388,6 +388,23 @@ describe('useSpinningVortexScene', () => {
                 expect(vi.getTimerCount()).toBe(loading - 1);
             });
 
+            it('a late settle of an aborted load does not clear the timeout of the load that replaced it', async () => {
+                let calls = 0;
+                loaderMock.load = () => {
+                    calls++;
+                    return calls === 1 ? Promise.resolve(undefined) : new Promise(() => {});
+                };
+                const { rerender, onEnhancedStatus } = mount({}, true);
+                // Off then on in one tick: load A is aborted but its settle only runs as a microtask afterwards.
+                rerender({ on: false });
+                rerender({ on: true });
+                await settle();
+
+                vi.advanceTimersByTime(ENHANCED_LOAD_TIMEOUT_MS);
+
+                expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
+            });
+
             it('frees a look that resolves after the timeout', async () => {
                 let finish!: (result: unknown) => void;
                 loaderMock.load = () => new Promise((resolve) => (finish = resolve));

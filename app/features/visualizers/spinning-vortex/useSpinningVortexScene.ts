@@ -167,18 +167,22 @@ export function useSpinningVortexScene(
             const startedAt = performance.now();
             // A stalled load must not leave the status at loading forever. Aborting makes the loader free a look that
             // arrives later, and the basic look keeps rendering, as for any other failed load.
-            loadTimer = setTimeout(() => {
-                loadTimer = undefined;
+            const timer = setTimeout(() => {
+                if (loadTimer === timer) loadTimer = undefined;
                 signal.removeEventListener('abort', abortWithScene);
                 loadMs = performance.now() - startedAt;
                 loadController = undefined;
                 controller.abort();
                 reportStatus('error');
             }, ENHANCED_LOAD_TIMEOUT_MS);
+            loadTimer = timer;
             void loadSpinningVortexEnhanced(controller.signal, { renderer, host: view, reducedMotion }).then(
                 (result) => {
                     signal.removeEventListener('abort', abortWithScene);
-                    clearLoadTimer();
+                    // Only this load's own timer: an aborted load can settle after a newer one has started, and must not
+                    // clear the newer load's timeout.
+                    clearTimeout(timer);
+                    if (loadTimer === timer) loadTimer = undefined;
                     // Turned off (or the scene went away) while loading: the result is not wanted any more, and a look that
                     // arrived anyway is freed here because nobody else owns it.
                     if (controller.signal.aborted) {
