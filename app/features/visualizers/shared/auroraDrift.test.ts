@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { SectionPhase } from '~/features/rhythm/sectionEnergy';
-import { AURORA_DRIFT_IDLE, AURORA_ENERGY_NOISE_FLOOR, AURORA_PHASE_WEIGHT } from './auroraConfig';
-import { createAuroraDriveState, stepAuroraDrive } from './auroraDrive';
-import { createAuroraState, createAuroraUniforms, mapAurora } from './auroraMapping';
-import type { AuroraInput, AuroraUniforms } from './auroraTypes';
+import { AURORA_DRIFT_IDLE, AURORA_ENERGY_NOISE_FLOOR, AURORA_PHASE_WEIGHT } from './auroraDriftConfig';
+import { createAuroraDriveState, stepAuroraDrive } from './auroraDrift';
+import {
+    createAuroraState,
+    createAuroraUniforms,
+    mapAurora,
+} from '~/features/visualizers/bass-ink/aurora/auroraMapping';
+import type { AuroraInput, AuroraUniforms } from '~/features/visualizers/bass-ink/aurora/auroraTypes';
 
 const DT = 1 / 60;
 

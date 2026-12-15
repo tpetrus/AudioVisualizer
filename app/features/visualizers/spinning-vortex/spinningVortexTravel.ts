@@ -1,7 +1,10 @@
 import type { SectionPhase } from '~/features/rhythm/sectionEnergy';
-import { createAuroraDriveState, stepAuroraDrive } from '~/features/visualizers/bass-ink/aurora/auroraDrive';
-import { auroraDriftRate } from '~/features/visualizers/bass-ink/aurora/auroraMapping';
-import type { AuroraInput } from '~/features/visualizers/bass-ink/aurora/auroraTypes';
+import {
+    auroraDriftRate,
+    createAuroraDriveState,
+    stepAuroraDrive,
+    type AuroraDriveOutput,
+} from '~/features/visualizers/shared/auroraDrift';
 import { TUNNEL_RIBS_PER_AURORA_CYCLE } from './spinningVortexConfig';
 
 // What the travel reads each frame: the same data bass ink's aurora drift reads.
@@ -24,25 +27,12 @@ export interface TunnelTravel {
 
 // The pace down the nave is bass ink's aurora drift (user request: the same speed from the same data), so it swells
 // with the song's mid and high energy and tempo and slows off the set's peak instead of stepping a rib per beat. The
-// drive and the rate are the aurora's own functions, so the two can never drift apart; only the scale is ours.
+// drive and the rate are shared with bass ink's aurora (visualizers/shared/auroraDrift.ts), so the two can never drift
+// apart; only the scale is ours.
 export function createTunnelTravel(): TunnelTravel {
     const state = createAuroraDriveState();
-    // stepAuroraDrive writes only energy, tempoRate, phaseTarget and phaseWeight; the rest is unused here.
-    const drive: AuroraInput = {
-        midBand: 0,
-        highBand: 0,
-        brightness: 0.5,
-        barPhase: undefined,
-        sectionChangeCount: 0,
-        cameraAzimuth: 0,
-        dt: 0,
-        reducedMotion: false,
-        percussive: 0,
-        energy: 0,
-        tempoRate: 0.5,
-        phaseTarget: 0,
-        phaseWeight: 0,
-    };
+    // stepAuroraDrive writes only these four fields, so the scratch holds just them.
+    const drive: AuroraDriveOutput = { energy: 0, tempoRate: 0.5, phaseTarget: 0, phaseWeight: 0 };
     let ribsPerSecond = auroraDriftRate(0, 0.5, 0, 0) * TUNNEL_RIBS_PER_AURORA_CYCLE;
     return {
         get ribsPerSecond() {
