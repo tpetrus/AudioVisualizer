@@ -11,6 +11,7 @@ import {
     DEPTH_MAX,
     DEPTH_MIN,
     LOW_TIER_PITCH_SCALE,
+    PIN_LENGTH,
     PIN_PITCH,
     REACH,
 } from './pinWallConfig';
@@ -474,6 +475,26 @@ describe('pinGridFromLayout and remapSprings', () => {
         remapSprings(snapshot, h, v, next, nh, nv);
         expect(nh[0]).toBeCloseTo(0.7);
         expect(nv[0]).toBeCloseTo(-0.7);
+    });
+});
+
+describe('pin length', () => {
+    it.each(ASPECTS)('runs a fully extended pin back through its plate at every depth at %s', (_name, aspect) => {
+        for (const depth of DEPTHS) {
+            const { layout } = placed(aspect, depth);
+            const out = [0, 0, 0];
+            for (let i = 0; i < layout.count; i++) {
+                const o = i * 3;
+                const [nx, ny, nz] = [layout.normal[o], layout.normal[o + 1], layout.normal[o + 2]];
+                // The pin's back end at full height and Relief 1, and how far it sits in front of the plate's plane (the
+                // wedge plane through the resting tip, moved back by BACKING_OFFSET in z), along the normal.
+                tip(layout, i, 1, 1, out);
+                const back = [out[0] - nx * PIN_LENGTH, out[1] - ny * PIN_LENGTH, out[2] - nz * PIN_LENGTH];
+                const plate = [layout.base[o], layout.base[o + 1], layout.base[o + 2] - BACKING_OFFSET];
+                const inFront = (back[0] - plate[0]) * nx + (back[1] - plate[1]) * ny + (back[2] - plate[2]) * nz;
+                expect(inFront).toBeLessThan(0);
+            }
+        }
     });
 });
 

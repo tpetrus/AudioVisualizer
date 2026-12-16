@@ -14,13 +14,16 @@ export const LOW_TIER_PITCH_SCALE = 1.5;
 
 // A pin's radius as a share of the pitch in use, as the lab had it.
 export const PIN_RADIUS_RATIO = 0.34;
-// How long each pin is and how far its tip travels out of the wall at full height, in world units. The lab had 16 and
-// 12 pitches; the reach is 10 here because the camera looks straight at the wall, where the lab looked across it.
-export const PIN_LENGTH = 12 * PIN_PITCH;
+// How far a pin's tip travels out of the wall at full height, in world units. The lab had 12 pitches; the reach is 10
+// here because the camera looks straight at the wall, where the lab looked across it.
 export const REACH = 10 * PIN_PITCH;
 // How far the dark backing plates sit behind the pins' resting tips, measured along z, so the gaps between pins read
 // as depth. A plain z shift keeps the four plates meeting on the same diagonals as the wedges.
 export const BACKING_OFFSET = 2.5;
+// How long each pin is. A fully extended pin must still run back through its plate, or it floats in front of it with a
+// visible gap on the tilted wedges: the plate lies BACKING_OFFSET * nz <= BACKING_OFFSET behind the resting tip along
+// the pin, so REACH + BACKING_OFFSET always reaches it, and one pitch more hides the pin's back cap.
+export const PIN_LENGTH = REACH + BACKING_OFFSET + PIN_PITCH;
 
 // The Depth control: how far the wall's center is recessed behind its rim, in world units. Each wedge's tilt follows
 // from it (atan(depth / half-extent of its axis)), so all four apexes meet at (0, 0, -depth).
