@@ -401,6 +401,12 @@ swap their look in place (see "Swap in place (cubes)" and "Trio: no rebuild" bel
   both shader programs cached. A software renderer never loads it. Every enhanced value is a constant
   (`enhanced/bassInkEnhancedConfig.ts`), so it adds no flash; a frame-time step-down only lowers the second bloom's
   resolution. Contracts: `docs/plans/bass-ink-enhanced-graphics/contracts.md`.
+- **Pin wall swaps in place too:** `usePinWallScene` keeps the scene and loads `pin-wall/enhanced/pinWallEnhanced.ts`
+  through `loadPinWallEnhanced(signal)` (never rejects), with the same status, timeout and slow-frame flow as the
+  Spinning Vortex. The look patches a per-instance tip glow into its own pin material (`PinWall.setMaterialOverride`),
+  gives only that material the room reflection (as `scene.environment` it would gray the matte backing plates), adds
+  bloom, seam light strips and, on the full tier only, the key light's shadows, and feeds kick ripples into the springs
+  through `addTargets`. Contracts: `docs/plans/pin-wall/contracts.md`.
 - **Opting in another visualizer:** read `useEnhancedGraphics()` in its scene hook and pass `{ antialias: enhanced }`;
   load its own look with a dynamic `import()` inside `setup` (check `signal.aborted` after every await), report progress
   through a status callback, and render `<EnhancedGraphicsToggle status={...} />` in the `header` slot. Keep its assets as
