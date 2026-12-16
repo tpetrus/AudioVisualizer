@@ -20,6 +20,11 @@ export const FULL_RENDER_SCALE = 0.5;
 export const FULL_STEPS = 96;
 export const LOW_RENDER_SCALE = 0.33;
 export const LOW_STEPS = 40;
+// The medium tier is where the enhanced look steps down to on a laptop iGPU that misses its 60 fps target at full. It
+// trades about a third of the march pixels (0.42^2 against 0.5^2 is 0.7x) and a quarter of the steps for a frame time
+// that holds, while staying sharper than the low tier built for software WebGL.
+export const MEDIUM_RENDER_SCALE = 0.42;
+export const MEDIUM_STEPS = 72;
 
 // Wrapped phases (spinningVortexPhase.ts). The shader gets each periodic term as its own uniform, wrapped on the CPU in
 // float64 to that term's own period, so a session of hours never feeds float32 a large number.
