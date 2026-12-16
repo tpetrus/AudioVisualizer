@@ -14,7 +14,7 @@ import { isSoftwareRenderer } from '~/lib/three/renderBudget';
 import type { SpinningVortexEnhancedLookApi } from './enhanced/spinningVortexEnhancedTypes';
 import { loadSpinningVortexEnhanced } from './enhanced/loadSpinningVortexEnhanced';
 import type { SpinningVortexEnhancedControlValues } from './spinningVortexControls';
-import { resolveTier } from './spinningVortexBudget';
+import { resolveTier, stepDownTier } from './spinningVortexBudget';
 import { createSpinningVortexValues, mapSpinningVortexSignals } from './spinningVortexSignals';
 import { createTunnelTravel, type TunnelTravelInput } from './spinningVortexTravel';
 import {
@@ -134,6 +134,10 @@ export function useSpinningVortexScene(
         // DEV telemetry: how long the latest enhanced load took to settle (ready, failed or timed out), 0 before any.
         let loadMs = 0;
         const monitor = new FrameRateMonitor(SLOW_FRAME_OPTIONS);
+        // Set when the enhanced look has run slowly: the effective tier is then one step below the resolved one. It lives
+        // here, not in React state, because it is read every frame, and it is only ever set while the look runs because the
+        // monitor only samples then. It does not depend on the notice: a visitor who dismissed it still gets the step.
+        let steppedDown = false;
         // Read once per look: the look has no live reduced-motion switch, so a change applies on the next toggle.
         const reducedMotion =
             typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -209,6 +213,8 @@ export function useSpinningVortexScene(
                 startEnhanced();
             } else {
                 stopEnhanced();
+                // Standard mode renders at the resolved tier again, and a later enhanced look starts from full.
+                steppedDown = false;
                 reportStatus(undefined);
             }
         };
@@ -284,10 +290,15 @@ export function useSpinningVortexScene(
                 settings.speed = values.speed;
                 settings.brightness = values.brightness;
                 settings.glow = values.glow;
-                view.setTier(resolveTier(values.quality, isSoftware));
+                // A laptop iGPU that cannot hold 60 fps at the full tier drops to medium once the monitor says so. A
+                // forced low quality (or software WebGL) is already below it and stays put.
+                const resolved = resolveTier(values.quality, isSoftware);
+                const tier = steppedDown ? stepDownTier(resolved) : resolved;
+                view.setTier(tier);
                 view.update(reader.signals, dt, settings);
                 if (look) {
                     // A tier change or a resize moves the march size; the look follows it, with no allocation.
+                    look.setTier(tier);
                     const { width, height } = view.targetSize;
                     if (look.target.width !== width || look.target.height !== height) look.resize(width, height);
                     fxFrame.dt = dt;
@@ -295,8 +306,9 @@ export function useSpinningVortexScene(
                     fxFrame.intensity = intensity.value;
                     fxSettings.bloom = values.bloom;
                     look.update(fxFrame, fxSettings);
-                    if (monitor.sample(deltaMs, document.hidden) && !isSlowNoticeDismissed()) {
-                        onSlowFramesRef.current?.();
+                    if (monitor.sample(deltaMs, document.hidden)) {
+                        steppedDown = true;
+                        if (!isSlowNoticeDismissed()) onSlowFramesRef.current?.();
                     }
                 }
                 if (import.meta.env.DEV) {

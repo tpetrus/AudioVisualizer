@@ -1,4 +1,11 @@
-import { FULL_RENDER_SCALE, FULL_STEPS, LOW_RENDER_SCALE, LOW_STEPS } from './spinningVortexConfig';
+import {
+    FULL_RENDER_SCALE,
+    FULL_STEPS,
+    LOW_RENDER_SCALE,
+    LOW_STEPS,
+    MEDIUM_RENDER_SCALE,
+    MEDIUM_STEPS,
+} from './spinningVortexConfig';
 
 // 'low' on a software rasterizer (SwiftShader, llvmpipe: e2e and some CI machines), 'full' otherwise. 'medium' is never
 // picked up front: the enhanced look steps 'full' down to it when the slow-frame signal fires (contract C3 in
@@ -12,11 +19,23 @@ export interface SpinningVortexBudget {
     steps: number;
 }
 
-// Full tier marches at half resolution with about 96 steps; the low tier (software WebGL) at a third with about 40.
+// Full tier marches at half resolution with about 96 steps, medium at 0.42 with 72, and the low tier (software WebGL)
+// at a third with about 40.
 export function spinningVortexBudgetFor(tier: SpinningVortexTier): SpinningVortexBudget {
-    return tier === 'low'
-        ? { renderScale: LOW_RENDER_SCALE, steps: LOW_STEPS }
-        : { renderScale: FULL_RENDER_SCALE, steps: FULL_STEPS };
+    switch (tier) {
+        case 'full':
+            return { renderScale: FULL_RENDER_SCALE, steps: FULL_STEPS };
+        case 'medium':
+            return { renderScale: MEDIUM_RENDER_SCALE, steps: MEDIUM_STEPS };
+        case 'low':
+            return { renderScale: LOW_RENDER_SCALE, steps: LOW_STEPS };
+    }
+}
+
+// One step down for the slow-frame signal: only 'full' has a cheaper tier to go to without leaving the visitor's
+// choice, so 'medium' and 'low' stay as they are.
+export function stepDownTier(tier: SpinningVortexTier): SpinningVortexTier {
+    return tier === 'full' ? 'medium' : tier;
 }
 
 // The Quality control's value to a tier: `auto` follows the device, `low` and `high` force it (`high` is the full tier).
