@@ -178,7 +178,7 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
     it('darkens the walls in the cracks at rest and keeps the cracks off the ribs', () => {
         expect(MARCH_FRAGMENT).toContain('* (1.0 - ribAmt);');
         expect(MARCH_FRAGMENT).toContain(
-            'vec3 slate = (vec3(0.012, 0.004, 0.05) + pal * pal * 0.09) * (1.0 - 0.5 * crackMask);',
+            'vec3 slate = (vec3(0.02, 0.0, 0.09) + pal * pal * 0.05) * (1.0 - 0.5 * crackMask);',
         );
     });
 
@@ -192,7 +192,7 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
     });
 
     it('adds the rib inner glow within +0.2 and scales the beams by at most 1.6', () => {
-        expect(MARCH_FRAGMENT).toContain('col += ribColor * (0.3 + 0.7 * rim) * 0.2 * uIntensity * uGlow * ribMask;');
+        expect(MARCH_FRAGMENT).toContain('col += ribColor * (0.1 + 0.9 * rim) * 0.2 * uIntensity * uGlow * ribMask;');
         expect(MARCH_FRAGMENT).toContain('* depth * (1.0 + 0.6 * uIntensity);');
     });
 

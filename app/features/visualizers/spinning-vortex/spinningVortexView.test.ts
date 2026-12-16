@@ -140,7 +140,7 @@ describe('SpinningVortexView', () => {
 
     it('applies glow to the kick glow, the rib crystal glow and the rib strobe in the shader', () => {
         expect(MARCH_FRAGMENT).toContain('uKickGlow * uGlow');
-        expect(MARCH_FRAGMENT).toContain('0.06 * ribMask * uGlow');
+        expect(MARCH_FRAGMENT).toContain('0.012 * ribMask * uGlow');
         expect(MARCH_FRAGMENT).toContain('uStrobe * uGlow');
         expect(MARCH_FRAGMENT).toContain('col *= uBrightness;');
     });

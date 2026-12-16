@@ -366,7 +366,7 @@ void main() {
 
         // The walls are a dark, saturated indigo that takes a little of the palette, darker inside the cracks even at
         // rest; the ribs are dark glass bodies in the variant's hue.
-        vec3 slate = (vec3(0.012, 0.004, 0.05) + pal * pal * 0.09) * (1.0 - 0.5 * crackMask);
+        vec3 slate = (vec3(0.02, 0.0, 0.09) + pal * pal * 0.05) * (1.0 - 0.5 * crackMask);
         vec3 albedo = mix(slate, ribColor * 0.05, ribAmt);
 
         // A headlamp at the camera lights the stone; kicks add a local glow close to it.
@@ -381,8 +381,8 @@ void main() {
         col = albedo * (0.12 + 1.1 * shade * lamp) * mix(0.4, 1.0, open);
         // The rims are where the ribs glow: the fresnel edge in the saturated variant tint, mixed with the depth hue so
         // near ribs run warm and far ones cool. A little of the walls' grazing light keeps their edges readable too.
-        float fresnel = pow(1.0 - diff, 2.5);
-        col += mix(ribColor, pal, 0.35) * fresnel * (0.45 + 0.55 * lamp) * 1.1 * ribAmt;
+        float fresnel = pow(1.0 - diff, 4.0);
+        col += mix(ribColor, pal, 0.35) * fresnel * (0.45 + 0.55 * lamp) * 1.7 * ribAmt;
         col += pal * fresnel * 0.12 * (1.0 - ribAmt);
         col += endLight * ribBacklight * (0.6 - 0.3 * diff) * (1.0 + 0.5 * uIntensity) * ribAmt * 0.3;
         col += mix(tint * 0.55, ribColor, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
@@ -392,12 +392,12 @@ void main() {
         // Rib glass glows faintly; the scene-wide strobe is driven by flash only. Only the ribs take either. The ribs
         // are whole surfaces, covering about half the frame, so the strobe is a fraction of what the old ring bumps
         // took (the flash-safety point of the cap), and the 8% lift of the frame stays at its old gain.
-        col += ribColor * 0.06 * ribMask * uGlow;
+        col += ribColor * 0.012 * ribMask * uGlow;
         col *= 1.0 + 0.08 * uStrobe;
 
         // Fresnel-weighted inner glow of the ribs that rises with the music's intensity (at most 0.2 linear).
         float rim = pow(1.0 - diff, 2.0);
-        col += ribColor * (0.3 + 0.7 * rim) * 0.2 * uIntensity * uGlow * ribMask;
+        col += ribColor * (0.1 + 0.9 * rim) * 0.2 * uIntensity * uGlow * ribMask;
 
         // Molten ember in the cracks. The heat is the nearness to a crack's center times a slow flow along it (whole
         // number frequencies and the wrapped time phase, so it never jumps). The snare drives the glow, intensity boosts
