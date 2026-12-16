@@ -249,6 +249,37 @@ vec3 variantTint(float id) {
     return vec3(0.42, 0.92, 0.88);
 }
 
+// How near a hit point on a ring rib is to the edges of the rib's square profile: 1 on an edge, falling to 0 a little
+// way onto a face. It rebuilds the same box variantParts measures (the variant's cross section, the rib depth and its
+// half width), so the outline sits exactly on the stone's corners and needs no screen-space derivative, which would be
+// undefined across a silhouette. The band widens with the distance, so far ribs keep a visible, unaliased outline.
+float ribProfileEdgeFor(vec3 tp, int id, float width) {
+    float radius = 3.2 + uWallHeave;
+    float height = 3.0 + uVaultHeave;
+    vec2 q = tp.xy;
+    float len = oct(q * vec2(1.0, radius / height));
+    if (id == 2) {
+        len = mix(len, (abs(q.x) + max(q.y, 0.0) * radius / height) * 0.82 + max(-q.y, 0.0) * 0.6, 0.55);
+    }
+    float depth = 0.55 + uRibPush;
+    vec2 box = abs(vec2(ribCell(tp.z), len - (radius - 0.5 * depth))) - vec2(RING_RIB_HALF_WIDTH, 0.5 * depth);
+    // On a face one coordinate is about 0 and the other is minus the distance to the nearest edge along that face. The
+    // falloff is smoothstep's polynomial written out, because width (always above 0) is not a constant the edge check in
+    // the spec can read.
+    float e = clamp(1.0 + min(box.x, box.y) / width, 0.0, 1.0);
+    return e * e * (3.0 - 2.0 * e);
+}
+
+float ribProfileEdge(vec3 p, float t) {
+    vec3 tp = twistedFrame(p);
+    float width = 0.035 + 0.004 * t;
+    float edge = ribProfileEdgeFor(tp, int(uFrom + 0.5), width);
+    if (uMix > 0.001) {
+        edge = mix(edge, ribProfileEdgeFor(tp, int(uTo + 0.5), width), uMix);
+    }
+    return edge;
+}
+
 // Position on the wall in the unit square of (turns around the nave, fraction of a rib spacing along it); tp.z includes
 // the wrapped travel, and mod() keeps the value small before it is hashed.
 vec2 crackUv(vec3 tp) {
@@ -400,11 +431,10 @@ void main() {
         // own square edge (the rib mask's gradient), in the saturated variant tint, mixed with the depth hue so near ribs
         // run warm and far ones cool. The body above stays dark, so each rib reads as a dark glass bar with a lit outline.
         // A little of the walls' grazing light keeps their edges readable too.
+        // No screen-space derivative is used for the edge: this branch only runs where the ray hit, so neighboring pixels
+        // diverge exactly at a silhouette, where fwidth is undefined, and at the march's reduced scale it stair-steps.
         float fresnel = pow(1.0 - diff, 3.0);
-        // The screen-space change of the normal is large only across an edge, where a face turns into the next, so it
-        // outlines the square profile at any distance without lighting the wide faces.
-        float turn = clamp(length(fwidth(n)) * 2.5, 0.0, 1.0);
-        float ribEdge = clamp(4.0 * ribAmt * (1.0 - ribAmt) + turn, 0.0, 1.0);
+        float ribEdge = clamp(4.0 * ribAmt * (1.0 - ribAmt) + ribProfileEdge(p, t), 0.0, 1.0);
         float outline = clamp(fresnel * 0.4 + ribEdge, 0.0, 1.0);
         col += mix(ribColor, pal, 0.3) * outline * (0.5 + 0.5 * lamp) * 2.4 * ribAmt;
         col += pal * fresnel * fresnel * 0.12 * (1.0 - ribAmt);

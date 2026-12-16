@@ -356,3 +356,11 @@ describe('MARCH_FRAGMENT structure (contract C5)', () => {
         expect(extractSdfSource(MARCH_FRAGMENT)).toMatchSnapshot();
     });
 });
+
+describe('MARCH_FRAGMENT edges', () => {
+    // The shading runs only where a ray hit, so derivatives are undefined across a silhouette and stair-step at the
+    // march's reduced scale.
+    it('uses no screen-space derivatives', () => {
+        expect(MARCH_FRAGMENT).not.toMatch(/\b(fwidth|dFdx|dFdy)\s*\(/);
+    });
+});
