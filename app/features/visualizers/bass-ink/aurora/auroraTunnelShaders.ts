@@ -61,40 +61,57 @@ void main() {
         // and the lane index below is taken modulo the lane count, so the seam stays closed.
         float u = vUv.x + ${glslFloat(config.twistAmplitude)} * sin(sway + fi * 1.9);
         float lanePos = u * lanes;
-        float lane = mod(floor(lanePos), lanes);
-        float within = fract(lanePos);
-        float seed = fi * 17.31 + lane;
-        float present = hash21(vec2(seed, 1.7));
-        if (present > density) continue;
-        float hSpeed = hash21(vec2(seed, 2.9));
-        float hRepeat = hash21(vec2(seed, 4.1));
-        float hPhase = hash21(vec2(seed, 5.3));
-        float hGain = hash21(vec2(seed, 6.7));
-        float hSide = hash21(vec2(seed, 8.3));
-        float hTint = hash21(vec2(seed, 9.9));
-        // Whole numbers throughout: floor of a scaled hash is a whole float, so the drift wrap cannot jump.
-        float speedSpan = floor(mix(0.4, 1.0, depth) * ${glslFloat(config.speedMax - config.speedMin)});
-        float speed = ${glslFloat(config.speedMin)} + floor(hSpeed * (speedSpan + 1.0));
-        float repeats = 1.0 + floor(hRepeat * ${glslFloat(config.repeatMax)});
-        // Moving toward v = 0 (the camera) as the drift rises.
-        float q = fract(repeats * vUv.y + speed * uDrift + hPhase);
-        float along = streakProfile(q, len);
-        // A bright, narrow head that thins into its tail, like a comet: the head carries most of the light, so each
-        // streak reads as a point of light racing past rather than a flat bar.
-        float tailShare = clamp(q / len, 0.0, 1.0);
-        float headGlow = 1.0 + ${glslFloat(config.headGlow)} * exp(-tailShare / ${glslFloat(config.headGlowShare)});
-        float width = mix(${glslFloat(config.widthFar)}, ${glslFloat(config.widthNear)}, depth) * radiusRatio * mix(1.0, ${glslFloat(config.tailWidth)}, tailShare);
-        float dx = (within - 0.5 - (hSide - 0.5) * 2.0 * ${glslFloat(config.laneJitter)}) / width;
-        float across = exp(-dx * dx);
-        float flicker = 1.0 + ${glslFloat(config.shimmerDepth)} * uRipple * sin(sway * ${glslFloat(config.shimmerCycles)} + TAU * hPhase);
-        float light = along * headGlow * across * flicker * (0.5 + 0.5 * hGain) * mix(${glslFloat(config.farGain)}, 1.0, depth);
-        float tintDepth = clamp(depth + (hTint - 0.5) * 0.5, 0.0, 1.0);
-        vec3 tint = mix(
-            depthTint(tintDepth, uPrevTint0, uPrevTint1, uPrevTint2),
-            depthTint(tintDepth, uTint0, uTint1, uTint2),
-            uTintMix
-        );
-        sum += tint * (light * ${glslFloat(config.streakGain)});
+        float baseLane = floor(lanePos);
+        float coreWidth = mix(${glslFloat(config.widthFar)}, ${glslFloat(config.widthNear)}, depth) * radiusRatio;
+        float layerGain = mix(${glslFloat(config.farGain)}, 1.0, depth);
+        // The wave and the veil let a streak reach past its own lane, so this pixel also adds the streaks of both
+        // neighboring lanes; otherwise a lane edge would cut a streak off in a straight line.
+        for (int k = -1; k <= 1; k++) {
+            float lane = mod(baseLane + float(k), lanes);
+            float within = lanePos - baseLane - float(k);
+            float seed = fi * 17.31 + lane;
+            float present = hash21(vec2(seed, 1.7));
+            if (present > density) continue;
+            float hSpeed = hash21(vec2(seed, 2.9));
+            float hRepeat = hash21(vec2(seed, 4.1));
+            float hPhase = hash21(vec2(seed, 5.3));
+            float hGain = hash21(vec2(seed, 6.7));
+            float hSide = hash21(vec2(seed, 8.3));
+            float hTint = hash21(vec2(seed, 9.9));
+            float hWave = hash21(vec2(seed, 11.3));
+            // Whole numbers throughout: floor of a scaled hash is a whole float, so the drift wrap cannot jump.
+            float speedSpan = floor(mix(0.4, 1.0, depth) * ${glslFloat(config.speedMax - config.speedMin)});
+            float speed = ${glslFloat(config.speedMin)} + floor(hSpeed * (speedSpan + 1.0));
+            float repeats = 1.0 + floor(hRepeat * ${glslFloat(config.repeatMax)});
+            // Moving toward v = 0 (the camera) as the drift rises.
+            float travel = repeats * vUv.y + speed * uDrift + hPhase;
+            float q = fract(travel);
+            float along = streakProfile(q, len);
+            // A bright head that thins into its tail, like a comet: the head carries most of the light, so each streak
+            // reads as a point of light racing past rather than a flat bar.
+            float tailShare = clamp(q / len, 0.0, 1.0);
+            float headGlow = 1.0 + ${glslFloat(config.headGlow)} * exp(-tailShare / ${glslFloat(config.headGlowShare)});
+            // The aurora's sideways ripple: the center sways in a wave read from the same travel coordinate, so the
+            // wave rides along with its streak like a streamer in a current. Whole cycles per repeat keep the drift wrap
+            // seamless, and the radius ratio keeps the swing the same size in the world along the whole cone.
+            float wave = ${glslFloat(config.waveAmplitude)} * radiusRatio * sin(TAU * (${glslFloat(config.waveCycles)} * travel + hWave) + sway);
+            float dx = within - 0.5 - (hSide - 0.5) * 2.0 * ${glslFloat(config.laneJitter)} - wave;
+            float coreDx = dx / (coreWidth * mix(1.0, ${glslFloat(config.tailWidth)}, tailShare));
+            float veilDx = dx / (${glslFloat(config.veilWidth)} * radiusRatio);
+            float flicker = 1.0 + ${glslFloat(config.shimmerDepth)} * uRipple * sin(sway * ${glslFloat(config.shimmerCycles)} + TAU * hPhase);
+            float gain = flicker * (0.5 + 0.5 * hGain) * layerGain;
+            // The veil: a dim, wide body around the streak that trails a little farther, so the streaks read as
+            // translucent sheets of light like the curtain's rather than bare lines.
+            float veil = streakProfile(q, len * ${glslFloat(config.veilLength)}) * exp(-veilDx * veilDx) * ${glslFloat(config.veilGain)};
+            float light = (along * headGlow * exp(-coreDx * coreDx) + veil) * gain;
+            float tintDepth = clamp(depth + (hTint - 0.5) * 0.5, 0.0, 1.0);
+            vec3 tint = mix(
+                depthTint(tintDepth, uPrevTint0, uPrevTint1, uPrevTint2),
+                depthTint(tintDepth, uTint0, uTint1, uTint2),
+                uTintMix
+            );
+            sum += tint * (light * ${glslFloat(config.streakGain)});
+        }
     }
 
     // The haze: lengthwise filaments (whole cells around the cone, few along it) that stream toward the camera with the

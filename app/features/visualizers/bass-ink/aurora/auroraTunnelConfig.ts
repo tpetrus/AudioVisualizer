@@ -4,9 +4,11 @@
 // numbers are read each frame. Distances are world units; the default camera sits 12 units from the ink (bassInkSceneConfig
 // camera.distance) with a 50 degree vertical field of view and a near plane of 0.5.
 export interface AuroraTunnelConfig {
-    // Radius of the cone where it starts, around the camera. Much wider than the view at that depth (the half height
-    // there is about 0.4), so the camera is inside the cone and its walls are out of frame at the start and sweep in from
-    // the screen edges as they recede: that is what reads as flying forward.
+    // Radius of the cone where it starts, around the camera. Wider than the view at that depth (the half height there
+    // is about 0.4), so the camera is inside the cone and its walls are out of frame at the start and sweep in from the
+    // screen edges as they recede: that is what reads as flying forward. Not much wider, though: the walls enter the
+    // frame where the radius meets the view's half size, and a wide start pushed that far down the cone, so the streaks
+    // only filled the middle of the screen instead of surrounding the viewer.
     cameraEndRadius: number;
     // Radius where the cone ends, toward the ink. Small but not zero: a point would pinch every streak into a bright knot
     // (K1), and a small disc behind the cloud reads as the vanishing point.
@@ -61,8 +63,19 @@ export interface AuroraTunnelConfig {
     // streak's length, so each streak is a bright point of light trailing a dimmer tail.
     headGlow: number;
     headGlowShare: number;
-    // How far a streak may sit off its lane's center (lane widths); keeps it inside the lane so no neighbour clips it.
+    // How far a streak may sit off its lane's center (lane widths). Each pixel also adds both neighboring lanes, so the
+    // jitter plus the wave plus a couple of widths only has to stay under one and a half lanes.
     laneJitter: number;
+    // The aurora-like sway of a streak: the sideways swing of its center (lane widths at the ink end, scaled with the
+    // radius so it keeps one size in the world) and the whole number of wave cycles per repeat along its lane (whole,
+    // because the wave travels with the drift and the drift wrap must land on the same picture).
+    waveAmplitude: number;
+    waveCycles: number;
+    // The veil around each streak: its half width (lane widths at the ink end), its brightness relative to the core
+    // and its length relative to the streak's, so the streaks read as soft, translucent ribbons.
+    veilWidth: number;
+    veilGain: number;
+    veilLength: number;
     // Brightness per layer, far to near, and the per-layer sway twist amplitude in turns of the cone (uSway).
     farGain: number;
     streakGain: number;
@@ -85,14 +98,14 @@ export interface AuroraTunnelConfig {
 }
 
 export const auroraTunnelConfig: AuroraTunnelConfig = {
-    cameraEndRadius: 4.5,
+    cameraEndRadius: 1.8,
     inkEndRadius: 0.9,
     startDistance: 0.8,
     endShare: 0.6,
     minLength: 0.5,
     radialSegments: 48,
     heightSegments: 8,
-    cameraFadeLength: 0.3,
+    cameraFadeLength: 0.18,
     inkFadeLength: 0.35,
     lanes: [32, 56, 88, 128],
     laneDensity: 0.55,
@@ -102,14 +115,19 @@ export const auroraTunnelConfig: AuroraTunnelConfig = {
     repeatMax: 3,
     lengthRest: 0.18,
     lengthLoud: 0.5,
-    headSoftness: 0.02,
+    headSoftness: 0.05,
     tailDecay: 3.5,
-    widthFar: 0.07,
-    widthNear: 0.13,
-    tailWidth: 0.35,
+    widthFar: 0.12,
+    widthNear: 0.22,
+    tailWidth: 0.55,
     headGlow: 1.5,
     headGlowShare: 0.08,
     laneJitter: 0.2,
+    waveAmplitude: 0.3,
+    waveCycles: 1,
+    veilWidth: 0.5,
+    veilGain: 0.22,
+    veilLength: 1.5,
     farGain: 0.35,
     streakGain: 1.6,
     twistAmplitude: 0.03,
@@ -118,7 +136,7 @@ export const auroraTunnelConfig: AuroraTunnelConfig = {
     hazeAround: 14,
     hazeAlong: 1.5,
     hazeStream: 2,
-    hazeGain: 0.12,
+    hazeGain: 0.2,
     hazeReachRest: 0.35,
     hazeReachSpan: 0.65,
     switchFadeSeconds: 0.4,

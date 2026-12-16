@@ -1,7 +1,7 @@
 import { createGlslang } from 'glslang-wasm';
 import { ShaderChunk } from 'three';
 import { describe, expect, it } from 'vitest';
-import { auroraFragmentFinish, auroraFragmentPrelude } from './auroraShaders';
+import { auroraFragmentFinish, auroraFragmentPrelude, glslFloat } from './auroraShaders';
 import { auroraTunnelConfig } from './auroraTunnelConfig';
 import { auroraTunnelFragmentShader, auroraTunnelVertexShader } from './auroraTunnelShaders';
 
@@ -48,8 +48,31 @@ describe('tunnel shader source', () => {
     });
 
     it('masks with the camera-end and ink-end fades along v only', () => {
-        expect(auroraTunnelFragmentShader).toContain('smoothstep(0.0, 0.3, vUv.y)');
-        expect(auroraTunnelFragmentShader).toContain('1.0 - smoothstep(0.65, 1.0, vUv.y)');
+        expect(auroraTunnelFragmentShader).toContain(
+            `smoothstep(0.0, ${glslFloat(auroraTunnelConfig.cameraFadeLength)}, vUv.y)`,
+        );
+        expect(auroraTunnelFragmentShader).toContain(
+            `1.0 - smoothstep(${glslFloat(1 - auroraTunnelConfig.inkFadeLength)}, 1.0, vUv.y)`,
+        );
+    });
+
+    it('sways each streak in a wave that travels with it, in whole cycles so the drift wrap stays seamless', () => {
+        expect(Number.isInteger(auroraTunnelConfig.waveCycles)).toBe(true);
+        expect(auroraTunnelFragmentShader).toContain('float travel = repeats * vUv.y + speed * uDrift + hPhase;');
+        expect(auroraTunnelFragmentShader).toContain(`${auroraTunnelConfig.waveCycles}.0 * travel + hWave) + sway)`);
+    });
+
+    it('adds both neighboring lanes, so a swaying streak or its veil is never cut at a lane edge', () => {
+        expect(auroraTunnelFragmentShader).toContain('for (int k = -1; k <= 1; k++)');
+        expect(auroraTunnelFragmentShader).toContain('float lane = mod(baseLane + float(k), lanes);');
+        // The farthest a core or veil can sit from its lane center, plus two half widths, stays under 1.5 lanes.
+        const reach =
+            auroraTunnelConfig.laneJitter +
+            auroraTunnelConfig.waveAmplitude +
+            2 * Math.max(auroraTunnelConfig.widthNear, auroraTunnelConfig.veilWidth);
+        expect(reach).toBeLessThan(1.6);
+        // The veil trails past the streak but still ends inside one repeat, so fract never wraps it onto the next head.
+        expect(auroraTunnelConfig.lengthLoud * auroraTunnelConfig.veilLength).toBeLessThan(1);
     });
 
     it('projects with the standard three.js matrices', () => {

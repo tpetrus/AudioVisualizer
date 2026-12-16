@@ -84,3 +84,21 @@ curtain stays byte-identical (C4 fixture), and C2, C5 and the pose stay as they 
   seamless), much faster than the old bands; streak length and brightness rise with `uIntensity` (the energy); `uHeight`
   (mids) sets the haze reach and `uRipple` (highs) the shimmer and density; `uSway` gives a slow twist; tints, hue shift
   and the section cross-fade as the curtain's; reduced motion holds the stream still (the mapper already holds the drift).
+
+## C7 Aurora-like streaks and orbiting spray (second user review, 2026-12-16)
+The user liked the streaks and asked for three changes: wider, wave-like streaks that feel like the aurora; a more
+enveloping, slightly opaque field; and specks thrown off the ink that "go into orbit with the shooting stars". C6 still
+holds (lengthwise features only, nothing repeats only along v, whole numbers on every wrap), and Horizontal stays
+byte-identical.
+- Streaks: each streak's center sways sideways in a traveling wave that moves with the streak (whole cycles per repeat,
+  so the drift wrap stays seamless), its core is wider, and a much wider, dim veil in the same tint surrounds it, so the
+  field reads as translucent ribbons of light instead of lines. Because the wave and the veil can cross a lane
+  boundary, each layer also evaluates both neighboring lanes. The haze is a little brighter.
+- Envelopment: the cone is narrower at the camera end, so its walls (and the streaks) come into the frame much nearer
+  the camera, with a shorter camera-end fade. The pose (C2 and poseTunnel) is unchanged.
+- Spray orbit: `SprayPool.setOrbit(level, center, axisTowardCamera, shellRadius)` (level 0..1, world-space ink center,
+  unit axis from the ink toward the camera, and the shell's world radius, which sets the orbit radius past the cloud). At level 0 the spray behaves exactly as before. Above 0, a speck that has left the
+  shell is carried, after a short handoff, around that axis, outward to the tunnel's radius and toward the camera at an
+  accelerating rate, and it lives longer (the same uniforms drive the standard and enhanced spray shaders through one
+  shared GLSL chunk). It fades as it nears the camera. The scene sets the level from the conical aurora being on, times
+  its switch fade. With reduced motion the level stays 0, since the orbit is added motion.

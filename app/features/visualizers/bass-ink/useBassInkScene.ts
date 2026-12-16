@@ -151,6 +151,10 @@ export function useBassInkScene(
         // 0..1 fade-in of the aurora after a style switch or after it is switched back on, so it swells in rather than
         // popping. The aurora shown at mount starts at full strength.
         let auroraFade = 1;
+        // How far the spray's specks orbit with the hyperspeed tunnel (0..1, SprayPool.setOrbit), eased in and out like the
+        // style switch, and the scratch axis from the ink toward the camera it is given.
+        let sprayOrbit = 0;
+        const sprayAxis = new THREE.Vector3();
         let auroraWasOn = valuesRef.current.aurora;
         // What the scene hands the mapper each frame, preallocated, and the hub's bands as zeros for a frame with no source.
         const auroraInput: AuroraInput = {
@@ -1056,6 +1060,17 @@ export function useBassInkScene(
                     const surface = Number.isFinite(cloud.surfaceScale) ? Math.min(1, cloud.surfaceScale) : 1;
                     spray.emit(cloud, shellRadius * surface, sprayPerBurst, now, swellOut.raw);
                 }
+                // With the hyperspeed tunnel on, the specks fly off into orbit with its streaks (contract C7). Reduced motion
+                // keeps them plain: the orbit is added motion. The level eases both ways, so switching the style or the
+                // aurora never snaps live specks to a new path.
+                const orbitWanted = tunnel !== undefined && values.aurora && !reducedMotion ? 1 : 0;
+                const orbitStep = dt / auroraTunnelConfig.switchFadeSeconds;
+                sprayOrbit =
+                    orbitWanted > sprayOrbit
+                        ? Math.min(orbitWanted, sprayOrbit + orbitStep)
+                        : Math.max(orbitWanted, sprayOrbit - orbitStep);
+                sprayAxis.subVectors(camera.position, orbitTarget);
+                spray.setOrbit(sprayOrbit, orbitTarget, sprayAxis, shellRadius);
                 spray.update(now, paletteShown, values.intensity);
                 // With reduced motion the stars get no levels, so they settle back to the plain slow twinkle: the
                 // sparks make single points flicker faster, which is motion the user asked not to see.

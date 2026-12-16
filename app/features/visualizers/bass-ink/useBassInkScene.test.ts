@@ -2114,6 +2114,35 @@ describe('useBassInkScene', () => {
             expect(axisOf(tunnelOf(scene)!).dot(toInk)).toBeCloseTo(1, 6);
         });
 
+        it('sends the spray into orbit with the tunnel, eased in and out, around the axis toward the camera', () => {
+            const { frame, scene, camera, valuesRef } = mountScene({}, { auroraStyle: 'conical' });
+            const spray = scene.children.find(
+                (child) =>
+                    (child as Points).isPoints && 'uOrbit' in ((child as Points).material as ShaderMaterial).uniforms,
+            ) as Points;
+            const orbitUniforms = (spray.material as ShaderMaterial).uniforms;
+            const level = () => orbitUniforms.uOrbit.value as number;
+            frame(1000 / 60);
+            const first = level();
+            expect(first).toBeGreaterThan(0);
+            expect(first).toBeLessThan(1);
+            for (let i = 0; i < 60; i++) frame(1000 / 60);
+            expect(level()).toBe(1);
+            const axis = (orbitUniforms.uOrbitAxis.value as Vector3).clone();
+            expect(axis.dot(camera.position.clone().normalize())).toBeCloseTo(1, 6);
+
+            // Off with the aurora, eased the same way; and plain with the curtain.
+            valuesRef.current = { ...valuesRef.current, aurora: false };
+            frame(1000 / 60);
+            expect(level()).toBeGreaterThan(0);
+            expect(level()).toBeLessThan(1);
+            for (let i = 0; i < 60; i++) frame(1000 / 60);
+            expect(level()).toBe(0);
+            valuesRef.current = { ...valuesRef.current, aurora: true, auroraStyle: 'horizontal' };
+            for (let i = 0; i < 60; i++) frame(1000 / 60);
+            expect(level()).toBe(0);
+        });
+
         it('switches styles live: the old aurora is freed and taken out, the new one fades in', () => {
             const { frame, scene, camera, valuesRef } = mountScene(
                 { analyser: createAnalyser().node },
@@ -2805,6 +2834,13 @@ describe('useBassInkScene', () => {
                 const drift = () => (tunnel.material as ShaderMaterial).uniforms.uDrift.value as number;
                 settle(frame);
                 const rest = drift();
+                // The specks do not orbit either: that is added motion.
+                const spray = scene.children.find(
+                    (child) =>
+                        (child as Points).isPoints &&
+                        'uOrbit' in ((child as Points).material as ShaderMaterial).uniforms,
+                ) as Points;
+                expect((spray.material as ShaderMaterial).uniforms.uOrbit.value).toBe(0);
                 for (let i = 0; i < 60; i++) {
                     frame(1000 / 60);
                     expect(drift()).toBe(rest);
