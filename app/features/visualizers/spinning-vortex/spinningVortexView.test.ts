@@ -43,6 +43,7 @@ describe('SpinningVortexView', () => {
         expect(uniforms.uBeamPhase.value).toBe(0);
         expect(uniforms.uTimePhase.value).toBe(0);
         expect(uniforms.uGlintTick.value).toBe(0);
+        expect(uniforms.uShaftStrength.value).toBe(1);
         expect(uniforms.uTravel).toBeUndefined();
         expect(uniforms.uTime).toBeUndefined();
         expect(uniforms.uSpacing.value).toBe(RIB_SPACING);

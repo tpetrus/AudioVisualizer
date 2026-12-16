@@ -191,9 +191,9 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
         expect(MARCH_FRAGMENT).toContain('emberRamp(heat * 0.8), emberWeight,');
     });
 
-    it('adds the rib inner glow within +0.2 and scales the beams by at most 1.6', () => {
+    it('adds the rib inner glow within +0.2 and scales the shafts by at most 1.6', () => {
         expect(MARCH_FRAGMENT).toContain('col += ribColor * (0.1 + 0.9 * rim) * 0.2 * uIntensity * uGlow * ribMask;');
-        expect(MARCH_FRAGMENT).toContain('* depth * (1.0 + 0.6 * uIntensity);');
+        expect(MARCH_FRAGMENT).toContain('float shaft = rays * reach * (1.0 + 0.6 * uIntensity);');
     });
 
     it('draws round sparkles that stay inside their cell, mostly on the ribs', () => {
@@ -249,16 +249,38 @@ describe('MARCH_FRAGMENT helical ribs', () => {
     });
 });
 
+// Occurrences of "map(" in the program (declaration, normal taps, march loop, contact shadow and one comment), the same as before the shafts.
+const MAP_CALLS = 8;
+
 describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
     it('includes the palette chunk before main and keeps the ribs dark glass in the variant hue', () => {
         expect(MARCH_FRAGMENT).toContain(VORTEX_PALETTE_GLSL);
         expect(MARCH_FRAGMENT.indexOf(VORTEX_PALETTE_GLSL)).toBeLessThan(MARCH_FRAGMENT.indexOf('void main()'));
         expect(MARCH_FRAGMENT).toContain('vec3 ribColor = vortexUnit(vividTint * vividTint * vividTint);');
-        expect(MARCH_FRAGMENT).toContain('vec3 albedo = mix(slate, ribColor * 0.13, ribAmt);');
+        expect(MARCH_FRAGMENT).toContain('vec3 albedo = mix(slate, ribColor * 0.07, ribAmt);');
         expect(MARCH_FRAGMENT).not.toContain('tint * tint');
     });
 
-    it('takes the end light and the beams from the lead hue, and lights the end only through the bounded core', () => {
+    it('has one shaft term, from the end light, scaled by uShaftStrength and driven only by slow inputs and the lead', () => {
+        expect(MARCH_FRAGMENT).toContain('uniform float uShaftStrength;');
+        expect(MARCH_FRAGMENT).not.toContain('float beams');
+        expect(MARCH_FRAGMENT.match(/\bshaft\b/g)).not.toBeNull();
+        const start = MARCH_FRAGMENT.indexOf('// Light shafts:');
+        const shafts = MARCH_FRAGMENT.slice(start, MARCH_FRAGMENT.indexOf('col *= uBrightness;'));
+        expect(shafts.match(/\* uShaftStrength;/g)).toHaveLength(1);
+        for (const name of ['uLead', 'uLeadHue', 'uBeamPhase', 'uTimePhase', 'uIntensity']) {
+            expect(shafts).toContain(name);
+        }
+        for (const fast of ['uStrobe', 'uKickGlow', 'uFissure', 'uFrost']) {
+            expect(shafts).not.toContain(fast);
+        }
+        // The lead's weight is no more than the old beams' 0.5, and the shafts add no march work.
+        expect(shafts).toContain('(0.2 + 0.5 * uLead)');
+        expect(shafts).not.toContain('map(');
+        expect(MARCH_FRAGMENT.match(/\bmap\(/g)).toHaveLength(MAP_CALLS);
+    });
+
+    it('takes the end light and the shafts from the lead hue, and lights the end only through the bounded core', () => {
         expect(MARCH_FRAGMENT).toContain(
             'vec3 endLight = vortexUnit(mix(vec3(1.0, 0.9, 0.75), vortexHue(uLeadHue), 0.8));',
         );
@@ -268,7 +290,7 @@ describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
     it('drives the end light, the veins and the palette only by slow inputs', () => {
         const end = MARCH_FRAGMENT.slice(
             MARCH_FRAGMENT.indexOf('float farness'),
-            MARCH_FRAGMENT.indexOf('// Stained-glass light shafts'),
+            MARCH_FRAGMENT.indexOf('// Light shafts:'),
         );
         const veins = MARCH_FRAGMENT.slice(
             MARCH_FRAGMENT.indexOf('float veinWeight = '),

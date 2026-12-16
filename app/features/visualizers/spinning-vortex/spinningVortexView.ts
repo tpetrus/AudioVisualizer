@@ -125,6 +125,9 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
             uBrightness: { value: 1 },
             uGlow: { value: 1 },
             uIntensity: { value: 0 },
+            // Multiplies the light shafts. The basic look runs at 1; the enhanced look sets the tier table's value and puts 1
+            // back on dispose.
+            uShaftStrength: { value: 1 },
         };
         this.marchMaterial = new ShaderMaterial({
             uniforms: this.uniforms,
