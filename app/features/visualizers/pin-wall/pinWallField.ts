@@ -45,8 +45,9 @@ export function createPinGrid(cols: number, rows: number): PinGrid {
 }
 
 // Fills a grid from a layout, in the wall units the patterns were written for: y = flatY / halfHeight spans about
-// -1..1 as in the lab, x uses the same divisor, and `aspect` is halfWidth / halfHeight. Pass `out` to reuse its arrays
-// when they are long enough, so a relayout into the same capacity allocates nothing.
+// -1..1 as in the lab, x uses the same divisor, and `aspect` is halfWidth / halfHeight. Pass `out` to reuse it (and
+// return it) when its arrays hold at least the layout's capacity, so a relayout into the same capacity allocates
+// nothing; a smaller `out` is left alone and a new grid is returned.
 export function pinGridFromLayout(layout: Readonly<PinLayout>, out?: PinGrid): PinGrid {
     const { halfWidth, halfHeight } = layout.extent;
     const grid =

@@ -181,10 +181,10 @@ describe('setDepth', () => {
         for (const depth of DEPTHS) {
             const { halfWidth, halfHeight } = fitWall(viewFor(PIN_PITCH), 16 / 9);
             // Each wedge's plane z at a point; the four agree at the apex and along the diagonal toward each corner.
-            const top = (x: number, y: number) => depth * (y / halfHeight - 1);
-            const bottom = (x: number, y: number) => depth * (-y / halfHeight - 1);
-            const right = (x: number, y: number) => depth * (x / halfWidth - 1);
-            const left = (x: number, y: number) => depth * (-x / halfWidth - 1);
+            const top = (_x: number, y: number) => depth * (y / halfHeight - 1);
+            const bottom = (_x: number, y: number) => depth * (-y / halfHeight - 1);
+            const right = (x: number, _y: number) => depth * (x / halfWidth - 1);
+            const left = (x: number, _y: number) => depth * (-x / halfWidth - 1);
             for (const f of [top, bottom, right, left]) expect(f(0, 0)).toBeCloseTo(-depth);
             for (const t of [0.25, 0.6, 1]) {
                 const x = halfWidth * t;
@@ -372,8 +372,21 @@ describe('pinGridFromLayout and remapSprings', () => {
         const again = pinGridFromLayout(build(4 / 3), grid);
         expect(again).toBe(grid);
         expect(again.cols).toBeGreaterThan(0);
+        // A smaller layout still fits the grid's arrays, so it is reused and only its live count shrinks.
         const small: PinLayout = buildQuadrants({ extent: layout.extent, pitch: 4, cap: 50, capacity: 50 });
-        expect(pinGridFromLayout(small, grid)).not.toBe(grid);
+        const shrunk = pinGridFromLayout(small, grid);
+        expect(shrunk).toBe(grid);
+        expect(shrunk.count).toBe(small.count);
+        // A layout with a larger capacity than the grid's arrays gets a new grid.
+        const large: PinLayout = buildQuadrants({
+            extent: layout.extent,
+            pitch: 4,
+            cap: 50,
+            capacity: grid.x.length + 1,
+        });
+        const grown = pinGridFromLayout(large, grid);
+        expect(grown).not.toBe(grid);
+        expect(grown.x.length).toBe(large.capacity);
     });
 
     function heightsOf(layout: PinLayout, fn: (x: number, y: number) => number) {
