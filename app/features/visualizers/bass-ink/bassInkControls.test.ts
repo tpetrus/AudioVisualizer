@@ -82,7 +82,7 @@ describe('bassInkControls', () => {
                 type: 'select',
                 options: [
                     { value: 'horizontal', label: 'Horizontal' },
-                    { value: 'conical', label: 'Conical' },
+                    { value: 'conical', label: 'Hyperspeed' },
                 ],
                 default: 'conical',
                 shownWhen: 'aurora',

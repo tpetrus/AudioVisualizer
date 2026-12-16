@@ -9,8 +9,8 @@ export const BASS_INK_FOCUSED_DEFAULT = true;
 // plain black sky.
 export const BASS_INK_AURORA_DEFAULT = true;
 
-// The aurora's shape: the conical tunnel that streams past the camera toward the ink is the default for new and existing
-// users (plan D7). Horizontal keeps the old curtain.
+// The aurora's shape: the hyperspeed tunnel (value 'conical', a cone of light streaks the camera flies through toward the
+// ink) is the default for new and existing users (plan D7). Horizontal keeps the old curtain.
 export const BASS_INK_AURORA_STYLE_DEFAULT: AuroraStyle = 'conical';
 
 // Control values are plain strings; anything that is not exactly 'horizontal' reads as the default, so a stale or
@@ -71,7 +71,7 @@ export const bassInkControls = [
         type: 'select',
         options: [
             { value: 'horizontal', label: 'Horizontal' },
-            { value: 'conical', label: 'Conical' },
+            { value: 'conical', label: 'Hyperspeed' },
         ],
         default: 'conical',
         shownWhen: 'aurora',

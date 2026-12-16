@@ -65,3 +65,22 @@ dcc6ad5830b75a1f). Workers implement against these and never change them; a chan
   is appended after the last existing column. `coreSwell` (column 37) keeps its name and is the shown core swell.
 - `SectionReadout.bounceMode` becomes `coreGate: 0 | 1`, and `SectionStats` shows it as `core gate: open|closed`.
 - `phase:check --bounce` is retired with its scripts and docs, since the trust-weighted bounce it scored is gone.
+
+## C6 Hyperspeed look of the tunnel (revision after user review, 2026-12-15)
+The user reviewed the first tunnel: it read as "rings of auroras flowing out", not as moving through outer space at
+hyperspeed. The cause is structural: the tunnel reused the curtain's layer loop with its vertical profile repeated along
+the cone (`bands`), which makes every lit band a ring. This revision replaces only the tunnel's look; the Horizontal
+curtain stays byte-identical (C4 fixture), and C2, C5 and the pose stay as they are.
+- The control value stays `'conical'` (C1, so nothing persisted or tested by value breaks); its label becomes
+  `Hyperspeed`.
+- The tunnel fragment shader no longer calls `auroraLayerSum`. It uses `auroraFragmentPrelude` (uniforms, noise, tints)
+  and `auroraFragmentFinish` (hue shift, intensity, gain, soft luminance cap) and its own streak field between them.
+- Look: thin light streaks running lengthwise along the cone (so in perspective they radiate from the vanishing point at
+  the ink), in lanes around it at a few depths (`uLayers`), each streak moving from the ink end toward and past the camera
+  with a brighter head on the camera side and a fading tail toward the ink (motion blur), at per-lane speeds. A faint
+  aurora haze in the palette's tints is stretched along the travel direction and streams with it. No structure may
+  repeat only along the length (that is a ring); lengthwise features only.
+- Music: speed is the existing drift phase (`uDrift`) times whole-number per-lane multipliers (so the drift wrap is
+  seamless), much faster than the old bands; streak length and brightness rise with `uIntensity` (the energy); `uHeight`
+  (mids) sets the haze reach and `uRipple` (highs) the shimmer and density; `uSway` gives a slow twist; tints, hue shift
+  and the section cross-fade as the curtain's; reduced motion holds the stream still (the mapper already holds the drift).
