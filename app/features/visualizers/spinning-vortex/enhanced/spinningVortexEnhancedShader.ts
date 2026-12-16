@@ -83,7 +83,10 @@ export const ENHANCED_SHADING = /* glsl */ `
     float enhRadial = abs(dot(n.xy, p.xy)) / max(length(p.xy), 0.001);
     float enhEdge = smoothstep(0.22, 0.6, min(enhRadial, abs(n.z)));
     float enhFresnel = pow(1.0 - diff, 6.0);
+    // Squared and brought back to a unit peak, the rim keeps its hue when the tone map compresses it: a paler rim read
+    // as near white on loud passages, which looked bright but lost the color the look is built on.
     vec3 enhRim = mix(ribColor, pal, 0.3);
+    enhRim = vortexUnit(enhRim * enhRim / max(max(enhRim.r, max(enhRim.g, enhRim.b)), 0.001));
     float enhReach = 0.35 + 0.65 * lamp;
     enhanced += enhRim * (enhEdge * ENH_EDGE_GLOW + enhFresnel * ENH_RIM_GLOW + (1.0 - open) * 0.12 * ENH_EDGE_GLOW)
         * enhReach * ribAmt;

@@ -463,8 +463,9 @@ void main() {
         float ember = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;
         // The light sits in the crack's core (heat squared) and fades to dark at its lips, so a wide crack reads as a
         // crevice with a molten line in it, never as a lit tube. The soft saturation tops the weight out at 1, which
-        // is the ember's bound of 2.0 linear. The ramp is read at 0.8 of the heat, so only the hottest centers reach the
-        // yellow-white core and most of a crack stays orange and red against the cool walls.
+        // is the ember's bound of 2.0 linear. The ramp is read at 0.65 of the heat, so even the hottest centers stop at
+        // gold short of the yellow-white core: on loud passages a whole crack network burns at once, and a paler core
+        // there read as cream instead of fire. Most of a crack stays orange and red against the cool walls.
         float emberWeight = crackMask * (1.0 - exp(-heat * heat * ember * 2.5));
 
         // Cyan frost: round sparkles. Each 0.5 cell holds one point, jittered within 0.3..0.7 of the cell, a margin of
@@ -486,7 +487,7 @@ void main() {
         float veinWeight = crackMask * (0.2 + 0.5 * uIntensity) * (0.4 + 0.6 * heat) * (1.0 - 0.5 * clamp(t / 40.0, 0.0, 1.0));
         col += vortexEmission(
             pal * pal, veinWeight,
-            emberRamp(heat * 0.8), emberWeight,
+            emberRamp(heat * 0.65), emberWeight,
             vec3(0.55, 0.95, 1.0), frostWeight,
             ribColor, ribMask * uStrobe * uGlow,
             vec3(0.0), 0.0

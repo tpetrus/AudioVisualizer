@@ -188,7 +188,7 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
         expect(1 + 1.5).toBeLessThanOrEqual(2.5);
         // The ember's weight is at most 1 and its bound is today's 2.0.
         expect(MARCH_FRAGMENT).toContain('float emberWeight = crackMask * (1.0 - exp(-heat * heat * ember * 2.5));');
-        expect(MARCH_FRAGMENT).toContain('emberRamp(heat * 0.8), emberWeight,');
+        expect(MARCH_FRAGMENT).toContain('emberRamp(heat * 0.65), emberWeight,');
     });
 
     it('adds the rib inner glow within +0.2 and scales the shafts by at most 1.6', () => {

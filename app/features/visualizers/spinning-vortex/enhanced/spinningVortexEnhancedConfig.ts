@@ -38,7 +38,7 @@ export const spinningVortexEnhancedConfig = {
     // The glow on the ribs' rounded edges and crevices (edgeGlow) and on their silhouettes (rimGlow), linear, before the
     // bloom. With the depth reach they put an edge near 2 at the nearest ribs, well over the threshold.
     rimGlow: 0.8,
-    edgeGlow: 2.8,
+    edgeGlow: 1.7,
     // The veins' own weight (0..1 of the 0.9 bound; the basic veins that follow bring the sum to at most 1).
     veinGlow: 0.3,
     // Multiplies the small analytic headlamp highlight.
