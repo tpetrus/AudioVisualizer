@@ -63,8 +63,28 @@ describe('SpinningVortexDust', () => {
         }
     });
 
-    it('wraps over a whole number of rib spacings', () => {
+    it('shows the same motes just before and just after the travel wraps', () => {
+        // The vertex shader places a mote at depth mod(aMote.z - uRibTravel, DUST_DEPTH) and takes everything else from
+        // its attributes. uRibTravel wraps from RIB_SPACING back to 0, so the field at travel RIB_SPACING must equal the
+        // field at travel 0, mote for mote, or every mote would jump on each wrap.
+        const { points } = create(1200);
+        const mote = points.geometry.getAttribute('aMote').array;
+        const look = points.geometry.getAttribute('aLook').array;
+        const depthAt = (i: number, travel: number) =>
+            (((mote[i * 3 + 2] - travel) % DUST_DEPTH) + DUST_DEPTH) % DUST_DEPTH;
         expect(DUST_DEPTH % RIB_SPACING).toBe(0);
+        const slabs = DUST_DEPTH / RIB_SPACING;
+        for (let i = 0; i < 1200; i++) {
+            // After the wrap, mote i sits where the mote of the same base one slab nearer sat before it.
+            const partner = i - (i % slabs) + (((i % slabs) + slabs - 1) % slabs);
+            expect(depthAt(partner, 0)).toBeCloseTo(depthAt(i, RIB_SPACING), 4);
+            expect([mote[partner * 3], mote[partner * 3 + 1], look[partner * 2], look[partner * 2 + 1]]).toEqual([
+                mote[i * 3],
+                mote[i * 3 + 1],
+                look[i * 2],
+                look[i * 2 + 1],
+            ]);
+        }
     });
 
     it('drifts at full speed, or slowly under reduced motion', () => {

@@ -12,9 +12,13 @@ import { CLEARANCE_RADIUS, RIB_SPACING } from '../spinningVortexConfig';
 // Drift speed factor under reduced motion (AC9).
 export const DUST_REDUCED_MOTION_SPEED = 0.25;
 
-// How far the motes' depth span reaches. It is a whole multiple of the rib spacing so the wrap of the travel
-// (uRibTravel wraps at RIB_SPACING) lands on the same positions and never pops.
-export const DUST_DEPTH = RIB_SPACING * 10;
+// How many rib spacings deep the motes reach.
+const DUST_SLABS = 10;
+
+// How far the motes' depth span reaches. The travel (uRibTravel) wraps at RIB_SPACING, so when it does every mote's
+// depth jumps by one spacing. The field repeats every spacing to hide that: it is DUST_SLABS identical slabs, and mote i
+// is mote i - DUST_SLABS one slab further out, so the jump lands each mote exactly where its neighbor was.
+export const DUST_DEPTH = RIB_SPACING * DUST_SLABS;
 
 // The target height the point sizes in the shader are written for. The motes are drawn into the march target, whose
 // height changes with the window and the tier, so the size follows it and a mote covers the same part of the picture.
@@ -77,7 +81,8 @@ void main() {
     // A slow orbit around the mote's own spot; two different whole multiples keep the paths from looking circular.
     float swirl = uDrift * 0.06;
     vec2 base = aMote.y * vec2(cos(aMote.x), sin(aMote.x));
-    vec2 rel = base + swirl * vec2(sin(uTimePhase + aMote.x * 3.0), cos(2.0 * uTimePhase + aMote.z));
+    // The phases come from the mote's slab-shared attributes, never its depth, so the slabs stay identical.
+    vec2 rel = base + swirl * vec2(sin(uTimePhase + aMote.x * 3.0), cos(2.0 * uTimePhase + aLook.y * 6.2832));
 
     if (z < NEAR_LIMIT) {
         // Behind the near limit: park it outside the clip volume.
@@ -134,12 +139,17 @@ export class SpinningVortexDust {
         const mote = new Float32Array(this.maxCount * 3);
         const look = new Float32Array(this.maxCount * 2);
         for (let i = 0; i < this.maxCount; i++) {
-            mote[i * 3] = hash01(i, 0) * Math.PI * 2;
+            // Every attribute but the slab comes from the base index, so the DUST_SLABS motes of one base are the same
+            // mote one spacing apart (see DUST_DEPTH). Consecutive indices fill the slabs in turn, so any count spreads
+            // evenly over the depth.
+            const base = Math.floor(i / DUST_SLABS);
+            const slab = i % DUST_SLABS;
+            mote[i * 3] = hash01(base, 0) * Math.PI * 2;
             // Square root keeps the motes evenly spread over the tube's cross-section rather than bunched at its axis.
-            mote[i * 3 + 1] = MIN_MOTE_RADIUS + (MAX_MOTE_RADIUS - MIN_MOTE_RADIUS) * Math.sqrt(hash01(i, 1));
-            mote[i * 3 + 2] = hash01(i, 2) * DUST_DEPTH;
-            look[i * 2] = 0.02 + 0.03 * hash01(i, 3);
-            look[i * 2 + 1] = hash01(i, 4);
+            mote[i * 3 + 1] = MIN_MOTE_RADIUS + (MAX_MOTE_RADIUS - MIN_MOTE_RADIUS) * Math.sqrt(hash01(base, 1));
+            mote[i * 3 + 2] = (slab + hash01(base, 2)) * RIB_SPACING;
+            look[i * 2] = 0.02 + 0.03 * hash01(base, 3);
+            look[i * 2 + 1] = hash01(base, 4);
         }
         // The first attribute is named position so three sizes the draw from it; the shader reads it as aMote.
         this.geometry.setAttribute('position', new Float32BufferAttribute(mote, 3));
