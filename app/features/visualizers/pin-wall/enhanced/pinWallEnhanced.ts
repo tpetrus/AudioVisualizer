@@ -264,12 +264,16 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         environmentTexture = pmrem.fromScene(room, config.environment.blurSigma).texture;
         room.dispose();
         pmrem.dispose();
-        scene.environment = environmentTexture;
-        scene.environmentIntensity = config.environment.intensity;
+        // Only the pins reflect the room. As scene.environment it would also light the matte backing plates, which
+        // then wash the whole funnel out to gray; the dark gaps between the pins are what make the relief read.
+        material.envMap = environmentTexture;
+        material.envMapIntensity = config.environment.intensity;
+        material.needsUpdate = true;
 
         if (shadows) {
             renderer.shadowMap.enabled = true;
-            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            // three r186 removed PCFSoftShadowMap (it falls back with a warning); PCFShadowMap is what it would use anyway.
+            renderer.shadowMap.type = THREE.PCFShadowMap;
             lights.key.castShadow = true;
             lights.key.shadow.mapSize.set(config.shadow.mapSize, config.shadow.mapSize);
             lights.key.shadow.bias = config.shadow.bias;

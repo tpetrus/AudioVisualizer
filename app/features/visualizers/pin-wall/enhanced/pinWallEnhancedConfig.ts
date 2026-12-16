@@ -6,28 +6,29 @@ export const pinWallEnhancedConfig = {
     bloom: {
         // The most the Glow control can add to the bloom. High enough that lit tips halo, low enough that a wall of
         // bright pins does not wash the whole frame out.
-        strengthMax: 0.85,
+        strengthMax: 0.5,
         // A wide, soft halo reads as light spilling off the metal rather than a hard outline.
-        radius: 0.55,
+        radius: 0.4,
         // Above the lit metal's resting brightness, so only the glowing tips and the seam light bloom.
-        threshold: 0.72,
+        threshold: 0.85,
     },
     glow: {
         // Emissive color of a lit tip: a warm white that stays readable against the cool backing plates.
         color: 0xffc98a,
-        // How bright a fully raised pin's tip is at Glow 1, in linear light. Above 1 so it passes the bloom threshold.
-        tipGain: 1.6,
+        // How bright a fully raised pin's tip is at Glow 1, in linear light, on top of its lit color. Most of the wall is raised
+        // at once, so a gain near 1 floods the bloom; this keeps only the brightest tips over the threshold.
+        tipGain: 0.45,
         // Extra tip brightness on the shared flash, so a flash lights the raised pins rather than the whole scene.
-        flashGain: 0.9,
+        flashGain: 0.3,
         // Extra tip brightness that breathes with the beat, strongest on the beat and gone by its middle.
-        beatGain: 0.35,
+        beatGain: 0.15,
         // Raising the height to this power keeps resting pins dark and concentrates the light on the tallest tips.
-        heightPower: 2,
+        heightPower: 3,
     },
     material: {
         // Brushed metal that reflects the room: more metallic and smoother than the basic look's pins.
-        metalness: 0.85,
-        roughness: 0.32,
+        metalness: 0.7,
+        roughness: 0.3,
     },
     ripples: {
         // The ring's speed in half-heights per second (the units of PinGrid.r): it crosses the wall in about a second.
@@ -55,8 +56,9 @@ export const pinWallEnhancedConfig = {
         lift: 0.35,
     },
     environment: {
-        // How much the room reflection adds to the metal. Modest, so the key light still shapes the pins.
-        intensity: 0.6,
+        // How much the room reflection adds to the metal. Low: RoomEnvironment is a bright white room, and at more than this
+        // the pins mirror it and lose the warm key and cold rim that shape the relief.
+        intensity: 0.12,
         // Blur of the PMREM pass over the room, in radians.
         blurSigma: 0.04,
     },

@@ -194,8 +194,10 @@ describe('createPinWallEnhanced', () => {
             expect(composers()[0].setSize).toHaveBeenCalledWith(800, 450);
             expect(blooms()[0].resolution).toMatchObject({ x: 1600, y: 900 });
             expect(scene.children.some((child) => child.type === 'Mesh' && child !== mesh)).toBe(true);
-            expect(scene.environment).toBe(rec.pmremTextures[0]);
-            expect(scene.environmentIntensity).toBe(pinWallEnhancedConfig.environment.intensity);
+            // The room lights only the pins; the backing plates keep the scene's own environment.
+            expect(override.envMap).toBe(rec.pmremTextures[0]);
+            expect(override.envMapIntensity).toBe(pinWallEnhancedConfig.environment.intensity);
+            expect(scene.environmentIntensity).toBe(0.25);
         });
 
         it('patches the material shader to add the glow to the emissive term', () => {
@@ -426,7 +428,7 @@ describe('createPinWallEnhanced', () => {
         it('turn on for the full tier, fit to the wall and follow its extent', () => {
             const { look, renderer, lights, mesh, backing, layout } = setup({ tier: 'full' });
             expect(renderer.shadowMap.enabled).toBe(true);
-            expect(renderer.shadowMap.type).toBe(THREE.PCFSoftShadowMap);
+            expect(renderer.shadowMap.type).toBe(THREE.PCFShadowMap);
             expect(lights.key.castShadow).toBe(true);
             expect(lights.key.shadow.mapSize.width).toBe(pinWallEnhancedConfig.shadow.mapSize);
             expect(mesh.castShadow).toBe(true);
