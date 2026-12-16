@@ -131,10 +131,23 @@ export const ENHANCED_OUTPUT_FRAGMENT = /* glsl */ `
 uniform sampler2D tHdr;
 uniform float uEnhance;
 uniform float uExposure;
+uniform float uChromatic;
 varying vec2 vUv;
 ${NEUTRAL_TONE_MAP}
 void main() {
-    vec3 col = texture2D(tHdr, vUv).rgb;
+    // Edge-weighted chromatic aberration: red is pushed out and blue pulled in along the radial direction by
+    // uChromatic * d^2, where d is 0 at the center and 1 at the corners, so the middle of the frame stays sharp and only
+    // the outer frame fringes. It reads only the target and its own strength. At uChromatic 0 the three samples are the same
+    // texel, which is the basic output exactly.
+    vec2 fromCenter = vUv - 0.5;
+    float edge = length(fromCenter) * 1.41421356;
+    vec2 radial = fromCenter / max(length(fromCenter), 0.0001);
+    vec2 shift = radial * (uChromatic * edge * edge);
+    vec3 col = vec3(
+        texture2D(tHdr, vUv + shift).r,
+        texture2D(tHdr, vUv).g,
+        texture2D(tHdr, vUv - shift).b
+    );
     vec3 basic = pow(clamp(col, 0.0, 1.0), vec3(0.4545));
     vec3 toned = pow(clamp(NeutralToneMap(col, uExposure), 0.0, 1.0), vec3(0.4545));
     gl_FragColor = vec4(mix(basic, toned, uEnhance), 1.0);

@@ -164,6 +164,17 @@ describe('the output fragment', () => {
         expect(ENHANCED_OUTPUT_FRAGMENT).toContain('gl_FragColor = vec4(mix(basic, toned, uEnhance), 1.0);');
     });
 
+    it('has an edge-weighted radial chromatic aberration: three samples of tHdr, no flash, a sharp center', () => {
+        const source = ENHANCED_OUTPUT_FRAGMENT;
+        expect(source).toContain('uniform float uChromatic;');
+        expect(source.match(/texture2D\(tHdr,/g)).toHaveLength(3);
+        expect(source).toContain('texture2D(tHdr, vUv + shift).r');
+        expect(source).toContain('texture2D(tHdr, vUv).g');
+        expect(source).toContain('texture2D(tHdr, vUv - shift).b');
+        expect(source).toContain('uChromatic * edge * edge');
+        expect(source).not.toMatch(/flash|strobe|kick|snare/i);
+    });
+
     it('has the same tone map as the TypeScript port, line for line', () => {
         for (const line of [
             'const float StartCompression = 0.8 - 0.04;',
