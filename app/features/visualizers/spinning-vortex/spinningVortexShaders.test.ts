@@ -178,7 +178,7 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
     it('darkens the walls in the cracks at rest and keeps the cracks off the ribs', () => {
         expect(MARCH_FRAGMENT).toContain('* (1.0 - ribAmt);');
         expect(MARCH_FRAGMENT).toContain(
-            'vec3 slate = (vec3(0.02, 0.0, 0.09) + pal * pal * 0.05) * (1.0 - 0.5 * crackMask);',
+            'vec3 slate = (vec3(0.04, 0.0, 0.16) + pal * pal * 0.05) * (1.0 - 0.5 * crackMask);',
         );
     });
 
@@ -253,8 +253,8 @@ describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
     it('includes the palette chunk before main and keeps the ribs dark glass in the variant hue', () => {
         expect(MARCH_FRAGMENT).toContain(VORTEX_PALETTE_GLSL);
         expect(MARCH_FRAGMENT.indexOf(VORTEX_PALETTE_GLSL)).toBeLessThan(MARCH_FRAGMENT.indexOf('void main()'));
-        expect(MARCH_FRAGMENT).toContain('vec3 ribColor = vortexUnit(vividTint * vividTint);');
-        expect(MARCH_FRAGMENT).toContain('vec3 albedo = mix(slate, ribColor * 0.05, ribAmt);');
+        expect(MARCH_FRAGMENT).toContain('vec3 ribColor = vortexUnit(vividTint * vividTint * vividTint);');
+        expect(MARCH_FRAGMENT).toContain('vec3 albedo = mix(slate, ribColor * 0.13, ribAmt);');
         expect(MARCH_FRAGMENT).not.toContain('tint * tint');
     });
 
@@ -288,7 +288,7 @@ describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
     });
 
     it('keeps the strobe on the ribs, the kick glow local and the 8% frame lift', () => {
-        expect(MARCH_FRAGMENT).toContain('mix(ribColor, vec3(1.0), 0.5), ribMask * uStrobe * uGlow,');
+        expect(MARCH_FRAGMENT).toContain('ribColor, ribMask * uStrobe * uGlow,');
         expect(MARCH_FRAGMENT).toContain('col *= 1.0 + 0.08 * uStrobe;');
         expect(MARCH_FRAGMENT).toContain('* uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;');
     });

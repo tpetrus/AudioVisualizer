@@ -331,7 +331,7 @@ void main() {
     // The ribs are dark, saturated glass in the variant's own hue (the three variants are three color families); their
     // light comes from the rims below, not from a white body.
     vec3 vividTint = clamp(mix(vec3(dot(tint, vec3(0.299, 0.587, 0.114))), tint, 2.0), 0.0, 1.0);
-    vec3 ribColor = vortexUnit(vividTint * vividTint);
+    vec3 ribColor = vortexUnit(vividTint * vividTint * vividTint);
     // The light at the end of the nave and the beams share the lead's hue, so the lead stays visible in them.
     vec3 endLight = vortexUnit(mix(vec3(1.0, 0.9, 0.75), vortexHue(uLeadHue), 0.8));
     // How far this pixel looks off the nave's axis (the tangent of the angle), for the end light and for the light it
@@ -366,8 +366,8 @@ void main() {
 
         // The walls are a dark, saturated indigo that takes a little of the palette, darker inside the cracks even at
         // rest; the ribs are dark glass bodies in the variant's hue.
-        vec3 slate = (vec3(0.02, 0.0, 0.09) + pal * pal * 0.05) * (1.0 - 0.5 * crackMask);
-        vec3 albedo = mix(slate, ribColor * 0.05, ribAmt);
+        vec3 slate = (vec3(0.04, 0.0, 0.16) + pal * pal * 0.05) * (1.0 - 0.5 * crackMask);
+        vec3 albedo = mix(slate, ribColor * 0.13, ribAmt);
 
         // A headlamp at the camera lights the stone; kicks add a local glow close to it.
         float dist = length(p - ro);
@@ -434,7 +434,7 @@ void main() {
             pal * pal, veinWeight,
             emberRamp(heat * 0.8), emberWeight,
             vec3(0.55, 0.95, 1.0), frostWeight,
-            mix(ribColor, vec3(1.0), 0.5), ribMask * uStrobe * uGlow,
+            ribColor, ribMask * uStrobe * uGlow,
             vec3(0.0), 0.0
         );
 
