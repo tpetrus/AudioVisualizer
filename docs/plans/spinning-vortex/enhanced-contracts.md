@@ -1,5 +1,10 @@
 # Spinning Vortex enhanced look: frozen contracts (wf-build)
 
+> Superseded in part by `enhance-contracts.md` (the visual overhaul). The enhanced look no longer loads the stone and
+> ice textures or builds the PMREM room, and both looks now shade from the palette module. The march host, the lazy
+> chunk, the injection markers, travel and clearance below still hold. The unused texture files stay until the user
+> signs off the new look.
+
 Frozen by the orchestrator before any worker starts. The plan is `spinning-vortex-enhanced.plan.json` (r1, hash
 acbc11142282b00e). A worker that needs one of these to change stops and escalates; it never edits them on its own.
 
