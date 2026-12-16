@@ -45,6 +45,11 @@ void main() {
     float energy = clamp(uIntensity, 0.0, 1.0);
     float len = mix(${glslFloat(config.lengthRest)}, ${glslFloat(config.lengthLoud)}, energy);
     float density = ${glslFloat(config.laneDensity)} + ${glslFloat(config.laneDensityRipple)} * uRipple;
+    // A lane is a fixed share of the circumference, and the cone is several times wider at the camera end than at the
+    // ink end, so a lane-relative width would turn every streak into a wedge that fans out toward the viewer (it read as
+    // spokes). Scaling by the radius here keeps a streak's width constant in the world, so perspective alone thickens it
+    // as it nears the camera, as a real star line would.
+    float radiusRatio = ${glslFloat(config.inkEndRadius)} / mix(${glslFloat(config.cameraEndRadius)}, ${glslFloat(config.inkEndRadius)}, vUv.y);
 
     vec3 sum = vec3(0.0);
     for (int i = 0; i < MAX_LAYERS; i++) {
@@ -74,11 +79,15 @@ void main() {
         // Moving toward v = 0 (the camera) as the drift rises.
         float q = fract(repeats * vUv.y + speed * uDrift + hPhase);
         float along = streakProfile(q, len);
-        float width = mix(${glslFloat(config.widthFar)}, ${glslFloat(config.widthNear)}, depth);
+        // A bright, narrow head that thins into its tail, like a comet: the head carries most of the light, so each
+        // streak reads as a point of light racing past rather than a flat bar.
+        float tailShare = clamp(q / len, 0.0, 1.0);
+        float headGlow = 1.0 + ${glslFloat(config.headGlow)} * exp(-tailShare / ${glslFloat(config.headGlowShare)});
+        float width = mix(${glslFloat(config.widthFar)}, ${glslFloat(config.widthNear)}, depth) * radiusRatio * mix(1.0, ${glslFloat(config.tailWidth)}, tailShare);
         float dx = (within - 0.5 - (hSide - 0.5) * 2.0 * ${glslFloat(config.laneJitter)}) / width;
         float across = exp(-dx * dx);
         float flicker = 1.0 + ${glslFloat(config.shimmerDepth)} * uRipple * sin(sway * ${glslFloat(config.shimmerCycles)} + TAU * hPhase);
-        float light = along * across * flicker * (0.5 + 0.5 * hGain) * mix(${glslFloat(config.farGain)}, 1.0, depth);
+        float light = along * headGlow * across * flicker * (0.5 + 0.5 * hGain) * mix(${glslFloat(config.farGain)}, 1.0, depth);
         float tintDepth = clamp(depth + (hTint - 0.5) * 0.5, 0.0, 1.0);
         vec3 tint = mix(
             depthTint(tintDepth, uPrevTint0, uPrevTint1, uPrevTint2),

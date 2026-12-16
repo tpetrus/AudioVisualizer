@@ -55,6 +55,12 @@ export interface AuroraTunnelConfig {
     // Streak half width across its lane, in lane widths, far layer and near layer: far ones are thinner.
     widthFar: number;
     widthNear: number;
+    // The streak's width at the end of its tail as a share of the head's, so it tapers like a comet.
+    tailWidth: number;
+    // Extra brightness at the head (headGlow times the profile at the head), falling off over headGlowShare of the
+    // streak's length, so each streak is a bright point of light trailing a dimmer tail.
+    headGlow: number;
+    headGlowShare: number;
     // How far a streak may sit off its lane's center (lane widths); keeps it inside the lane so no neighbour clips it.
     laneJitter: number;
     // Brightness per layer, far to near, and the per-layer sway twist amplitude in turns of the cone (uSway).
@@ -88,7 +94,7 @@ export const auroraTunnelConfig: AuroraTunnelConfig = {
     heightSegments: 8,
     cameraFadeLength: 0.3,
     inkFadeLength: 0.35,
-    lanes: [24, 40, 64, 96],
+    lanes: [32, 56, 88, 128],
     laneDensity: 0.55,
     laneDensityRipple: 0.3,
     speedMin: 6,
@@ -100,6 +106,9 @@ export const auroraTunnelConfig: AuroraTunnelConfig = {
     tailDecay: 3.5,
     widthFar: 0.07,
     widthNear: 0.13,
+    tailWidth: 0.35,
+    headGlow: 1.5,
+    headGlowShare: 0.08,
     laneJitter: 0.2,
     farGain: 0.35,
     streakGain: 1.6,
