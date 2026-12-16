@@ -107,6 +107,9 @@ export class SpinningVortexDust {
   open, so no wall can hide a mote and no depth buffer is needed.
 - Motion comes only from uniforms (no CPU work per frame): a z position that wraps by `uRibTravel` over a depth that is
   a whole multiple of `RIB_SPACING` (so the wrap never pops), and a slow swirl from `uTimePhase` times `driftScale`.
+- Reduced motion (as built): `driftScale` scales the swirl's amplitude, not its phase rate. `uTimePhase` wraps at 2π,
+  so multiplying it by 0.25 would jump at the wrap. The swirl's speed is amplitude times rate, so it is still 25% of
+  normal (AC9). Travel along z follows `uRibTravel`, as the nave does.
 - Additive blending, no depth test or write, fading by distance and toward the near plane, brightness bounded (each
   mote's linear color at most 0.6). Count 0 draws nothing.
 
