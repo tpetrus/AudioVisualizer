@@ -8,7 +8,7 @@ import {
     test,
     trackWebGLContexts,
 } from './fixtures';
-import { openSettings, openVisualizer, VISUALIZERS_UNDER_TEST } from './visualizers';
+import { openAllSections, openSettings, openVisualizer, VISUALIZERS_UNDER_TEST } from './visualizers';
 
 // Software WebGL is slow, and the look compiles its shaders and builds an environment map before it reports ready, so
 // every wait on it is generous.
@@ -88,6 +88,29 @@ async function averageLuma(page: Page, frames = 8): Promise<number> {
     return total / frames;
 }
 
+// How much the picture moves: the mean absolute sample difference between two frames 150 ms apart, averaged over
+// `pairs` pairs. The click track's kicks fire every half second, so a few seconds of pairs cover several kicks.
+async function motion(page: Page, pairs = 10): Promise<number> {
+    let total = 0;
+    for (let i = 0; i < pairs; i++) {
+        const first = (await readFrame(page)).samples;
+        await page.waitForTimeout(150);
+        const second = (await readFrame(page)).samples;
+        let diff = 0;
+        for (let j = 0; j < first.length; j++) diff += Math.abs(first[j] - second[j]);
+        total += diff / first.length;
+        await page.waitForTimeout(100);
+    }
+    return total / pairs;
+}
+
+// Sets an Enhanced-section slider by its control key (the input's id) and gives the scene a moment to pick it up.
+async function setSlider(page: Page, key: 'glow' | 'ripples', value: number): Promise<void> {
+    await page.locator(`#${key}`).fill(String(value));
+    await expect(page.locator(`#${key}`)).toHaveValue(String(value));
+    await page.waitForTimeout(500);
+}
+
 async function openPinWallFromLanding(page: Page): Promise<void> {
     await chooseInputDevice(page);
     await openVisualizer(page, pinWall);
@@ -110,7 +133,7 @@ test.describe('pin wall enhanced graphics', () => {
         expect(requested).toEqual([]);
     });
 
-    test('turning enhanced on requests the chunk once, reports it is on, looks brighter and ripples', async ({
+    test('turning enhanced on requests the chunk once and reports it is on, and Glow and Ripples each show', async ({
         page,
     }) => {
         const requested = trackEnhancedRequests(page);
@@ -122,7 +145,6 @@ test.describe('pin wall enhanced graphics', () => {
         await openSettings(page);
         await expectCanvasRendering(page);
         expect(requested).toEqual([]);
-        const standardLuma = await averageLuma(page);
 
         await enhancedSwitch(page).click();
         await expect(readyStatus(page)).toBeVisible({ timeout: ENHANCED_READY_TIMEOUT });
@@ -130,25 +152,34 @@ test.describe('pin wall enhanced graphics', () => {
         await expectSingleCanvas(page);
         await expectCanvasRendering(page);
 
-        // The bloom, the reflections and the seam light add light to the middle of the picture.
-        const enhancedLuma = await averageLuma(page);
-        expect(enhancedLuma, `mean luma enhanced ${enhancedLuma} vs standard ${standardLuma}`).toBeGreaterThan(
-            standardLuma,
-        );
+        // The Enhanced section starts closed.
+        await openAllSections(page);
 
-        // The fake input device plays a click track, so kick ripples keep changing the picture: poll until two frames
-        // taken apart differ.
-        await expect
-            .poll(
-                async () => {
-                    const first = (await readFrame(page)).samples;
-                    await page.waitForTimeout(400);
-                    const second = (await readFrame(page)).samples;
-                    return first.some((value, index) => value !== second[index]);
-                },
-                { message: 'the enhanced picture never changed between frames', timeout: 20_000 },
-            )
-            .toBe(true);
+        // Glow alone, in one session with the look on: at 0 the tips are unlit and the bloom is off, at 0.6 both add
+        // light to the middle of the picture, where the seam light crosses.
+        await setSlider(page, 'ripples', 0);
+        await setSlider(page, 'glow', 0);
+        const dark = await averageLuma(page);
+        await setSlider(page, 'glow', 0.6);
+        const lit = await averageLuma(page);
+        expect(lit, `mean luma at Glow 0.6 ${lit} vs Glow 0 ${dark}`).toBeGreaterThan(dark);
+
+        // Ripples alone: the music moves the pins either way, so compare how much the picture moves with Ripples off
+        // and full, twice each and interleaved so a drift in the track or the frame rate does not decide it. With
+        // ripples that add nothing to the targets the two would match.
+        const off: number[] = [];
+        const on: number[] = [];
+        for (let round = 0; round < 2; round++) {
+            await setSlider(page, 'ripples', 0);
+            off.push(await motion(page));
+            await setSlider(page, 'ripples', 1);
+            on.push(await motion(page));
+        }
+        const offMean = (off[0] + off[1]) / 2;
+        const onMean = (on[0] + on[1]) / 2;
+        expect(onMean, `motion with Ripples 1 ${on.join(', ')} vs Ripples 0 ${off.join(', ')}`).toBeGreaterThan(
+            offMean * 1.1,
+        );
 
         expect(shaderProblems).toEqual([]);
     });

@@ -197,6 +197,26 @@ describe('setDepth', () => {
         }
     });
 
+    it.each(ASPECTS)(
+        'puts every wedge plane setDepth wrote through one apex at (0, 0, -depth) at %s',
+        (_name, aspect) => {
+            for (const depth of DEPTHS) {
+                const { layout } = placed(aspect, depth);
+                const seen = new Set<number>();
+                for (let i = 0; i < layout.count; i++) {
+                    const o = i * 3;
+                    const [bx, by, bz] = [layout.base[o], layout.base[o + 1], layout.base[o + 2]];
+                    const [nx, ny, nz] = [layout.normal[o], layout.normal[o + 1], layout.normal[o + 2]];
+                    // Where the pin's own plane (through its base, along its normal) crosses the camera's axis.
+                    const apexZ = bz + (nx * bx + ny * by) / nz;
+                    expect(apexZ).toBeCloseTo(-depth, 4);
+                    seen.add(layout.wedge[i]);
+                }
+                expect([...seen].sort()).toEqual([WEDGE_TOP, WEDGE_RIGHT, WEDGE_BOTTOM, WEDGE_LEFT]);
+            }
+        },
+    );
+
     it('lifts each pin onto its wedge, with a unit normal toward the camera and a matching matrix', () => {
         const { layout, matrices } = placed(16 / 9, DEPTH_DEFAULT);
         const { halfWidth, halfHeight } = layout.extent;
@@ -465,6 +485,23 @@ describe('backingVertices', () => {
             expect([...out.slice(tri * 9, tri * 9 + 3)]).toEqual([0, 0, -4 - BACKING_OFFSET]);
             for (let c = 1; c < 3; c++) {
                 expect(out[tri * 9 + c * 3 + 2]).toBe(-BACKING_OFFSET);
+            }
+        }
+    });
+
+    it('winds every plate to face the camera at every depth', () => {
+        const extent: WallExtent = { halfWidth: 10, halfHeight: 5 };
+        const out = new Float32Array(36);
+        const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+        for (const depth of DEPTHS) {
+            backingVertices(extent, depth, out);
+            for (let tri = 0; tri < 4; tri++) {
+                a.fromArray(out, tri * 9);
+                b.fromArray(out, tri * 9 + 3);
+                c.fromArray(out, tri * 9 + 6);
+                // The counter-clockwise face normal, which three.js treats as the front.
+                const normal = b.sub(a).cross(c.sub(a));
+                expect(normal.z).toBeGreaterThan(0);
             }
         }
     });

@@ -8,7 +8,14 @@ import { FakeRenderer } from '~/test/fakeThree';
 import { pinWallBudgetFor } from './pinWallBudget';
 import { BACKGROUND_COLOR, CAMERA_DISTANCE, CAMERA_FOV, DEPTH_DEFAULT, STIFFNESS_DEFAULT } from './pinWallConfig';
 import { PinWall } from './pinWallScene';
-import { ENHANCED_LOAD_TIMEOUT_MS, usePinWallScene, type PinWallSceneValues } from './usePinWallScene';
+import {
+    aspectOf,
+    ENHANCED_LOAD_TIMEOUT_MS,
+    MAX_LAYOUT_ASPECT,
+    MIN_LAYOUT_ASPECT,
+    usePinWallScene,
+    type PinWallSceneValues,
+} from './usePinWallScene';
 
 vi.mock('three', async (importOriginal) => {
     const { threeFakes } = await import('~/test/fakeThree');
@@ -42,6 +49,7 @@ interface FakeLook {
     context: Record<string, unknown>;
     addTargets: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
+    setTier: ReturnType<typeof vi.fn>;
     resize: ReturnType<typeof vi.fn>;
     render: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
@@ -53,6 +61,7 @@ function makeLook(context: Record<string, unknown> = {}): FakeLook {
         context,
         addTargets: vi.fn(),
         update: vi.fn(),
+        setTier: vi.fn(),
         resize: vi.fn(),
         render: vi.fn(),
         dispose: vi.fn(),
@@ -265,6 +274,30 @@ describe('usePinWallScene', () => {
         vi.unstubAllEnvs();
     });
 
+    it('clamps the layout aspect to a sane range and leaves normal aspects alone', () => {
+        expect(aspectOf(1600, 900)).toBeCloseTo(16 / 9, 9);
+        expect(aspectOf(900, 1600)).toBeCloseTo(9 / 16, 9);
+        expect(aspectOf(4000, 10)).toBe(MAX_LAYOUT_ASPECT);
+        expect(aspectOf(10, 4000)).toBe(MIN_LAYOUT_ASPECT);
+        expect(aspectOf(0, 600)).toBe(1);
+        expect(aspectOf(800, Number.NaN)).toBe(1);
+    });
+
+    it('keeps a relayout for a 400:1 canvas bounded by the clamped aspect and the pin cap', () => {
+        const relayout = vi.spyOn(PinWall.prototype, 'relayout');
+        const { renderer, resizes } = mount();
+        renderer.renderFrame(0);
+
+        resizes.resize(4000, 10);
+        renderer.renderFrame(16);
+
+        expect(relayout).toHaveBeenCalledTimes(1);
+        expect(relayout.mock.calls[0][0]).toBe(MAX_LAYOUT_ASPECT);
+        const wall = relayout.mock.contexts[0] as PinWall;
+        expect(wall.layout.count).toBeLessThanOrEqual(pinWallBudgetFor('full').cap);
+        expect(wall.layout.cols * wall.layout.rows).toBeLessThan(100_000);
+    });
+
     it('lays out for an aspect of 1 while the container has no size', () => {
         const hub = new FakeAudioHub();
         const layers = new FakeAudioHubLayers(hub);
@@ -392,6 +425,88 @@ describe('usePinWallScene', () => {
             expect(warn).toHaveBeenCalled();
             renderer.renderFrame(0);
             expect(renderer.render).toHaveBeenCalledTimes(1);
+        });
+
+        it('tells a live look about a Quality change, and only a change', async () => {
+            const { renderer, valuesRef } = mount({}, true);
+            await settle();
+            renderer.renderFrame(0);
+            expect(looks[0].setTier).not.toHaveBeenCalled();
+
+            valuesRef.current = { ...valuesRef.current, quality: 'low' };
+            renderer.renderFrame(16);
+            renderer.renderFrame(32);
+            expect(looks[0].setTier).toHaveBeenCalledTimes(1);
+            expect(looks[0].setTier).toHaveBeenLastCalledWith('low');
+
+            valuesRef.current = { ...valuesRef.current, quality: 'high' };
+            renderer.renderFrame(48);
+            expect(looks[0].setTier).toHaveBeenLastCalledWith('full');
+        });
+
+        it.each(['setTier', 'addTargets', 'update', 'render'] as const)(
+            'a live look that throws in %s is disposed, reports error and the basic look carries on',
+            async (method) => {
+                const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+                const { renderer, valuesRef, onEnhancedStatus } = mount({}, true);
+                await settle();
+                renderer.renderFrame(0);
+                expect(renderer.render).not.toHaveBeenCalled();
+                const look = looks[0];
+                look[method].mockImplementation(() => {
+                    throw new Error(`${method} failed`);
+                });
+                // setTier only runs on a tier change; addTargets only from the wall's step with live ripples.
+                if (method === 'setTier') valuesRef.current = { ...valuesRef.current, quality: 'low' };
+                if (method === 'addTargets')
+                    vi.spyOn(PinWall.prototype, 'update').mockImplementation((_s, _d, _o, fx) => {
+                        fx?.addTargets(new Float32Array(1), {} as never, 0, 0);
+                    });
+
+                renderer.renderFrame(16);
+
+                expect(look.dispose).toHaveBeenCalledTimes(1);
+                expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
+                expect(warn).toHaveBeenCalled();
+                // The frame that failed still draws, through the plain renderer, and so do the next ones.
+                expect(renderer.render).toHaveBeenCalledTimes(1);
+                renderer.renderFrame(32);
+                expect(renderer.render).toHaveBeenCalledTimes(2);
+                expect(look.render.mock.calls.length).toBeLessThanOrEqual(2);
+                expect(look.dispose).toHaveBeenCalledTimes(1);
+            },
+        );
+
+        it('a look that also throws on dispose after failing still falls back', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const { renderer, onEnhancedStatus, rerender } = mount({}, true);
+            await settle();
+            looks[0].render.mockImplementation(() => {
+                throw new Error('lost context');
+            });
+            looks[0].dispose.mockImplementation(() => {
+                throw new Error('lost context');
+            });
+
+            renderer.renderFrame(0);
+
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('error');
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(renderer.render).toHaveBeenCalledTimes(1);
+            // Off and on again retries with a fresh look.
+            rerender({ on: false });
+            rerender({ on: true });
+            await settle();
+            expect(looks).toHaveLength(2);
+            expect(onEnhancedStatus).toHaveBeenLastCalledWith('ready');
+        });
+
+        it('a wall step that throws without a look is not swallowed', () => {
+            const { renderer } = mount();
+            vi.spyOn(PinWall.prototype, 'update').mockImplementation(() => {
+                throw new Error('bug');
+            });
+            expect(() => renderer.renderFrame(0)).toThrow('bug');
         });
 
         it('toggling off during the load aborts it and nothing arrives late', async () => {

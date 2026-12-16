@@ -53,9 +53,16 @@ interface PinWallSceneOptions {
     onSlowFrames?: () => void;
 }
 
+// The narrowest and widest aspect the wall is laid out for. The lattice's size grows with the aspect before the pin cap
+// widens the pitch, so a pathological canvas (a 4000 x 10 strip) would otherwise allocate megabytes and walk millions of
+// cells in one relayout. Past these the wall simply stops short of the canvas's far edges.
+export const MIN_LAYOUT_ASPECT = 0.2;
+export const MAX_LAYOUT_ASPECT = 6;
+
 // A canvas with no size yet has no aspect; any positive one keeps the lattice sane until the first real resize.
-function aspectOf(width: number, height: number): number {
-    return width > 0 && height > 0 ? width / height : 1;
+export function aspectOf(width: number, height: number): number {
+    if (!(width > 0 && height > 0)) return 1;
+    return Math.min(MAX_LAYOUT_ASPECT, Math.max(MIN_LAYOUT_ASPECT, width / height));
 }
 
 // The Pin Wall rendered into `containerRef`. There is no orbit view: the camera is fixed straight in front of the wall,
@@ -137,6 +144,20 @@ export function usePinWallScene(
             loadController = undefined;
             look?.dispose();
             look = undefined;
+        };
+
+        // A live look that throws (a lost context, a shader the GPU rejects) is dropped for the basic look, which keeps
+        // rendering. The preference stays on, so toggling it off and on again retries.
+        const failEnhanced = (error: unknown) => {
+            console.warn('The enhanced pin wall failed, using the basic look.', error);
+            const failed = look;
+            look = undefined;
+            try {
+                failed?.dispose();
+            } catch (disposeError) {
+                console.warn('The failed enhanced pin wall could not be disposed.', disposeError);
+            }
+            reportStatus('error');
         };
 
         const startEnhanced = () => {
@@ -242,19 +263,38 @@ export function usePinWallScene(
                 // One relayout per frame at most, for a tier change from the control or any number of resizes.
                 const nextTier = resolvePinWallTier(values.quality, isSoftware);
                 if (nextTier !== tier || pendingAspect !== layoutAspect) {
+                    const tierChanged = nextTier !== tier;
                     tier = nextTier;
                     layoutAspect = pendingAspect;
                     wall.relayout(layoutAspect, tier);
+                    if (tierChanged && look) {
+                        try {
+                            look.setTier(tier);
+                        } catch (error) {
+                            failEnhanced(error);
+                        }
+                    }
                 }
 
-                wall.update(reader.signals, dt, settings, look);
+                try {
+                    wall.update(reader.signals, dt, settings, look);
+                } catch (error) {
+                    // Only the look's addTargets can throw in here; without it the step is plain arithmetic. The pins
+                    // skip this one frame's step and carry on from the next.
+                    if (!look) throw error;
+                    failEnhanced(error);
+                }
                 if (look) {
                     fxSettings.glow = values.glow;
                     fxSettings.ripples = values.ripples;
-                    look.update(dt, reader.signals, fxSettings);
-                    if (monitor.sample(deltaMs, document.hidden) && !isSlowNoticeDismissed()) {
-                        onSlowFramesRef.current?.();
+                    try {
+                        look.update(dt, reader.signals, fxSettings);
+                    } catch (error) {
+                        failEnhanced(error);
                     }
+                }
+                if (look && monitor.sample(deltaMs, document.hidden) && !isSlowNoticeDismissed()) {
+                    onSlowFramesRef.current?.();
                 }
                 if (import.meta.env.DEV) {
                     tickTelemetry(dt);
@@ -262,10 +302,14 @@ export function usePinWallScene(
             },
             render: () => {
                 if (look) {
-                    look.render();
-                } else {
-                    renderer.render(scene, camera);
+                    try {
+                        look.render();
+                        return;
+                    } catch (error) {
+                        failEnhanced(error);
+                    }
                 }
+                renderer.render(scene, camera);
             },
             resize: (next) => {
                 width = next.width;

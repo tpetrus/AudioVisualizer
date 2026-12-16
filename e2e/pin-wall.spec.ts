@@ -71,7 +71,7 @@ test.describe('pin wall', () => {
         });
     }
 
-    test('survives switching between 16:9 and 9:16 and a burst of resize events', async ({ page }) => {
+    test('survives switching between 16:9 and 9:16 and a burst of container resizes', async ({ page }) => {
         await page.setViewportSize(WIDE);
         await startVisualizer(page, pinWall);
         await expectCanvasRendering(page);
@@ -79,19 +79,61 @@ test.describe('pin wall', () => {
         await page.setViewportSize(TALL);
         await page.setViewportSize(WIDE);
         await page.setViewportSize(TALL);
-        // Twenty resize events in one task, the way a window drag floods them.
-        await page.evaluate(() => {
-            for (let i = 0; i < 20; i++) window.dispatchEvent(new Event('resize'));
-        });
-        // A few animation frames, so a broken resize would have thrown by now.
-        await page.evaluate(
+
+        // Twenty size changes of the canvas's container, one per animation frame, the way a window or panel drag
+        // delivers them: each goes through the scene's ResizeObserver (window resize events do not), so each is a real
+        // relayout. The last size must reach the drawing buffer.
+        const burst = await page.evaluate(
             () =>
-                new Promise<void>((done) => {
-                    let frames = 0;
-                    const tick = () => (++frames >= 5 ? done() : requestAnimationFrame(tick));
-                    requestAnimationFrame(tick);
+                new Promise<{ expected: number[]; buffer: number[]; deliveries: number }>((done) => {
+                    const canvas = document.querySelector('canvas')!;
+                    const container = canvas.parentElement!;
+                    let deliveries = 0;
+                    // A second observer on the same element sees the same deliveries the scene's does.
+                    const counter = new ResizeObserver(() => deliveries++);
+                    counter.observe(container);
+                    const sizes = Array.from({ length: 20 }, (_, i) => [300 + i * 17, 200 + (i % 4) * 45]);
+                    let step = 0;
+                    const next = () => {
+                        if (step < sizes.length) {
+                            const [width, height] = sizes[step++];
+                            container.style.width = `${width}px`;
+                            container.style.height = `${height}px`;
+                            requestAnimationFrame(next);
+                            return;
+                        }
+                        // Two more frames: the last delivery, then a render at the new size.
+                        requestAnimationFrame(() =>
+                            requestAnimationFrame(() => {
+                                counter.disconnect();
+                                const gl = (canvas.getContext('webgl2') ??
+                                    canvas.getContext('webgl')) as WebGL2RenderingContext;
+                                const ratio = canvas.width / canvas.clientWidth;
+                                const [width, height] = sizes[sizes.length - 1];
+                                done({
+                                    expected: [Math.round(width * ratio), Math.round(height * ratio)],
+                                    buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
+                                    deliveries,
+                                });
+                            }),
+                        );
+                    };
+                    requestAnimationFrame(next);
                 }),
         );
+        expect(burst.buffer).toEqual(burst.expected);
+        // The first delivery is the observer's initial one; most of the twenty changes should arrive one by one.
+        expect(burst.deliveries).toBeGreaterThanOrEqual(10);
+
+        // Back to filling the window.
+        await page.evaluate(() => {
+            const container = document.querySelector('canvas')!.parentElement!;
+            container.style.width = '';
+            container.style.height = '';
+        });
+        await expect
+            .poll(() => page.evaluate(() => document.querySelector('canvas')!.clientWidth), { timeout: 10_000 })
+            .toBe(TALL.width);
 
         await expectSingleCanvas(page);
         await expectCanvasRendering(page);

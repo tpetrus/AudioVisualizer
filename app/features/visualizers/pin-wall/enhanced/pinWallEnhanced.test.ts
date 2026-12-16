@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHubSignals } from '~/features/visualizers/hub-signals/hubSignals';
+import { DEPTH_MAX } from '../pinWallConfig';
 import { createPinGrid } from '../pinWallField';
 import type { PinWallEnhancedContext, PinWallEnhancedSettings, PinWallLike } from '../pinWallTypes';
 import { createPinWallEnhanced } from './pinWallEnhanced';
@@ -371,6 +372,16 @@ describe('createPinWallEnhanced', () => {
             expect(glowValues(mesh)[0]).toBeGreaterThan(0);
         });
 
+        it('keeps the same attribute across a relayout that keeps the geometry and the capacity', () => {
+            const { look, mesh, wall, heights } = setup();
+            const first = mesh.geometry.getAttribute('instanceGlow');
+            wall.layoutVersion = 2;
+            heights.fill(1);
+            look.update(0.016, createHubSignals(), settings());
+            expect(mesh.geometry.getAttribute('instanceGlow')).toBe(first);
+            expect(glowValues(mesh)[0]).toBeGreaterThan(0);
+        });
+
         it('re-creates the attribute when the layout version and capacity change', () => {
             const { look, mesh, wall, layout } = setup();
             const first = mesh.geometry.getAttribute('instanceGlow');
@@ -395,6 +406,50 @@ describe('createPinWallEnhanced', () => {
             expect(strips.geometry.getAttribute('position')).toBe(positions);
             expect(positions.getZ(0)).not.toBe(before);
             expect(positions.getX(2)).not.toBe(0);
+        });
+
+        it('lifts each seam strip along the bisector of the two wedge normals that meet there, at the deepest Depth', () => {
+            const { look, scene, mesh, backing, layout } = setup();
+            const strips = scene.children.find(
+                (c) => c instanceof THREE.Mesh && c !== mesh && c !== backing,
+            ) as THREE.Mesh;
+            layout.depth = DEPTH_MAX;
+            look.update(0.016, createHubSignals(), settings());
+            const { halfWidth: w, halfHeight: h } = layout.extent;
+            const apex = new THREE.Vector3(0, 0, -DEPTH_MAX);
+            // A wedge's normal from three of its points, turned to face the camera.
+            const normalOf = (a: THREE.Vector3, b: THREE.Vector3) => {
+                const n = new THREE.Plane().setFromCoplanarPoints(apex, a, b).normal.clone();
+                return n.z < 0 ? n.negate() : n;
+            };
+            const positions = strips.geometry.getAttribute('position');
+            for (let corner = 0; corner < 4; corner++) {
+                const sx = corner & 1 ? 1 : -1;
+                const sy = corner & 2 ? 1 : -1;
+                const vertical = normalOf(new THREE.Vector3(-w, sy * h, 0), new THREE.Vector3(w, sy * h, 0));
+                const side = normalOf(new THREE.Vector3(sx * w, -h, 0), new THREE.Vector3(sx * w, h, 0));
+                const expected = vertical.add(side).normalize().multiplyScalar(pinWallEnhancedConfig.seam.lift);
+                // The apex end's midpoint is the apex plus the lift.
+                const v = corner * 4;
+                const offset = new THREE.Vector3(
+                    (positions.getX(v) + positions.getX(v + 1)) / 2,
+                    (positions.getY(v) + positions.getY(v + 1)) / 2,
+                    (positions.getZ(v) + positions.getZ(v + 1)) / 2,
+                ).sub(apex);
+                expect(offset.x).toBeCloseTo(expected.x, 5);
+                expect(offset.y).toBeCloseTo(expected.y, 5);
+                expect(offset.z).toBeCloseTo(expected.z, 5);
+                // At this depth the lift leans visibly toward the center, not straight along z.
+                expect(Math.sign(offset.x)).toBe(-sx);
+                expect(Math.sign(offset.y)).toBe(-sy);
+                // The rim end carries the same lift.
+                const rim = new THREE.Vector3(
+                    (positions.getX(v + 2) + positions.getX(v + 3)) / 2 - sx * w,
+                    (positions.getY(v + 2) + positions.getY(v + 3)) / 2 - sy * h,
+                    (positions.getZ(v + 2) + positions.getZ(v + 3)) / 2,
+                );
+                expect(rim.distanceTo(offset)).toBeCloseTo(0, 5);
+            }
         });
 
         it('pulses the seam light with the beat, less under reduced motion', () => {
@@ -441,6 +496,48 @@ describe('createPinWallEnhanced', () => {
             expect(lights.key.shadow.camera.right).toBeCloseTo(
                 Math.hypot(8, 4.5) + pinWallEnhancedConfig.shadow.margin,
             );
+        });
+
+        it('follow a tier change on a live look, and put back the saved state when turned off', () => {
+            const { look, renderer, lights, mesh, backing, wall } = setup({ tier: 'full' });
+            const override = wall.setMaterialOverride.mock.calls[0][0] as THREE.MeshStandardMaterial;
+            const plates = backing.material as THREE.Material;
+
+            const versions = [override.version, plates.version];
+            look.setTier('low');
+            expect(renderer.shadowMap.enabled).toBe(false);
+            expect(renderer.shadowMap.type).toBe(THREE.BasicShadowMap);
+            expect(lights.key.castShadow).toBe(false);
+            expect(mesh.castShadow).toBe(false);
+            expect(mesh.receiveShadow).toBe(false);
+            expect(backing.receiveShadow).toBe(false);
+            expect(lights.key.shadow.map).toBeNull();
+            // Both materials recompile for the new shadow state.
+            expect(override.version).toBeGreaterThan(versions[0]);
+            expect(plates.version).toBeGreaterThan(versions[1]);
+
+            const again = override.version;
+            look.setTier('low');
+            expect(override.version).toBe(again);
+
+            look.setTier('full');
+            expect(renderer.shadowMap.enabled).toBe(true);
+            expect(lights.key.castShadow).toBe(true);
+            expect(mesh.castShadow).toBe(true);
+            expect(backing.receiveShadow).toBe(true);
+            expect(lights.key.shadow.camera.right).toBeCloseTo(Math.hypot(16, 9) + pinWallEnhancedConfig.shadow.margin);
+        });
+
+        it('turn on when a low-tier look moves to the full tier, and nothing changes after dispose', () => {
+            const { look, renderer, lights } = setup({ tier: 'low' });
+            look.setTier('full');
+            expect(renderer.shadowMap.enabled).toBe(true);
+            expect(lights.key.castShadow).toBe(true);
+
+            look.dispose();
+            expect(renderer.shadowMap.enabled).toBe(false);
+            look.setTier('full');
+            expect(renderer.shadowMap.enabled).toBe(false);
         });
     });
 

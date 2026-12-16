@@ -130,10 +130,12 @@ export interface PinWallEnhancedSettings {
 }
 
 // C3: the enhanced look. The hook calls addTargets inside the scene's update (before the spring step), then update,
-// then render instead of renderer.render. dispose puts back everything it changed (pin material, renderer, lights,
-// scene) and frees its composer, render targets, PMREM texture, lights and meshes.
+// then render instead of renderer.render. setTier follows a Quality change on a live look (shadows only on 'full').
+// dispose puts back everything it changed (pin material, renderer, lights, scene) and frees its composer, render
+// targets, PMREM texture, lights and meshes.
 export interface PinWallEnhancedApi extends PinWallTargetFx {
     update(dt: number, signals: Readonly<HubSignals>, settings: Readonly<PinWallEnhancedSettings>): void;
+    setTier(tier: PinWallTier): void;
     resize(width: number, height: number): void;
     render(): void;
     dispose(): void;

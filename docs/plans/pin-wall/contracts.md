@@ -139,12 +139,15 @@ only stores the aspect; the next `update` calls `relayout` once.
     `onBeforeCompile`, and set with `wall.setMaterialOverride`
   - **bloom:** `EffectComposer` with `UnrealBloomPass`
   - **reflections:** a PMREM `RoomEnvironment` environment for reflective metal
-  - **shadows:** only when `tier === 'full'`, from the key light
+  - **shadows:** only when `tier === 'full'`, from the key light; `setTier(tier)` turns them on or off on a live look
+    when the Quality control changes the tier (added after integration, follow-up PW-F7)
   - **seam light:** emissive strips along the four diagonals
   - **ripples:** the pure `ripple(distance, t)` (`enhanced/pinWallRipple.ts`) added in `addTargets` from kicks
   - **reduced motion:** ripples and glow pulses are damped
   - **`dispose`:** restores everything it changed
-- The hook follows `useSpinningVortexScene`'s load flow: status, timeout, abort and slow-frame monitor.
+- The hook follows `useSpinningVortexScene`'s load flow: status, timeout, abort and slow-frame monitor. If the live
+  look throws in `addTargets`, `update` or `render`, the hook disposes it, reports `error` and keeps rendering the basic
+  look (PW-F7).
 - In S2 the hook has the seam (a `look` variable that is always undefined) but no loader.
 
 ## C4 Controls and route (S3)

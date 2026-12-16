@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import type { PinGrid } from '../pinWallField';
-import type { PinWallEnhancedApi, PinWallEnhancedContext, PinWallEnhancedSettings } from '../pinWallTypes';
+import type { PinWallEnhancedApi, PinWallEnhancedContext, PinWallEnhancedSettings, PinWallTier } from '../pinWallTypes';
 import { pinWallEnhancedConfig } from './pinWallEnhancedConfig';
 import { createRipplePool, hasLiveRipple, sampleRipples, stepRipplePool } from './pinWallRipple';
 
@@ -60,7 +60,8 @@ interface SavedState {
 export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhancedApi {
     const config = pinWallEnhancedConfig;
     const { renderer, scene, camera, wall, lights, tier } = ctx;
-    const shadows = tier === 'full';
+    // Shadows only on the full tier; setTier follows the Quality control on a live look.
+    let shadows = false;
     const reduced = ctx.reducedMotion;
     const motionScale = reduced ? config.reducedMotionFactor : 1;
 
@@ -94,7 +95,6 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
     // The glow attribute, kept on whichever geometry the mesh has now.
     let glowGeometry: THREE.BufferGeometry | undefined;
     let glowAttribute: THREE.InstancedBufferAttribute | undefined;
-    let layoutVersion = wall.layoutVersion;
 
     const glowColor = new THREE.Color(config.glow.color);
     const material = new THREE.MeshStandardMaterial({
@@ -153,6 +153,12 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
 
         scene.environment = saved.environment;
         scene.environmentIntensity = saved.environmentIntensity;
+        restoreShadows();
+        refreshPrograms();
+    }
+
+    // Puts back every shadow setting the look changed.
+    function restoreShadows(): void {
         renderer.shadowMap.enabled = saved.shadowEnabled;
         renderer.shadowMap.type = saved.shadowType;
         const key = lights.key;
@@ -174,10 +180,32 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         wall.mesh.castShadow = saved.meshCastShadow;
         wall.mesh.receiveShadow = saved.meshReceiveShadow;
         wall.backing.receiveShadow = saved.backingReceiveShadow;
+    }
+
+    // Turns the key light's shadows on (fitted to the wall) or puts back what was there before.
+    function applyShadows(on: boolean): void {
+        shadows = on;
+        if (!on) {
+            restoreShadows();
+        } else {
+            renderer.shadowMap.enabled = true;
+            // three r186 removed PCFSoftShadowMap (it falls back with a warning); PCFShadowMap is what it would use anyway.
+            renderer.shadowMap.type = THREE.PCFShadowMap;
+            lights.key.castShadow = true;
+            lights.key.shadow.mapSize.set(config.shadow.mapSize, config.shadow.mapSize);
+            lights.key.shadow.bias = config.shadow.bias;
+            lights.key.shadow.normalBias = config.shadow.normalBias;
+            fitShadow();
+            wall.mesh.castShadow = true;
+            wall.mesh.receiveShadow = true;
+            wall.backing.receiveShadow = true;
+        }
         refreshPrograms();
     }
 
+    // Shadows change what the programs need, so the pins' and the plates' materials recompile.
     function refreshPrograms(): void {
+        material.needsUpdate = true;
         const backingMaterial = wall.backing.material;
         for (const m of Array.isArray(backingMaterial) ? backingMaterial : [backingMaterial]) m.needsUpdate = true;
     }
@@ -198,7 +226,6 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         glowAttribute.setUsage(THREE.DynamicDrawUsage);
         geometry.setAttribute(GLOW_ATTRIBUTE, glowAttribute);
         glowGeometry = geometry;
-        layoutVersion = wall.layoutVersion;
     }
 
     function fitShadow(): void {
@@ -215,7 +242,8 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
     }
 
     // Each strip runs from the apex to a rim corner, as wide as the config says, perpendicular to its run in the wall's
-    // plane and lifted toward the camera.
+    // plane. It is lifted off the seam along the bisector of the two wedges' normals that meet there: lifted along +z
+    // instead, a deep funnel would slide it sideways over one wedge, where raised pins hide it.
     function buildStrips(): void {
         const { halfWidth, halfHeight } = wall.layout.extent;
         const depth = wall.layout.depth;
@@ -224,27 +252,44 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         stripDepth = depth;
         const half = config.seam.width / 2;
         const lift = config.seam.lift;
+        // The wedges' gradients in z, as in setDepth: the top and bottom wedges tilt by depth / halfHeight, the sides
+        // by depth / halfWidth.
+        const tiltTop = depth / halfHeight;
+        const tiltSide = depth / halfWidth;
+        const invTop = 1 / Math.hypot(tiltTop, 1);
+        const invSide = 1 / Math.hypot(tiltSide, 1);
         for (let corner = 0; corner < 4; corner++) {
-            const cx = corner & 1 ? halfWidth : -halfWidth;
-            const cy = corner & 2 ? halfHeight : -halfHeight;
+            const sx = corner & 1 ? 1 : -1;
+            const sy = corner & 2 ? 1 : -1;
+            const cx = sx * halfWidth;
+            const cy = sy * halfHeight;
             const length = Math.hypot(cx, cy);
             // The unit perpendicular of the run (cx, cy) in the xy plane.
             const px = (-cy / length) * half;
             const py = (cx / length) * half;
+            // The sum of the top-or-bottom wedge's normal (0, -sy * tiltTop, 1) and the side wedge's normal
+            // (-sx * tiltSide, 0, 1), each normalized, then scaled to `lift`.
+            const bx = -sx * tiltSide * invSide;
+            const by = -sy * tiltTop * invTop;
+            const bz = invTop + invSide;
+            const scale = lift / Math.hypot(bx, by, bz);
+            const lx = bx * scale;
+            const ly = by * scale;
+            const lz = bz * scale;
             const o = corner * 12;
             const p = stripPositions;
-            p[o] = -px;
-            p[o + 1] = -py;
-            p[o + 2] = -depth + lift;
-            p[o + 3] = px;
-            p[o + 4] = py;
-            p[o + 5] = -depth + lift;
-            p[o + 6] = cx + px;
-            p[o + 7] = cy + py;
-            p[o + 8] = lift;
-            p[o + 9] = cx - px;
-            p[o + 10] = cy - py;
-            p[o + 11] = lift;
+            p[o] = -px + lx;
+            p[o + 1] = -py + ly;
+            p[o + 2] = -depth + lz;
+            p[o + 3] = px + lx;
+            p[o + 4] = py + ly;
+            p[o + 5] = -depth + lz;
+            p[o + 6] = cx + px + lx;
+            p[o + 7] = cy + py + ly;
+            p[o + 8] = lz;
+            p[o + 9] = cx - px + lx;
+            p[o + 10] = cy - py + ly;
+            p[o + 11] = lz;
         }
         stripGeometry.getAttribute('position').needsUpdate = true;
         stripGeometry.computeBoundingSphere();
@@ -270,20 +315,7 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         material.envMapIntensity = config.environment.intensity;
         material.needsUpdate = true;
 
-        if (shadows) {
-            renderer.shadowMap.enabled = true;
-            // three r186 removed PCFSoftShadowMap (it falls back with a warning); PCFShadowMap is what it would use anyway.
-            renderer.shadowMap.type = THREE.PCFShadowMap;
-            lights.key.castShadow = true;
-            lights.key.shadow.mapSize.set(config.shadow.mapSize, config.shadow.mapSize);
-            lights.key.shadow.bias = config.shadow.bias;
-            lights.key.shadow.normalBias = config.shadow.normalBias;
-            fitShadow();
-            wall.mesh.castShadow = true;
-            wall.mesh.receiveShadow = true;
-            wall.backing.receiveShadow = true;
-            refreshPrograms();
-        }
+        if (tier === 'full') applyShadows(true);
 
         buildStrips();
         scene.add(strips);
@@ -324,9 +356,10 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
             latest.ripples = settings.ripples;
             stepRipplePool(ripples, dt, signals.kickAge, signals.kickStrength);
 
-            // The geometry is replaced on a tier change and the pin set on a relayout; either leaves the attribute
-            // behind or the wrong size.
-            if (wall.mesh.geometry !== glowGeometry || wall.layoutVersion !== layoutVersion) attachGlow();
+            // The geometry is replaced on a tier change, which leaves the attribute behind, and a relayout may change the
+            // capacity, which leaves it the wrong size. A relayout that keeps both keeps the attribute: update rewrites
+            // the live entries every frame anyway.
+            if (wall.mesh.geometry !== glowGeometry || glowAttribute?.count !== wall.layout.capacity) attachGlow();
 
             const extent = wall.layout.extent;
             if (
@@ -361,6 +394,12 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
                 .copy(seamColor)
                 .multiplyScalar(config.seam.intensity + config.seam.pulse * pulse * glow);
             bloom.strength = glow * config.bloom.strengthMax;
+        },
+
+        setTier(next: PinWallTier): void {
+            if (disposed) return;
+            const on = next === 'full';
+            if (on !== shadows) applyShadows(on);
         },
 
         resize(newWidth: number, newHeight: number): void {
