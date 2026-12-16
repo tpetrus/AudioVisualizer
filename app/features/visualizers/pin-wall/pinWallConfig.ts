@@ -1,0 +1,40 @@
+// Every tuning constant of the Pin Wall in one place (frozen by the orchestrator, docs/plans/pin-wall/contracts.md).
+// The signal mapping keeps its gains inline in pinWallSignals.ts, as the lab prototype had them.
+
+// The fixed straight-on camera: the cubes' field of view and distance. It looks down -z at the wall's center.
+export const CAMERA_FOV = 50;
+export const CAMERA_DISTANCE = 32;
+export const CAMERA_NEAR = 1;
+export const CAMERA_FAR = 120;
+
+// The full tier's distance between two pins, in world units: about 96 columns across a 16:9 view at the wall's rim
+// (the lab's density). The low tier (software WebGL, CI) spaces them this many times wider.
+export const PIN_PITCH = 0.55;
+export const LOW_TIER_PITCH_SCALE = 1.5;
+
+// A pin's radius as a share of the pitch in use, as the lab had it.
+export const PIN_RADIUS_RATIO = 0.34;
+// How long each pin is and how far its tip travels out of the wall at full height, in world units. The lab had 16 and
+// 12 pitches; the reach is 10 here because the camera looks straight at the wall, where the lab looked across it.
+export const PIN_LENGTH = 12 * PIN_PITCH;
+export const REACH = 10 * PIN_PITCH;
+// How far the dark backing plates sit behind the pins' resting tips, measured along z, so the gaps between pins read
+// as depth. A plain z shift keeps the four plates meeting on the same diagonals as the wedges.
+export const BACKING_OFFSET = 2.5;
+
+// The Depth control: how far the wall's center is recessed behind its rim, in world units. Each wedge's tilt follows
+// from it (atan(depth / half-extent of its axis)), so all four apexes meet at (0, 0, -depth).
+export const DEPTH_MIN = 0;
+export const DEPTH_MAX = 12;
+export const DEPTH_DEFAULT = 4;
+
+// Spring constants of the lab: firm enough that the pins follow a beat-length wave, damped to 0.6 of critical.
+export const STIFFNESS_DEFAULT = 260;
+export const DAMPING_RATIO = 0.6;
+
+// The lab's colors: the scene background and the backing plates.
+export const BACKGROUND_COLOR = 0x06080b;
+export const BACKING_COLOR = 0x07090c;
+
+// Under prefers-reduced-motion the kick ring and the key light's flash are scaled by this (D12).
+export const REDUCED_MOTION_DAMPING = 0.35;
