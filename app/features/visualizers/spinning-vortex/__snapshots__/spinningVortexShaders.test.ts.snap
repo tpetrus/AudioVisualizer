@@ -206,7 +206,11 @@ float ribProfileEdgeFor(vec3 tp, int id, float width) {
     // falloff is smoothstep's polynomial written out, because width (always above 0) is not a constant the edge check in
     // the spec can read.
     float e = clamp(1.0 + min(box.x, box.y) / width, 0.0, 1.0);
-    return e * e * (3.0 - 2.0 * e);
+    // Only a hit on the ring box itself gets its outline. The helix variant's round ribs are not boxes: a hit on one lies
+    // well off the ring box's surface, so this fades to 0 there and the tube keeps just its silhouette rim, instead of
+    // stray lines where the ring box's edges would be.
+    float onBox = clamp(1.0 - abs(length(max(box, 0.0)) + min(max(box.x, box.y), 0.0)) / width, 0.0, 1.0);
+    return e * e * (3.0 - 2.0 * e) * onBox;
 }
 
 float ribProfileEdge(vec3 p, float t) {

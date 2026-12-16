@@ -363,4 +363,12 @@ describe('MARCH_FRAGMENT edges', () => {
     it('uses no screen-space derivatives', () => {
         expect(MARCH_FRAGMENT).not.toMatch(/\b(fwidth|dFdx|dFdy)\s*\(/);
     });
+
+    // The helix variant's round ribs are not ring boxes, so the box outline must vanish off the box's surface.
+    it('outlines only hits that lie on the ring box', () => {
+        const fn = MARCH_FRAGMENT.slice(MARCH_FRAGMENT.indexOf('float ribProfileEdgeFor('));
+        const body = fn.slice(0, fn.indexOf('\n}\n'));
+        expect(body).toMatch(/float onBox = clamp\(1\.0 - abs\(length\(max\(box, 0\.0\)\)/);
+        expect(body).toMatch(/return e \* e \* \(3\.0 - 2\.0 \* e\) \* onBox;/);
+    });
 });
