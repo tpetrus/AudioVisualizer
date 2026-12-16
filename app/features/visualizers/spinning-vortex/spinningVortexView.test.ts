@@ -1,3 +1,4 @@
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { createLabTestRenderer, createdGpuObjectCount, labTestSignals, undisposedGpuObjects } from '~/test/labThree';
@@ -157,6 +158,17 @@ describe('SpinningVortexView', () => {
         expect(inside.uniforms.uKickGlow.value).toBeGreaterThan(0);
         expect(inside.uniforms.uFissure.value).toBe(0.5);
         expect(inside.uniforms.uMix.value).toBeGreaterThan(0);
+    });
+
+    it('passes the newest snare onset age to the rib band, parking it for a bad value', () => {
+        const { view, inside } = create();
+        expect(inside.uniforms.uSnareAge.value).toBe(SIGNAL_NEVER);
+        view.update(labTestSignals({ snareStrength: 0.8, snareAge: 0.25 }), 1 / 60, LAB);
+        expect(inside.uniforms.uSnareAge.value).toBe(0.25);
+        view.update(labTestSignals({ snareAge: -1 }), 1 / 60, LAB);
+        expect(inside.uniforms.uSnareAge.value).toBe(0);
+        view.update(labTestSignals({ snareAge: Number.NaN }), 1 / 60, LAB);
+        expect(inside.uniforms.uSnareAge.value).toBe(SIGNAL_NEVER);
     });
 
     describe('render', () => {

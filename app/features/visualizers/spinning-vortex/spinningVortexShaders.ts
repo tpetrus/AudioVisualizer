@@ -16,14 +16,9 @@ import {
 } from './spinningVortexConfig';
 import { VORTEX_PALETTE_GLSL } from './spinningVortexPalette';
 
-// The fracture network of the walls (contract C5). Each scale tiles the wall's (angle, z) plane with an integer number
-// of Voronoi cells around the full turn and along one rib spacing, and hashes the cell index modulo those counts, so the
-// pattern closes around the circumference with no seam and lands on itself when uRibTravel wraps at RIB_SPACING.
-// Counts are chosen so a cell is about 2 world units (big) and 1 (fine) on a side at the wall's radius of about 3.2.
-export const CRACK_BIG_AROUND = 10;
-export const CRACK_BIG_ALONG = 2;
-export const CRACK_FINE_AROUND = 20;
-export const CRACK_FINE_ALONG = 4;
+// How fast the snare's band of light runs down the ribs, in world units per second of snareAge. It crosses the near
+// nave (about 30 units before the fog takes it) in about three quarters of a second, so each hit reads as one sweep.
+export const RIB_PULSE_SPEED = 40;
 
 // One oversized triangle covers the screen, so there is no diagonal seam and no index buffer.
 export const FULLSCREEN_VERTEX = /* glsl */ `
@@ -56,9 +51,9 @@ export function glslFloat(value: number): string {
 // docs/plans/spinning-vortex/enhanced-contracts.md). They are GLSL comments, so the basic and HDR programs compile as
 // if they were not there, and the basic chunk ships no enhanced source. The declarations marker sits before main(); the
 // shading marker sits in the hit branch after the base headlamp and kick glow, where p, n, rd, ro, t, dist, lamp, diff,
-// tint, ribColor, ribBacklight, cz, ribAmt, ribMask, tp (the twisted point with the wrapped travel in z), crackMask
-// (0..1, 1 inside a crack on the walls) and col are in scope (so are pal, the palette's hue at the point, and wallUv), and before the emissive rib glow, strobe, ember cracks
-// and frost.
+// tint, ribColor, ribBacklight, cz, ribAmt, ribMask, tp (the twisted point with the wrapped travel in z), causticMask
+// (0..1, the resting caustic light on the walls, 0 on the ribs) and col are in scope (so are pal, the palette's hue at
+// the point, and wallUv), and before the emissive rib glow, strobe, snare light and frost.
 export const ENHANCED_DECLARATIONS_MARKER = '// @enhanced-surface-declarations';
 export const ENHANCED_SHADING_MARKER = '// @enhanced-surface-shading';
 
@@ -77,6 +72,8 @@ uniform float uRibPush;
 uniform float uKickGlow;
 uniform float uStrobe;
 uniform float uFissure;
+// Seconds since the newest snare onset (the hub's snareAge), for the band of light it sends down the ribs.
+uniform float uSnareAge;
 uniform float uFrost;
 uniform float uLead;
 uniform float uLeadHue;
@@ -103,11 +100,8 @@ const float WINDOW_ARC_RADIUS = ${glslFloat(WINDOW_ARC_RADIUS)};
 const float WINDOW_ARC_OFFSET = ${glslFloat(WINDOW_ARC_OFFSET)};
 const float WINDOW_SECTOR = ${glslFloat(TWO_PI / WINDOW_FACETS)};
 const float RIB_SPACING = ${glslFloat(RIB_SPACING)};
-const float CRACK_TAU = ${glslFloat(TWO_PI)};
-const float CRACK_BIG_AROUND = ${glslFloat(CRACK_BIG_AROUND)};
-const float CRACK_BIG_ALONG = ${glslFloat(CRACK_BIG_ALONG)};
-const float CRACK_FINE_AROUND = ${glslFloat(CRACK_FINE_AROUND)};
-const float CRACK_FINE_ALONG = ${glslFloat(CRACK_FINE_ALONG)};
+const float WALL_TAU = ${glslFloat(TWO_PI)};
+const float RIB_PULSE_SPEED = ${glslFloat(RIB_PULSE_SPEED)};
 
 float hash31(vec3 p) {
     p = fract(p * 0.1031);
@@ -285,78 +279,23 @@ float ribProfileEdge(vec3 p, float t) {
 }
 
 // Position on the wall in the unit square of (turns around the nave, fraction of a rib spacing along it); tp.z includes
-// the wrapped travel, and mod() keeps the value small before it is hashed.
-vec2 crackUv(vec3 tp) {
-    float a = atan(tp.y, dot(tp.xy, tp.xy) > 1e-12 ? tp.x : 1e-6) * (1.0 / CRACK_TAU) + 0.5;
+// the wrapped travel, and mod() keeps the value small.
+vec2 wallCoord(vec3 tp) {
+    float a = atan(tp.y, dot(tp.xy, tp.xy) > 1e-12 ? tp.x : 1e-6) * (1.0 / WALL_TAU) + 0.5;
     return vec2(a, mod(tp.z, RIB_SPACING) / RIB_SPACING);
 }
 
-// A cell's jittered feature point, hashed from its index wrapped to the period.
-vec2 crackPoint(vec2 cell, vec2 period) {
-    cell = mod(cell, period);
-    vec3 h = fract(vec3(cell.xyx) * vec3(0.1031, 0.1030, 0.0973));
-    h += dot(h, h.yzx + 33.33);
-    return fract((h.xx + h.yz) * h.zy);
-}
-
-// Exact distance to the nearest cell edge, in cell units (the two-pass Voronoi edge distance).
-float voronoiEdge(vec2 x, vec2 period) {
-    vec2 base = floor(x);
-    vec2 f = x - base;
-    vec2 nearest = vec2(0.0);
-    float best = 8.0;
-    for (int j = -1; j <= 1; j++) {
-        for (int i = -1; i <= 1; i++) {
-            vec2 g = vec2(float(i), float(j));
-            vec2 r = g + crackPoint(base + g, period) - f;
-            float d = dot(r, r);
-            if (d < best) { best = d; nearest = r; }
-        }
-    }
-    float edge = 8.0;
-    for (int j = -2; j <= 2; j++) {
-        for (int i = -2; i <= 2; i++) {
-            vec2 g = vec2(float(i), float(j));
-            vec2 r = g + crackPoint(base + g, period) - f;
-            vec2 delta = r - nearest;
-            if (dot(delta, delta) > 0.00001) {
-                edge = min(edge, dot(0.5 * (nearest + r), normalize(delta)));
-            }
-        }
-    }
-    return edge;
-}
-
-// Distance in world units to the nearest crack of the wall at tp (the twisted point with the wrapped travel in z), and
-// that crack's half width there. Two scales: a few wide fractures and finer ones that pinch out along their length.
-// A gentle warp with whole-number frequencies bends the straight cell edges a little, so the cracks stay angular like
-// fractured rock (a stronger or faster warp reads as lightning), and stays periodic in both directions.
-float crackEdge(vec3 tp, out float width) {
-    vec2 uv = crackUv(tp);
-    vec2 ph = uv * CRACK_TAU;
-    vec2 warp = 0.12 * vec2(sin(3.0 * ph.x + 2.0 * ph.y + 1.3), sin(2.0 * ph.x - 3.0 * ph.y + 4.1))
-        + 0.04 * vec2(sin(7.0 * ph.x - 5.0 * ph.y), cos(5.0 * ph.x + 7.0 * ph.y));
-    vec2 bigPeriod = vec2(CRACK_BIG_AROUND, CRACK_BIG_ALONG);
-    vec2 finePeriod = vec2(CRACK_FINE_AROUND, CRACK_FINE_ALONG);
-    float big = voronoiEdge(uv * bigPeriod + warp, bigPeriod) * 2.0;
-    float fine = voronoiEdge(uv * finePeriod + warp, finePeriod);
-    // The width wanders along each crack; most of the fine network pinches shut, so it reads as scattered hairlines.
-    float bigNoise = 0.5 + 0.5 * sin(5.0 * ph.x + 3.0 * ph.y + 0.7) * sin(3.0 * ph.x - 4.0 * ph.y + 2.1);
-    float fineNoise = 0.5 + 0.5 * sin(11.0 * ph.x + 6.0 * ph.y + 1.9) * sin(8.0 * ph.x - 9.0 * ph.y + 0.4);
-    float bigWidth = 0.06 + 0.08 * bigNoise;
-    float fineWidth = (0.01 + 0.02 * fineNoise) * smoothstep(0.5, 0.8, fineNoise);
-    if (big - bigWidth < fine - fineWidth) {
-        width = bigWidth;
-        return big;
-    }
-    width = fineWidth;
-    return fine;
-}
-
-// Deep red through orange to a yellow core.
-vec3 emberRamp(float h) {
-    vec3 c = mix(vec3(0.6, 0.05, 0.01), vec3(1.0, 0.38, 0.06), smoothstep(0.0, 0.5, h));
-    return mix(c, vec3(1.0, 0.8, 0.4), smoothstep(0.5, 1.0, h));
+// Caustic light on the walls, as if the end light came through rippled glass: two warped wave fields, and the curved
+// lines where their sums cross zero. Returns the ridge, 1 on a line and falling off beside it; the caller sharpens it.
+// a is the wall coordinate in radians. Every frequency is a whole number of a, and of ph (the wrapped time phase), so the
+// light closes around the nave, lands on itself when the travel wraps at RIB_SPACING, and never jumps when ph wraps.
+// Around the nave a radian is about five times longer than along it (a 3.2 radius against a 4-unit spacing), so the
+// around frequencies are about five times the along ones and the cells come out roughly round, about 1.5 units across.
+float causticRidge(vec2 a, float ph) {
+    float w1 = sin(13.0 * a.x + 3.0 * a.y + ph + 1.4 * sin(7.0 * a.x - 2.0 * a.y + 2.0 * ph));
+    float w2 = sin(-11.0 * a.x + 2.0 * a.y - ph + 1.4 * sin(9.0 * a.x + 3.0 * a.y - ph));
+    float w3 = sin(17.0 * a.x - 4.0 * a.y + 2.0 * ph + 1.2 * sin(-6.0 * a.x + 4.0 * a.y + ph));
+    return max(1.0 - 0.5 * abs(w1 + w2), 1.0 - 0.5 * abs(w2 + w3));
 }
 
 ${VORTEX_PALETTE_GLSL}
@@ -378,7 +317,7 @@ void main() {
 
     vec3 tint = mix(variantTint(uFrom), variantTint(uTo), uMix);
     // The haze is a deep, cool violet-blue taken from the palette's far end, so the distance has a hue and not a gray.
-    vec3 fogColor = vortexPalette(1.0, uTimePhase / CRACK_TAU, tint, uLeadHue, uIntensity) * 0.16;
+    vec3 fogColor = vortexPalette(1.0, uTimePhase / WALL_TAU, tint, uLeadHue, uIntensity) * 0.16;
     vec3 col = fogColor;
     // The ribs are dark, saturated glass in the variant's own hue (the three variants are three color families); their
     // light comes from the rims below, not from a white body.
@@ -400,25 +339,24 @@ void main() {
         float ribAmt = surfaceRib(p);
         float ribMask = ribAmt;
 
-        // The walls are fractured stone: a crack network laid out in the twisted frame. tp.z includes the wrapped travel,
-        // and the network's z period divides the rib spacing, so the cracks travel with the nave and wrap exactly.
-        // crackMask is 1 inside a crack and 0 on the ribs and elsewhere on the walls; its edge widens with distance so
-        // far cracks stay smooth instead of crawling.
+        // The walls carry caustic light, laid out in the twisted frame. tp.z includes the wrapped travel and the pattern
+        // repeats every rib spacing, so the light travels with the nave and wraps exactly. The lines widen with the
+        // distance (a softer exponent), so far light stays smooth instead of crawling. causticMask is the resting light:
+        // dim, slow and 0 on the ribs.
         vec3 tp = twistedFrame(p);
         tp.z += uRibTravel;
-        float crackWidth;
-        float crackDist = crackEdge(tp, crackWidth);
-        float crackAa = 0.01 + 0.012 * t;
-        float crackMask = smoothstep(-1.0, 1.0, (crackWidth - crackDist) / crackAa) * (1.0 - ribAmt);
+        vec2 wallUv = wallCoord(tp);
+        float ridge = causticRidge(wallUv * WALL_TAU, uTimePhase);
+        float lineSoft = 1.0 / (1.0 + 0.06 * t);
+        float causticMask = pow(ridge, 16.0 * lineSoft) * (1.0 - ribAmt);
 
         // The palette's hue here: warm near the camera, cool far away, pulled toward the variant and the lead. Only the
         // wrapped travel, the angle and the slow intensity move it.
-        vec2 wallUv = crackUv(tp);
         vec3 pal = vortexPalette(clamp(t / 40.0, 0.0, 1.0), tp.z / RIB_SPACING + wallUv.x, tint, uLeadHue, uIntensity);
 
-        // The walls are a dark, saturated indigo that takes a little of the palette, darker inside the cracks even at
-        // rest; the ribs are dark glass bodies in the variant's hue.
-        vec3 slate = (vec3(0.04, 0.0, 0.16) + pal * pal * 0.05) * (1.0 - 0.5 * crackMask);
+        // The walls are a dark, saturated indigo that takes a little of the palette; the ribs are dark glass bodies in the
+        // variant's hue.
+        vec3 slate = vec3(0.04, 0.0, 0.16) + pal * pal * 0.05;
         vec3 albedo = mix(slate, ribColor * 0.07, ribAmt);
 
         // A headlamp at the camera lights the stone; kicks add a local glow close to it.
@@ -461,20 +399,22 @@ void main() {
         float rim = pow(1.0 - diff, 4.0);
         col += ribColor * (0.03 + 0.97 * rim) * 0.2 * uIntensity * uGlow * ribMask;
 
-        // Molten ember in the cracks. The heat is the nearness to a crack's center times a slow flow along it (whole
-        // number frequencies and the wrapped time phase, so it never jumps). The snare drives the glow, intensity boosts
-        // it, and a small smolder shows only when the music is intense; at rest and quiet the cracks stay dark.
-        vec2 crackPos = wallUv * CRACK_TAU;
-        float flow = 0.5 + 0.25 * sin(7.0 * crackPos.x + 9.0 * crackPos.y - uTimePhase)
-            + 0.25 * sin(11.0 * crackPos.x - 6.0 * crackPos.y + 2.0 * uTimePhase + 1.1);
-        float heat = clamp((1.0 - clamp(crackDist / (crackWidth + crackAa), 0.0, 1.0)) * (0.5 + 0.7 * flow), 0.0, 1.0);
-        float ember = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;
-        // The light sits in the crack's core (heat squared) and fades to dark at its lips, so a wide crack reads as a
-        // crevice with a molten line in it, never as a lit tube. The soft saturation tops the weight out at 1, which
-        // is the ember's bound of 2.0 linear. The ramp is read at 0.65 of the heat, so even the hottest centers stop at
-        // gold short of the yellow-white core: on loud passages a whole crack network burns at once, and a paler core
-        // there read as cream instead of fire. Most of a crack stays orange and red against the cool walls.
-        float emberWeight = crackMask * (1.0 - exp(-heat * heat * ember * 2.5));
+        // The snare's light, the same reaction the walls always had: the snare drives it, the intensity boosts it, and a
+        // small glow shows only when the music is intense. On the walls the caustic lines brighten and sharpen (a higher
+        // exponent narrows them, so a hit reads as the light focusing). On the ribs a band of light runs along the lit
+        // outlines away from the camera: its front is RIB_PULSE_SPEED times the seconds since the hit, and it fades as
+        // the snare layer decays with the hit's age. Both share the snare's bounded weight (at most 1, so at most the 2.0
+        // linear bound; the walls take half of it, since their lines cover far more of the frame than the old thin fissures
+        // did), and the walls and the ribs never overlap, so together they can never exceed it.
+        float snare = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;
+        float lineHot = pow(ridge, mix(16.0, 32.0, uFissure) * lineSoft);
+        float wallSnare = 1.0 - exp(-lineHot * lineHot * snare * 2.5);
+        float pulseFront = 1.0 + RIB_PULSE_SPEED * uSnareAge;
+        float pulseWidth = 0.8 + 0.04 * pulseFront;
+        float pulseBand = exp(-(dist - pulseFront) * (dist - pulseFront) / (pulseWidth * pulseWidth));
+        float ribSnare = clamp(1.5 * uFissure, 0.0, 1.0) * pulseBand * clamp(0.15 + outline, 0.0, 1.0);
+        float snareWeight = mix(0.5 * wallSnare * (1.0 - ribAmt), ribSnare, ribAmt);
+        vec3 snareColor = mix(vortexUnit(mix(pal * pal, ribColor, 0.35)), vortexUnit(mix(ribColor, endLight, 0.35) + 0.1), ribAmt);
 
         // Cyan frost: round sparkles. Each 0.5 cell holds one point, jittered within 0.3..0.7 of the cell, a margin of
         // 0.15 that the radius (at most 0.14) never reaches, so the light never meets a cell boundary and no lattice
@@ -489,13 +429,13 @@ void main() {
         float sparkleLight = sparkle * sparkle * sparkle * 4.0 + sparkle * 0.5;
         float frostWeight = sparkleLight / 4.5 * lit * mix(0.25, 1.0, ribAmt) * uFrost * max(diff, 0.3);
 
-        // The emissive veins glow along the same cracks at rest and swell with the slow intensity; the ember, frost and
-        // strobe keep their own drivers (snare, hats, flash), and every term stays under its bound. The vein weight
-        // reads only crackMask, the intensity and the depth, never a fast input.
-        float veinWeight = crackMask * (0.2 + 0.5 * uIntensity) * (0.4 + 0.6 * heat) * (1.0 - 0.5 * clamp(t / 40.0, 0.0, 1.0));
+        // The resting caustic light swells with the slow intensity; the snare light, frost and strobe keep their own
+        // drivers (snare, hats, flash), and every term stays under its bound. The vein weight reads only causticMask, the
+        // intensity and the depth, never a fast input.
+        float veinWeight = causticMask * (0.15 + 0.45 * uIntensity) * (1.0 - 0.5 * clamp(t / 40.0, 0.0, 1.0));
         col += vortexEmission(
             pal * pal, veinWeight,
-            emberRamp(heat * 0.65), emberWeight,
+            snareColor, snareWeight,
             vec3(0.55, 0.95, 1.0), frostWeight,
             ribColor, ribMask * uStrobe * uGlow,
             vec3(0.0), 0.0

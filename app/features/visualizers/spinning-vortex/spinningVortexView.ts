@@ -12,7 +12,7 @@ import {
     type IUniform,
     type WebGLRenderer,
 } from 'three';
-import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { FOV_DEGREES, RIB_SPACING } from './spinningVortexConfig';
 import { limitKickGlow } from './spinningVortexGlowLimit';
 import { advancePhases, createPhaseState, type PhaseUniforms } from './spinningVortexPhase';
@@ -116,6 +116,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
             uKickGlow: { value: 0 },
             uStrobe: { value: 0 },
             uFissure: { value: 0 },
+            uSnareAge: { value: SIGNAL_NEVER },
             uFrost: { value: 0 },
             uLead: { value: 0 },
             uLeadHue: { value: 0 },
@@ -177,6 +178,9 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         uniforms.uKickGlow.value = limitKickGlow(values.kickGlow);
         uniforms.uStrobe.value = values.strobe;
         uniforms.uFissure.value = values.fissure;
+        // The rib band's front runs at a fixed speed from the newest snare, so it needs the onset's age. A bad value
+        // parks the band out of sight, the same as no snare yet.
+        uniforms.uSnareAge.value = Number.isFinite(signals.snareAge) ? Math.max(0, signals.snareAge) : SIGNAL_NEVER;
         uniforms.uFrost.value = values.frost;
         uniforms.uLead.value = values.lead;
         uniforms.uLeadHue.value = values.leadHue;

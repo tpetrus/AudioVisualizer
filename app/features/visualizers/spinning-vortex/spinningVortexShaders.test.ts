@@ -7,19 +7,15 @@ import {
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
     HELIX_SCALE,
-    RIB_SPACING,
     TWO_PI,
 } from './spinningVortexConfig';
 import {
     BLIT_FRAGMENT,
-    CRACK_BIG_ALONG,
-    CRACK_BIG_AROUND,
-    CRACK_FINE_ALONG,
-    CRACK_FINE_AROUND,
     ENHANCED_SHADING_MARKER,
     FULLSCREEN_VERTEX,
     glslFloat,
     MARCH_FRAGMENT,
+    RIB_PULSE_SPEED,
 } from './spinningVortexShaders';
 import { VORTEX_PALETTE_GLSL } from './spinningVortexPalette';
 
@@ -50,7 +46,7 @@ describe('MARCH_FRAGMENT smoothstep edges', () => {
 
     it('finds the sites it is meant to check', () => {
         expect(sites.map((s) => s.text)).toEqual(
-            expect.arrayContaining(['smoothstep(-0.03, 0.03,', 'smoothstep(0.5, 0.8,']),
+            expect.arrayContaining(['smoothstep(-0.03, 0.03,', 'smoothstep(1.5, 5.0,']),
         );
         expect(sites.length).toBe((MARCH_FRAGMENT.match(/smoothstep\(/g) ?? []).length);
     });
@@ -133,18 +129,16 @@ describe('MARCH_FRAGMENT architecture (contract C4)', () => {
             'WINDOW_ARC_OFFSET',
             'WINDOW_SECTOR',
             'RIB_SPACING',
-            'CRACK_BIG_AROUND',
-            'CRACK_BIG_ALONG',
-            'CRACK_FINE_AROUND',
-            'CRACK_FINE_ALONG',
+            'WALL_TAU',
+            'RIB_PULSE_SPEED',
         ]) {
             expect(MARCH_FRAGMENT).toMatch(new RegExp(`const float ${name} = [\\d.]+;`));
         }
     });
 
-    it('keeps ribAmt, tp and crackMask in scope before the shading marker and lists them in the marker comment', () => {
+    it('keeps ribAmt, tp and causticMask in scope before the shading marker', () => {
         const marker = MARCH_FRAGMENT.indexOf(ENHANCED_SHADING_MARKER);
-        for (const decl of ['float ribAmt = surfaceRib(p);', 'vec3 tp = twistedFrame(p);', 'float crackMask = ']) {
+        for (const decl of ['float ribAmt = surfaceRib(p);', 'vec3 tp = twistedFrame(p);', 'float causticMask = ']) {
             const at = MARCH_FRAGMENT.indexOf(decl);
             expect(at).toBeGreaterThan(0);
             expect(marker).toBeGreaterThan(at);
@@ -159,36 +153,52 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
         expect(MARCH_FRAGMENT).not.toMatch(/BLOCK_|JOINT_|\bjoint\b|mortar/);
     });
 
-    it('lays the cracks out in the traveling twisted frame with a period that divides the rib spacing', () => {
-        expect(MARCH_FRAGMENT).toContain('float crackEdge(vec3 tp, out float width) {');
+    it('has no crack network or ember left', () => {
+        // The palette chunk keeps its frozen slot names (contract C1); the march's own source has none of the old cracks.
+        expect(MARCH_FRAGMENT.replace(VORTEX_PALETTE_GLSL, '')).not.toMatch(/crack|voronoi|ember/i);
+    });
+
+    // The caustic must close around the nave, land on itself when the travel wraps at RIB_SPACING, and not jump when
+    // the time phase wraps: every frequency of the wall angles and of the phase is a whole number.
+    it('lays the caustic out in the traveling twisted frame with whole-number frequencies', () => {
         expect(MARCH_FRAGMENT).toContain('vec3 tp = twistedFrame(p);\n        tp.z += uRibTravel;');
-        expect(MARCH_FRAGMENT).toContain('float crackDist = crackEdge(tp, crackWidth);');
         expect(MARCH_FRAGMENT).toContain('return vec2(a, mod(tp.z, RIB_SPACING) / RIB_SPACING);');
-        for (const count of [CRACK_BIG_ALONG, CRACK_FINE_ALONG]) {
-            expect(Number.isInteger(count)).toBe(true);
-            expect(RIB_SPACING % (RIB_SPACING / count)).toBe(0);
-        }
-        for (const count of [CRACK_BIG_AROUND, CRACK_FINE_AROUND]) {
-            expect(Number.isInteger(count)).toBe(true);
-        }
-        expect(MARCH_FRAGMENT).toContain(`const float CRACK_BIG_ALONG = ${glslFloat(CRACK_BIG_ALONG)};`);
-        expect(MARCH_FRAGMENT).toContain(`const float CRACK_FINE_AROUND = ${glslFloat(CRACK_FINE_AROUND)};`);
+        expect(MARCH_FRAGMENT).toContain('float ridge = causticRidge(wallUv * WALL_TAU, uTimePhase);');
+        const fn = MARCH_FRAGMENT.slice(MARCH_FRAGMENT.indexOf('float causticRidge('));
+        const body = fn.slice(0, fn.indexOf('\n}\n'));
+        const terms = [...body.matchAll(/(-?\d+\.\d+) \* (a\.x|a\.y|ph)\b/g)];
+        expect(terms).toHaveLength(14);
+        for (const [, k] of terms) expect(Number.isInteger(Number(k))).toBe(true);
+        // A bare ph (frequency 1) counts too; nothing else may scale the phase.
+        expect(body).not.toMatch(/\d\.\d*[1-9]\d* \* ph/);
     });
 
-    it('darkens the walls in the cracks at rest and keeps the cracks off the ribs', () => {
-        expect(MARCH_FRAGMENT).toContain('* (1.0 - ribAmt);');
-        expect(MARCH_FRAGMENT).toContain(
-            'vec3 slate = (vec3(0.04, 0.0, 0.16) + pal * pal * 0.05) * (1.0 - 0.5 * crackMask);',
-        );
+    it('keeps the caustic off the ribs and the resting light slow', () => {
+        expect(MARCH_FRAGMENT).toContain('float causticMask = pow(ridge, 16.0 * lineSoft) * (1.0 - ribAmt);');
+        expect(MARCH_FRAGMENT).toContain('vec3 slate = vec3(0.04, 0.0, 0.16) + pal * pal * 0.05;');
     });
 
-    it('boosts the ember by the intensity within the contract bounds', () => {
-        expect(MARCH_FRAGMENT).toContain('float ember = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;');
+    it('drives the snare light as the old fissure did, within the contract bounds', () => {
+        expect(MARCH_FRAGMENT).toContain('float snare = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;');
         // 1 + 1.5 is the 2.5 times the snare-only level the contract allows.
         expect(1 + 1.5).toBeLessThanOrEqual(2.5);
-        // The ember's weight is at most 1 and its bound is today's 2.0.
-        expect(MARCH_FRAGMENT).toContain('float emberWeight = crackMask * (1.0 - exp(-heat * heat * ember * 2.5));');
-        expect(MARCH_FRAGMENT).toContain('emberRamp(heat * 0.65), emberWeight,');
+        // Each part saturates at 1 and the walls and the ribs split one weight, so it is at most 1 (the 2.0 bound).
+        expect(MARCH_FRAGMENT).toContain('float wallSnare = 1.0 - exp(-lineHot * lineHot * snare * 2.5);');
+        expect(MARCH_FRAGMENT).toContain(
+            'float ribSnare = clamp(1.5 * uFissure, 0.0, 1.0) * pulseBand * clamp(0.15 + outline, 0.0, 1.0);',
+        );
+        expect(MARCH_FRAGMENT).toContain(
+            'float snareWeight = mix(0.5 * wallSnare * (1.0 - ribAmt), ribSnare, ribAmt);',
+        );
+        expect(MARCH_FRAGMENT).toContain('snareColor, snareWeight,');
+    });
+
+    it('runs the rib band from the newest snare at a fixed speed', () => {
+        expect(MARCH_FRAGMENT).toContain('uniform float uSnareAge;');
+        expect(MARCH_FRAGMENT).toContain('float pulseFront = 1.0 + RIB_PULSE_SPEED * uSnareAge;');
+        expect(MARCH_FRAGMENT).toContain(`const float RIB_PULSE_SPEED = ${glslFloat(RIB_PULSE_SPEED)};`);
+        // Past the fog (about 30 units) within a second, so one hit is one sweep and a band never lingers.
+        expect(30 / RIB_PULSE_SPEED).toBeLessThan(1);
     });
 
     it('adds the rib inner glow within +0.2 and scales the shafts by at most 1.6', () => {

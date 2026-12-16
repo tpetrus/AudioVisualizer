@@ -49,9 +49,9 @@ vec3 enhSoftCap(vec3 c) {
 `;
 
 // Shading: replaces the basic headlamp color. It runs in the hit branch with p, n, rd, ro, t, dist, lamp, diff, open,
-// tint, pal, ribColor, ribBacklight, endLight, wallUv, crackMask, ribAmt, ribMask and col in scope, and ends with the
+// tint, pal, ribColor, ribBacklight, endLight, wallUv, causticMask, ribAmt, ribMask and col in scope, and ends with the
 // fade mix, so at uEnhance = 0 the color is the basic one. The surface is dark, saturated glass and wall whose edges,
-// rims and cracks glow in the palette (contract C1); every glow reads only the geometry, the depth and the slow
+// rims and the caustic light glow in the palette (contract C1); every glow reads only the geometry, the depth and the slow
 // intensity, so nothing here flashes (contract C2).
 export const ENHANCED_SHADING = /* glsl */ `
 #ifdef ENHANCED_SURFACE
@@ -62,9 +62,9 @@ export const ENHANCED_SHADING = /* glsl */ `
     float enhGrain = 0.6 * enhNoise(wallUv, vec2(6.0, 4.0)) + 0.4 * enhNoise(wallUv + 0.37, vec2(19.0, 12.0));
     float enhShadeVar = 1.0 + (enhGrain - 0.5) * 2.0 * ENH_DETAIL_AMOUNT * enhDetailFade;
 
-    // Dark saturated bodies: the walls take a little of the palette and the cracks are darker still; the ribs are
+    // Dark saturated bodies: the walls take a little of the palette; the ribs are
     // glass with almost no light of their own in the variant's hue (their light is the rim below).
-    vec3 enhWall = (vec3(0.03, 0.0, 0.14) + pal * pal * 0.07) * enhShadeVar * (1.0 - 0.6 * crackMask);
+    vec3 enhWall = (vec3(0.03, 0.0, 0.14) + pal * pal * 0.07) * enhShadeVar;
     vec3 enhBody = ribColor * ENH_BODY_DARK * enhShadeVar;
     vec3 enhAlbedo = mix(enhWall, enhBody, ribAmt);
 
@@ -93,9 +93,9 @@ export const ENHANCED_SHADING = /* glsl */ `
     enhanced += pal * pow(1.0 - diff, 3.0) * 0.12 * (1.0 - ribAmt);
     // The end light seen through the glass, in the lead's hue.
     enhanced += endLight * ribBacklight * (0.6 - 0.3 * diff) * (1.0 + 0.5 * uIntensity) * ribAmt * 0.35;
-    // The veins: the cracks glow in the palette, above the bloom threshold. This adds to the basic veins that follow the
+    // The veins: the caustic light glows in the palette, above the bloom threshold. This adds to the basic veins that follow the
     // marker, and their weights sum to at most 1, so the veins stay inside their bound (contract C1).
-    float enhVeinWeight = crackMask * ENH_VEIN_GLOW * (0.6 + 0.4 * uIntensity)
+    float enhVeinWeight = causticMask * ENH_VEIN_GLOW * (0.6 + 0.4 * uIntensity)
         * (1.0 - 0.5 * clamp(t / 40.0, 0.0, 1.0));
     enhanced += vortexEmission(pal, enhVeinWeight, vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0);
 
