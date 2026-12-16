@@ -13,8 +13,9 @@ import {
 } from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { SpinningVortexTier } from '../spinningVortexBudget';
+import { limitFlash } from '../spinningVortexGlowLimit';
 import { FULLSCREEN_VERTEX } from '../spinningVortexShaders';
-import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
+import { spinningVortexEnhancedConfig, spinningVortexTierEffects } from './spinningVortexEnhancedConfig';
 import { ENHANCED_OUTPUT_FRAGMENT } from './spinningVortexEnhancedShader';
 import type {
     SpinningVortexEnhancedFrame,
@@ -22,7 +23,6 @@ import type {
     SpinningVortexEnhancedLookOptions,
     SpinningVortexEnhancedSettings,
     SpinningVortexMarchHost,
-    SpinningVortexTextures,
 } from './spinningVortexEnhancedTypes';
 
 // The bloom strength is scaled by INTENSITY_BLOOM_BASE + INTENSITY_BLOOM_GAIN * intensity (C5): 0.7 in a quiet passage up
@@ -30,17 +30,21 @@ import type {
 // can never move faster than that slew; anything fast stays on the flash term.
 export const INTENSITY_BLOOM_BASE = 0.7;
 export const INTENSITY_BLOOM_GAIN = 0.6;
+// The most one frame may move the bloom strength (contract C2): the largest flash contribution the response already had,
+// so today's behavior passes the limiter unchanged and nothing can make the bloom move faster.
+export const BLOOM_STEP_CAP =
+    spinningVortexEnhancedConfig.bloomFlashGain * (INTENSITY_BLOOM_BASE + INTENSITY_BLOOM_GAIN);
 
 export function halfFloatRenderable(renderer: WebGLRenderer): boolean {
     return renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
 }
 
-// The enhanced look of the Spinning Vortex: the view's march (the enhanced material, with stone and ice textures, headlamp
-// specular and the room's light) writes linear, unclamped color into `target`, a bloom adds light around what is above
-// the threshold, and the output pass tone maps the result. The look owns the textures, the environment target and the
-// material it was given, and fades from the basic picture over `fadeSeconds`: at the start the march, the bloom and the
-// output are all the basic ones, so switching on never pops. Only the Bloom control, the capped hub flash and the
-// slew-limited music intensity move the bloom; the surfaces are capped well under its threshold.
+// The enhanced look of the Spinning Vortex: the view's march (the enhanced material: dark saturated surfaces with
+// glowing rims, edges and veins in the palette) writes linear, unclamped color into `target`, a bloom adds light around
+// what is above the threshold, and the output pass tone maps the result. The look owns the material it was given, its
+// target, the bloom, the output material and geometry (contract C4), and fades from the basic picture over
+// `fadeSeconds`: at the start the march, the bloom and the output are all the basic ones, so switching on never pops.
+// Only the Bloom control, the capped hub flash and the slew-limited music intensity move the bloom.
 interface Freeable {
     dispose(): void;
 }
@@ -55,8 +59,6 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
     // Created once and updated in place.
     private readonly bloomResolution = new Vector2(1, 1);
     private readonly material: ShaderMaterial;
-    private readonly textures: SpinningVortexTextures;
-    private readonly envTarget: WebGLRenderTarget;
     private readonly outputMaterial: ShaderMaterial;
     private readonly geometry: BufferGeometry;
     private readonly quad: Mesh;
@@ -65,8 +67,6 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
     // The material's own uniform objects (it was compiled before it got here, so they must not be replaced), shared by
     // the march and the output pass, so they can never disagree about the fade.
     private readonly enhanceUniform: { value: number };
-    private readonly footprintUniform: { value: number };
-    private readonly tanUniform: { value: Vector2 };
     private width: number;
     private height: number;
     // The effects row in use (contract C3); the look starts at full until the host says otherwise.
@@ -76,16 +76,7 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
     private started = false;
     private disposed = false;
 
-    constructor({
-        renderer,
-        host,
-        width,
-        height,
-        reducedMotion,
-        material,
-        textures,
-        envTarget,
-    }: SpinningVortexEnhancedLookOptions) {
+    constructor({ renderer, host, width, height, reducedMotion, material }: SpinningVortexEnhancedLookOptions) {
         // A half-float target that cannot be rendered into would give black frames, so the host keeps the basic look.
         if (!halfFloatRenderable(renderer)) {
             throw new Error('Half-float color targets are not renderable on this device.');
@@ -94,13 +85,11 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         this.host = host;
         this.reducedMotion = reducedMotion;
         this.material = material;
-        this.textures = textures;
-        this.envTarget = envTarget;
         this.width = Math.max(1, Math.round(width));
         this.height = Math.max(1, Math.round(height));
 
         // A throw part way through frees what this constructor made, so a failed build leaks no GPU object. The material,
-        // textures and environment target were handed in and belong to the caller, which frees them on failure.
+        // material was handed in and belongs to the caller, which frees it on failure.
         try {
             this.target = new WebGLRenderTarget(this.width, this.height, {
                 type: HalfFloatType,
@@ -113,11 +102,8 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
             this.bloom.enabled = false;
             this.syncBloomSize();
 
-            // The material shares the view's uniforms, so uTan is the view's; uEnhance and uPixelFootprint are the entry
-            // point's extra uniforms and are driven from here.
+            // uEnhance is the entry point's extra uniform and is driven from here.
             this.enhanceUniform = material.uniforms.uEnhance as { value: number };
-            this.footprintUniform = material.uniforms.uPixelFootprint as { value: number };
-            this.tanUniform = material.uniforms.uTan as { value: Vector2 };
 
             this.outputMaterial = new ShaderMaterial({
                 uniforms: {
@@ -166,18 +152,18 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         // The first enhanced frame renders at 0, whatever dt it carries (it includes the time spent loading).
         this.started = true;
         this.enhanceUniform.value = this.fade;
-        // The ray spread per pixel per unit of distance, which the texture LOD scales with the hit distance.
-        this.footprintUniform.value = (2 * this.tanUniform.value.y) / this.height;
 
         // With reduced motion the flash term is dropped, so the glow stays steady.
         const flash = this.reducedMotion ? 0 : Math.min(1, Math.max(0, frame.flash));
         const bloom = Math.min(1, Math.max(0, settings.bloom));
         const intensity = Math.min(1, Math.max(0, Number.isFinite(frame.intensity) ? frame.intensity : 0));
-        this.bloom.strength =
+        const target =
             bloom *
             this.fade *
             (bloomBase + bloomFlashGain * flash) *
-            (INTENSITY_BLOOM_BASE + INTENSITY_BLOOM_GAIN * intensity);
+            (INTENSITY_BLOOM_BASE + INTENSITY_BLOOM_GAIN * intensity) *
+            spinningVortexTierEffects[this.tier].bloomStrength;
+        this.bloom.strength = limitFlash(this.bloom.strength, target, BLOOM_STEP_CAP);
         this.bloom.enabled = this.bloom.strength > 0 && !this.tooSmallForBloom();
         this.lastDt = frame.dt;
     }
@@ -221,8 +207,6 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         this.disposed = true;
         this.host.setHdrMaterial(undefined);
         this.material.dispose();
-        this.textures.dispose();
-        this.envTarget.dispose();
         this.bloom.dispose();
         this.target.dispose();
         this.outputMaterial.dispose();
