@@ -2,12 +2,12 @@ import { createGlslang } from 'glslang-wasm';
 import { ShaderChunk } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ENHANCED_DECLARATIONS_MARKER, ENHANCED_SHADING_MARKER, MARCH_FRAGMENT } from '../spinningVortexShaders';
+import { VORTEX_EMISSIVE_BOUNDS } from '../spinningVortexPalette';
 import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
 import {
     ENHANCED_DECLARATIONS,
     ENHANCED_OUTPUT_FRAGMENT,
     ENHANCED_SHADING,
-    cubeUvDefines,
     injectEnhancedSurface,
     neutralToneMap,
 } from './spinningVortexEnhancedShader';
@@ -42,112 +42,57 @@ describe('injectEnhancedSurface', () => {
         }
     });
 
-    it('declares every uniform of contract C3 and the cube-UV sampler', () => {
-        for (const name of [
-            'uStoneAlbedo',
-            'uStoneNormalRough',
-            'uIceDetail',
-            'envMap',
-            'uEnvIntensity',
-            'uSpecular',
-            'uTexScale',
-            'uEnhance',
-            'uPixelFootprint',
-        ]) {
-            expect(ENHANCED_DECLARATIONS).toMatch(new RegExp(`uniform \\w+ ${name};`));
+    it('has no sampler, no environment and no cube-UV include: the surface is analytic', () => {
+        const all = ENHANCED_DECLARATIONS + ENHANCED_SHADING;
+        expect(all).not.toMatch(/sampler|texture|envMap|cube_uv|textureCubeUV|uStone|uIce|uTexScale|uPixelFootprint/);
+        expect(ENHANCED_DECLARATIONS).toMatch(/uniform float uEnhance;/);
+    });
+
+    it('builds on the palette, and keeps the fade mix as its last line so uEnhance 0 is the basic picture', () => {
+        expect(ENHANCED_SHADING).toContain('pal');
+        expect(ENHANCED_SHADING).toContain('vortexEmission(');
+        expect(ENHANCED_SHADING.trim().split('\n').slice(-3)[0]).toContain('col = mix(col, enhanced, uEnhance);');
+    });
+
+    it('is periodic: the detail noise wraps its cell index to the period, on the wall coordinates', () => {
+        expect(ENHANCED_DECLARATIONS).toContain('mod(i, period)');
+        expect(ENHANCED_SHADING).toContain('enhNoise(wallUv, vec2(6.0, 4.0))');
+        // Whole-number periods, so the wrap of the travel never pops.
+        for (const match of ENHANCED_SHADING.matchAll(/vec2\((\d+\.\d), (\d+\.\d)\)\)/g)) {
+            expect(Number.isInteger(Number(match[1]))).toBe(true);
+            expect(Number.isInteger(Number(match[2]))).toBe(true);
         }
-        expect(ENHANCED_DECLARATIONS).toContain('#include <cube_uv_reflection_fragment>');
-        expect(ENHANCED_SHADING).toContain('textureCubeUV(envMap');
     });
 
-    it('samples with explicit LODs only: no implicit derivatives in the shading block or its helpers', () => {
-        expect(ENHANCED_SHADING).not.toMatch(/texture2D\(|texture\(|dFdx|dFdy|fwidth/);
-        expect(ENHANCED_DECLARATIONS).not.toMatch(/texture2D\(|texture\(|dFdx|dFdy|fwidth/);
-        expect(ENHANCED_DECLARATIONS).toContain('textureLod');
-    });
-
-    it('rebuilds the twist as map() does, scrolls the stone with the rib travel and ends with the fade mix', () => {
-        expect(ENHANCED_SHADING).toContain('uTwist * p.z');
-        expect(ENHANCED_SHADING).toContain('mat2(enhC, -enhS, enhS, enhC)');
-        expect(ENHANCED_SHADING).toContain('uvw = tp * uTexScale');
-        expect(ENHANCED_SHADING).toContain('transpose(enhTwist)');
-        expect(ENHANCED_SHADING).toContain('col = mix(col, enhanced, uEnhance);');
-    });
-
-    it('splits the material by ribAmt, with no stone-to-ice blend', () => {
-        expect(ENHANCED_SHADING).toContain('ribAmt');
-        expect(ENHANCED_SHADING).not.toContain('iceAmt');
-        expect(ENHANCED_SHADING).toMatch(/mix\(slate, crystal, albedoMix\)/);
-    });
-
-    it('keeps the wall lines free of tint and tintShift, and gives the crystal the frosted glass color', () => {
-        expect(ENHANCED_SHADING).not.toContain('tintShift');
-        const lines = ENHANCED_SHADING.split('\n');
-        const wall = lines.filter((line) => /\b(slate|nStone|wallRough|luma)\b/.test(line) && !/crystal/.test(line));
-        expect(wall.length).toBeGreaterThan(3);
-        for (const line of wall) expect(line).not.toMatch(/\btint\b/);
-        const crystalLines = lines.filter((line) => /^\s*vec3 crystal = /.test(line));
-        expect(crystalLines).toHaveLength(1);
-        expect(crystalLines[0]).toMatch(/\bribColor\b/);
-    });
-
-    it('uses the basic shader crack mask instead of the block joints', () => {
-        expect(ENHANCED_SHADING + ENHANCED_DECLARATIONS).not.toContain('BLOCK_');
-        expect(ENHANCED_SHADING + ENHANCED_DECLARATIONS).not.toContain('JOINT_');
-        expect(ENHANCED_SHADING).toContain('(1.0 - ENH_CRACK_DARKEN * crackMask)');
-        expect(ENHANCED_SHADING).not.toMatch(/vec3 tp = /);
-    });
-
-    it('adds a second detail octave at a quarter of the period, with its own LOD', () => {
-        expect(ENHANCED_SHADING).toContain('uTexScale * 4.0');
-        expect(ENHANCED_SHADING).toContain('lod2');
-        expect(config.detailLodDistance).toBeLessThan(config.lodDistance);
-        expect(config.detailMix).toBeCloseTo(0.35, 5);
-        expect(config.macroAmount).toBeLessThanOrEqual(0.08);
-    });
-
-    it('adds the ribs subsurface glow once, inside the 0.2 bound of contract C5', () => {
-        expect(config.ribGlow).toBeLessThanOrEqual(0.2);
+    it('drives every glow from geometry, depth and the slow intensity: no flash, strobe, kick, snare or lead input', () => {
+        const added = ENHANCED_SHADING.split('\n')
+            .filter((line) => !/uKickGlow/.test(line))
+            .join('\n');
+        expect(added).not.toMatch(/uStrobe|uFissure|uFrost|uFlash|uLead|uSnare|uGlintTick/);
+        // The kick glow line is the basic look's, unchanged, and it reads uKickGlow (already limited).
         expect(ENHANCED_SHADING).toContain(
-            'ribColor * (0.25 + 0.75 * fresnelish) * ENH_RIB_GLOW * uIntensity * uGlow * ribAmt',
+            'enhanced += mix(tint * 0.55, ribColor, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;',
         );
     });
 
-    it('keeps the crystal smooth and the walls rough', () => {
-        expect(config.iceRoughness).toBeGreaterThanOrEqual(0.15);
-        expect(config.iceRoughness).toBeLessThanOrEqual(0.25);
+    it('adds the veins only through vortexEmission, with a weight that leaves room under the bound for the basic veins', () => {
+        expect(ENHANCED_SHADING).toMatch(/vortexEmission\(pal, enhVeinWeight, vec3\(0\.0\), 0\.0,/);
+        expect(config.veinGlow).toBeGreaterThan(0);
+        expect(config.veinGlow).toBeLessThanOrEqual(0.3);
+        expect(VORTEX_EMISSIVE_BOUNDS.veins).toBeLessThanOrEqual(1);
     });
 
-    it('caps the surface under the bloom threshold, so only the emissive terms can bloom', () => {
+    it('keeps the body under the bloom threshold and the glow above it', () => {
         expect(config.surfaceKnee).toBeLessThan(config.surfaceCap);
         expect(config.surfaceCap).toBeLessThan(config.bloomThreshold);
+        expect(config.rimGlow).toBeGreaterThan(config.bloomThreshold);
         expect(ENHANCED_SHADING).toContain('enhSoftCap(enhanced)');
     });
-});
 
-describe('cubeUvDefines', () => {
-    // three r186 WebGLProgram generateCubeUVSize, written out again here.
-    function reference(imageHeight: number) {
-        const maxMip = Math.log2(imageHeight) - 2;
-        return {
-            texelHeight: 1 / imageHeight,
-            texelWidth: 1 / (3 * Math.max(Math.pow(2, maxMip), 7 * 16)),
-            maxMip,
-        };
-    }
-
-    it.each([256, 512, 1024])('matches three for an image height of %d', (height) => {
-        const expected = reference(height);
-        expect(cubeUvDefines(height)).toEqual({
-            CUBEUV_TEXEL_WIDTH: expected.texelWidth,
-            CUBEUV_TEXEL_HEIGHT: expected.texelHeight,
-            CUBEUV_MAX_MIP: `${expected.maxMip}.0`,
-        });
-    });
-
-    it('writes the max mip with a decimal point', () => {
-        expect(cubeUvDefines(256).CUBEUV_MAX_MIP).toBe('6.0');
-        expect(cubeUvDefines(512).CUBEUV_MAX_MIP).toBe('7.0');
+    it('keeps the bloom within the flash cap and lowers the threshold so the glow blooms', () => {
+        expect(config.bloomFlashGain).toBeLessThanOrEqual(0.25);
+        expect(config.bloomThreshold).toBeGreaterThanOrEqual(0.55);
+        expect(config.bloomThreshold).toBeLessThanOrEqual(0.65);
     });
 });
 
@@ -278,8 +223,6 @@ describe('assembled march shaders type-check', () => {
         STEPS: 40,
         HDR_OUTPUT: 1,
         ENHANCED_SURFACE: 1,
-        ENVMAP_TYPE_CUBE_UV: 1,
-        ...cubeUvDefines(256),
     };
     const enhancedSource = injectEnhancedSurface(MARCH_FRAGMENT);
 
@@ -291,9 +234,11 @@ describe('assembled march shaders type-check', () => {
     });
 
     it('rejects a vec4 assigned to a vec3 in the enhanced shading', async () => {
-        const slip = 'textureCubeUV(envMap, nW, 1.0).rgb';
+        const slip = 'vec3 enhanced = enhAlbedo';
         expect(enhancedSource).toContain(slip);
-        const broken = enhancedSource.replace(slip, 'textureCubeUV(envMap, nW, 1.0)');
+        const broken = enhancedSource
+            .replace(slip, 'vec3 enhanced = vec4(1.0)')
+            .replace(/ \* \(0\.15 \+ 1\.2 \* enhShade \* lamp\) \* mix\(0\.4, 1\.0, open\);/, ';');
         const errors = await errorsOf(assembleFragment(broken, enhancedDefines));
         expect(errors.join('\n')).toMatch(/cannot convert from .*4-component vector.* to .*3-component vector/);
     });

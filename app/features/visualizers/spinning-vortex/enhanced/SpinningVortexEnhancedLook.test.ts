@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { HalfFloatType, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
-import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
+import { BufferGeometry, HalfFloatType, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
+import { spinningVortexEnhancedConfig, spinningVortexTierEffects } from './spinningVortexEnhancedConfig';
 
 // The bloom pass needs a GPU to render; here only how the look drives it matters.
 const bloomMock = vi.hoisted(() => ({ instances: [] as unknown[] }));
@@ -23,7 +23,12 @@ vi.mock('three/addons/postprocessing/UnrealBloomPass.js', () => ({
     },
 }));
 
-import { SpinningVortexEnhancedLook } from './SpinningVortexEnhancedLook';
+import {
+    BLOOM_STEP_CAP,
+    INTENSITY_BLOOM_BASE,
+    INTENSITY_BLOOM_GAIN,
+    SpinningVortexEnhancedLook,
+} from './SpinningVortexEnhancedLook';
 
 interface FakeBloom {
     enabled: boolean;
@@ -57,15 +62,10 @@ function create(options: { reducedMotion?: boolean; width?: number; height?: num
         uniforms: {
             uTan: { value: new Vector2(1.4, 0.7) },
             uEnhance: { value: 0 },
-            uPixelFootprint: { value: 0 },
         },
     });
-    const envTarget = new WebGLRenderTarget(4, 4);
-    const textures = { stoneAlbedo: {}, stoneNormalRough: {}, iceDetail: {}, dispose: vi.fn() };
     const host = { setHdrMaterial: vi.fn() };
     vi.spyOn(material, 'dispose').mockImplementation(() => void order.push('material'));
-    vi.spyOn(envTarget, 'dispose').mockImplementation(() => void order.push('env'));
-    textures.dispose.mockImplementation(() => void order.push('textures'));
     host.setHdrMaterial.mockImplementation((value: unknown) => void order.push(value ? 'host:set' : 'host:unset'));
     const look = new SpinningVortexEnhancedLook({
         renderer: renderer as never,
@@ -74,13 +74,14 @@ function create(options: { reducedMotion?: boolean; width?: number; height?: num
         height: options.height ?? 360,
         reducedMotion: options.reducedMotion ?? false,
         material,
-        textures: textures as never,
-        envTarget,
     });
     const bloom = bloomMock.instances.at(-1) as FakeBloom;
     bloom.dispose.mockImplementation(() => void order.push('bloom'));
     vi.spyOn(look.target, 'dispose').mockImplementation(() => void order.push('target'));
-    return { look, renderer, bloom, material, envTarget, textures, host, order };
+    const internals = look as unknown as { outputMaterial: ShaderMaterial; geometry: BufferGeometry };
+    vi.spyOn(internals.outputMaterial, 'dispose').mockImplementation(() => void order.push('output'));
+    vi.spyOn(internals.geometry, 'dispose').mockImplementation(() => void order.push('geometry'));
+    return { look, renderer, bloom, material, host, order };
 }
 
 // A frame with the flash and bloom the old tests used; the fade is driven by dt.
@@ -117,10 +118,11 @@ describe('SpinningVortexEnhancedLook', () => {
     it('frees its own target and bloom when the constructor throws part way, and not what it was handed', () => {
         const targetDispose = vi.spyOn(WebGLRenderTarget.prototype, 'dispose').mockImplementation(() => {});
         const material = new ShaderMaterial({
-            uniforms: { uTan: { value: new Vector2() }, uEnhance: { value: 0 }, uPixelFootprint: { value: 0 } },
+            uniforms: { uTan: { value: new Vector2() }, uEnhance: { value: 0 } },
         });
         const materialDispose = vi.spyOn(material, 'dispose');
-        const textures = { dispose: vi.fn() };
+        const outputDispose = vi.spyOn(ShaderMaterial.prototype, 'dispose').mockImplementation(() => {});
+        const geometryDispose = vi.spyOn(BufferGeometry.prototype, 'dispose');
         const host = {
             setHdrMaterial: vi.fn(() => {
                 throw new Error('late step');
@@ -136,19 +138,19 @@ describe('SpinningVortexEnhancedLook', () => {
                     height: 64,
                     reducedMotion: false,
                     material,
-                    textures: textures as never,
-                    envTarget: { dispose: vi.fn() } as never,
                 }),
         ).toThrow('late step');
 
         const bloom = bloomMock.instances.at(-1) as FakeBloom;
         expect(bloom.dispose).toHaveBeenCalledTimes(1);
-        // Only the look's own target: the handed-in environment target is a stub here, so any call is the look's.
+        // The look's own target, output material and geometry are freed (AC7); the handed-in material is the caller's.
         expect(targetDispose).toHaveBeenCalledTimes(1);
+        expect(outputDispose).toHaveBeenCalledTimes(1);
+        expect(geometryDispose).toHaveBeenCalledTimes(1);
         expect(materialDispose).not.toHaveBeenCalled();
-        expect(textures.dispose).not.toHaveBeenCalled();
-        material.dispose();
         targetDispose.mockRestore();
+        outputDispose.mockRestore();
+        geometryDispose.mockRestore();
     });
 
     it('works with the half-float extension alone, and throws without either', () => {
@@ -156,15 +158,15 @@ describe('SpinningVortexEnhancedLook', () => {
         expect(() => create({ extensions: [] })).toThrow(/half-float/i);
     });
 
-    it('bloom strength is bloom * (base + gain * flash) once the fade is done', () => {
+    it('bloom strength is bloom * (base + gain * flash) * the intensity factor once the fade is done', () => {
         const { look, bloom } = create();
         settleFade(look);
 
-        look.update({ dt: 0.016, flash: 0, intensity: 0.5 }, { bloom: 0.6 });
+        settle(look, { flash: 0, intensity: 0.5 }, { bloom: 0.6 });
         expect(bloom.strength).toBeCloseTo(0.6 * bloomBase, 9);
-        look.update({ dt: 0.016, flash: 1, intensity: 0.5 }, { bloom: 0.6 });
+        settle(look, { flash: 1, intensity: 0.5 }, { bloom: 0.6 });
         expect(bloom.strength).toBeCloseTo(0.6 * (bloomBase + bloomFlashGain), 9);
-        look.update({ dt: 0.016, flash: 0.5, intensity: 0.5 }, { bloom: 1 });
+        settle(look, { flash: 0.5, intensity: 0.5 }, { bloom: 1 });
         expect(bloom.strength).toBeCloseTo(bloomBase + bloomFlashGain * 0.5, 9);
         expect(bloom.enabled).toBe(true);
     });
@@ -173,24 +175,25 @@ describe('SpinningVortexEnhancedLook', () => {
         const { look, bloom } = create();
         settleFade(look);
 
-        look.update({ dt: 0, flash: 5, intensity: 0.5 }, { bloom: 3 });
+        settle(look, { flash: 5, intensity: 0.5 }, { bloom: 3 });
         expect(bloom.strength).toBeCloseTo(bloomBase + bloomFlashGain, 9);
-        look.update({ dt: 0, flash: -2, intensity: 0.5 }, { bloom: -1 });
+        settle(look, { flash: -2, intensity: 0.5 }, { bloom: -1 });
         expect(bloom.strength).toBe(0);
     });
 
     it('with reduced motion the flash term is dropped, and the fade is done from the first frame', () => {
         const { look, bloom } = create({ reducedMotion: true });
 
-        look.update({ dt: 0, flash: 1, intensity: 0.5 }, { bloom: 0.6 });
+        settle(look, { flash: 1, intensity: 0.5 }, { bloom: 0.6 });
 
+        expect(look.enhance).toBe(1);
         expect(bloom.strength).toBeCloseTo(0.6 * bloomBase, 9);
     });
 
-    it('only the flash drives the strength: nothing but bloom and flash is read', () => {
+    it('only the flash drives the strength: nothing but bloom, flash and intensity is read', () => {
         const { look, bloom } = create();
         settleFade(look);
-        look.update({ dt: 0, flash: 0.3, intensity: 0.5 }, { bloom: 0.5 });
+        settle(look, { flash: 0.3, intensity: 0.5 }, { bloom: 0.5 });
         const first = bloom.strength;
 
         look.update({ dt: 9, flash: 0.3, intensity: 0.5 }, { bloom: 0.5 });
@@ -202,7 +205,7 @@ describe('SpinningVortexEnhancedLook', () => {
         const { look, bloom } = create();
         settleFade(look);
         const at = (intensity: number) => {
-            look.update({ dt: 0, flash: 0, intensity }, { bloom: 1 });
+            settle(look, { flash: 0, intensity }, { bloom: 1 });
             return bloom.strength;
         };
 
@@ -214,20 +217,64 @@ describe('SpinningVortexEnhancedLook', () => {
         expect(at(NaN)).toBeCloseTo(bloomBase * 0.7, 9);
     });
 
-    it('uses the intensity it is given, so the bloom moves no faster than the upstream slew', () => {
-        const { look, bloom } = create();
-        settleFade(look);
-        // The slew is upstream: a frame that carries a 1/90 step of intensity moves the bloom by exactly that step's share.
-        look.update({ dt: 1 / 60, flash: 0, intensity: 0.3 }, { bloom: 1 });
-        const before = bloom.strength;
-        look.update({ dt: 1 / 60, flash: 0, intensity: 0.3 + 1 / 90 }, { bloom: 1 });
-        expect(bloom.strength - before).toBeCloseTo(bloomBase * 0.6 * (1 / 90), 9);
-    });
-
     it('keeps the intensity term with reduced motion, since it is slow', () => {
         const { look, bloom } = create({ reducedMotion: true });
-        look.update({ dt: 0, flash: 1, intensity: 1 }, { bloom: 1 });
+        settle(look, { flash: 1, intensity: 1 }, { bloom: 1 });
         expect(bloom.strength).toBeCloseTo(bloomBase * 1.3, 9);
+    });
+
+    describe('the step limiter (contract C2)', () => {
+        it('exports the cap as the flash gain times the largest intensity factor, and keeps the flash cap', () => {
+            expect(BLOOM_STEP_CAP).toBeCloseTo(bloomFlashGain * (INTENSITY_BLOOM_BASE + INTENSITY_BLOOM_GAIN), 12);
+            expect(bloomFlashGain).toBeLessThanOrEqual(0.25);
+            expect(INTENSITY_BLOOM_BASE + INTENSITY_BLOOM_GAIN).toBeLessThanOrEqual(1.3);
+        });
+
+        it('never moves the strength by more than the cap in a frame, up or down', () => {
+            const { look, bloom } = create({ reducedMotion: true });
+            let previous = bloom.strength;
+            const frames = [1, 0, 1, 0.5, 0, 1];
+            for (const intensity of frames) {
+                look.update({ dt: 0.016, flash: 1, intensity }, { bloom: 1 });
+                expect(Math.abs(bloom.strength - previous)).toBeLessThanOrEqual(BLOOM_STEP_CAP + 1e-12);
+                previous = bloom.strength;
+            }
+            // A jump from nothing to the full target takes several frames and ends on the target.
+            expect(bloom.strength).toBeLessThan(bloomBase * 1.3);
+            settle(look, { flash: 1, intensity: 1 }, { bloom: 1 });
+            expect(bloom.strength).toBeCloseTo(bloomBase * 1.3, 9);
+        });
+
+        it("passes today's flash response through unchanged: a full flash is one step at most", () => {
+            const { look, bloom } = create();
+            settleFade(look);
+            settle(look, { flash: 0, intensity: 1 }, { bloom: 1 });
+            const rest = bloom.strength;
+
+            look.update({ dt: 0, flash: 1, intensity: 1 }, { bloom: 1 });
+
+            expect(bloom.strength - rest).toBeCloseTo(bloomFlashGain * 1.3, 9);
+            expect(bloom.strength - rest).toBeLessThanOrEqual(BLOOM_STEP_CAP + 1e-12);
+        });
+    });
+
+    describe('the tier (contract C3)', () => {
+        it('multiplies the bloom by the tier bloomStrength', () => {
+            const { look, bloom } = create();
+            settleFade(look);
+            settle(look, { flash: 0, intensity: 0.5 }, { bloom: 1 });
+            const full = bloom.strength;
+
+            const original = spinningVortexTierEffects.medium.bloomStrength;
+            (spinningVortexTierEffects.medium as { bloomStrength: number }).bloomStrength = 0.5;
+            try {
+                look.setTier('medium');
+                settle(look, { flash: 0, intensity: 0.5 }, { bloom: 1 });
+                expect(bloom.strength).toBeCloseTo(full * 0.5, 9);
+            } finally {
+                (spinningVortexTierEffects.medium as { bloomStrength: number }).bloomStrength = original;
+            }
+        });
     });
 
     it('a Bloom of 0 turns the pass off and render only writes the gamma pass to the bound target', () => {
@@ -354,17 +401,6 @@ describe('SpinningVortexEnhancedLook', () => {
             expect(bloom.strength).toBeCloseTo(0.5 * (bloomBase + bloomFlashGain), 9);
         });
 
-        it('sets the pixel footprint from the view tan and the march height, and follows a resize', () => {
-            const { look, material } = create({ height: 360 });
-
-            look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 0 });
-            expect(material.uniforms.uPixelFootprint.value).toBeCloseTo((2 * 0.7) / 360, 12);
-
-            look.resize(640, 180);
-            look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 0 });
-            expect(material.uniforms.uPixelFootprint.value).toBeCloseTo((2 * 0.7) / 180, 12);
-        });
-
         it('gives the output pass the exposure from the config and never touches the renderer tone mapping', () => {
             const { look, renderer } = create();
 
@@ -375,18 +411,16 @@ describe('SpinningVortexEnhancedLook', () => {
         });
     });
 
-    it('dispose frees everything it owns exactly once, in order, after the host stops using the material', () => {
-        const { look, bloom, host, material, envTarget, textures, order } = create();
+    it('dispose frees exactly the target, bloom, output material, geometry and march material, once each, after the host lets go', () => {
+        const { look, host, material, bloom, order } = create();
         order.length = 0;
         host.setHdrMaterial.mockClear();
 
         look.dispose();
 
-        expect(order).toEqual(['host:unset', 'material', 'textures', 'env', 'bloom', 'target']);
+        expect(order).toEqual(['host:unset', 'material', 'bloom', 'target', 'output', 'geometry']);
         expect(host.setHdrMaterial).toHaveBeenCalledWith(undefined);
         expect(material.dispose).toHaveBeenCalledTimes(1);
-        expect(envTarget.dispose).toHaveBeenCalledTimes(1);
-        expect(textures.dispose).toHaveBeenCalledTimes(1);
         expect(bloom.dispose).toHaveBeenCalledTimes(1);
     });
 
@@ -412,4 +446,13 @@ function outputUniforms(look: SpinningVortexEnhancedLook) {
 function settleFade(look: SpinningVortexEnhancedLook) {
     look.update({ dt: 0, flash: 0, intensity: 0.5 }, { bloom: 0 });
     look.update({ dt: FADED, flash: 0, intensity: 0.5 }, { bloom: 0 });
+}
+
+// Runs the same frame until the step limiter has let the bloom reach its target.
+function settle(
+    look: SpinningVortexEnhancedLook,
+    frame: { flash: number; intensity: number },
+    settings: { bloom: number },
+) {
+    for (let i = 0; i < 12; i++) look.update({ dt: 0, ...frame }, settings);
 }

@@ -40,8 +40,9 @@ export interface SpinningVortexEnhancedLoadOptions {
     reducedMotion: boolean;
 }
 
-// What the look is built from. The material, the textures and the environment target are created by the entry point
-// (so a failure along the way can free them in order) and are owned, and disposed, by the look from then on.
+// What the look is built from. The material is created by the entry point (so a failure along the way can free it) and is
+// owned, and disposed, by the look from then on, together with the target, the bloom, the output material and geometry
+// the look makes itself (contract C4).
 export interface SpinningVortexEnhancedLookOptions {
     renderer: import('three').WebGLRenderer;
     host: SpinningVortexMarchHost;
@@ -51,13 +52,10 @@ export interface SpinningVortexEnhancedLookOptions {
     reducedMotion: boolean;
     // The enhanced march material, already compiled; it shares the view's uniforms.
     material: import('three').ShaderMaterial;
-    textures: SpinningVortexTextures;
-    // The PMREM render target behind the material's `envMap`.
-    envTarget: import('three').WebGLRenderTarget;
 }
 
-// Contract C2 (docs/plans/spinning-vortex/enhanced-contracts.md): the three committed stone and ice images, loaded and
-// configured by loadSpinningVortexTextures in the lazy chunk. `dispose` frees all three and is safe to call twice.
+// The three committed stone and ice images, loaded by spinningVortexTextures.ts. The look no longer uses them; the type
+// stays only because that module stays in the repo, unused, until the user signs off, and a later slice deletes both.
 export interface SpinningVortexTextures {
     // sRGB stone color.
     stoneAlbedo: import('three').Texture;
