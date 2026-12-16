@@ -2789,6 +2789,45 @@ describe('useBassInkScene', () => {
             expect(Math.abs(coreSwell() - shown)).toBeLessThan(0.25);
         });
 
+        it('holds the conical aurora still under reduced motion and pulses the core softer and later', () => {
+            vi.stubGlobal(
+                'matchMedia',
+                vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+            );
+            try {
+                const { analyser, node } = createAnalyser();
+                analyser.setByteFrequencyData(120);
+                const { frame, tracker, scene } = mountScene({ analyser: node }, { auroraStyle: 'conical' });
+                tracker.state.beatPhase = undefined;
+                const tunnel = scene.children.find(
+                    (child) => (child as Mesh).isMesh && child.renderOrder === -1,
+                ) as Mesh;
+                const drift = () => (tunnel.material as ShaderMaterial).uniforms.uDrift.value as number;
+                settle(frame);
+                const rest = drift();
+                for (let i = 0; i < 60; i++) {
+                    frame(1000 / 60);
+                    expect(drift()).toBe(rest);
+                }
+                bassInkConfig.sectionPhase.enabled = true;
+                forcedSection.phase = 0;
+                for (let i = 0; i < 600; i++) frame(1000 / 60);
+                const scale = bassInkConfig.bounce.phaseScale[0];
+                const top = corePulse.reducedAmplitude * scale;
+                hit(tracker, 0.5);
+                // Within the normal attack time the softer pulse has not reached its top yet.
+                const early = peakOver(frame, Math.ceil(corePulse.attackSeconds * 60));
+                expect(early).toBeLessThan(top * 0.99);
+                const peak = Math.max(early, peakOver(frame, Math.ceil(corePulse.reducedAttackSeconds * 60) + 2));
+                expect(peak).toBeCloseTo(top, 1);
+                expect(drift()).toBe(rest);
+            } finally {
+                forcedSection.phase = undefined;
+                bassInkConfig.sectionPhase.enabled = false;
+                vi.unstubAllGlobals();
+            }
+        });
+
         it("scales the core's pulse by the section phase and not at all when the kill switch is off", () => {
             const { frame, tracker } = mountBounce();
             settle(frame);
