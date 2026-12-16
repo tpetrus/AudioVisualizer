@@ -119,7 +119,7 @@ describe('stepSprings', () => {
         const h = new Float32Array([0]);
         const v = new Float32Array([0]);
         const t = new Float32Array([1]);
-        for (let i = 0; i < 120; i++) stepSprings(h, v, t, 1 / 60, 260, 2 * 0.6 * Math.sqrt(260));
+        for (let i = 0; i < 120; i++) stepSprings(h, v, t, h.length, 1 / 60, 260, 2 * 0.6 * Math.sqrt(260));
         expect(h[0]).toBeCloseTo(1, 2);
         expect(Math.abs(v[0])).toBeLessThan(0.01);
     });
@@ -128,7 +128,7 @@ describe('stepSprings', () => {
         const v = new Float32Array(2);
         const t = new Float32Array([1, 0]);
         for (let i = 0; i < 300; i++) {
-            stepSprings(h, v, t, i % 2 ? 1 / 30 : 0.2, 260, 2 * 0.6 * Math.sqrt(260));
+            stepSprings(h, v, t, h.length, i % 2 ? 1 / 30 : 0.2, 260, 2 * 0.6 * Math.sqrt(260));
             expect(Math.abs(h[0])).toBeLessThan(3);
         }
         expect(h[0]).toBeCloseTo(1, 2);
@@ -136,7 +136,7 @@ describe('stepSprings', () => {
     });
     it('does nothing for a zero dt', () => {
         const h = new Float32Array([0]);
-        stepSprings(h, new Float32Array(1), new Float32Array([1]), 0, 260, 10);
+        stepSprings(h, new Float32Array(1), new Float32Array([1]), 1, 0, 260, 10);
         expect(h[0]).toBe(0);
     });
 });

@@ -1,7 +1,9 @@
+import type { PinLayout } from './pinWallTypes';
 import type { PinWallFrame } from './pinWallSignals';
 
 // The wall's pins on a grid in wall units (x across, y up, both centered; y spans -1..1), with each pin's distance and
-// angle from the center cached so the per-frame field does no setup.
+// angle from the center cached so the per-frame field does no setup. `count` is the live number of pins; the arrays
+// may be longer (a layout's capacity), and everything below loops to `count` only.
 export interface PinGrid {
     cols: number;
     rows: number;
@@ -40,6 +42,92 @@ export function createPinGrid(cols: number, rows: number): PinGrid {
         }
     }
     return grid;
+}
+
+// Fills a grid from a layout, in the wall units the patterns were written for: y = flatY / halfHeight spans about
+// -1..1 as in the lab, x uses the same divisor, and `aspect` is halfWidth / halfHeight. Pass `out` to reuse its arrays
+// when they are long enough, so a relayout into the same capacity allocates nothing.
+export function pinGridFromLayout(layout: Readonly<PinLayout>, out?: PinGrid): PinGrid {
+    const { halfWidth, halfHeight } = layout.extent;
+    const grid =
+        out && out.x.length >= layout.capacity
+            ? out
+            : {
+                  cols: 0,
+                  rows: 0,
+                  count: 0,
+                  aspect: 1,
+                  x: new Float32Array(layout.capacity),
+                  y: new Float32Array(layout.capacity),
+                  r: new Float32Array(layout.capacity),
+                  theta: new Float32Array(layout.capacity),
+              };
+    grid.cols = layout.cols;
+    grid.rows = layout.rows;
+    grid.count = layout.count;
+    grid.aspect = halfWidth / halfHeight;
+    for (let i = 0; i < layout.count; i++) {
+        const x = layout.flatX[i] / halfHeight;
+        const y = layout.flatY[i] / halfHeight;
+        grid.x[i] = x;
+        grid.y[i] = y;
+        grid.r[i] = Math.hypot(x, y);
+        grid.theta[i] = Math.atan2(y, x);
+    }
+    return grid;
+}
+
+// Carries the springs of the old pin set over to a new one after a relayout, writing the new heights and velocities
+// (which must not alias the old arrays). Both layouts' per-pin arrays must still hold the data they were built with:
+// buildQuadrants reuses a previous layout's arrays, so snapshot the old layout with copyLayout first. A new pin takes
+// the height and velocity of the old pin in the same lattice cell when the pitch and lattice size are unchanged (the
+// lattice is always centered, so then the cells coincide). Otherwise it takes the nearest old pin by normalized xy,
+// found through the old cell index among the 3 x 3 cells around the position. It starts at rest at 0 when there is none.
+export function remapSprings(
+    oldLayout: Readonly<PinLayout>,
+    oldHeights: Readonly<Float32Array>,
+    oldVelocities: Readonly<Float32Array>,
+    newLayout: Readonly<PinLayout>,
+    newHeights: Float32Array,
+    newVelocities: Float32Array,
+): void {
+    const oldCells = new Int32Array(oldLayout.cols * oldLayout.rows).fill(-1);
+    for (let i = 0; i < oldLayout.count; i++) oldCells[oldLayout.cell[i]] = i;
+    const sameLattice =
+        oldLayout.pitch === newLayout.pitch && oldLayout.cols === newLayout.cols && oldLayout.rows === newLayout.rows;
+    const oldHalfHeight = oldLayout.extent.halfHeight;
+    const newHalfHeight = newLayout.extent.halfHeight;
+    for (let i = 0; i < newLayout.count; i++) {
+        let from = -1;
+        if (sameLattice) {
+            from = oldCells[newLayout.cell[i]];
+        } else {
+            const x = newLayout.flatX[i] / newHalfHeight;
+            const y = newLayout.flatY[i] / newHalfHeight;
+            const col = Math.round(newLayout.flatX[i] / oldLayout.pitch + (oldLayout.cols - 1) / 2);
+            const row = Math.round((oldLayout.rows - 1) / 2 - newLayout.flatY[i] / oldLayout.pitch);
+            let best = Infinity;
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    const c = col + dc;
+                    const r = row + dr;
+                    if (c < 0 || c >= oldLayout.cols || r < 0 || r >= oldLayout.rows) continue;
+                    const j = oldCells[r * oldLayout.cols + c];
+                    if (j < 0) continue;
+                    const d = Math.hypot(
+                        oldLayout.flatX[j] / oldHalfHeight - x,
+                        oldLayout.flatY[j] / oldHalfHeight - y,
+                    );
+                    if (d < best) {
+                        best = d;
+                        from = j;
+                    }
+                }
+            }
+        }
+        newHeights[i] = from < 0 ? 0 : oldHeights[from];
+        newVelocities[i] = from < 0 ? 0 : oldVelocities[from];
+    }
 }
 
 // A deterministic 0..1 hash of two integers, so tiles and glints are the same on every run and test.
@@ -111,13 +199,14 @@ export function fillHeightField(heights: Float32Array, grid: PinGrid, frame: Rea
     }
 }
 
-// Moves every pin toward its target as a damped spring, in place. Semi-implicit Euler is stable while
+// Moves the first `count` pins toward their targets as damped springs, in place. Semi-implicit Euler is stable while
 // step * sqrt(stiffness) < 2; the step splits dt into pieces of at most 1/60, so any stiffness under 7200 holds even
 // for the largest frame delta the host passes on (1/30).
 export function stepSprings(
     heights: Float32Array,
     velocities: Float32Array,
     targets: Float32Array,
+    count: number,
     dt: number,
     stiffness: number,
     damping: number,
@@ -126,7 +215,7 @@ export function stepSprings(
     const steps = Math.max(1, Math.ceil(dt * 60 - 1e-9));
     const h = dt / steps;
     for (let s = 0; s < steps; s++) {
-        for (let i = 0; i < heights.length; i++) {
+        for (let i = 0; i < count; i++) {
             const v = velocities[i] + (stiffness * (targets[i] - heights[i]) - damping * velocities[i]) * h;
             velocities[i] = v;
             heights[i] += v * h;
