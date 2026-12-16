@@ -54,18 +54,6 @@ export interface SpinningVortexEnhancedLookOptions {
     material: import('three').ShaderMaterial;
 }
 
-// The three committed stone and ice images, loaded by spinningVortexTextures.ts. The look no longer uses them; the type
-// stays only because that module stays in the repo, unused, until the user signs off, and a later slice deletes both.
-export interface SpinningVortexTextures {
-    // sRGB stone color.
-    stoneAlbedo: import('three').Texture;
-    // Linear: RGB is the tangent-space stone normal (OpenGL convention), A is roughness.
-    stoneNormalRough: import('three').Texture;
-    // Linear: R is the frost mask, G the ice crack detail, B a height used for the stone to ice blend.
-    iceDetail: import('three').Texture;
-    dispose(): void;
-}
-
 // What the view lends the enhanced chunk, so the enhanced march shares the view's uniforms and loop bound. The view
 // never disposes a material it handed out; whoever created it does.
 export interface SpinningVortexMarchHost {
