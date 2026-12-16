@@ -192,7 +192,7 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
     });
 
     it('adds the rib inner glow within +0.2 and scales the shafts by at most 1.6', () => {
-        expect(MARCH_FRAGMENT).toContain('col += ribColor * (0.1 + 0.9 * rim) * 0.2 * uIntensity * uGlow * ribMask;');
+        expect(MARCH_FRAGMENT).toContain('col += ribColor * (0.03 + 0.97 * rim) * 0.2 * uIntensity * uGlow * ribMask;');
         expect(MARCH_FRAGMENT).toContain('float shaft = rays * reach * (1.0 + 0.6 * uIntensity);');
     });
 
@@ -312,7 +312,9 @@ describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
     it('keeps the strobe on the ribs, the kick glow local and the 8% frame lift', () => {
         expect(MARCH_FRAGMENT).toContain('ribColor, ribMask * uStrobe * uGlow,');
         expect(MARCH_FRAGMENT).toContain('col *= 1.0 + 0.08 * uStrobe;');
-        expect(MARCH_FRAGMENT).toContain('* uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;');
+        expect(MARCH_FRAGMENT).toContain(
+            '* uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff * mix(1.0, 0.35 + 0.65 * outline, ribAmt);',
+        );
     });
 });
 

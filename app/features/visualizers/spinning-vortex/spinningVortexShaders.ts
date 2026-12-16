@@ -400,13 +400,16 @@ void main() {
         // own square edge (the rib mask's gradient), in the saturated variant tint, mixed with the depth hue so near ribs
         // run warm and far ones cool. The body above stays dark, so each rib reads as a dark glass bar with a lit outline.
         // A little of the walls' grazing light keeps their edges readable too.
-        float fresnel = pow(1.0 - diff, 2.5);
-        float ribEdge = 4.0 * ribAmt * (1.0 - ribAmt);
-        float outline = clamp(fresnel * 1.2 + ribEdge, 0.0, 1.0);
-        col += mix(ribColor, pal, 0.3) * outline * (0.5 + 0.5 * lamp) * 2.2 * ribAmt;
+        float fresnel = pow(1.0 - diff, 3.0);
+        // The screen-space change of the normal is large only across an edge, where a face turns into the next, so it
+        // outlines the square profile at any distance without lighting the wide faces.
+        float turn = clamp(length(fwidth(n)) * 2.5, 0.0, 1.0);
+        float ribEdge = clamp(4.0 * ribAmt * (1.0 - ribAmt) + turn, 0.0, 1.0);
+        float outline = clamp(fresnel * 0.4 + ribEdge, 0.0, 1.0);
+        col += mix(ribColor, pal, 0.3) * outline * (0.5 + 0.5 * lamp) * 2.4 * ribAmt;
         col += pal * fresnel * fresnel * 0.12 * (1.0 - ribAmt);
         col += endLight * ribBacklight * (0.6 - 0.3 * diff) * (1.0 + 0.5 * uIntensity) * ribAmt * 0.3;
-        col += mix(tint * 0.55, ribColor, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
+        col += mix(tint * 0.55, ribColor, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff * mix(1.0, 0.35 + 0.65 * outline, ribAmt);
 
         ${ENHANCED_SHADING_MARKER}
 
@@ -417,8 +420,8 @@ void main() {
         col *= 1.0 + 0.08 * uStrobe;
 
         // Fresnel-weighted inner glow of the ribs that rises with the music's intensity (at most 0.2 linear).
-        float rim = pow(1.0 - diff, 2.0);
-        col += ribColor * (0.1 + 0.9 * rim) * 0.2 * uIntensity * uGlow * ribMask;
+        float rim = pow(1.0 - diff, 4.0);
+        col += ribColor * (0.03 + 0.97 * rim) * 0.2 * uIntensity * uGlow * ribMask;
 
         // Molten ember in the cracks. The heat is the nearness to a crack's center times a slow flow along it (whole
         // number frequencies and the wrapped time phase, so it never jumps). The snare drives the glow, intensity boosts
