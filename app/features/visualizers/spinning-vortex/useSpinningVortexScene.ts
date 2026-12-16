@@ -14,7 +14,7 @@ import { isSoftwareRenderer } from '~/lib/three/renderBudget';
 import type { SpinningVortexEnhancedLookApi } from './enhanced/spinningVortexEnhancedTypes';
 import { loadSpinningVortexEnhanced } from './enhanced/loadSpinningVortexEnhanced';
 import type { SpinningVortexEnhancedControlValues } from './spinningVortexControls';
-import { resolveTier, stepDownTier } from './spinningVortexBudget';
+import { resolveTier, stepDownTier, type SpinningVortexTier } from './spinningVortexBudget';
 import { createSpinningVortexValues, mapSpinningVortexSignals } from './spinningVortexSignals';
 import { createTunnelTravel, type TunnelTravelInput } from './spinningVortexTravel';
 import {
@@ -28,6 +28,9 @@ import {
     type SpinningVortexIntensityInput,
 } from './spinningVortexIntensity';
 import { SpinningVortexView, type SpinningVortexSettings } from './spinningVortexView';
+
+// The tier as a number for the DEV telemetry columns.
+const TIER_CODE: Record<SpinningVortexTier, number> = { full: 2, medium: 1, low: 0 };
 
 // The same cap useThreeScene puts on the renderer's pixel ratio, so the march target is sized like the canvas.
 const MAX_PIXEL_RATIO = 2;
@@ -138,6 +141,8 @@ export function useSpinningVortexScene(
         // here, not in React state, because it is read every frame, and it is only ever set while the look runs because the
         // monitor only samples then. It does not depend on the notice: a visitor who dismissed it still gets the step.
         let steppedDown = false;
+        // The tier the last frame used, for the DEV telemetry probe.
+        let probedTier: SpinningVortexTier = 'full';
         // Read once per look: the look has no live reduced-motion switch, so a change applies on the next toggle.
         const reducedMotion =
             typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -228,7 +233,7 @@ export function useSpinningVortexScene(
             const probed = createSpinningVortexValues();
             unregisterProbe = registerTelemetryProbe(
                 'spinning-vortex',
-                ['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix', 'intensity', 'enhancedLoadMs'],
+                ['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix', 'intensity', 'enhancedLoadMs', 'tier'],
                 (out) => {
                     mapSpinningVortexSignals(reader.signals, probed);
                     out[0] = probed.travel;
@@ -238,6 +243,8 @@ export function useSpinningVortexScene(
                     out[4] = probed.variant.mix;
                     out[5] = intensity.value;
                     out[6] = loadMs;
+                    // 2 full, 1 medium, 0 low, so a recording shows when the slow-frame step-down happened.
+                    out[7] = TIER_CODE[probedTier];
                 },
             );
         }
@@ -294,6 +301,7 @@ export function useSpinningVortexScene(
                 // forced low quality (or software WebGL) is already below it and stays put.
                 const resolved = resolveTier(values.quality, isSoftware);
                 const tier = steppedDown ? stepDownTier(resolved) : resolved;
+                probedTier = tier;
                 view.setTier(tier);
                 view.update(reader.signals, dt, settings);
                 if (look) {
@@ -308,6 +316,9 @@ export function useSpinningVortexScene(
                     look.update(fxFrame, fxSettings);
                     if (monitor.sample(deltaMs, document.hidden)) {
                         steppedDown = true;
+                        // The lower tier recompiles the march on its next frame. That hitch belongs to the switch, not
+                        // to the new tier, so the monitor measures the new tier from a fresh warm-up.
+                        monitor.restartWarmup();
                         if (!isSlowNoticeDismissed()) onSlowFramesRef.current?.();
                     }
                 }

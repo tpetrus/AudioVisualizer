@@ -60,6 +60,7 @@ uniform float uTimePhase;
 uniform float uIntensity;
 uniform float uDrift;
 uniform float uPointScale;
+uniform float uFade;
 
 attribute vec3 aMote;   // angle, radius, start depth
 attribute vec2 aLook;   // size, hue seed
@@ -95,7 +96,8 @@ void main() {
 
     // z / w is 0, so the point is never clipped by depth; nothing is depth tested anyway.
     gl_Position = vec4(rel / uTan, 0.0, z);
-    gl_PointSize = clamp(aLook.x * PIXELS_AT_UNIT * uPointScale / (z * uTan.y), 1.0, MAX_POINT_PIXELS * uPointScale);
+    // min then max, not clamp: on a tiny target the upper bound drops under 1 px, and clamp with min > max is undefined.
+    gl_PointSize = max(1.0, min(aLook.x * PIXELS_AT_UNIT * uPointScale / (z * uTan.y), MAX_POINT_PIXELS * uPointScale));
 
     // The same falloff as the march's fog, and a fade in toward the near limit so motes never pop in front of the lens.
     vFade = exp(-z * 0.035) * smoothstep(NEAR_LIMIT, NEAR_FADE_END, z);
@@ -105,7 +107,8 @@ void main() {
     vec3 cool = vec3(0.45, 0.85, 1.0);
     vec3 tint = mix(warm, cool, step(0.5, aLook.y));
     float lift = 0.75 + 0.25 * clamp(uIntensity, 0.0, 1.0);
-    vColor = tint * (MAX_BRIGHTNESS * lift);
+    // uFade follows the look's fade in, so the motes appear with the rest of the enhanced picture instead of at once.
+    vColor = tint * (MAX_BRIGHTNESS * lift * uFade);
 }
 `;
 
@@ -166,6 +169,7 @@ export class SpinningVortexDust {
                 uSway: options.uniforms.uSway,
                 uDrift: { value: this.driftScale },
                 uPointScale: { value: 1 },
+                uFade: { value: 1 },
             },
             vertexShader: VERTEX_SHADER,
             fragmentShader: FRAGMENT_SHADER,
@@ -187,6 +191,11 @@ export class SpinningVortexDust {
     }
 
     // Sizes the motes for a target this many pixels high.
+    // How far the look has faded in, 0 to 1; the motes' brightness follows it.
+    setFade(fade: number): void {
+        this.material.uniforms.uFade.value = Number.isFinite(fade) ? Math.min(1, Math.max(0, fade)) : 0;
+    }
+
     setTargetHeight(height: number): void {
         const scale = Number.isFinite(height) ? Math.max(0, height) / DUST_REFERENCE_HEIGHT : 1;
         this.material.uniforms.uPointScale.value = scale;

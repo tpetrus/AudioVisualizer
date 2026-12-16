@@ -549,6 +549,33 @@ describe('SpinningVortexEnhancedLook', () => {
             expect(calls).toEqual(['bloom', 'bind:other', 'output']);
         });
 
+        it('restores auto clear even when the dust draw throws', () => {
+            const { look, renderer, dust } = create();
+            settleFade(look);
+            look.update({ dt: 0.02, flash: 0, intensity: 0.5 }, { bloom: 0.6 });
+            renderer.render.mockImplementation((scene: unknown) => {
+                if (scene === dust.scene) throw new Error('lost context');
+            });
+
+            expect(() => look.render()).toThrow('lost context');
+            expect(renderer.autoClear).toBe(true);
+        });
+
+        it('fades the dust in with the look, so switching on never pops', () => {
+            const { look, dust } = create();
+            const fadeOf = () =>
+                (dust.scene.children[0] as unknown as { material: ShaderMaterial }).material.uniforms.uFade.value;
+            look.update({ dt: 0, flash: 0, intensity: 0 }, { bloom: 0.6 });
+            expect(fadeOf()).toBe(0);
+            look.update({ dt: spinningVortexEnhancedConfig.fadeSeconds / 2, flash: 0, intensity: 0 }, { bloom: 0.6 });
+            expect(fadeOf()).toBeCloseTo(look.enhance, 6);
+            expect(fadeOf()).toBeGreaterThan(0);
+            expect(fadeOf()).toBeLessThan(1);
+            settleFade(look);
+            look.update({ dt: 0.02, flash: 0, intensity: 0 }, { bloom: 0.6 });
+            expect(fadeOf()).toBe(1);
+        });
+
         it('drifts at most a quarter as far under reduced motion', () => {
             const normal = create();
             const reduced = create({ reducedMotion: true });

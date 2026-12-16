@@ -108,6 +108,26 @@ describe('SpinningVortexDust', () => {
         expect(material.vertexShader).toContain('uPointScale');
     });
 
+    it('scales mote brightness by the fade, clamped to 0..1, and 0 for a bad value', () => {
+        const { dust, material } = create(10);
+        expect(material.uniforms.uFade.value).toBe(1);
+        dust.setFade(0.4);
+        expect(material.uniforms.uFade.value).toBe(0.4);
+        dust.setFade(2);
+        expect(material.uniforms.uFade.value).toBe(1);
+        dust.setFade(-1);
+        expect(material.uniforms.uFade.value).toBe(0);
+        dust.setFade(Number.NaN);
+        expect(material.uniforms.uFade.value).toBe(0);
+        expect(material.vertexShader).toContain('lift * uFade');
+    });
+
+    it('bounds the point size with min then max, never a clamp that tiny targets would invert', () => {
+        const { material } = create(10);
+        expect(material.vertexShader).toMatch(/gl_PointSize = max\(1\.0, min\(/);
+        expect(material.vertexShader).not.toMatch(/gl_PointSize = clamp/);
+    });
+
     it('shares the march uniform objects by identity', () => {
         const { uniforms, material } = create();
         for (const name of ['uTan', 'uRibTravel', 'uTimePhase', 'uIntensity', 'uSway'] as const) {

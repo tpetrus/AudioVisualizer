@@ -187,6 +187,7 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         // Dust follows the tier's row; a draw range change only, so nothing is allocated.
         const effects = spinningVortexTierEffects[this.tier];
         this.dust.setCount(effects.dustCount);
+        this.dust.setFade(this.fade);
         // The aberration is the tier's strength through the effect budget with the same strength as its cap, so nothing
         // can push it past the tier. It is off under reduced motion, and at fade 0 it is 0, which is the basic output.
         this.chromaticParts[0] = this.reducedMotion ? 0 : effects.caStrength * this.fade;
@@ -217,9 +218,13 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
             // The renderer would clear the march away first, so its auto clear is off for this one draw.
             const autoClear = renderer.autoClear;
             renderer.autoClear = false;
-            renderer.setRenderTarget(this.target);
-            renderer.render(this.dust.scene, this.passCamera);
-            renderer.autoClear = autoClear;
+            // Restored even if the draw throws, or every later frame would draw over the last one uncleared.
+            try {
+                renderer.setRenderTarget(this.target);
+                renderer.render(this.dust.scene, this.passCamera);
+            } finally {
+                renderer.autoClear = autoClear;
+            }
         }
         if (this.bloom.enabled) {
             // Adds the bloom to the target in place; the view draws the whole target again next frame.

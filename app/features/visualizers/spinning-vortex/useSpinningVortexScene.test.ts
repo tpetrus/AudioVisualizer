@@ -13,7 +13,7 @@ import {
     spinningVortexEnhancedControls,
     type SpinningVortexEnhancedControlValues as SpinningVortexControlValues,
 } from './spinningVortexControls';
-import { dismissSlowNotice, resetSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
+import { dismissSlowNotice, FrameRateMonitor, resetSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { ENHANCED_LOAD_TIMEOUT_MS, useSpinningVortexScene } from './useSpinningVortexScene';
 
 vi.mock('three', async (importOriginal) => {
@@ -666,6 +666,39 @@ describe('useSpinningVortexScene', () => {
 
                 expect(view.setTier).toHaveBeenLastCalledWith('medium');
                 expect(looks[0].setTier).toHaveBeenLastCalledWith('medium');
+            });
+
+            it('restarts the monitor warm-up on the step, so the recompile hitch is not measured as the new tier', async () => {
+                const { renderer } = mount({}, true);
+                await settle();
+                const restart = vi.spyOn(FrameRateMonitor.prototype, 'restartWarmup');
+                const sample = vi.spyOn(FrameRateMonitor.prototype, 'sample');
+                runSlow(renderer);
+
+                const fired = sample.mock.results.findIndex((r) => r.value === true);
+                expect(fired).toBeGreaterThanOrEqual(0);
+                expect(restart).toHaveBeenCalled();
+                expect(restart.mock.invocationCallOrder[0]).toBeGreaterThan(sample.mock.invocationCallOrder[fired]);
+                restart.mockRestore();
+                sample.mockRestore();
+            });
+
+            it('records the tier in the dev telemetry probe: 2 full, then 1 after the step', async () => {
+                const { renderer } = mount({}, true);
+                await settle();
+                const [, columns, read] = telemetry.register.mock.calls.at(-1) as [
+                    string,
+                    string[],
+                    (out: number[]) => void,
+                ];
+                const out = new Array<number>(columns.length).fill(-1);
+                renderer.renderFrame(0);
+                read(out);
+                expect(out[columns.indexOf('tier')]).toBe(2);
+
+                runSlow(renderer);
+                read(out);
+                expect(out[columns.indexOf('tier')]).toBe(1);
             });
 
             it('leaves a forced low quality at low', async () => {
