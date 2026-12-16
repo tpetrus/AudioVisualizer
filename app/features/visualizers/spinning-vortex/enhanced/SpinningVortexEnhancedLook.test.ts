@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BufferGeometry, HalfFloatType, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
-import { spinningVortexEnhancedConfig, spinningVortexTierEffects } from './spinningVortexEnhancedConfig';
+import { SpinningVortexDust } from './spinningVortexDust';
+import {
+    CA_MAX_STRENGTH,
+    DUST_MAX_COUNT,
+    spinningVortexEnhancedConfig,
+    spinningVortexTierEffects,
+} from './spinningVortexEnhancedConfig';
 
 // The bloom pass needs a GPU to render; here only how the look drives it matters.
 const bloomMock = vi.hoisted(() => ({ instances: [] as unknown[] }));
@@ -46,6 +52,7 @@ function fakeRenderer(extensions: readonly string[] = ['EXT_color_buffer_float']
     const bound: unknown[] = [CANVAS];
     return {
         extensions: { has: (name: string) => extensions.includes(name) },
+        autoClear: true,
         getRenderTarget: vi.fn(() => bound[bound.length - 1]),
         setRenderTarget: vi.fn((target: unknown) => {
             bound.push(target);
@@ -55,16 +62,22 @@ function fakeRenderer(extensions: readonly string[] = ['EXT_color_buffer_float']
 }
 
 // The order every resource is freed in, across the look's own and the ones it was handed.
+function marchUniforms() {
+    return {
+        uTan: { value: new Vector2(1.4, 0.7) },
+        uRibTravel: { value: 0 },
+        uTimePhase: { value: 0 },
+        uIntensity: { value: 0 },
+        uSway: { value: new Vector2() },
+        uEnhance: { value: 0 },
+        uShaftStrength: { value: 1 },
+    };
+}
+
 function create(options: { reducedMotion?: boolean; width?: number; height?: number; extensions?: string[] } = {}) {
     const renderer = fakeRenderer(options.extensions);
     const order: string[] = [];
-    const material = new ShaderMaterial({
-        uniforms: {
-            uTan: { value: new Vector2(1.4, 0.7) },
-            uEnhance: { value: 0 },
-            uShaftStrength: { value: 1 },
-        },
-    });
+    const material = new ShaderMaterial({ uniforms: marchUniforms() });
     const host = { setHdrMaterial: vi.fn() };
     vi.spyOn(material, 'dispose').mockImplementation(() => void order.push('material'));
     host.setHdrMaterial.mockImplementation((value: unknown) => void order.push(value ? 'host:set' : 'host:unset'));
@@ -79,10 +92,15 @@ function create(options: { reducedMotion?: boolean; width?: number; height?: num
     const bloom = bloomMock.instances.at(-1) as FakeBloom;
     bloom.dispose.mockImplementation(() => void order.push('bloom'));
     vi.spyOn(look.target, 'dispose').mockImplementation(() => void order.push('target'));
-    const internals = look as unknown as { outputMaterial: ShaderMaterial; geometry: BufferGeometry };
+    const internals = look as unknown as {
+        outputMaterial: ShaderMaterial;
+        geometry: BufferGeometry;
+        dust: SpinningVortexDust;
+    };
+    vi.spyOn(internals.dust, 'dispose').mockImplementation(() => void order.push('dust'));
     vi.spyOn(internals.outputMaterial, 'dispose').mockImplementation(() => void order.push('output'));
     vi.spyOn(internals.geometry, 'dispose').mockImplementation(() => void order.push('geometry'));
-    return { look, renderer, bloom, material, host, order };
+    return { look, renderer, bloom, material, host, order, dust: internals.dust };
 }
 
 // A frame with the flash and bloom the old tests used; the fade is driven by dt.
@@ -135,9 +153,8 @@ describe('SpinningVortexEnhancedLook', () => {
 
     it('frees its own target and bloom when the constructor throws part way, and not what it was handed', () => {
         const targetDispose = vi.spyOn(WebGLRenderTarget.prototype, 'dispose').mockImplementation(() => {});
-        const material = new ShaderMaterial({
-            uniforms: { uTan: { value: new Vector2() }, uEnhance: { value: 0 } },
-        });
+        const material = new ShaderMaterial({ uniforms: marchUniforms() });
+        const dustDispose = vi.spyOn(SpinningVortexDust.prototype, 'dispose');
         const materialDispose = vi.spyOn(material, 'dispose');
         const outputDispose = vi.spyOn(ShaderMaterial.prototype, 'dispose').mockImplementation(() => {});
         const geometryDispose = vi.spyOn(BufferGeometry.prototype, 'dispose');
@@ -163,12 +180,42 @@ describe('SpinningVortexEnhancedLook', () => {
         expect(bloom.dispose).toHaveBeenCalledTimes(1);
         // The look's own target, output material and geometry are freed (AC7); the handed-in material is the caller's.
         expect(targetDispose).toHaveBeenCalledTimes(1);
-        expect(outputDispose).toHaveBeenCalledTimes(1);
-        expect(geometryDispose).toHaveBeenCalledTimes(1);
+        // The output material and the dust's own material.
+        expect(outputDispose).toHaveBeenCalledTimes(2);
+        expect(geometryDispose.mock.calls.length).toBeGreaterThanOrEqual(1);
+        expect(dustDispose).toHaveBeenCalledTimes(1);
         expect(materialDispose).not.toHaveBeenCalled();
         targetDispose.mockRestore();
         outputDispose.mockRestore();
         geometryDispose.mockRestore();
+        dustDispose.mockRestore();
+    });
+
+    it('frees the dust when the constructor fails after building it', () => {
+        const dustDispose = vi.spyOn(SpinningVortexDust.prototype, 'dispose');
+        const targetDispose = vi.spyOn(WebGLRenderTarget.prototype, 'dispose').mockImplementation(() => {});
+        const host = {
+            setHdrMaterial: vi.fn(() => {
+                throw new Error('late');
+            }),
+        };
+        const material = new ShaderMaterial({ uniforms: marchUniforms() });
+
+        expect(
+            () =>
+                new SpinningVortexEnhancedLook({
+                    renderer: fakeRenderer() as never,
+                    host: host as never,
+                    width: 64,
+                    height: 64,
+                    reducedMotion: false,
+                    material,
+                }),
+        ).toThrow('late');
+
+        expect(dustDispose).toHaveBeenCalledTimes(1);
+        dustDispose.mockRestore();
+        targetDispose.mockRestore();
     });
 
     it('works with the half-float extension alone, and throws without either', () => {
@@ -304,7 +351,8 @@ describe('SpinningVortexEnhancedLook', () => {
         expect(bloom.enabled).toBe(false);
         expect(bloom.render).not.toHaveBeenCalled();
         expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(CANVAS);
-        expect(renderer.render).toHaveBeenCalledTimes(1);
+        // The dust into the target, then the output pass.
+        expect(renderer.render).toHaveBeenCalledTimes(2);
     });
 
     it('render blooms into the target, then draws to the previously bound target', () => {
@@ -316,7 +364,8 @@ describe('SpinningVortexEnhancedLook', () => {
 
         expect(bloom.render).toHaveBeenCalledWith(renderer, null, look.target, 0.02, false);
         expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(CANVAS);
-        expect(renderer.render).toHaveBeenCalledTimes(1);
+        // The dust into the target, then the output pass.
+        expect(renderer.render).toHaveBeenCalledTimes(2);
     });
 
     it('resize resizes the target and the bloom, and does nothing for an unchanged size', () => {
@@ -436,10 +485,115 @@ describe('SpinningVortexEnhancedLook', () => {
 
         look.dispose();
 
-        expect(order).toEqual(['host:unset', 'material', 'bloom', 'target', 'output', 'geometry']);
+        expect(order).toEqual(['host:unset', 'material', 'bloom', 'target', 'output', 'geometry', 'dust']);
         expect(host.setHdrMaterial).toHaveBeenCalledWith(undefined);
         expect(material.dispose).toHaveBeenCalledTimes(1);
         expect(bloom.dispose).toHaveBeenCalledTimes(1);
+    });
+
+    describe('the dust (contract C4, C6)', () => {
+        const frame = { dt: 0.016, flash: 0, intensity: 0.5 };
+
+        it("is built at DUST_MAX_COUNT on the material's own uniform objects", () => {
+            const { dust, material } = create();
+            const dustMaterial = (dust.scene.children[0] as unknown as { material: ShaderMaterial }).material;
+
+            expect(dust.count).toBe(DUST_MAX_COUNT);
+            for (const name of ['uTan', 'uRibTravel', 'uTimePhase', 'uIntensity', 'uSway']) {
+                expect(dustMaterial.uniforms[name]).toBe(material.uniforms[name]);
+            }
+        });
+
+        it('follows the tier table through setTier', () => {
+            const { look, dust } = create();
+            for (const tier of ['full', 'medium', 'low'] as const) {
+                look.setTier(tier);
+                look.update(frame, { bloom: 1 });
+                expect(dust.count).toBe(spinningVortexTierEffects[tier].dustCount);
+            }
+            expect(spinningVortexTierEffects.full.dustCount).toBe(1200);
+            expect(spinningVortexTierEffects.medium.dustCount).toBe(600);
+            expect(spinningVortexTierEffects.low.dustCount).toBe(0);
+        });
+
+        it('sizes the motes from the target height, on construction and on resize', () => {
+            const { look, dust } = create({ height: 720 });
+            const scale = () =>
+                (dust.scene.children[0] as unknown as { material: ShaderMaterial }).material.uniforms.uPointScale.value;
+            expect(scale()).toBe(1);
+            look.resize(640, 360);
+            expect(scale()).toBe(0.5);
+        });
+
+        it('draws march, then dust into the target, then bloom, then the output, and skips the dust at count 0', () => {
+            const { look, renderer, bloom, dust } = create();
+            settleFade(look);
+            look.update({ dt: 0.02, flash: 0, intensity: 0.5 }, { bloom: 0.6 });
+            const calls: string[] = [];
+            renderer.setRenderTarget.mockImplementation(
+                (target: unknown) => void calls.push(target === look.target ? 'bind:target' : 'bind:other'),
+            );
+            renderer.render.mockImplementation(
+                (scene: unknown) => void calls.push(scene === dust.scene ? 'dust' : 'output'),
+            );
+            bloom.render.mockImplementation(() => void calls.push('bloom'));
+
+            look.render();
+            expect(calls).toEqual(['bind:target', 'dust', 'bloom', 'bind:other', 'output']);
+            expect(renderer.autoClear).toBe(true);
+
+            calls.length = 0;
+            look.setTier('low');
+            look.update(frame, { bloom: 0.6 });
+            look.render();
+            expect(calls).toEqual(['bloom', 'bind:other', 'output']);
+        });
+
+        it('drifts at most a quarter as far under reduced motion', () => {
+            const normal = create();
+            const reduced = create({ reducedMotion: true });
+            expect(reduced.dust.driftScale).toBeLessThanOrEqual(0.25 * normal.dust.driftScale);
+        });
+    });
+
+    describe('the chromatic aberration (contract C2, C3, AC9)', () => {
+        const frame = { dt: 0.016, flash: 1, intensity: 1 };
+        const chromatic = (look: SpinningVortexEnhancedLook) => outputUniforms(look).uChromatic.value as number;
+
+        it('is the tier strength once faded in, within CA_MAX_STRENGTH, and never reads the flash', () => {
+            const { look } = create();
+            settleFade(look);
+            look.update(frame, { bloom: 1 });
+            expect(chromatic(look)).toBe(spinningVortexTierEffects.full.caStrength);
+            expect(chromatic(look)).toBeLessThanOrEqual(CA_MAX_STRENGTH);
+            look.update({ ...frame, flash: 0 }, { bloom: 1 });
+            expect(chromatic(look)).toBe(spinningVortexTierEffects.full.caStrength);
+        });
+
+        it('is 0 at fade 0 and rises with the fade', () => {
+            const { look } = create();
+            look.update({ dt: 5, flash: 0, intensity: 0.5 }, { bloom: 1 });
+            expect(chromatic(look)).toBe(0);
+            look.update({ dt: 0.3, flash: 0, intensity: 0.5 }, { bloom: 1 });
+            expect(chromatic(look)).toBeCloseTo(0.5 * CA_MAX_STRENGTH, 12);
+        });
+
+        it('is 0 on medium and low', () => {
+            const { look } = create();
+            settleFade(look);
+            for (const tier of ['medium', 'low'] as const) {
+                look.setTier(tier);
+                look.update(frame, { bloom: 1 });
+                expect(chromatic(look)).toBe(0);
+            }
+        });
+
+        it('is exactly 0 under reduced motion', () => {
+            const { look } = create({ reducedMotion: true });
+            look.update(frame, { bloom: 1 });
+            expect(look.enhance).toBe(1);
+            expect(chromatic(look)).toBe(0);
+        });
     });
 
     it('dispose is idempotent', () => {

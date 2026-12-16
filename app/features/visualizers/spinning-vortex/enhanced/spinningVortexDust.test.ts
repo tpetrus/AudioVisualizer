@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AdditiveBlending, Points, ShaderMaterial, Vector2, type IUniform } from 'three';
 import { CLEARANCE_RADIUS, RIB_SPACING } from '../spinningVortexConfig';
-import { DUST_DEPTH, DUST_MAX_BRIGHTNESS, DUST_REDUCED_MOTION_SPEED, SpinningVortexDust } from './spinningVortexDust';
+import {
+    DUST_DEPTH,
+    DUST_MAX_BRIGHTNESS,
+    DUST_REFERENCE_HEIGHT,
+    DUST_REDUCED_MOTION_SPEED,
+    SpinningVortexDust,
+} from './spinningVortexDust';
 
 function makeUniforms() {
     return {
@@ -68,6 +74,18 @@ describe('SpinningVortexDust', () => {
         expect(reduced.dust.driftScale).toBe(DUST_REDUCED_MOTION_SPEED);
         expect(normal.material.uniforms.uDrift.value).toBe(1);
         expect(reduced.material.uniforms.uDrift.value).toBe(0.25);
+    });
+
+    it('sizes the motes from the target height, and falls back to the reference size for a bad height', () => {
+        const { dust, material } = create();
+        expect(material.uniforms.uPointScale.value).toBe(1);
+        dust.setTargetHeight(DUST_REFERENCE_HEIGHT / 2);
+        expect(material.uniforms.uPointScale.value).toBe(0.5);
+        dust.setTargetHeight(-4);
+        expect(material.uniforms.uPointScale.value).toBe(0);
+        dust.setTargetHeight(Number.NaN);
+        expect(material.uniforms.uPointScale.value).toBe(1);
+        expect(material.vertexShader).toContain('uPointScale');
     });
 
     it('shares the march uniform objects by identity', () => {

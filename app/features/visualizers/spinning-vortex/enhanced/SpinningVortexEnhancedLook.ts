@@ -13,9 +13,14 @@ import {
 } from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { SpinningVortexTier } from '../spinningVortexBudget';
-import { limitFlash } from '../spinningVortexGlowLimit';
+import { limitEffectSum, limitFlash } from '../spinningVortexGlowLimit';
 import { FULLSCREEN_VERTEX } from '../spinningVortexShaders';
-import { spinningVortexEnhancedConfig, spinningVortexTierEffects } from './spinningVortexEnhancedConfig';
+import { SpinningVortexDust } from './spinningVortexDust';
+import {
+    DUST_MAX_COUNT,
+    spinningVortexEnhancedConfig,
+    spinningVortexTierEffects,
+} from './spinningVortexEnhancedConfig';
 import { ENHANCED_OUTPUT_FRAGMENT } from './spinningVortexEnhancedShader';
 import type {
     SpinningVortexEnhancedFrame,
@@ -62,6 +67,12 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
     private readonly outputMaterial: ShaderMaterial;
     private readonly geometry: BufferGeometry;
     private readonly quad: Mesh;
+    // The motes drawn into the target after the march; undefined only while the constructor is still building.
+    private readonly dust: SpinningVortexDust;
+    // The output's chromatic aberration strength, shared by reference with the output material.
+    private readonly chromaticUniform = { value: 0 };
+    // The one-element budget the aberration passes through (contract C2), allocated once.
+    private readonly chromaticParts = [0];
     private readonly passScene = new Scene();
     private readonly passCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
     // The material's own uniform objects (it was compiled before it got here, so they must not be replaced), shared by
@@ -114,6 +125,7 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
                     tHdr: { value: this.target.texture },
                     uEnhance: this.enhanceUniform,
                     uExposure: { value: exposure },
+                    uChromatic: this.chromaticUniform,
                 },
                 vertexShader: FULLSCREEN_VERTEX,
                 fragmentShader: ENHANCED_OUTPUT_FRAGMENT,
@@ -126,16 +138,30 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
             this.quad.frustumCulled = false;
             this.passScene.add(this.quad);
 
+            this.dust = new SpinningVortexDust({
+                maxCount: DUST_MAX_COUNT,
+                reducedMotion,
+                uniforms: {
+                    uTan: material.uniforms.uTan,
+                    uRibTravel: material.uniforms.uRibTravel,
+                    uTimePhase: material.uniforms.uTimePhase,
+                    uIntensity: material.uniforms.uIntensity,
+                    uSway: material.uniforms.uSway,
+                },
+            });
+            this.dust.setTargetHeight(this.height);
+
             // From the next march on, the view draws with the enhanced material (at uEnhance 0 it is the basic picture).
             host.setHdrMaterial(material);
         } catch (error) {
             const made = this as unknown as Partial<
-                Record<'bloom' | 'target' | 'outputMaterial' | 'geometry', Freeable>
+                Record<'bloom' | 'target' | 'outputMaterial' | 'geometry' | 'dust', Freeable>
             >;
             made.bloom?.dispose();
             made.target?.dispose();
             made.outputMaterial?.dispose();
             made.geometry?.dispose();
+            made.dust?.dispose();
             throw error;
         }
     }
@@ -158,6 +184,15 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         this.enhanceUniform.value = this.fade;
         if (this.shaftUniform) this.shaftUniform.value = spinningVortexTierEffects[this.tier].shaftStrength;
 
+        // Dust follows the tier's row; a draw range change only, so nothing is allocated.
+        const effects = spinningVortexTierEffects[this.tier];
+        this.dust.setCount(effects.dustCount);
+        // The aberration is the tier's strength through the effect budget with the same strength as its cap, so nothing
+        // can push it past the tier. It is off under reduced motion, and at fade 0 it is 0, which is the basic output.
+        this.chromaticParts[0] = this.reducedMotion ? 0 : effects.caStrength * this.fade;
+        limitEffectSum(this.chromaticParts, effects.caStrength);
+        this.chromaticUniform.value = this.chromaticParts[0];
+
         // With reduced motion the flash term is dropped, so the glow stays steady.
         const flash = this.reducedMotion ? 0 : Math.min(1, Math.max(0, frame.flash));
         const bloom = Math.min(1, Math.max(0, settings.bloom));
@@ -177,6 +212,15 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         const { renderer } = this;
         // Whatever was bound before (the canvas) gets the final picture.
         const previous = renderer.getRenderTarget();
+        // The motes go into the march's target after the march and before the bloom, so they bloom and tone map with it.
+        if (this.dust.count > 0) {
+            // The renderer would clear the march away first, so its auto clear is off for this one draw.
+            const autoClear = renderer.autoClear;
+            renderer.autoClear = false;
+            renderer.setRenderTarget(this.target);
+            renderer.render(this.dust.scene, this.passCamera);
+            renderer.autoClear = autoClear;
+        }
         if (this.bloom.enabled) {
             // Adds the bloom to the target in place; the view draws the whole target again next frame.
             this.bloom.render(renderer, null as never, this.target, this.lastDt, false);
@@ -201,6 +245,7 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         this.width = w;
         this.height = h;
         this.target.setSize(w, h);
+        this.dust.setTargetHeight(h);
         this.syncBloomSize();
         if (this.bloom.enabled && this.tooSmallForBloom()) this.bloom.enabled = false;
     }
@@ -217,6 +262,7 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         this.target.dispose();
         this.outputMaterial.dispose();
         this.geometry.dispose();
+        this.dust.dispose();
     }
 
     private tooSmallForBloom(): boolean {

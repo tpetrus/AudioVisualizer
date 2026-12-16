@@ -16,6 +16,10 @@ export const DUST_REDUCED_MOTION_SPEED = 0.25;
 // (uRibTravel wraps at RIB_SPACING) lands on the same positions and never pops.
 export const DUST_DEPTH = RIB_SPACING * 10;
 
+// The target height the point sizes in the shader are written for. The motes are drawn into the march target, whose
+// height changes with the window and the tier, so the size follows it and a mote covers the same part of the picture.
+export const DUST_REFERENCE_HEIGHT = 720;
+
 // The brightest any mote's linear color may be, so dust never reads as a flash and the bloom has nothing to clip.
 export const DUST_MAX_BRIGHTNESS = 0.6;
 
@@ -51,6 +55,7 @@ uniform float uRibTravel;
 uniform float uTimePhase;
 uniform float uIntensity;
 uniform float uDrift;
+uniform float uPointScale;
 
 attribute vec3 aMote;   // angle, radius, start depth
 attribute vec2 aLook;   // size, hue seed
@@ -62,6 +67,7 @@ const float DEPTH_SPAN = ${DUST_DEPTH.toFixed(1)};
 const float NEAR_LIMIT = 0.15;
 const float NEAR_FADE_END = 0.7;
 const float MAX_BRIGHTNESS = ${DUST_MAX_BRIGHTNESS.toFixed(2)};
+// Sizes are for a ${DUST_REFERENCE_HEIGHT}-pixel-high target and scale with uPointScale (target height over that).
 const float PIXELS_AT_UNIT = 220.0;
 const float MAX_POINT_PIXELS = 18.0;
 
@@ -84,7 +90,7 @@ void main() {
 
     // z / w is 0, so the point is never clipped by depth; nothing is depth tested anyway.
     gl_Position = vec4(rel / uTan, 0.0, z);
-    gl_PointSize = clamp(aLook.x * PIXELS_AT_UNIT / (z * uTan.y), 1.0, MAX_POINT_PIXELS);
+    gl_PointSize = clamp(aLook.x * PIXELS_AT_UNIT * uPointScale / (z * uTan.y), 1.0, MAX_POINT_PIXELS * uPointScale);
 
     // The same falloff as the march's fog, and a fade in toward the near limit so motes never pop in front of the lens.
     vFade = exp(-z * 0.035) * smoothstep(NEAR_LIMIT, NEAR_FADE_END, z);
@@ -149,6 +155,7 @@ export class SpinningVortexDust {
                 uIntensity: options.uniforms.uIntensity,
                 uSway: options.uniforms.uSway,
                 uDrift: { value: this.driftScale },
+                uPointScale: { value: 1 },
             },
             vertexShader: VERTEX_SHADER,
             fragmentShader: FRAGMENT_SHADER,
@@ -167,6 +174,12 @@ export class SpinningVortexDust {
 
     get count(): number {
         return this.current;
+    }
+
+    // Sizes the motes for a target this many pixels high.
+    setTargetHeight(height: number): void {
+        const scale = Number.isFinite(height) ? Math.max(0, height) / DUST_REFERENCE_HEIGHT : 1;
+        this.material.uniforms.uPointScale.value = scale;
     }
 
     // Only the draw range changes; the buffers stay as allocated.
