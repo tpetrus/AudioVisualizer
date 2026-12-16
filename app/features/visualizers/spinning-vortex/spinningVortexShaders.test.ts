@@ -21,6 +21,7 @@ import {
     glslFloat,
     MARCH_FRAGMENT,
 } from './spinningVortexShaders';
+import { VORTEX_PALETTE_GLSL } from './spinningVortexPalette';
 
 // GLSL leaves smoothstep undefined when edge0 >= edge1, so every site is read from the source and its first two
 // arguments, when they are literals or declared float constants, are compared.
@@ -148,7 +149,7 @@ describe('MARCH_FRAGMENT architecture (contract C4)', () => {
             expect(at).toBeGreaterThan(0);
             expect(marker).toBeGreaterThan(at);
         }
-        expect(MARCH_FRAGMENT.slice(marker)).toContain('col += vec3(0.7, 0.85, 1.0) * ribMask');
+        expect(MARCH_FRAGMENT.slice(marker)).toContain('col += vortexEmission(');
     });
 });
 
@@ -176,16 +177,18 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
 
     it('darkens the walls in the cracks at rest and keeps the cracks off the ribs', () => {
         expect(MARCH_FRAGMENT).toContain('* (1.0 - ribAmt);');
-        expect(MARCH_FRAGMENT).toContain('vec3 slate = vec3(0.15, 0.16, 0.18) * (1.0 - 0.5 * crackMask);');
+        expect(MARCH_FRAGMENT).toContain(
+            'vec3 slate = (vec3(0.012, 0.004, 0.05) + pal * pal * 0.09) * (1.0 - 0.5 * crackMask);',
+        );
     });
 
     it('boosts the ember by the intensity within the contract bounds', () => {
         expect(MARCH_FRAGMENT).toContain('float ember = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;');
         // 1 + 1.5 is the 2.5 times the snare-only level the contract allows.
         expect(1 + 1.5).toBeLessThanOrEqual(2.5);
-        expect(MARCH_FRAGMENT).toContain(
-            'col += emberRamp(heat * 0.8) * crackMask * 2.0 * (1.0 - exp(-heat * heat * ember * 2.5));',
-        );
+        // The ember's weight is at most 1 and its bound is today's 2.0.
+        expect(MARCH_FRAGMENT).toContain('float emberWeight = crackMask * (1.0 - exp(-heat * heat * ember * 2.5));');
+        expect(MARCH_FRAGMENT).toContain('emberRamp(heat * 0.8), emberWeight,');
     });
 
     it('adds the rib inner glow within +0.2 and scales the beams by at most 1.6', () => {
@@ -195,7 +198,7 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
 
     it('draws round sparkles that stay inside their cell, mostly on the ribs', () => {
         expect(MARCH_FRAGMENT).toContain('length(p - frostPoint) / sparkleRadius');
-        expect(MARCH_FRAGMENT).toContain('sparkleLight * lit * mix(0.25, 1.0, ribAmt)');
+        expect(MARCH_FRAGMENT).toContain('sparkleLight / 4.5 * lit * mix(0.25, 1.0, ribAmt)');
         // The jitter margin (0.15 of a 0.5 cell) is wider than the largest radius, so no sparkle meets a cell edge.
         expect(MARCH_FRAGMENT).toContain('float sparkleRadius = clamp(0.03 + 0.008 * t, 0.04, 0.14);');
         expect(MARCH_FRAGMENT).toContain('(frostCell + 0.3 + 0.4 * vec3(');
@@ -246,22 +249,48 @@ describe('MARCH_FRAGMENT helical ribs', () => {
     });
 });
 
-describe('MARCH_FRAGMENT glass ribs and end light (contract C6)', () => {
-    it('gives the ribs a near-white color with a trace of the variant hue', () => {
-        expect(MARCH_FRAGMENT).toContain('vec3 ribColor = mix(vec3(0.86, 0.89, 0.93), tint, 0.12);');
-        expect(MARCH_FRAGMENT).toContain('vec3 albedo = mix(slate, ribColor * 0.5, ribAmt);');
+describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
+    it('includes the palette chunk before main and keeps the ribs dark glass in the variant hue', () => {
+        expect(MARCH_FRAGMENT).toContain(VORTEX_PALETTE_GLSL);
+        expect(MARCH_FRAGMENT.indexOf(VORTEX_PALETTE_GLSL)).toBeLessThan(MARCH_FRAGMENT.indexOf('void main()'));
+        expect(MARCH_FRAGMENT).toContain('vec3 ribColor = vortexUnit(vividTint * vividTint);');
+        expect(MARCH_FRAGMENT).toContain('vec3 albedo = mix(slate, ribColor * 0.05, ribAmt);');
         expect(MARCH_FRAGMENT).not.toContain('tint * tint');
     });
 
-    it('lights a steady source at the end of the nave that only slow intensity moves', () => {
-        expect(MARCH_FRAGMENT).toContain('vec3 endLight = vec3(1.0, 0.9, 0.75) * (1.0 + 0.5 * uIntensity);');
-        const block = MARCH_FRAGMENT.slice(
-            MARCH_FRAGMENT.indexOf('float farness'),
-            MARCH_FRAGMENT.indexOf('col += endLight'),
+    it('takes the end light and the beams from the lead hue, and lights the end only through the bounded core', () => {
+        expect(MARCH_FRAGMENT).toContain(
+            'vec3 endLight = vortexUnit(mix(vec3(1.0, 0.9, 0.75), vortexHue(uLeadHue), 0.8));',
         );
-        for (const fast of ['uStrobe', 'uFlash', 'uKickGlow', 'uFissure']) expect(block).not.toContain(fast);
+        expect(MARCH_FRAGMENT).toContain('endLight * endLight, endCore);');
+    });
+
+    it('drives the end light, the veins and the palette only by slow inputs', () => {
+        const end = MARCH_FRAGMENT.slice(
+            MARCH_FRAGMENT.indexOf('float farness'),
+            MARCH_FRAGMENT.indexOf('// Stained-glass light shafts'),
+        );
+        const veins = MARCH_FRAGMENT.slice(
+            MARCH_FRAGMENT.indexOf('float veinWeight = '),
+            MARCH_FRAGMENT.indexOf('col += vortexEmission('),
+        );
+        const palette = MARCH_FRAGMENT.slice(
+            MARCH_FRAGMENT.indexOf('vec3 pal = '),
+            MARCH_FRAGMENT.indexOf('vec3 slate'),
+        );
+        for (const block of [end, veins, palette, VORTEX_PALETTE_GLSL]) {
+            for (const fast of ['uStrobe', 'uFlash', 'uKickGlow', 'uFissure', 'uFrost']) {
+                expect(block).not.toContain(fast);
+            }
+        }
         // Only whole multiples of the wrapped phase, so the rays never jump when it wraps.
-        expect(block).not.toMatch(/\d\.\d+\s*\*\s*uTimePhase/);
+        expect(end).not.toMatch(/\d\.\d+\s*\*\s*uTimePhase/);
+    });
+
+    it('keeps the strobe on the ribs, the kick glow local and the 8% frame lift', () => {
+        expect(MARCH_FRAGMENT).toContain('mix(ribColor, vec3(1.0), 0.5), ribMask * uStrobe * uGlow,');
+        expect(MARCH_FRAGMENT).toContain('col *= 1.0 + 0.08 * uStrobe;');
+        expect(MARCH_FRAGMENT).toContain('* uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;');
     });
 });
 

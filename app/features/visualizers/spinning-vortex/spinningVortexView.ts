@@ -14,6 +14,7 @@ import {
 } from 'three';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { FOV_DEGREES, RIB_SPACING } from './spinningVortexConfig';
+import { limitKickGlow } from './spinningVortexGlowLimit';
 import { advancePhases, createPhaseState, type PhaseUniforms } from './spinningVortexPhase';
 import {
     spinningVortexBudgetFor,
@@ -169,7 +170,8 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         uniforms.uSway.value.x = values.swayX;
         uniforms.uSway.value.y = values.swayY;
         uniforms.uRibPush.value = values.ribPush;
-        uniforms.uKickGlow.value = values.kickGlow;
+        // The only fast light besides the strobe, so it always passes the limiter (contract C2).
+        uniforms.uKickGlow.value = limitKickGlow(values.kickGlow);
         uniforms.uStrobe.value = values.strobe;
         uniforms.uFissure.value = values.fissure;
         uniforms.uFrost.value = values.frost;

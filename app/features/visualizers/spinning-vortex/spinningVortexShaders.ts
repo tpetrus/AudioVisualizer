@@ -14,6 +14,7 @@ import {
     WINDOW_DEPTH,
     WINDOW_FACETS,
 } from './spinningVortexConfig';
+import { VORTEX_PALETTE_GLSL } from './spinningVortexPalette';
 
 // The fracture network of the walls (contract C5). Each scale tiles the wall's (angle, z) plane with an integer number
 // of Voronoi cells around the full turn and along one rib spacing, and hashes the cell index modulo those counts, so the
@@ -56,7 +57,7 @@ export function glslFloat(value: number): string {
 // if they were not there, and the basic chunk ships no enhanced source. The declarations marker sits before main(); the
 // shading marker sits in the hit branch after the base headlamp and kick glow, where p, n, rd, ro, t, dist, lamp, diff,
 // tint, ribColor, ribBacklight, cz, ribAmt, ribMask, tp (the twisted point with the wrapped travel in z), crackMask
-// (0..1, 1 inside a crack on the walls) and col are in scope, and before the emissive rib glow, strobe, ember cracks
+// (0..1, 1 inside a crack on the walls) and col are in scope (so are pal, the palette's hue at the point, and wallUv), and before the emissive rib glow, strobe, ember cracks
 // and frost.
 export const ENHANCED_DECLARATIONS_MARKER = '// @enhanced-surface-declarations';
 export const ENHANCED_SHADING_MARKER = '// @enhanced-surface-shading';
@@ -322,6 +323,7 @@ vec3 emberRamp(float h) {
     return mix(c, vec3(1.0, 0.8, 0.4), smoothstep(0.5, 1.0, h));
 }
 
+${VORTEX_PALETTE_GLSL}
 ${ENHANCED_DECLARATIONS_MARKER}
 
 void main() {
@@ -338,18 +340,21 @@ void main() {
         if (t > MAX_DIST) break;
     }
 
-    vec3 fogColor = vec3(0.02, 0.03, 0.05);
-    vec3 col = fogColor;
     vec3 tint = mix(variantTint(uFrom), variantTint(uTo), uMix);
-    // The ribs are frosted white glass with only a trace of the variant's hue (contract C6); the hue itself lives on in
-    // the walls' kick glow and the beams.
-    vec3 ribColor = mix(vec3(0.86, 0.89, 0.93), tint, 0.12);
+    // The haze is a deep, cool violet-blue taken from the palette's far end, so the distance has a hue and not a gray.
+    vec3 fogColor = vortexPalette(1.0, uTimePhase / CRACK_TAU, tint, uLeadHue, uIntensity) * 0.16;
+    vec3 col = fogColor;
+    // The ribs are dark, saturated glass in the variant's own hue (the three variants are three color families); their
+    // light comes from the rims below, not from a white body.
+    vec3 vividTint = clamp(mix(vec3(dot(tint, vec3(0.299, 0.587, 0.114))), tint, 2.0), 0.0, 1.0);
+    vec3 ribColor = vortexUnit(vividTint * vividTint);
+    // The light at the end of the nave and the beams share the lead's hue, so the lead stays visible in them.
+    vec3 endLight = vortexUnit(mix(vec3(1.0, 0.9, 0.75), vortexHue(uLeadHue), 0.8));
     // How far this pixel looks off the nave's axis (the tangent of the angle), for the end light and for the light it
     // sends through the glass ribs.
     vec2 axisUv = uv * uTan;
     float axisOff = length(axisUv);
-    // The end light seen through the glass: ribs near the axis glow warm from behind, which is what reads as
-    // translucent rather than painted white.
+    // The end light seen through the glass: ribs near the axis glow from behind in its color.
     float ribBacklight = exp(-axisOff * 2.5);
 
     if (hit > 0.5) {
@@ -370,11 +375,15 @@ void main() {
         float crackAa = 0.01 + 0.012 * t;
         float crackMask = smoothstep(-1.0, 1.0, (crackWidth - crackDist) / crackAa) * (1.0 - ribAmt);
 
-        // Dark neutral slate walls, a little darker inside the cracks even at rest, against frosted white glass ribs.
-        vec3 slate = vec3(0.15, 0.16, 0.18) * (1.0 - 0.5 * crackMask);
-        // The glass albedo is held near the old crystal's luminance, so white ribs covering half the frame never wash it
-        // out.
-        vec3 albedo = mix(slate, ribColor * 0.5, ribAmt);
+        // The palette's hue here: warm near the camera, cool far away, pulled toward the variant and the lead. Only the
+        // wrapped travel, the angle and the slow intensity move it.
+        vec2 wallUv = crackUv(tp);
+        vec3 pal = vortexPalette(clamp(t / 40.0, 0.0, 1.0), tp.z / RIB_SPACING + wallUv.x, tint, uLeadHue, uIntensity);
+
+        // The walls are a dark, saturated indigo that takes a little of the palette, darker inside the cracks even at
+        // rest; the ribs are dark glass bodies in the variant's hue.
+        vec3 slate = (vec3(0.012, 0.004, 0.05) + pal * pal * 0.09) * (1.0 - 0.5 * crackMask);
+        vec3 albedo = mix(slate, ribColor * 0.05, ribAmt);
 
         // A headlamp at the camera lights the stone; kicks add a local glow close to it.
         float dist = length(p - ro);
@@ -383,24 +392,23 @@ void main() {
         // A contact shadow: a point 0.35 off the surface is nearer to stone in a window recess and where a rib meets the
         // wall than it is above a plain facet, where the distance is 0.35 * 0.7 = 0.245.
         float open = clamp(map(p + n * 0.35) / 0.245, 0.0, 1.0);
-        // Glass takes light softly: on the ribs the diffuse wraps past the facing angle, and a transmission term lights
-        // their thin grazing edges more than their faces, which is what makes frosted glass read as translucent.
+        // Glass takes light softly: on the ribs the diffuse wraps past the facing angle.
         float shade = mix(diff, (diff + 0.5) / 1.5, ribAmt);
         col = albedo * (0.12 + 1.1 * shade * lamp) * mix(0.4, 1.0, open);
-        col += ribColor * pow(1.0 - diff, 1.5) * 0.4 * lamp * ribAmt;
-        col += vec3(1.0, 0.92, 0.8) * ribBacklight * (0.6 - 0.3 * diff) * (1.0 + 0.5 * uIntensity) * ribAmt * 0.4;
+        // The rims are where the ribs glow: the fresnel edge in the saturated variant tint, mixed with the depth hue so
+        // near ribs run warm and far ones cool. A little of the walls' grazing light keeps their edges readable too.
+        float fresnel = pow(1.0 - diff, 2.5);
+        col += mix(ribColor, pal, 0.35) * fresnel * (0.45 + 0.55 * lamp) * 1.1 * ribAmt;
+        col += pal * fresnel * 0.12 * (1.0 - ribAmt);
+        col += endLight * ribBacklight * (0.6 - 0.3 * diff) * (1.0 + 0.5 * uIntensity) * ribAmt * 0.3;
         col += mix(tint * 0.55, ribColor, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff;
 
         ${ENHANCED_SHADING_MARKER}
 
-        // Rib crystal glows faintly; the scene-wide strobe is driven by flash only. Only the ribs take either. The ribs
-        // are whole surfaces now, covering about half the frame where the old ring bumps covered a sixth, so the strobe
-        // is a third of what it was: a flash adds about the same light to the screen as before, and a large area never
-        // flashes to white (the flash-safety point of the cap). The white glass ribs (contract C6) already sit about
-        // twice as bright as the blue crystal did, so the strobe is halved again: at 0.45 a flash whited out the frame
-        // on a GPU through the bloom.
-        col += ribColor * 0.25 * ribMask * 0.4 * uGlow;
-        col += vec3(0.7, 0.85, 1.0) * ribMask * uStrobe * uGlow * 0.2;
+        // Rib glass glows faintly; the scene-wide strobe is driven by flash only. Only the ribs take either. The ribs
+        // are whole surfaces, covering about half the frame, so the strobe is a fraction of what the old ring bumps
+        // took (the flash-safety point of the cap), and the 8% lift of the frame stays at its old gain.
+        col += ribColor * 0.06 * ribMask * uGlow;
         col *= 1.0 + 0.08 * uStrobe;
 
         // Fresnel-weighted inner glow of the ribs that rises with the music's intensity (at most 0.2 linear).
@@ -410,17 +418,16 @@ void main() {
         // Molten ember in the cracks. The heat is the nearness to a crack's center times a slow flow along it (whole
         // number frequencies and the wrapped time phase, so it never jumps). The snare drives the glow, intensity boosts
         // it, and a small smolder shows only when the music is intense; at rest and quiet the cracks stay dark.
-        vec2 crackPos = crackUv(tp) * CRACK_TAU;
+        vec2 crackPos = wallUv * CRACK_TAU;
         float flow = 0.5 + 0.25 * sin(7.0 * crackPos.x + 9.0 * crackPos.y - uTimePhase)
             + 0.25 * sin(11.0 * crackPos.x - 6.0 * crackPos.y + 2.0 * uTimePhase + 1.1);
         float heat = clamp((1.0 - clamp(crackDist / (crackWidth + crackAa), 0.0, 1.0)) * (0.5 + 0.7 * flow), 0.0, 1.0);
         float ember = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;
         // The light sits in the crack's core (heat squared) and fades to dark at its lips, so a wide crack reads as a
-        // crevice with a molten line in it, never as a lit tube. The soft saturation tops the emission out near 2.0
-        // linear, so a loud, intense passage stays orange through the enhanced tone map instead of going beige.
-        // The ramp is read at 0.8 of the heat, so only the hottest centers reach the yellow-white core and most of a
-        // crack stays orange and red, which the enhanced tone map would otherwise push toward gold.
-        col += emberRamp(heat * 0.8) * crackMask * 2.0 * (1.0 - exp(-heat * heat * ember * 2.5));
+        // crevice with a molten line in it, never as a lit tube. The soft saturation tops the weight out at 1, which
+        // is the ember's bound of 2.0 linear. The ramp is read at 0.8 of the heat, so only the hottest centers reach the
+        // yellow-white core and most of a crack stays orange and red against the cool walls.
+        float emberWeight = crackMask * (1.0 - exp(-heat * heat * ember * 2.5));
 
         // Cyan frost: round sparkles. Each 0.5 cell holds one point, jittered within 0.3..0.7 of the cell, a margin of
         // 0.15 that the radius (at most 0.14) never reaches, so the light never meets a cell boundary and no lattice
@@ -433,7 +440,19 @@ void main() {
         float sparkleRadius = clamp(0.03 + 0.008 * t, 0.04, 0.14);
         float sparkle = clamp(1.0 - length(p - frostPoint) / sparkleRadius, 0.0, 1.0);
         float sparkleLight = sparkle * sparkle * sparkle * 4.0 + sparkle * 0.5;
-        col += vec3(0.55, 0.95, 1.0) * sparkleLight * lit * mix(0.25, 1.0, ribAmt) * uFrost * 1.5 * max(diff, 0.3);
+        float frostWeight = sparkleLight / 4.5 * lit * mix(0.25, 1.0, ribAmt) * uFrost * max(diff, 0.3);
+
+        // The emissive veins glow along the same cracks at rest and swell with the slow intensity; the ember, frost and
+        // strobe keep their own drivers (snare, hats, flash), and every term stays under its bound. The vein weight
+        // reads only crackMask, the intensity and the depth, never a fast input.
+        float veinWeight = crackMask * (0.2 + 0.5 * uIntensity) * (0.4 + 0.6 * heat) * (1.0 - 0.5 * clamp(t / 40.0, 0.0, 1.0));
+        col += vortexEmission(
+            pal * pal, veinWeight,
+            emberRamp(heat * 0.8), emberWeight,
+            vec3(0.55, 0.95, 1.0), frostWeight,
+            mix(ribColor, vec3(1.0), 0.5), ribMask * uStrobe * uGlow,
+            vec3(0.0), 0.0
+        );
 
         float fog = 1.0 - exp(-t * 0.035);
         col = mix(col, fogColor, fog);
@@ -448,10 +467,10 @@ void main() {
     float haze = 1.0 - exp(-min(t, MAX_DIST) * 0.035);
     float rayAngle = atan(axisUv.y, dot(axisUv, axisUv) > 1e-12 ? axisUv.x : 1e-6);
     float shafts = 0.65 + 0.35 * sin(rayAngle * 7.0 + uTimePhase) * sin(rayAngle * 4.0 - uTimePhase + 1.3);
-    vec3 endLight = vec3(1.0, 0.9, 0.75) * (1.0 + 0.5 * uIntensity);
-    float endCore = exp(-axisOff * axisOff * 60.0) * 2.5 * farness;
-    float endHalo = exp(-axisOff * 3.0) * 0.45 * haze * shafts;
-    col += endLight * (endCore + endHalo);
+    float endCore = exp(-axisOff * axisOff * 60.0) * farness * (0.667 + 0.333 * uIntensity);
+    float endHalo = exp(-axisOff * 3.0) * 0.45 * haze * shafts * (1.0 + 0.5 * uIntensity);
+    col += endLight * endHalo;
+    col += vortexEmission(vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0, endLight * endLight, endCore);
 
     // Stained-glass light shafts in the haze: angular beams tinted by the lead's hue.
     float depth = hit > 0.5 ? clamp(t / 40.0, 0.0, 1.0) : 1.0;
