@@ -1,46 +1,55 @@
 import { createGlslang } from 'glslang-wasm';
 import { ShaderChunk } from 'three';
 import { describe, expect, it } from 'vitest';
-import { auroraFragmentFinish, auroraFragmentPrelude, auroraLayerSum } from './auroraShaders';
+import { auroraFragmentFinish, auroraFragmentPrelude } from './auroraShaders';
 import { auroraTunnelConfig } from './auroraTunnelConfig';
-import {
-    auroraTunnelCellExpression,
-    auroraTunnelFragmentShader,
-    auroraTunnelVertexShader,
-    auroraTunnelYExpression,
-} from './auroraTunnelShaders';
+import { auroraTunnelFragmentShader, auroraTunnelVertexShader } from './auroraTunnelShaders';
 
 describe('tunnel shader source', () => {
-    it('is assembled from the shared prelude, layer sum and finish', () => {
+    it('is assembled from the shared prelude and finish, with its own streak field between them', () => {
         expect(auroraTunnelFragmentShader.startsWith(auroraFragmentPrelude)).toBe(true);
-        expect(auroraTunnelFragmentShader).toContain(
-            auroraLayerSum(auroraTunnelCellExpression, auroraTunnelYExpression),
-        );
         expect(auroraTunnelFragmentShader).toContain(auroraFragmentFinish);
+        expect(auroraTunnelFragmentShader).toContain('vec3 sum = vec3(0.0);');
+        expect(auroraTunnelFragmentShader).toContain('float mask = cameraFade * inkFade;');
         expect(auroraTunnelFragmentShader).toContain(
             'c *= uMaxLuma * (1.0 - exp(-luma / uMaxLuma)) / max(luma, 1e-5);',
         );
     });
 
+    it('does not use the curtain layer sum, so no band or ring structure is left', () => {
+        const body = auroraTunnelFragmentShader.slice(auroraFragmentPrelude.length);
+        expect(body).not.toContain('bandPhase');
+        expect(body).not.toContain('ribbon');
+        expect(body).not.toContain('columnRise');
+        expect(body).not.toContain('vertical');
+        expect(auroraTunnelFragmentShader).not.toContain('float ribbon =');
+    });
+
     it('does not depend on uParallax outside the shared declaration, nor on the screen', () => {
-        expect(auroraTunnelCellExpression).not.toContain('uParallax');
         const body = auroraTunnelFragmentShader.slice(auroraFragmentPrelude.length);
         expect(body).not.toContain('uParallax');
         expect(body).not.toContain('ndc');
     });
 
-    it('wraps the lattice around the cone by whole periods and the band phase by whole cycles', () => {
-        expect(auroraTunnelCellExpression).toBe('vUv.x * period');
-        expect(Number.isInteger(auroraTunnelConfig.streamCycles)).toBe(true);
-        expect(auroraTunnelFragmentShader).toContain(
-            `float bandPhase = fract(${auroraTunnelConfig.bands}.0 * vUv.y + ${auroraTunnelConfig.streamCycles}.0 * uDrift);`,
-        );
+    it('closes the lane lattice at the seam and the drift wrap with whole numbers', () => {
+        for (const lanes of auroraTunnelConfig.lanes) expect(Number.isInteger(lanes)).toBe(true);
+        expect(Number.isInteger(auroraTunnelConfig.speedMin)).toBe(true);
+        expect(Number.isInteger(auroraTunnelConfig.speedMax)).toBe(true);
+        expect(Number.isInteger(auroraTunnelConfig.hazeAround)).toBe(true);
+        expect(Number.isInteger(auroraTunnelConfig.hazeStream)).toBe(true);
+        expect(Number.isInteger(auroraTunnelConfig.shimmerCycles)).toBe(true);
+        for (const lanes of auroraTunnelConfig.lanes) {
+            expect(auroraTunnelFragmentShader).toContain(`return ${lanes}.0;`);
+        }
+        // The drift is multiplied only by a speed built from a floored hash on a whole minimum, and a whole stream count.
+        expect(auroraTunnelFragmentShader).toContain(`float speed = ${auroraTunnelConfig.speedMin}.0 + floor(`);
+        expect(auroraTunnelFragmentShader).toContain('speed * uDrift');
+        expect(auroraTunnelFragmentShader).toContain(`${auroraTunnelConfig.hazeStream}.0 * uDrift`);
     });
 
-    it('masks with the camera-end and ink-end fades along v and the band top', () => {
+    it('masks with the camera-end and ink-end fades along v only', () => {
         expect(auroraTunnelFragmentShader).toContain('smoothstep(0.0, 0.3, vUv.y)');
         expect(auroraTunnelFragmentShader).toContain('1.0 - smoothstep(0.65, 1.0, vUv.y)');
-        expect(auroraTunnelFragmentShader).toContain('float mask = cameraFade * inkFade * bandFade;');
     });
 
     it('projects with the standard three.js matrices', () => {

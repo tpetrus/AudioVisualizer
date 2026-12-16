@@ -318,9 +318,13 @@ describe('AuroraTunnel.setAspect and dispose', () => {
 });
 
 describe('auroraTunnelConfig', () => {
-    it('keeps the stream multiplier and the segment counts whole and the geometry sane', () => {
-        expect(Number.isInteger(config.streamCycles)).toBe(true);
-        expect(config.streamCycles).toBeGreaterThanOrEqual(1);
+    it('keeps the lane counts, speed multipliers and segment counts whole and the geometry sane', () => {
+        for (const lanes of config.lanes) expect(Number.isInteger(lanes)).toBe(true);
+        expect(Number.isInteger(config.speedMin)).toBe(true);
+        expect(Number.isInteger(config.speedMax)).toBe(true);
+        expect(config.speedMin).toBeGreaterThanOrEqual(1);
+        expect(config.speedMax).toBeGreaterThanOrEqual(config.speedMin);
+        expect(Number.isInteger(config.repeatMax)).toBe(true);
         expect(Number.isInteger(config.radialSegments)).toBe(true);
         expect(Number.isInteger(config.heightSegments)).toBe(true);
         expect(config.cameraEndRadius).toBeGreaterThan(config.inkEndRadius);
