@@ -65,8 +65,9 @@ export const pinWallEnhancedConfig = {
         mapSize: 2048,
         // The shadow camera's margin around the wall, in world units, for pins that stand out of the plane.
         margin: 2,
+        // The key light sits 60 from the wall's center (pinWallScene.ts), so the wall spans about 15 to 105 along it.
         near: 1,
-        far: 90,
+        far: 130,
         // A small bias avoids acne on the tilted wedges.
         bias: -0.0004,
         normalBias: 0.02,

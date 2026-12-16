@@ -25,6 +25,9 @@ import type {
     WallView,
 } from './pinWallTypes';
 
+// How far the lights sit from the wall's center: beyond the wall's widest half-diagonal (about 45 at 21:9) plus its depth.
+const LIGHT_DISTANCE = 60;
+
 export interface PinWallOptions {
     tier: PinWallTier;
     // Width over height of the canvas.
@@ -118,11 +121,13 @@ export class PinWall implements PinWallLike {
         this.writeBacking();
 
         // A warm key and a cold rim, both raking across the wall so the relief shows, with low ambient. Directional
-        // lights only use the direction from their position to their target, which stays at the origin.
+        // lights only use the direction from their position to their target, which stays at the origin, so these are
+        // the lab's directions. They sit LIGHT_DISTANCE out along them because the enhanced look's shadow camera starts
+        // at the key light: that far back, the whole wall is in front of it.
         const key = new THREE.DirectionalLight(0xffc88a, KEY_BASE);
-        key.position.set(-6, 4, 3);
+        key.position.set(-6, 4, 3).setLength(LIGHT_DISTANCE);
         const rim = new THREE.DirectionalLight(0x6f9bff, RIM_BASE);
-        rim.position.set(7, -2, 2.5);
+        rim.position.set(7, -2, 2.5).setLength(LIGHT_DISTANCE);
         const ambient = new THREE.AmbientLight(0x2a3340, 0.6);
         this.lights = { key, rim, ambient };
 
