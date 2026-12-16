@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillPinColors, GLINT_MIN_Y, hueToRgb } from './pinWallColors';
+import { fillPinColors, hueToRgb, TIP_FLASH_RGB } from './pinWallColors';
 import { createPinGrid } from './pinWallField';
 import { createPinWallFrame } from './pinWallSignals';
 
@@ -35,33 +35,21 @@ describe('fillPinColors', () => {
         const high = colorsFor(() => {}, 0.9);
         expect(high[0]).toBeGreaterThan(low[0]);
     });
-    it('lights the pins on the scan line only', () => {
-        const rest = colorsFor(() => {});
-        const scan = colorsFor((f) => {
-            f.scanStrength = 1;
-            f.scanY = grid.y[3 * grid.cols];
-        });
-        expect(scan[3 * grid.cols * 3]).toBeGreaterThan(rest[3 * grid.cols * 3] + 0.5);
-        expect(scan[9 * grid.cols * 3]).toBe(rest[9 * grid.cols * 3]);
-    });
-    it('glints only on the top rows and deterministically', () => {
-        const run = () =>
-            colorsFor((f) => {
-                f.glint = 0.5;
-                f.glintSlot = 4;
-            });
-        const rest = colorsFor(() => {});
-        const glint = run();
-        expect(Array.from(glint)).toEqual(Array.from(run()));
-        let top = 0;
-        for (let i = 0; i < grid.count; i++) {
-            const lit = glint[i * 3] > rest[i * 3] + 1;
-            if (lit) {
-                top++;
-                expect(grid.y[i]).toBeGreaterThan(GLINT_MIN_Y);
-            }
-        }
-        expect(top).toBeGreaterThan(0);
+    it('flashes the raised tips in the cool seam color, and leaves resting pins dark', () => {
+        const rest = colorsFor(() => {}, 0.9);
+        const raised = colorsFor((f) => (f.tipFlash = 1), 0.9);
+        const resting = colorsFor((f) => (f.tipFlash = 1), 0);
+        const lift = [0, 1, 2].map((c) => raised[c] - rest[c]);
+        expect(lift[2]).toBeGreaterThan(1);
+        // Blue-white: blue gains most, red least, in the seam color's proportions.
+        expect(lift[2]).toBeGreaterThan(lift[1]);
+        expect(lift[1]).toBeGreaterThan(lift[0]);
+        expect(lift[0] / lift[2]).toBeCloseTo(TIP_FLASH_RGB[0] / TIP_FLASH_RGB[2], 5);
+        expect(Array.from(resting)).toEqual(Array.from(colorsFor(() => {}, 0)));
+        // A half-raised pin flashes less than a fully raised one.
+        const half = colorsFor((f) => (f.tipFlash = 1), 0.5);
+        const halfRest = colorsFor(() => {}, 0.5);
+        expect(half[2] - halfRest[2]).toBeLessThan(lift[2] / 2);
     });
     it('colors pins near the contour level with the lead hue', () => {
         const rest = colorsFor(() => {});

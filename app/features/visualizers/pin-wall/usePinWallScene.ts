@@ -235,16 +235,18 @@ export function usePinWallScene(
         if (import.meta.env.DEV) {
             unregisterProbe = registerTelemetryProbe(
                 'pin-wall',
-                ['meanHeight', 'ring', 'keyIntensity', 'count', 'enhancedLoadMs'],
+                ['meanHeight', 'lowZone', 'midZone', 'highZone', 'tipFlash', 'count', 'enhancedLoadMs'],
                 (out) => {
                     const count = wall.layout.count;
                     let sum = 0;
                     for (let i = 0; i < count; i++) sum += wall.heights[i];
                     out[0] = count > 0 ? sum / count : 0;
-                    out[1] = wall.frame.ringStrength;
-                    out[2] = wall.frame.keyIntensity;
-                    out[3] = count;
-                    out[4] = loadMs;
+                    out[1] = wall.zones.drives[0];
+                    out[2] = wall.zones.drives[1];
+                    out[3] = wall.zones.drives[2];
+                    out[4] = wall.frame.tipFlash;
+                    out[5] = count;
+                    out[6] = loadMs;
                 },
             );
         }
@@ -277,7 +279,7 @@ export function usePinWallScene(
                 }
 
                 try {
-                    wall.update(reader.signals, dt, settings, look);
+                    wall.update(reader.signals, dt, settings, look, hub.snapshot.bands);
                 } catch (error) {
                     // Only the look's addTargets can throw in here; without it the step is plain arithmetic. The pins
                     // skip this one frame's step and carry on from the next.

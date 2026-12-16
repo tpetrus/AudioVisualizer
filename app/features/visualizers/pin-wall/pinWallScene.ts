@@ -15,6 +15,7 @@ import {
 import { fillHeightField, pinGridFromLayout, remapSprings, stepSprings, type PinGrid } from './pinWallField';
 import { backingVertices, buildQuadrants, copyLayout, fitWall, setDepth } from './pinWallLayout';
 import { KEY_BASE, RIM_BASE, createPinWallFrame, mapSignalsToFrame, type PinWallFrame } from './pinWallSignals';
+import { ZONE_COUNT, createZoneState, stepZones, zoneInputs, type ZoneState } from './pinWallZones';
 import type {
     PinLayout,
     PinWallLights,
@@ -25,6 +26,9 @@ import type {
     WallView,
 } from './pinWallTypes';
 
+// Stands in for the hub's bands when the caller has none: every zone at rest.
+const SILENT_BANDS: ArrayLike<number> = [];
+
 // How far the lights sit from the wall's center: beyond the wall's widest half-diagonal (about 45 at 21:9) plus its depth.
 const LIGHT_DISTANCE = 60;
 
@@ -33,7 +37,7 @@ export interface PinWallOptions {
     // Width over height of the canvas.
     aspect: number;
     settings: Readonly<PinWallSettings>;
-    // Under reduced motion the kick ring and the key light's flash are damped.
+    // Under reduced motion the zones' ripples and the tip flash are damped.
     reducedMotion: boolean;
 }
 
@@ -46,9 +50,9 @@ function createPinGeometry(radialSegments: number): THREE.CylinderGeometry {
     return geometry;
 }
 
-// A steel pin-art wall seen head-on, recessed into a funnel: relief waves travel across it with the bass, a kick pushes
-// a ring out of its center, the snare sweeps a scan line down it, hats glint on its top rows and the lead draws a
-// colored contour. The class owns the pins, the backing plates and the lights; the hook owns the camera and the loop.
+// A steel pin-art wall seen head-on, recessed into a funnel: the bass lifts its center, the mids the middle of each
+// wedge and the highs its rim, each sending ripples through the rest; the raised tips flash on the beat and the lead
+// draws a colored contour. The class owns the pins, the backing plates and the lights; the hook owns the camera and the loop.
 export class PinWall implements PinWallLike {
     readonly root = new THREE.Group();
     readonly mesh: THREE.InstancedMesh;
@@ -56,6 +60,9 @@ export class PinWall implements PinWallLike {
     readonly lights: PinWallLights;
     // The last frame the signals mapped to, for the dev telemetry probe.
     readonly frame: PinWallFrame = createPinWallFrame();
+    // The three frequency zones and their ripples; `zones.levels` is also read by the dev telemetry probe.
+    readonly zones: ZoneState = createZoneState();
+    private readonly zoneInputs = new Float32Array(ZONE_COUNT);
     layout: PinLayout;
     grid: PinGrid;
     layoutVersion = 0;
@@ -183,13 +190,18 @@ export class PinWall implements PinWallLike {
     }
 
     // One frame: the signals become a height field, the springs chase it, and the pins' translations and colors follow.
-    // Allocation-free. `fx` adds to the targets before the springs step (the enhanced look's ripples).
-    update(signals: Readonly<HubSignals>, dt: number, settings: Readonly<PinWallSettings>, fx?: PinWallTargetFx): void {
+    // Allocation-free. `fx` adds to the targets before the springs step (the enhanced look's ripples). `bands` are the
+    // hub's band energies (AudioHubSnapshot.bands); without them the zones fall to rest.
+    update(
+        signals: Readonly<HubSignals>,
+        dt: number,
+        settings: Readonly<PinWallSettings>,
+        fx?: PinWallTargetFx,
+        bands: Readonly<ArrayLike<number>> = SILENT_BANDS,
+    ): void {
         const frame = mapSignalsToFrame(signals, this.frame);
-        if (this.reducedMotion) {
-            frame.ringStrength *= REDUCED_MOTION_DAMPING;
-            frame.keyIntensity = KEY_BASE + (frame.keyIntensity - KEY_BASE) * REDUCED_MOTION_DAMPING;
-        }
+        if (this.reducedMotion) frame.tipFlash *= REDUCED_MOTION_DAMPING;
+        stepZones(this.zones, zoneInputs(bands, this.zoneInputs), dt, this.reducedMotion ? REDUCED_MOTION_DAMPING : 1);
         if (settings.depth !== this.layout.depth) {
             setDepth(this.layout, settings.depth, this.matrices);
             this.writeBacking();
@@ -197,7 +209,7 @@ export class PinWall implements PinWallLike {
 
         const { grid, targets, heights, layout } = this;
         const count = layout.count;
-        fillHeightField(targets, grid, frame);
+        fillHeightField(targets, grid, frame, this.zones.profile);
         fx?.addTargets(targets, grid, count, dt);
         stepSprings(
             heights,

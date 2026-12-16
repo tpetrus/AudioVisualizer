@@ -252,14 +252,23 @@ describe('usePinWallScene', () => {
         expect(telemetry.tick.mock.calls[2][0]).toBeCloseTo(1 / 30, 6);
         expect(telemetry.register).toHaveBeenCalledWith(
             'pin-wall',
-            expect.arrayContaining(['meanHeight', 'ring', 'keyIntensity', 'count', 'enhancedLoadMs']),
+            expect.arrayContaining([
+                'meanHeight',
+                'lowZone',
+                'midZone',
+                'highZone',
+                'tipFlash',
+                'count',
+                'enhancedLoadMs',
+            ]),
             expect.any(Function),
         );
         const read = telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
-        const out = new Float32Array(5);
+        const out = new Float32Array(7);
         read(out);
         expect(Array.from(out).every(Number.isFinite)).toBe(true);
-        expect(out[3]).toBeGreaterThan(0);
+        // The pin count.
+        expect(out[5]).toBeGreaterThan(0);
     });
 
     it('registers no probe and ticks nothing outside dev, and falls back to a pixel ratio of 1', () => {
@@ -565,7 +574,7 @@ describe('usePinWallScene', () => {
             expect(standard.onSlowFrames).not.toHaveBeenCalled();
         });
 
-        it('passes reduced motion to the look and damps the base ring', async () => {
+        it('passes reduced motion to the look and damps the tip flash', async () => {
             vi.stubGlobal('matchMedia', () => ({ matches: true }));
             const update = vi.spyOn(PinWall.prototype, 'update');
             const { renderer, hub } = mount({}, true);
@@ -577,7 +586,7 @@ describe('usePinWallScene', () => {
             renderer.renderFrame(16);
             const wall = looks[0].context.wall as PinWall;
             expect(update).toHaveBeenCalled();
-            expect(wall.frame.ringStrength).toBeLessThanOrEqual(0.35);
+            expect(wall.frame.tipFlash).toBeLessThanOrEqual(0.35 * 1.4);
         });
 
         describe('load timeout', () => {

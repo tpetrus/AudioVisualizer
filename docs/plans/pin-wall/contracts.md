@@ -98,13 +98,21 @@ follows `spinningVortexBudget.resolveTier`. Mesh capacity is the full cap, so a 
 ## Field (moved from the lab)
 
 - `PinGrid` keeps its normalized coordinates: `x = flatX / halfHeight`, `y = flatY / halfHeight`, and `aspect =
-  halfWidth / halfHeight`. Because `y` spans about -1..1 as in the lab, the patterns, kick ring and scan line keep
-  their look.
+  halfWidth / halfHeight`. Because `y` spans about -1..1 as in the lab, the patterns keep their look. It also
+  carries `u`, the square radius `max(|x| / aspect, |y|)` (0 at the apex, 1 on the rim), and `along`, the pin's -1..1
+  place along its square ring's side.
 - `PinGrid.count` is the live count; the arrays have the capacity.
 - `pinGridFromLayout(layout, out?)` fills a grid from a layout.
 - `stepSprings` takes a `count`.
 - `fillHeightField` and `fillPinColors` loop to `grid.count`.
 - `createPinGrid` (the full lattice) may stay for tests.
+- **Zones (added after the first review, `pinWallZones.ts`):** the hub's band energies (`AudioHubSnapshot.bands`, not a
+  HubSignals change) drive three zones along `u`: sub, kick and bass at the center, low mids and mids at `u = 0.5`,
+  highs at the rim. A zone is driven by a small share of its level plus its swing around a slow average, and what is
+  new in it travels both ways along `u` as a ripple. `fillHeightField(heights, grid, frame, profile)` reads the profile
+  at each pin's `u`, varied along its ring, over a faint pattern (ridge, spiral or rings; the lab's tiles are gone).
+  The kick ring, the snare scan line and the hat glints are gone; the flash lights the raised tips (`tipFlash`, the
+  shared flash plus a beat pulse, in the old seam lines' blue-white) and the key light stays constant.
 - **Remap after a relayout:** a new pin takes the height and velocity of the old pin in the same lattice cell when the
   pitch and lattice center are unchanged. Otherwise it takes the old pin nearest by normalized xy, through the old cell
   index. It starts at 0 when there is none.
@@ -117,10 +125,9 @@ follows `spinningVortexBudget.resolveTier`. Mesh capacity is the full cap, so a 
 - `mesh`, `backing`, `lights`, `layout`, `grid`, `heights` and `layoutVersion` (implements `PinWallLike`)
 - `relayout(aspect, tier)`: re-fit, rebuild the pin set into the same capacity, remap the springs, and bump
   `layoutVersion`. It replaces the pin geometry only when the radial segments change.
-- `update(signals, dt, settings, fx?)`:
-  - map the signals, using the lab's mapping
-  - under reduced motion, scale `ringStrength` and the key flash part (`keyIntensity - KEY_BASE`) by
-    `REDUCED_MOTION_DAMPING`
+- `update(signals, dt, settings, fx?, bands?)`:
+  - map the signals and step the zones from `bands`
+  - under reduced motion, scale the tip flash and the zones' ripples by `REDUCED_MOTION_DAMPING`
   - fill the targets, call `fx?.addTargets`, step the springs, write translations and colors
   - call `setDepth` only when `settings.depth` changed
 - `setMaterialOverride(material | null)`
@@ -141,7 +148,7 @@ only stores the aspect; the next `update` calls `relayout` once.
   - **reflections:** a PMREM `RoomEnvironment` environment for reflective metal
   - **shadows:** only when `tier === 'full'`, from the key light; `setTier(tier)` turns them on or off on a live look
     when the Quality control changes the tier (added after integration, follow-up PW-F7)
-  - **seam light:** emissive strips along the four diagonals
+  - **seam light:** removed after the first review; its beat pulse is part of the tip flash
   - **ripples:** the pure `ripple(distance, t)` (`enhanced/pinWallRipple.ts`) added in `addTargets` from kicks
   - **reduced motion:** ripples and glow pulses are damped
   - **`dispose`:** restores everything it changed

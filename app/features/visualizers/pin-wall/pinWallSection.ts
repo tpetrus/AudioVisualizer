@@ -1,7 +1,8 @@
 import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 
-// The four relief patterns, in the order a section change cycles through them.
-export const PIN_WALL_PATTERNS = ['ridge', 'spiral', 'tiles', 'rings'] as const;
+// The three relief patterns, in the order a section change cycles through them. (The lab's flat tiles are gone: on a
+// steel wall seen head-on they read as a checkerboard.)
+export const PIN_WALL_PATTERNS = ['ridge', 'spiral', 'rings'] as const;
 export const PIN_WALL_PATTERN_COUNT = PIN_WALL_PATTERNS.length;
 
 export interface SectionState {

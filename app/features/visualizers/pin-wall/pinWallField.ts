@@ -1,5 +1,6 @@
 import type { PinLayout } from './pinWallTypes';
 import type { PinWallFrame } from './pinWallSignals';
+import { sampleProfile } from './pinWallZones';
 
 // The wall's pins on a grid in wall units (x across, y up, both centered; y spans -1..1), with each pin's distance and
 // angle from the center cached so the per-frame field does no setup. `count` is the live number of pins; the arrays
@@ -14,6 +15,20 @@ export interface PinGrid {
     y: Float32Array;
     r: Float32Array;
     theta: Float32Array;
+    // The square radius max(|x| / aspect, |y|): 0 at the apex, 1 on the rim, equal along each square ring of the funnel.
+    u: Float32Array;
+    // Where the pin sits across its square ring, -1..1 along the ring's side (0 at the side's middle and at the apex).
+    along: Float32Array;
+}
+
+// Writes the square radius and the across-ring position of pin i from its wall-unit x and y.
+function writeRing(grid: PinGrid, i: number, x: number, y: number): void {
+    const ax = Math.abs(x) / grid.aspect;
+    const ay = Math.abs(y);
+    const u = ax > ay ? ax : ay;
+    grid.u[i] = u;
+    // On the top and bottom sides the ring runs along x, on the left and right sides along y.
+    grid.along[i] = u > 0 ? (ay >= ax ? x / grid.aspect : y) / u : 0;
 }
 
 export function createPinGrid(cols: number, rows: number): PinGrid {
@@ -28,6 +43,8 @@ export function createPinGrid(cols: number, rows: number): PinGrid {
         y: new Float32Array(count),
         r: new Float32Array(count),
         theta: new Float32Array(count),
+        u: new Float32Array(count),
+        along: new Float32Array(count),
     };
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
@@ -39,6 +56,7 @@ export function createPinGrid(cols: number, rows: number): PinGrid {
             grid.y[i] = y;
             grid.r[i] = Math.hypot(x * aspect, y);
             grid.theta[i] = Math.atan2(y, x * aspect);
+            writeRing(grid, i, x * aspect, y);
         }
     }
     return grid;
@@ -62,6 +80,8 @@ export function pinGridFromLayout(layout: Readonly<PinLayout>, out?: PinGrid): P
                   y: new Float32Array(layout.capacity),
                   r: new Float32Array(layout.capacity),
                   theta: new Float32Array(layout.capacity),
+                  u: new Float32Array(layout.capacity),
+                  along: new Float32Array(layout.capacity),
               };
     grid.cols = layout.cols;
     grid.rows = layout.rows;
@@ -74,6 +94,7 @@ export function pinGridFromLayout(layout: Readonly<PinLayout>, out?: PinGrid): P
         grid.y[i] = y;
         grid.r[i] = Math.hypot(x, y);
         grid.theta[i] = Math.atan2(y, x);
+        writeRing(grid, i, x, y);
     }
     return grid;
 }
@@ -131,15 +152,6 @@ export function remapSprings(
     }
 }
 
-// A deterministic 0..1 hash of two integers, so tiles and glints are the same on every run and test.
-export function hash01(a: number, b: number): number {
-    let h = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca77);
-    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-    h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-    h ^= h >>> 15;
-    return (h >>> 0) / 4294967296;
-}
-
 // The base relief of one pattern at a pin, 0..1.
 export function patternRelief(pattern: number, grid: PinGrid, i: number): number {
     const x = grid.x[i];
@@ -151,9 +163,6 @@ export function patternRelief(pattern: number, grid: PinGrid, i: number): number
         case 1:
             // A two-armed spiral.
             return 0.5 + 0.5 * Math.sin(2 * grid.theta[i] - 5 * grid.r[i]);
-        case 2:
-            // Flat tiles of about six pins, each at its own height.
-            return 0.1 + 0.8 * hash01(Math.floor((x + 3) * 1.6), Math.floor((y + 3) * 1.6));
         default:
             // Concentric rings.
             return 0.5 + 0.5 * Math.cos(7 * grid.r[i]);
@@ -161,18 +170,28 @@ export function patternRelief(pattern: number, grid: PinGrid, i: number): number
 }
 
 // Wave directions in radians, three per pattern, so each pattern's relief travels its own way.
-const WAVE_ANGLES = new Float64Array([0.3, 1.9, 3.6, 0.9, 2.6, 4.2, 0.0, 2.1, 4.1, 1.4, 3.0, 5.1]);
+const WAVE_ANGLES = new Float64Array([0.3, 1.9, 3.6, 0.9, 2.6, 4.2, 1.4, 3.0, 5.1]);
 const TWO_PI = Math.PI * 2;
 
-function bump(distance: number, width: number): number {
-    const d = distance / width;
-    return Math.exp(-d * d);
-}
+// How much the patterns and the travelling waves add under the zones: a little texture, so the wall is never a set of
+// flat rings, while the zones carry the motion.
+const PATTERN_FLOOR = 0.06;
+const PATTERN_GAIN = 0.14;
+const WAVE_GAIN = 0.2;
+// How much a square ring's height varies across its side, and how many waves fit along a side: the variation drifts
+// with the beat, so the rings ripple sideways too.
+const ALONG_DEPTH = 0.3;
+const ALONG_WAVES = 1.5;
 
-// Writes each pin's target height (0..1) into `heights`: the raised pattern with the travelling bass waves on it, then
-// the kick ring and the snare scan on top. The section's `amount` flattens the relief itself during a retract; the
-// accents ride on top so a hit during a retract still shows.
-export function fillHeightField(heights: Float32Array, grid: PinGrid, frame: Readonly<PinWallFrame>): void {
+// Writes each pin's target height (0..1) into `heights`: the zone profile at its square radius (bass at the center,
+// mids in the middle of each wedge, highs at the rim, with their ripples), varied along its ring, over a faint relief
+// pattern with travelling waves. The section's `amount` flattens the pattern during a retract; the zones ride on top.
+export function fillHeightField(
+    heights: Float32Array,
+    grid: PinGrid,
+    frame: Readonly<PinWallFrame>,
+    profile: Readonly<Float32Array>,
+): void {
     const angleBase = frame.pattern * 3;
     const a0x = Math.cos(WAVE_ANGLES[angleBase]);
     const a0y = Math.sin(WAVE_ANGLES[angleBase]);
@@ -184,8 +203,7 @@ export function fillHeightField(heights: Float32Array, grid: PinGrid, frame: Rea
     const p0 = frame.wavePhase[0];
     const p1 = frame.wavePhase[1];
     const p2 = frame.wavePhase[2];
-    const hasRing = frame.ringStrength > 0;
-    const hasScan = frame.scanStrength > 0;
+    const alongPhase = frame.alongPhase;
     for (let i = 0; i < grid.count; i++) {
         const x = grid.x[i];
         const y = grid.y[i];
@@ -193,9 +211,10 @@ export function fillHeightField(heights: Float32Array, grid: PinGrid, frame: Rea
             Math.sin(TWO_PI * (f * 0.5 * (x * a0x + y * a0y) - p0)) +
             0.7 * Math.sin(TWO_PI * (f * 0.8 * (x * a1x + y * a1y) - p1)) +
             0.5 * Math.sin(TWO_PI * (f * 1.2 * (x * a2x + y * a2y) - p2));
-        let h = frame.amount * (0.2 + 0.4 * patternRelief(frame.pattern, grid, i) + frame.waveAmp * 0.45 * waves);
-        if (hasRing) h += 0.45 * frame.ringStrength * bump(grid.r[i] - frame.ringRadius, 0.18);
-        if (hasScan) h += 0.1 * frame.scanStrength * bump(y - frame.scanY, 0.07);
+        const across = 1 - ALONG_DEPTH * 0.5 * (1 + Math.sin(TWO_PI * (ALONG_WAVES * grid.along[i] - alongPhase)));
+        let h = frame.amount * (PATTERN_FLOOR + PATTERN_GAIN * patternRelief(frame.pattern, grid, i));
+        h += frame.waveAmp * WAVE_GAIN * waves;
+        h += sampleProfile(profile, grid.u[i]) * across;
         heights[i] = h < 0 ? 0 : h > 1 ? 1 : h;
     }
 }

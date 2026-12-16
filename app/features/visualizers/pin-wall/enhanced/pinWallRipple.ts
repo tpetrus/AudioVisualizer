@@ -1,7 +1,7 @@
 import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { pinWallEnhancedConfig } from './pinWallEnhancedConfig';
 
-// The height a unit-strength kick ring adds at `distance` (half-heights from the center, the units of PinGrid.r),
+// The height a unit-strength kick ring adds at `distance` (square radius from the apex, the units of PinGrid.u),
 // `t` seconds after the kick. The ring travels out at a fixed speed, has a Gaussian profile, and fades with age: a smooth
 // fall to zero at the end of its lifetime, so it never pops out. Zero before the kick and after its lifetime.
 export function ripple(distance: number, t: number): number {

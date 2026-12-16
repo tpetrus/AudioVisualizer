@@ -105,24 +105,6 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
     material.onBeforeCompile = (shader) => patchGlowShader(shader, glowColor);
     material.customProgramCacheKey = () => PROGRAM_KEY;
 
-    // The seam light: four quads from the apex to the rim corners in one geometry, rebuilt in place when the wall's
-    // extent or depth changes.
-    const stripPositions = new Float32Array(4 * 4 * 3);
-    const stripGeometry = new THREE.BufferGeometry();
-    stripGeometry.setAttribute('position', new THREE.BufferAttribute(stripPositions, 3));
-    stripGeometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11, 12, 13, 14, 12, 14, 15]);
-    const stripMaterial = new THREE.MeshBasicMaterial({
-        color: config.seam.color,
-        side: THREE.DoubleSide,
-        fog: false,
-    });
-    const seamColor = new THREE.Color(config.seam.color);
-    const strips = new THREE.Mesh(stripGeometry, stripMaterial);
-    strips.frustumCulled = false;
-    let stripExtentW = NaN;
-    let stripExtentH = NaN;
-    let stripDepth = NaN;
-
     // Created with the rest of the allocations; its strength follows Glow, so it starts at zero.
     const bloom = new UnrealBloomPass(
         new THREE.Vector2(ctx.width * ctx.pixelRatio, ctx.height * ctx.pixelRatio),
@@ -134,19 +116,15 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
     let renderPass: RenderPass | undefined;
     let output: OutputPass | undefined;
     let environmentTexture: THREE.Texture | undefined;
-    let stripsAdded = false;
 
     function restore(): void {
         wall.setMaterialOverride(null);
         detachGlow();
-        if (stripsAdded) scene.remove(strips);
         renderPass?.dispose();
         bloom.dispose();
         output?.dispose();
         composer?.dispose();
         composer = renderPass = output = undefined;
-        stripGeometry.dispose();
-        stripMaterial.dispose();
         material.dispose();
         environmentTexture?.dispose();
         environmentTexture = undefined;
@@ -228,8 +206,14 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         glowGeometry = geometry;
     }
 
+    // The extent the shadow camera was last fitted to.
+    let shadowExtentW = NaN;
+    let shadowExtentH = NaN;
+
     function fitShadow(): void {
         const { halfWidth, halfHeight } = wall.layout.extent;
+        shadowExtentW = halfWidth;
+        shadowExtentH = halfHeight;
         const radius = Math.hypot(halfWidth, halfHeight) + config.shadow.margin;
         const shadowCamera = lights.key.shadow.camera;
         shadowCamera.left = -radius;
@@ -239,60 +223,6 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         shadowCamera.near = config.shadow.near;
         shadowCamera.far = config.shadow.far;
         shadowCamera.updateProjectionMatrix();
-    }
-
-    // Each strip runs from the apex to a rim corner, as wide as the config says, perpendicular to its run in the wall's
-    // plane. It is lifted off the seam along the bisector of the two wedges' normals that meet there: lifted along +z
-    // instead, a deep funnel would slide it sideways over one wedge, where raised pins hide it.
-    function buildStrips(): void {
-        const { halfWidth, halfHeight } = wall.layout.extent;
-        const depth = wall.layout.depth;
-        stripExtentW = halfWidth;
-        stripExtentH = halfHeight;
-        stripDepth = depth;
-        const half = config.seam.width / 2;
-        const lift = config.seam.lift;
-        // The wedges' gradients in z, as in setDepth: the top and bottom wedges tilt by depth / halfHeight, the sides
-        // by depth / halfWidth.
-        const tiltTop = depth / halfHeight;
-        const tiltSide = depth / halfWidth;
-        const invTop = 1 / Math.hypot(tiltTop, 1);
-        const invSide = 1 / Math.hypot(tiltSide, 1);
-        for (let corner = 0; corner < 4; corner++) {
-            const sx = corner & 1 ? 1 : -1;
-            const sy = corner & 2 ? 1 : -1;
-            const cx = sx * halfWidth;
-            const cy = sy * halfHeight;
-            const length = Math.hypot(cx, cy);
-            // The unit perpendicular of the run (cx, cy) in the xy plane.
-            const px = (-cy / length) * half;
-            const py = (cx / length) * half;
-            // The sum of the top-or-bottom wedge's normal (0, -sy * tiltTop, 1) and the side wedge's normal
-            // (-sx * tiltSide, 0, 1), each normalized, then scaled to `lift`.
-            const bx = -sx * tiltSide * invSide;
-            const by = -sy * tiltTop * invTop;
-            const bz = invTop + invSide;
-            const scale = lift / Math.hypot(bx, by, bz);
-            const lx = bx * scale;
-            const ly = by * scale;
-            const lz = bz * scale;
-            const o = corner * 12;
-            const p = stripPositions;
-            p[o] = -px + lx;
-            p[o + 1] = -py + ly;
-            p[o + 2] = -depth + lz;
-            p[o + 3] = px + lx;
-            p[o + 4] = py + ly;
-            p[o + 5] = -depth + lz;
-            p[o + 6] = cx + px + lx;
-            p[o + 7] = cy + py + ly;
-            p[o + 8] = lz;
-            p[o + 9] = cx - px + lx;
-            p[o + 10] = cy - py + ly;
-            p[o + 11] = lz;
-        }
-        stripGeometry.getAttribute('position').needsUpdate = true;
-        stripGeometry.computeBoundingSphere();
     }
 
     function sizeComposer(target: EffectComposer): void {
@@ -317,10 +247,6 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
 
         if (tier === 'full') applyShadows(true);
 
-        buildStrips();
-        scene.add(strips);
-        stripsAdded = true;
-
         attachGlow();
         wall.setMaterialOverride(material);
 
@@ -343,9 +269,10 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         addTargets(targets: Float32Array, grid: Readonly<PinGrid>, count: number): void {
             const amount = clamp01(latest.ripples) * config.ripples.amplitude * motionScale;
             if (disposed || amount <= 0 || !hasLiveRipple(ripples)) return;
-            const r = grid.r;
+            // The rings follow the funnel: square, travelling out along the square radius from the apex to the rim.
+            const u = grid.u;
             for (let i = 0; i < count; i++) {
-                const value = targets[i] + amount * sampleRipples(ripples, r[i]);
+                const value = targets[i] + amount * sampleRipples(ripples, u[i]);
                 targets[i] = Math.min(value, 1);
             }
         },
@@ -362,14 +289,7 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
             if (wall.mesh.geometry !== glowGeometry || glowAttribute?.count !== wall.layout.capacity) attachGlow();
 
             const extent = wall.layout.extent;
-            if (
-                extent.halfWidth !== stripExtentW ||
-                extent.halfHeight !== stripExtentH ||
-                wall.layout.depth !== stripDepth
-            ) {
-                buildStrips();
-                if (shadows) fitShadow();
-            }
+            if (shadows && (extent.halfWidth !== shadowExtentW || extent.halfHeight !== shadowExtentH)) fitShadow();
 
             const glow = clamp01(settings.glow);
             // The beat's pulse is strongest on the beat and falls off by the cube of the phase's distance from it.
@@ -390,9 +310,6 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
                 attribute.needsUpdate = true;
             }
 
-            stripMaterial.color
-                .copy(seamColor)
-                .multiplyScalar(config.seam.intensity + config.seam.pulse * pulse * glow);
             bloom.strength = glow * config.bloom.strengthMax;
         },
 

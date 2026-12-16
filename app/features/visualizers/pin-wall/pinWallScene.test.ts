@@ -4,7 +4,7 @@ import { labTestSignals } from '~/test/labThree';
 import { pinWallBudgetFor } from './pinWallBudget';
 import { DEPTH_DEFAULT, DEPTH_MAX, REACH, REDUCED_MOTION_DAMPING, STIFFNESS_DEFAULT } from './pinWallConfig';
 import { PinWall } from './pinWallScene';
-import { KEY_BASE, KEY_FLASH_GAIN } from './pinWallSignals';
+import { KEY_BASE, TIP_BEAT_GAIN, TIP_FLASH_GAIN } from './pinWallSignals';
 import type { PinWallSettings } from './pinWallTypes';
 
 const settings = (overrides: Partial<PinWallSettings> = {}): PinWallSettings => ({
@@ -165,18 +165,56 @@ describe('PinWall', () => {
         expect(wall.layoutVersion).toBe(2);
     });
 
-    it('damps the kick ring and the key flash under reduced motion', () => {
-        const signals = labTestSignals({ kickStrength: 1, kickAge: 0.1, flash: 1 });
+    it('flashes the tips, not the key light, and damps the flash and the ripples under reduced motion', () => {
+        const signals = labTestSignals({ flash: 1, beatPhase: 0.5 });
         const normal = make();
         const calm = make({ reducedMotion: true });
+        // A band that jumps starts a ripple; reduced motion carries less of it away from its zone.
+        const quiet = [0, 0, 0, 0, 0, 0];
+        const loud = [0, 0, 0, 0, 0, 1];
+        for (let i = 0; i < 45; i++) {
+            normal.update(signals, 1 / 60, settings(), undefined, i < 20 ? quiet : loud);
+            calm.update(signals, 1 / 60, settings(), undefined, i < 20 ? quiet : loud);
+        }
 
-        normal.update(signals, 1 / 60, settings());
-        calm.update(signals, 1 / 60, settings());
+        const flash = TIP_FLASH_GAIN + TIP_BEAT_GAIN * 0.125;
+        expect(normal.frame.tipFlash).toBeCloseTo(flash, 6);
+        expect(calm.frame.tipFlash).toBeCloseTo(flash * REDUCED_MOTION_DAMPING, 6);
+        expect(normal.lights.key.intensity).toBe(KEY_BASE);
+        expect(calm.lights.key.intensity).toBe(KEY_BASE);
+        // Partway down the funnel, where the highs' ripple has arrived by now.
+        const middle = Math.round(((normal.zones.profile.length - 1) * 3) / 5);
+        expect(normal.zones.profile[middle]).toBeGreaterThan(calm.zones.profile[middle]);
+    });
 
-        expect(normal.frame.ringStrength).toBe(1);
-        expect(calm.frame.ringStrength).toBeCloseTo(REDUCED_MOTION_DAMPING, 6);
-        expect(normal.lights.key.intensity).toBeCloseTo(KEY_BASE + KEY_FLASH_GAIN, 6);
-        expect(calm.lights.key.intensity).toBeCloseTo(KEY_BASE + KEY_FLASH_GAIN * REDUCED_MOTION_DAMPING, 6);
+    it('drives the center with the bass, the middle of each wedge with the mids and the rim with the highs', () => {
+        // The mean target-chasing height of the pins in each square-radius band, after a second of one band only.
+        const zoneHeights = (bands: number[]) => {
+            const wall = make();
+            const signals = labTestSignals({});
+            // Start quiet, then hold the band, so it rises over its slow average.
+            for (let i = 0; i < 60; i++) wall.update(signals, 1 / 60, settings(), undefined, [0, 0, 0, 0, 0, 0]);
+            for (let i = 0; i < 12; i++) wall.update(signals, 1 / 60, settings(), undefined, bands);
+            const sums = [0, 0, 0];
+            const counts = [0, 0, 0];
+            for (let i = 0; i < wall.layout.count; i++) {
+                const u = wall.grid.u[i];
+                const zone = u < 0.2 ? 0 : u > 0.4 && u < 0.6 ? 1 : u > 0.85 ? 2 : -1;
+                if (zone < 0) continue;
+                sums[zone] += wall.heights[i];
+                counts[zone]++;
+            }
+            return sums.map((sum, z) => sum / counts[z]);
+        };
+        const bass = zoneHeights([0, 1, 1, 0, 0, 0]);
+        const mids = zoneHeights([0, 0, 0, 1, 1, 0]);
+        const highs = zoneHeights([0, 0, 0, 0, 0, 1]);
+        expect(bass[0]).toBeGreaterThan(bass[1]);
+        expect(bass[0]).toBeGreaterThan(bass[2]);
+        expect(mids[1]).toBeGreaterThan(mids[0]);
+        expect(mids[1]).toBeGreaterThan(mids[2]);
+        expect(highs[2]).toBeGreaterThan(highs[0]);
+        expect(highs[2]).toBeGreaterThan(highs[1]);
     });
 
     it('calls the fx before the spring step, with the targets the field wrote', () => {

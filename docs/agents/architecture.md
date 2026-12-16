@@ -405,8 +405,9 @@ swap their look in place (see "Swap in place (cubes)" and "Trio: no rebuild" bel
   through `loadPinWallEnhanced(signal)` (never rejects), with the same status, timeout and slow-frame flow as the
   Spinning Vortex. The look patches a per-instance tip glow into its own pin material (`PinWall.setMaterialOverride`),
   gives only that material the room reflection (as `scene.environment` it would gray the matte backing plates), adds
-  bloom, seam light strips and, on the full tier only, the key light's shadows, and feeds kick ripples into the springs
-  through `addTargets`. Contracts: `docs/plans/pin-wall/contracts.md`.
+  bloom and, on the full tier only, the key light's shadows, and feeds kick ripples into the springs through
+  `addTargets`. The basic wall itself reads the hub's band energies directly (`pinWallZones.ts`: bass at the center,
+  mids mid-wedge, highs at the rim), since HubSignals has no mid or high band. Contracts: `docs/plans/pin-wall/contracts.md`.
 - **Opting in another visualizer:** read `useEnhancedGraphics()` in its scene hook and pass `{ antialias: enhanced }`;
   load its own look with a dynamic `import()` inside `setup` (check `signal.aborted` after every await), report progress
   through a status callback, and render `<EnhancedGraphicsToggle status={...} />` in the `header` slot. Keep its assets as

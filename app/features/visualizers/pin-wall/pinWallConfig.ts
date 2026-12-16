@@ -26,10 +26,13 @@ export const BACKING_OFFSET = 2.5;
 export const PIN_LENGTH = REACH + BACKING_OFFSET + PIN_PITCH;
 
 // The Depth control: how far the wall's center is recessed behind its rim, in world units. Each wedge's tilt follows
-// from it (atan(depth / half-extent of its axis)), so all four apexes meet at (0, 0, -depth).
+// from it (atan(depth / half-extent of its axis)), so all four apexes meet at (0, 0, -depth). Deep by default: at 20 the
+// top and bottom wedges lean about 50 degrees (16:9), so the pins point toward the center and the camera sees their
+// sides rather than a head-on grid of tips, which read as a checkerboard. 32 tilts them about 63 degrees; the apex then
+// sits 64 units from the camera, well inside CAMERA_FAR.
 export const DEPTH_MIN = 0;
-export const DEPTH_MAX = 12;
-export const DEPTH_DEFAULT = 4;
+export const DEPTH_MAX = 32;
+export const DEPTH_DEFAULT = 20;
 
 // Spring constants of the lab: firm enough that the pins follow a beat-length wave, damped to 0.6 of critical.
 export const STIFFNESS_DEFAULT = 260;
@@ -39,5 +42,5 @@ export const DAMPING_RATIO = 0.6;
 export const BACKGROUND_COLOR = 0x06080b;
 export const BACKING_COLOR = 0x07090c;
 
-// Under prefers-reduced-motion the kick ring and the key light's flash are scaled by this (D12).
+// Under prefers-reduced-motion the zones' ripples, the tip flash and the enhanced ripples are scaled by this (D12).
 export const REDUCED_MOTION_DAMPING = 0.35;

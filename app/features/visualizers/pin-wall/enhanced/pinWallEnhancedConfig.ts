@@ -28,15 +28,16 @@ export const pinWallEnhancedConfig = {
     material: {
         // Brushed metal that reflects the room: more metallic and smoother than the basic look's pins.
         metalness: 0.7,
-        roughness: 0.3,
+        roughness: 0.5,
     },
     ripples: {
-        // The ring's speed in half-heights per second (the units of PinGrid.r): it crosses the wall in about a second.
-        speed: 1.5,
-        // The ring's Gaussian standard deviation, about two pin columns at the full tier's density.
-        width: 0.1,
-        // How long a ring lives, a little over the time it needs to cross the corners (r reaches about 1.9).
-        lifetime: 1.4,
+        // The ring's speed in square radius per second (PinGrid.u, 0 at the apex and 1 at the rim): it reaches the rim
+        // in about 0.8 s.
+        speed: 1.25,
+        // The ring's Gaussian standard deviation in u, about two pin rows at the full tier's density.
+        width: 0.05,
+        // How long a ring lives, a little over the time it needs to reach the rim.
+        lifetime: 0.95,
         // How much a ring lifts a pin at its crest, as a share of full height.
         amplitude: 0.3,
         // How many rings can be alive at once; the oldest is reused. Four covers kicks up to about 170 BPM.
@@ -44,17 +45,6 @@ export const pinWallEnhancedConfig = {
     },
     // Ripples and the glow pulse are scaled by this under prefers-reduced-motion (D12).
     reducedMotionFactor: REDUCED_MOTION_DAMPING,
-    seam: {
-        // A cool white that separates the four wedges without competing with the warm tips.
-        color: 0x9fd4ff,
-        // The strip's brightness in linear light at rest and the extra a beat adds. Above 1 so the strips bloom.
-        intensity: 1.3,
-        pulse: 0.8,
-        // The strip's width in world units: a thin line at the camera's distance.
-        width: 0.14,
-        // How far the strips sit in front of the wedge planes, so the pins' bases never cover them.
-        lift: 0.35,
-    },
     environment: {
         // How much the room reflection adds to the metal. Low: RoomEnvironment is a bright white room, and at more than this
         // the pins mirror it and lose the warm key and cold rim that shape the relief.

@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { createPinGrid, fillHeightField, hash01, patternRelief, stepSprings } from './pinWallField';
+import { createPinGrid, fillHeightField, patternRelief, stepSprings } from './pinWallField';
 import { createPinWallFrame } from './pinWallSignals';
+import { ZONE_PROFILE_SIZE } from './pinWallZones';
 
 const grid = createPinGrid(32, 20);
 
-function heightsFor(change: (f: ReturnType<typeof createPinWallFrame>) => void) {
+const flatProfile = new Float32Array(ZONE_PROFILE_SIZE);
+
+function heightsFor(change: (f: ReturnType<typeof createPinWallFrame>) => void, profile = flatProfile) {
     const frame = createPinWallFrame();
     change(frame);
     const heights = new Float32Array(grid.count);
-    fillHeightField(heights, grid, frame);
+    fillHeightField(heights, grid, frame, profile);
     return heights;
 }
 
@@ -20,46 +23,36 @@ describe('createPinGrid', () => {
         expect(grid.x[0]).toBeCloseTo(-grid.aspect);
         expect(grid.r[0]).toBeCloseTo(Math.hypot(grid.aspect, 1));
     });
-});
 
-describe('hash01', () => {
-    it('is deterministic and in range', () => {
-        expect(hash01(3, 9)).toBe(hash01(3, 9));
-        expect(hash01(3, 9)).not.toBe(hash01(9, 3));
-        for (let i = 0; i < 50; i++) {
-            const v = hash01(i, 7);
-            expect(v).toBeGreaterThanOrEqual(0);
-            expect(v).toBeLessThan(1);
+    it('gives each pin its square radius and its place along its ring side', () => {
+        // The corners are on the rim, the middle of the top row too, at the middle of its side.
+        expect(grid.u[0]).toBeCloseTo(1);
+        const topMiddle = Math.floor(grid.cols / 2);
+        expect(grid.u[topMiddle]).toBeCloseTo(1);
+        expect(Math.abs(grid.along[topMiddle])).toBeLessThan(0.1);
+        for (let i = 0; i < grid.count; i++) {
+            expect(grid.u[i]).toBeLessThanOrEqual(1 + 1e-6);
+            expect(Math.abs(grid.along[i])).toBeLessThanOrEqual(1 + 1e-6);
         }
     });
 });
 
 describe('patternRelief', () => {
     it('gives each pattern its own relief inside 0..1', () => {
-        const maps = [0, 1, 2, 3].map((p) => Array.from({ length: grid.count }, (_, i) => patternRelief(p, grid, i)));
+        const maps = [0, 1, 2].map((p) => Array.from({ length: grid.count }, (_, i) => patternRelief(p, grid, i)));
         for (const map of maps) {
             expect(Math.min(...map)).toBeGreaterThanOrEqual(0);
             expect(Math.max(...map)).toBeLessThanOrEqual(1);
             expect(Math.max(...map) - Math.min(...map)).toBeGreaterThan(0.3);
         }
         expect(maps[0]).not.toEqual(maps[1]);
-        expect(maps[2]).not.toEqual(maps[3]);
-    });
-    it('makes tiles flat across a tile', () => {
-        const a = patternRelief(2, grid, 5 * grid.cols + 5);
-        const b = patternRelief(2, grid, 5 * grid.cols + 6);
-        expect(a).toBe(b);
+        expect(maps[1]).not.toEqual(maps[2]);
     });
 });
 
 describe('fillHeightField', () => {
     it('stays within 0..1 and is flat when fully retracted', () => {
-        const strong = heightsFor((f) => {
-            f.waveAmp = 1;
-            f.ringStrength = 1;
-            f.ringRadius = 1;
-            f.scanStrength = 1;
-        });
+        const strong = heightsFor((f) => (f.waveAmp = 1), new Float32Array(ZONE_PROFILE_SIZE).fill(2));
         expect(Math.min(...strong)).toBeGreaterThanOrEqual(0);
         expect(Math.max(...strong)).toBeLessThanOrEqual(1);
         const flat = heightsFor((f) => {
@@ -78,39 +71,28 @@ describe('fillHeightField', () => {
         });
         expect(moved).not.toEqual(hi);
     });
-    it('pushes a ring of pins out at the ring radius', () => {
+    it('lifts the pins at the square radius the zone profile peaks at, and varies them along the ring', () => {
         const rest = heightsFor(() => {});
-        const ring = heightsFor((f) => {
-            f.ringStrength = 1;
-            f.ringRadius = 0.8;
-        });
-        let best = 0;
-        let bestI = 0;
-        for (let i = 0; i < grid.count; i++) {
-            if (ring[i] - rest[i] > best) {
-                best = ring[i] - rest[i];
-                bestI = i;
-            }
+        // A profile with one bump at u = 0.5, the middle of each wedge.
+        const profile = new Float32Array(ZONE_PROFILE_SIZE);
+        for (let k = 0; k < ZONE_PROFILE_SIZE; k++) {
+            const u = k / (ZONE_PROFILE_SIZE - 1);
+            profile[k] = 0.6 * Math.exp(-(((u - 0.5) / 0.08) ** 2));
         }
-        expect(best).toBeGreaterThan(0.1);
-        expect(Math.abs(grid.r[bestI] - 0.8)).toBeLessThan(0.2);
-    });
-    it('lifts the pins on the scan line', () => {
-        const rest = heightsFor(() => {});
-        const scan = heightsFor((f) => {
-            f.scanStrength = 1;
-            f.scanY = 0;
-        });
-        let best = 0;
-        let bestI = 0;
+        const lifted = heightsFor(() => {}, profile);
+        const near: number[] = [];
         for (let i = 0; i < grid.count; i++) {
-            if (scan[i] - rest[i] > best) {
-                best = scan[i] - rest[i];
-                bestI = i;
-            }
+            const gain = lifted[i] - rest[i];
+            if (Math.abs(grid.u[i] - 0.5) < 0.05) near.push(gain);
+            else if (Math.abs(grid.u[i] - 0.5) > 0.35) expect(gain).toBeLessThan(0.01);
         }
-        expect(best).toBeGreaterThan(0.03);
-        expect(Math.abs(grid.y[bestI])).toBeLessThan(0.15);
+        expect(near.length).toBeGreaterThan(10);
+        expect(Math.max(...near)).toBeGreaterThan(0.35);
+        // The variation along the ring: not every pin of the ring gains the same.
+        expect(Math.max(...near) - Math.min(...near)).toBeGreaterThan(0.05);
+        // And it drifts with the along phase.
+        const drifted = heightsFor((f) => (f.alongPhase = 0.5), profile);
+        expect(drifted).not.toEqual(lifted);
     });
 });
 
