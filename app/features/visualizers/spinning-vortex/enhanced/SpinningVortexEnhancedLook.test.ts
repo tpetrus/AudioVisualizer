@@ -104,6 +104,16 @@ describe('SpinningVortexEnhancedLook', () => {
         expect(bloom.setSize).toHaveBeenLastCalledWith(640, 360);
     });
 
+    it('starts on the full tier and follows setTier (contract C3)', () => {
+        const { look } = create({ width: 640, height: 360 });
+
+        expect(look.currentTier).toBe('full');
+        look.setTier('medium');
+        expect(look.currentTier).toBe('medium');
+        look.setTier('low');
+        expect(look.currentTier).toBe('low');
+    });
+
     it('frees its own target and bloom when the constructor throws part way, and not what it was handed', () => {
         const targetDispose = vi.spyOn(WebGLRenderTarget.prototype, 'dispose').mockImplementation(() => {});
         const material = new ShaderMaterial({

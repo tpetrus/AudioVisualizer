@@ -1,7 +1,9 @@
 import { FULL_RENDER_SCALE, FULL_STEPS, LOW_RENDER_SCALE, LOW_STEPS } from './spinningVortexConfig';
 
-// 'low' on a software rasterizer (SwiftShader, llvmpipe: e2e and some CI machines), 'full' otherwise.
-export type SpinningVortexTier = 'full' | 'low';
+// 'low' on a software rasterizer (SwiftShader, llvmpipe: e2e and some CI machines), 'full' otherwise. 'medium' is never
+// picked up front: the enhanced look steps 'full' down to it when the slow-frame signal fires (contract C3 in
+// docs/plans/spinning-vortex/enhance-contracts.md).
+export type SpinningVortexTier = 'full' | 'medium' | 'low';
 
 export interface SpinningVortexBudget {
     // The raymarch target's size relative to the canvas in device pixels.

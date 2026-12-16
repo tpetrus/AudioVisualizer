@@ -264,3 +264,42 @@ describe('MARCH_FRAGMENT glass ribs and end light (contract C6)', () => {
         expect(block).not.toMatch(/\d\.\d+\s*\*\s*uTimePhase/);
     });
 });
+
+// The tunnel's structure (contract C5 in docs/plans/spinning-vortex/enhance-contracts.md): from ribCell to the end of
+// surfaceRib, which covers the rib cells, the cross section, every variant's walls and ribs, the clearance, map, the
+// normal and the rib mask. The shading around it may change; this source may not, so it has a snapshot of its own.
+function extractSdfSource(source: string): string {
+    const start = source.indexOf('float ribCell(');
+    const ribStart = source.indexOf('float surfaceRib(');
+    const end = source.indexOf('\n}\n', ribStart);
+    if (start < 0 || ribStart < start || end < 0) throw new Error('The SDF source could not be found.');
+    return source.slice(start, end + 3);
+}
+
+describe('MARCH_FRAGMENT structure (contract C5)', () => {
+    it('finds the whole SDF, from ribCell through surfaceRib', () => {
+        const sdf = extractSdfSource(MARCH_FRAGMENT);
+        for (const name of [
+            'ribCell',
+            'oct',
+            'variantParts',
+            'variantSdf',
+            'smax',
+            'map',
+            'normalAt',
+            'twistedFrame',
+        ]) {
+            expect(sdf).toMatch(new RegExp(`\\b${name}\\(`));
+        }
+        expect(sdf.trimEnd().endsWith('}')).toBe(true);
+    });
+
+    it('throws when the SDF is missing', () => {
+        expect(() => extractSdfSource('void main() {}')).toThrow(/SDF/);
+    });
+
+    // Never update this snapshot as part of a look change: the structure and the music's motion live here.
+    it('keeps the SDF source unchanged', () => {
+        expect(extractSdfSource(MARCH_FRAGMENT)).toMatchSnapshot();
+    });
+});

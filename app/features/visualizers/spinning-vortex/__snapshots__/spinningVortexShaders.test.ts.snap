@@ -410,3 +410,127 @@ void main() {
 }
 "
 `;
+
+exports[`MARCH_FRAGMENT structure (contract C5) > keeps the SDF source unchanged 1`] = `
+"float ribCell(float z) {
+    return mod(z + uRibTravel + 0.5 * uSpacing, uSpacing) - 0.5 * uSpacing;
+}
+
+// The octagonal cross section: flat floor, vault and sides, with the corners cut at 45 degrees.
+float oct(vec2 v) {
+    return max(max(abs(v.x), abs(v.y)), (abs(v.x) + abs(v.y)) * 0.70710678);
+}
+
+// The nave's own shape for one variant, as two parts so the material can tell them apart. Both are positive in the open
+// space and negative inside stone: wall is the octagonal wall (variant 1 also cuts its lancet windows into it) and
+// rib is every rib of the variant, hard-edged stone beams that stand in the nave.
+void variantParts(vec3 p, float cz, int id, out float wall, out float rib) {
+    float radius = 3.2 + uWallHeave;
+    float height = 3.0 + uVaultHeave;
+    vec2 q = p.xy;
+    float len;
+    if (id == 2) {
+        // Pointed arches: a blend between the octagon and a diamond cross section.
+        len = mix(oct(q * vec2(1.0, radius / height)), (abs(q.x) + max(q.y, 0.0) * radius / height) * 0.82
+            + max(-q.y, 0.0) * 0.6, 0.55);
+    } else {
+        len = oct(q * vec2(1.0, radius / height));
+    }
+    wall = (radius - len) * 0.7;
+    // Ring ribs: a box in (z, radial) space with a square profile, standing 0.55 plus the push inward from the wall.
+    // The 0.7 keeps the gradient at or below 1 like the wall's.
+    float depth = 0.55 + uRibPush;
+    vec2 box = abs(vec2(cz, len - (radius - 0.5 * depth))) - vec2(RING_RIB_HALF_WIDTH, 0.5 * depth);
+    rib = (length(max(box, 0.0)) + min(max(box.x, box.y), 0.0)) * 0.7;
+    if (id == 0) {
+        // Three ice ribs wind along the wall. The angle is folded into one sector around the nearest rib, so the
+        // ribs repeat exactly, and the sideways distance is measured along the wall (tilted by the pitch) at the
+        // point's own radius, which keeps the distance finite near the axis instead of blowing up there.
+        float ringRadius = radius - HELIX_RIB_INSET;
+        float phase = HELIX_PITCH * (p.z + uRibTravel);
+        float ang = atan(p.y, dot(p.xy, p.xy) > 1e-12 ? p.x : 1e-6) - phase;
+        ang = mod(ang + 0.5 * HELIX_SECTOR, HELIX_SECTOR) - 0.5 * HELIX_SECTOR;
+        float along = ang * min(len, ringRadius) / sqrt(1.0 + ringRadius * ringRadius * HELIX_PITCH * HELIX_PITCH);
+        float helix = (length(vec2(len - ringRadius, along)) - HELIX_RIB_RADIUS) * HELIX_SCALE;
+        rib = min(rib, helix);
+    } else if (id == 1) {
+        // Lancet windows midway between two ring ribs, one per facet: a lens (two discs overlapped) that is narrow
+        // along z and long around the facet, with pointed ends, recessed WINDOW_DEPTH into the wall. The slot is
+        // open space, so it can only add open distance behind the wall surface: max() with the wall never puts stone in
+        // the nave. Away from the surface the slot is smaller than the wall's own distance, so it does not show there.
+        float cz2 = ribCell(p.z + 0.5 * uSpacing);
+        float ang = atan(p.y, dot(p.xy, p.xy) > 1e-12 ? p.x : 1e-6);
+        ang = mod(ang + 0.5 * WINDOW_SECTOR, WINDOW_SECTOR) - 0.5 * WINDOW_SECTOR;
+        float along = ang * min(len, radius);
+        float slot = min(WINDOW_ARC_RADIUS - length(vec2(cz2 - WINDOW_ARC_OFFSET, along)),
+            WINDOW_ARC_RADIUS - length(vec2(cz2 + WINDOW_ARC_OFFSET, along)));
+        float recess = min(slot, radius + WINDOW_DEPTH - len) * 0.7;
+        wall = max(wall, recess);
+    }
+}
+
+float variantSdf(vec3 p, float cz, int id) {
+    float wall;
+    float rib;
+    variantParts(p, cz, id, wall, rib);
+    return min(wall, rib);
+}
+
+// Polynomial smooth max. It is never below max(a, b), so a positive distance stays positive when softened.
+float smax(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / k;
+    return max(a, b) + h * h * k * 0.25;
+}
+
+float map(vec3 p) {
+    // The nave twists slowly along the view direction.
+    float a = uTwist * p.z;
+    float c = cos(a);
+    float s = sin(a);
+    mat2 twist = mat2(c, -s, s, c);
+    p.xy = twist * p.xy;
+    float cz = ribCell(p.z);
+    float d = variantSdf(p, cz, int(uFrom + 0.5));
+    if (uMix > 0.001) {
+        d = mix(d, variantSdf(p, cz, int(uTo + 0.5)), uMix);
+    }
+    // Keep the camera's line clear of stone: the line is straight in the world, so in the twisted frame it is the sway
+    // rotated by the same twist as p. The softening adds at most CLEARANCE_SOFTNESS / 4 to d, which the march absorbs
+    // (the hit test still fires when a ray lands that far inside a surface).
+    d = smax(d, CLEARANCE_RADIUS - length(p.xy - twist * uSway), CLEARANCE_SOFTNESS);
+    return d;
+}
+
+vec3 normalAt(vec3 p) {
+    const vec2 e = vec2(0.02, -0.02);
+    return normalize(
+        e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx)
+    );
+}
+
+// The twisted frame map() evaluates the nave in, for a point in the camera's frame.
+vec3 twistedFrame(vec3 p) {
+    float a = uTwist * p.z;
+    float c = cos(a);
+    float s = sin(a);
+    p.xy = mat2(c, -s, s, c) * p.xy;
+    return p;
+}
+
+// 1 where a rib is the nearer surface at p and 0 on the wall, with a narrow blend across the boundary, crossfaded
+// by uMix like the shape.
+float surfaceRib(vec3 p) {
+    p = twistedFrame(p);
+    float cz = ribCell(p.z);
+    float wall;
+    float rib;
+    variantParts(p, cz, int(uFrom + 0.5), wall, rib);
+    float amount = 1.0 - smoothstep(-0.03, 0.03, rib - wall);
+    if (uMix > 0.001) {
+        variantParts(p, cz, int(uTo + 0.5), wall, rib);
+        amount = mix(amount, 1.0 - smoothstep(-0.03, 0.03, rib - wall), uMix);
+    }
+    return amount;
+}
+"
+`;

@@ -12,6 +12,7 @@ import {
     type WebGLRenderer,
 } from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import type { SpinningVortexTier } from '../spinningVortexBudget';
 import { FULLSCREEN_VERTEX } from '../spinningVortexShaders';
 import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
 import { ENHANCED_OUTPUT_FRAGMENT } from './spinningVortexEnhancedShader';
@@ -68,6 +69,8 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
     private readonly tanUniform: { value: Vector2 };
     private width: number;
     private height: number;
+    // The effects row in use (contract C3); the look starts at full until the host says otherwise.
+    private tier: SpinningVortexTier = 'full';
     private lastDt = 0;
     private fade = 0;
     private started = false;
@@ -189,6 +192,15 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         }
         renderer.setRenderTarget(previous);
         renderer.render(this.passScene, this.passCamera);
+    }
+
+    setTier(tier: SpinningVortexTier): void {
+        this.tier = tier;
+    }
+
+    // The tier whose effects row the look applies.
+    get currentTier(): SpinningVortexTier {
+        return this.tier;
     }
 
     resize(width: number, height: number): void {

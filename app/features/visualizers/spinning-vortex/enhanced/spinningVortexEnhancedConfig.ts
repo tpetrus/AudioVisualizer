@@ -1,3 +1,5 @@
+import type { SpinningVortexTier } from '../spinningVortexBudget';
+
 // The enhanced look's tuning. The bloom is still driven only by the Bloom control and the already-capped hub flash, so
 // the flash cap and the kick-glow limit hold (AC10); the surface values below never lift a base surface toward the
 // bloom threshold.
@@ -71,3 +73,26 @@ export const spinningVortexEnhancedConfig = {
     grainGain: 1.5,
     wallNormalGain: 1.6,
 } as const;
+
+// The enhanced look's effects per tier (contract C3 in docs/plans/spinning-vortex/enhance-contracts.md). shaftStrength
+// multiplies the light shafts (0..1), dustCount is how many dust motes are drawn, caStrength is the chromatic aberration's
+// largest offset as a fraction of the screen, and bloomStrength multiplies the bloom (0..1). Low (software WebGL) keeps
+// only the palette and the bloom; medium, which the slow-frame signal steps full down to, halves the dust and the
+// shafts and drops the aberration.
+export interface SpinningVortexTierEffects {
+    shaftStrength: number;
+    dustCount: number;
+    caStrength: number;
+    bloomStrength: number;
+}
+
+// The most dust motes any tier draws; the dust's buffers are allocated once at this size.
+export const DUST_MAX_COUNT = 1200;
+// The aberration's offset at the frame's corners on the full tier, as a fraction of the screen.
+export const CA_MAX_STRENGTH = 0.004;
+
+export const spinningVortexTierEffects: Readonly<Record<SpinningVortexTier, Readonly<SpinningVortexTierEffects>>> = {
+    full: { shaftStrength: 1, dustCount: DUST_MAX_COUNT, caStrength: CA_MAX_STRENGTH, bloomStrength: 1 },
+    medium: { shaftStrength: 0.5, dustCount: DUST_MAX_COUNT / 2, caStrength: 0, bloomStrength: 1 },
+    low: { shaftStrength: 0, dustCount: 0, caStrength: 0, bloomStrength: 1 },
+};
