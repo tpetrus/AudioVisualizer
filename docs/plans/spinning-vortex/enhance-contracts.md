@@ -25,7 +25,7 @@ default, enhanced is the showpiece), and keep the tunnel's structure and every m
 - Exports `vortexPaletteCpu(depth, phase, tint, leadHue, energy, out)`, a float64 port of `vortexPalette` written line
   for line (as `neutralToneMap` is for its GLSL), so specs can show that the three variants and different lead hues give
   distinct outputs (AC3).
-- Frozen once S1 lands. Later slices may add functions to the chunk; they never change these signatures or raise a bound.
+- Frozen at ae7ceecd (S1 merged). Later slices may add functions to the chunk; they never change these signatures or raise a bound.
 
 ## C2 Glow limiter (`spinningVortexGlowLimit.ts`, written by the orchestrator, done)
 
