@@ -420,7 +420,11 @@ void main() {
         float fresnel = pow(1.0 - diff, 3.0);
         float ribEdge = clamp(4.0 * ribAmt * (1.0 - ribAmt) + ribProfileEdge(p, t), 0.0, 1.0);
         float outline = clamp(fresnel * 0.4 + ribEdge, 0.0, 1.0);
-        col += mix(ribColor, pal, 0.3) * outline * (0.5 + 0.5 * lamp) * 2.4 * ribAmt;
+        // The nearest ribs sweep across a large part of the screen within a beat, so a full-strength outline there turns
+        // into a fast bright-dark swing over that area (measured: one more swing a second in the frame's corners than the
+        // old look). Their outline is eased down close to the camera; farther ribs, which move slowly on screen, keep it.
+        float nearEase = mix(0.45, 1.0, smoothstep(1.5, 5.0, dist));
+        col += mix(ribColor, pal, 0.3) * outline * (0.5 + 0.5 * lamp) * 2.0 * nearEase * ribAmt;
         col += pal * fresnel * fresnel * 0.12 * (1.0 - ribAmt);
         col += endLight * ribBacklight * (0.6 - 0.3 * diff) * (1.0 + 0.5 * uIntensity) * ribAmt * 0.3;
         col += mix(tint * 0.55, ribColor, ribAmt) * uKickGlow * uGlow * 1.2 * exp(-dist * 0.35) * diff * mix(1.0, 0.35 + 0.65 * outline, ribAmt);
