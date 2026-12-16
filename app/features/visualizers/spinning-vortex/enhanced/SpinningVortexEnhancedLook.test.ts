@@ -62,6 +62,7 @@ function create(options: { reducedMotion?: boolean; width?: number; height?: num
         uniforms: {
             uTan: { value: new Vector2(1.4, 0.7) },
             uEnhance: { value: 0 },
+            uShaftStrength: { value: 1 },
         },
     });
     const host = { setHdrMaterial: vi.fn() };
@@ -103,6 +104,23 @@ describe('SpinningVortexEnhancedLook', () => {
         expect(bloom.radius).toBe(spinningVortexEnhancedConfig.bloomRadius);
         expect(bloom.threshold).toBe(spinningVortexEnhancedConfig.bloomThreshold);
         expect(bloom.setSize).toHaveBeenLastCalledWith(640, 360);
+    });
+
+    it("sets the shared shaft strength from the tier's row and puts 1 back on dispose (contract C3)", () => {
+        const { look, material } = create();
+        const shaft = material.uniforms.uShaftStrength as { value: number };
+        const frame = { dt: 0.016, flash: 0, intensity: 0 };
+
+        look.update(frame, { bloom: 0.6 });
+        expect(shaft.value).toBe(spinningVortexTierEffects.full.shaftStrength);
+        look.setTier('medium');
+        look.update(frame, { bloom: 0.6 });
+        expect(shaft.value).toBe(0.5);
+        look.setTier('low');
+        look.update(frame, { bloom: 0.6 });
+        expect(shaft.value).toBe(0);
+        look.dispose();
+        expect(shaft.value).toBe(1);
     });
 
     it('starts on the full tier and follows setTier (contract C3)', () => {

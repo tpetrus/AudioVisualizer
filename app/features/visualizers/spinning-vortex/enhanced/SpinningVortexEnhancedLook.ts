@@ -67,6 +67,9 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
     // The material's own uniform objects (it was compiled before it got here, so they must not be replaced), shared by
     // the march and the output pass, so they can never disagree about the fade.
     private readonly enhanceUniform: { value: number };
+    // The view's shaft strength, shared through the material (contract C3): the tier's row sets it while the look runs,
+    // and dispose puts the basic look's 1 back. Undefined only for a material built without the view's uniforms.
+    private readonly shaftUniform: { value: number } | undefined;
     private width: number;
     private height: number;
     // The effects row in use (contract C3); the look starts at full until the host says otherwise.
@@ -104,6 +107,7 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
 
             // uEnhance is the entry point's extra uniform and is driven from here.
             this.enhanceUniform = material.uniforms.uEnhance as { value: number };
+            this.shaftUniform = material.uniforms.uShaftStrength as { value: number } | undefined;
 
             this.outputMaterial = new ShaderMaterial({
                 uniforms: {
@@ -152,6 +156,7 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
         // The first enhanced frame renders at 0, whatever dt it carries (it includes the time spent loading).
         this.started = true;
         this.enhanceUniform.value = this.fade;
+        if (this.shaftUniform) this.shaftUniform.value = spinningVortexTierEffects[this.tier].shaftStrength;
 
         // With reduced motion the flash term is dropped, so the glow stays steady.
         const flash = this.reducedMotion ? 0 : Math.min(1, Math.max(0, frame.flash));
@@ -205,6 +210,7 @@ export class SpinningVortexEnhancedLook implements SpinningVortexEnhancedLookApi
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
+        if (this.shaftUniform) this.shaftUniform.value = 1;
         this.host.setHdrMaterial(undefined);
         this.material.dispose();
         this.bloom.dispose();
