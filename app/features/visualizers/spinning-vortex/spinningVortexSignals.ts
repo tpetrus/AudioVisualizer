@@ -18,7 +18,8 @@ export interface SpinningVortexValues {
     kickGlow: number;
     // Scene-wide strobe of the ribs and a small lift of the whole frame. Only `flash` drives them (AC9).
     strobe: number;
-    // 0..1 accents: orange wall fissures, cyan frost glints, stained-glass shafts and their hue.
+    // 0..1 accents: the snare's wave of light down the walls and ribs (still named fissure), cyan frost glints,
+    // stained-glass shafts and their hue.
     fissure: number;
     frost: number;
     lead: number;

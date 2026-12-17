@@ -15,6 +15,7 @@ import {
 import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { FOV_DEGREES, RIB_SPACING } from './spinningVortexConfig';
 import { limitKickGlow } from './spinningVortexGlowLimit';
+import { spinningVortexMotionScale } from './spinningVortexMotion';
 import { advancePhases, createPhaseState, type PhaseUniforms } from './spinningVortexPhase';
 import {
     spinningVortexBudgetFor,
@@ -170,9 +171,12 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         uniforms.uGlintTick.value = this.phases.glintTick;
         uniforms.uWallHeave.value = values.wallHeave;
         uniforms.uVaultHeave.value = values.vaultHeave;
-        uniforms.uTwist.value = values.twist;
-        uniforms.uSway.value.x = values.swayX;
-        uniforms.uSway.value.y = values.swayY;
+        // The bar phase's twist and sway calm down with the music and come back in full when it is intense; the march's
+        // clearance and camera path read the same uniforms, so they always agree.
+        const motion = spinningVortexMotionScale(settings.intensity);
+        uniforms.uTwist.value = values.twist * motion;
+        uniforms.uSway.value.x = values.swayX * motion;
+        uniforms.uSway.value.y = values.swayY * motion;
         uniforms.uRibPush.value = values.ribPush;
         // The only fast light besides the strobe, so it always passes the limiter (contract C2).
         uniforms.uKickGlow.value = limitKickGlow(values.kickGlow);
