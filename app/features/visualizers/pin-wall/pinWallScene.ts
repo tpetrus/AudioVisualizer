@@ -17,16 +17,7 @@ import {
 import { fillHeightField, pinGridFromLayout, remapSprings, stepSprings, type PinGrid } from './pinWallField';
 import { backingVertices, buildQuadrants, copyLayout, fitWall, setDepth } from './pinWallLayout';
 import { KEY_BASE, RIM_BASE, createPinWallFrame, mapSignalsToFrame, type PinWallFrame } from './pinWallSignals';
-import {
-    createBassRipple,
-    createBassScatter,
-    pinWallBassConfig,
-    scatterShare,
-    stepBassRipple,
-    stepBassScatter,
-    type BassRipple,
-    type BassScatter,
-} from './pinWallBass';
+import { createBassRipple, stepBassRipple, type BassRipple } from './pinWallBass';
 import {
     ZONE_COUNT,
     ZONE_PROFILE_SIZE,
@@ -89,12 +80,6 @@ export class PinWall implements PinWallLike {
     private readonly zoneInputs = new Float32Array(ZONE_COUNT);
     // The bass pulse's ripple from the apex to the rim; `bass.pulse` is also read by the dev telemetry probe.
     readonly bass: BassRipple = createBassRipple(ZONE_PROFILE_SIZE);
-    // The center's break-apart on a strong bass push, and each pin's part in it: its direction out from the center
-    // and its toward-the-viewer share, already weighted by how near the center it is (writeScatter, per layout).
-    readonly scatter: BassScatter = createBassScatter();
-    private readonly scatterX: Float32Array;
-    private readonly scatterY: Float32Array;
-    private readonly scatterZ: Float32Array;
     layout: PinLayout;
     grid: PinGrid;
     layoutVersion = 0;
@@ -133,10 +118,6 @@ export class PinWall implements PinWallLike {
         this.heights = new Float32Array(this.capacity);
         this.velocities = new Float32Array(this.capacity);
         this.targets = new Float32Array(this.capacity);
-        this.scatterX = new Float32Array(this.capacity);
-        this.scatterY = new Float32Array(this.capacity);
-        this.scatterZ = new Float32Array(this.capacity);
-        this.writeScatter();
 
         this.baseMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.55, roughness: 0.35 });
         this.mesh = new THREE.InstancedMesh(createPinGeometry(this.radialSegments), this.baseMaterial, this.capacity);
@@ -191,23 +172,6 @@ export class PinWall implements PinWallLike {
         };
     }
 
-    // Each pin's scatter: out from the center across the wall (its flat direction) and toward the viewer, both scaled by
-    // its own share and by how near the center it is, so the middle breaks apart and the rim stays.
-    private writeScatter(): void {
-        const { scatterRadius, scatterSpread, scatterLift } = pinWallBassConfig;
-        const { flatX, flatY, cell, count } = this.layout;
-        const u = this.grid.u;
-        for (let i = 0; i < count; i++) {
-            const d = u[i] / scatterRadius;
-            const weight = Math.exp(-d * d) * scatterShare(cell[i]);
-            const length = Math.hypot(flatX[i], flatY[i]);
-            const spread = length > 0 ? (weight * scatterSpread) / length : 0;
-            this.scatterX[i] = flatX[i] * spread;
-            this.scatterY[i] = flatY[i] * spread;
-            this.scatterZ[i] = weight * scatterLift;
-        }
-    }
-
     private writeBacking(): void {
         backingVertices(this.layout.extent, this.layout.depth, this.backingPositions.array as Float32Array);
         this.backingPositions.needsUpdate = true;
@@ -232,7 +196,6 @@ export class PinWall implements PinWallLike {
         );
         remapSprings(before, beforeHeights, beforeVelocities, this.layout, this.heights, this.velocities);
         this.grid = pinGridFromLayout(this.layout, this.grid);
-        this.writeScatter();
         setDepth(this.layout, before.depth, this.matrices);
         this.writeBacking();
 
@@ -263,9 +226,6 @@ export class PinWall implements PinWallLike {
         if (this.reducedMotion) frame.tipFlash *= REDUCED_MOTION_DAMPING;
         stepZones(this.zones, zoneInputs(bands, this.zoneInputs), dt, this.reducedMotion ? REDUCED_MOTION_DAMPING : 1);
         stepBassRipple(this.bass, this.reducedMotion ? bassPulse * REDUCED_MOTION_DAMPING : bassPulse, dt);
-        stepBassScatter(this.scatter, this.bass.push, dt);
-        const scatter = this.reducedMotion ? this.scatter.level * REDUCED_MOTION_DAMPING : this.scatter.level;
-        const { scatterX, scatterY, scatterZ } = this;
         if (settings.depth !== this.layout.depth) {
             setDepth(this.layout, settings.depth, this.matrices);
             this.writeBacking();
@@ -298,9 +258,9 @@ export class PinWall implements PinWallLike {
             const extension = (shown < 0 ? 0 : shown > 1 ? 1 : shown) * reach * seam[i];
             const o = i * 16;
             const v = i * 3;
-            matrices[o + 12] = base[v] + normal[v] * extension + scatter * scatterX[i];
-            matrices[o + 13] = base[v + 1] + normal[v + 1] * extension + scatter * scatterY[i];
-            matrices[o + 14] = base[v + 2] + normal[v + 2] * extension + scatter * scatterZ[i];
+            matrices[o + 12] = base[v] + normal[v] * extension;
+            matrices[o + 13] = base[v + 1] + normal[v + 1] * extension;
+            matrices[o + 14] = base[v + 2] + normal[v + 2] * extension;
         }
         fillPinColors(this.colors, heights, grid, frame);
         this.mesh.instanceMatrix.needsUpdate = true;

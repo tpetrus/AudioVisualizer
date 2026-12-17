@@ -253,7 +253,6 @@ export function usePinWallScene(
                     'enhancedLoadMs',
                     'bassPulse',
                     'bassPush',
-                    'scatter',
                 ],
                 (out) => {
                     const count = wall.layout.count;
@@ -268,7 +267,6 @@ export function usePinWallScene(
                     out[6] = loadMs;
                     out[7] = bassPulse;
                     out[8] = wall.bass.push;
-                    out[9] = wall.scatter.level;
                 },
             );
         }

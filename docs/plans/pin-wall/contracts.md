@@ -133,8 +133,6 @@ follows `spinningVortexBudget.resolveTier`. Mesh capacity is the full cap, so a 
     up. It owns `BASS_SHARE` (0.3) of each pin's travel; the zones' heights fill the rest. The pin wall is a bass
     reader (`'pin-wall'` added to `BASS_READERS`, an additive change to C5 of
     `docs/plans/bass-isolation-r3/contracts.md`)
-  - break the middle apart on a strong push (`BassScatter`, the cubes' shatter on the pin wall's push): pins near the
-    apex move out across the wall and toward the viewer, each by its own hashed share, then fall back over 0.28 s
 - The backing plates are silver (`BACKING_COLOR`, partly metallic) like the pins, at the owner's request
   - under reduced motion, scale the tip flash and the zones' ripples by `REDUCED_MOTION_DAMPING`
   - fill the targets, call `fx?.addTargets`, step the springs, write translations and colors
