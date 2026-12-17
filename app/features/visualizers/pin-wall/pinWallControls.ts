@@ -1,6 +1,6 @@
 import type { ControlDefinition, ControlValues } from '~/components/ControlPanel/controls';
 import type { PinWallSceneValues } from './usePinWallScene';
-import { DEPTH_DEFAULT, DEPTH_MAX, DEPTH_MIN, STIFFNESS_DEFAULT } from './pinWallConfig';
+import { DEPTH_DEFAULT, DEPTH_MAX, DEPTH_MIN, STIFFNESS_DEFAULT, STIFFNESS_MAX, STIFFNESS_MIN } from './pinWallConfig';
 
 export const pinWallControls = [
     {
@@ -8,8 +8,8 @@ export const pinWallControls = [
         key: 'stiffness',
         label: 'Stiffness',
         type: 'range',
-        min: 80,
-        max: 600,
+        min: STIFFNESS_MIN,
+        max: STIFFNESS_MAX,
         step: 10,
         default: STIFFNESS_DEFAULT,
     },
@@ -41,11 +41,12 @@ export const pinWallControls = [
 export type PinWallControlValues = ControlValues<typeof pinWallControls>;
 
 // The panel with the Enhanced section, shown only while enhanced graphics is on. The standard table above is left as it
-// was, so the panel and its value type are unchanged with the flag off.
+// was, so the panel and its value type are unchanged with the flag off. Every slider defaults to its maximum (the owner's
+// choice), as Stiffness, Depth and Relief do above.
 export const pinWallEnhancedControls = [
     ...pinWallControls,
-    { section: 'Enhanced', key: 'glow', label: 'Glow', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
-    { section: 'Enhanced', key: 'ripples', label: 'Ripples', type: 'range', min: 0, max: 1, step: 0.05, default: 0.7 },
+    { section: 'Enhanced', key: 'glow', label: 'Glow', type: 'range', min: 0, max: 1, step: 0.05, default: 1 },
+    { section: 'Enhanced', key: 'ripples', label: 'Ripples', type: 'range', min: 0, max: 1, step: 0.05, default: 1 },
 ] as const satisfies readonly ControlDefinition[];
 
 export type PinWallEnhancedControlValues = ControlValues<typeof pinWallEnhancedControls>;

@@ -11,6 +11,7 @@ import { ControlPanel } from '~/components/ControlPanel/ControlPanel';
 import { useControlValues } from '~/components/ControlPanel/useControlValues';
 import { useAudioHubLayers } from '~/features/audio/hub/layers/useAudioHubLayers';
 import { useAudioHub } from '~/features/audio/hub/useAudioHub';
+import { useBassSource } from '~/features/audio/hub/useBassSource';
 import { FullscreenLayer } from '~/features/fullscreen/FullscreenLayer';
 import { useFullscreen } from '~/hooks/useFullscreen';
 import { pinWallControls, pinWallEnhancedControls } from './pinWallControls';
@@ -31,9 +32,11 @@ export function PinWallPage() {
     const [enhancedStatus, setEnhancedStatus] = useState<EnhancedGraphicsStatus | undefined>(undefined);
     const [slowNoticeShown, setSlowNoticeShown] = useState(false);
 
+    const bassSource = useBassSource('pin-wall');
     usePinWallScene(containerRef, {
         hub,
         layersReader,
+        bassSource,
         valuesRef,
         enhanced,
         onEnhancedStatus: (next) => {

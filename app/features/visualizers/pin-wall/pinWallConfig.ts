@@ -26,16 +26,19 @@ export const BACKING_OFFSET = 2.5;
 export const PIN_LENGTH = REACH + BACKING_OFFSET + PIN_PITCH;
 
 // The Depth control: how far the wall's center is recessed behind its rim, in world units. Each wedge's tilt follows
-// from it (atan(depth / half-extent of its axis)), so all four apexes meet at (0, 0, -depth). Deep by default: at 20 the
-// top and bottom wedges lean about 50 degrees (16:9), so the pins point toward the center and the camera sees their
-// sides rather than a head-on grid of tips, which read as a checkerboard. 32 tilts them about 63 degrees; the apex then
-// sits 64 units from the camera, well inside CAMERA_FAR.
+// from it (atan(depth / half-extent of its axis)), so all four apexes meet at (0, 0, -depth). The default is the deepest
+// (the owner's choice): the top and bottom wedges lean about 63 degrees (16:9), so the pins point toward the center and
+// the camera sees their sides rather than a head-on grid of tips, which read as a checkerboard. The apex then sits 64
+// units from the camera, well inside CAMERA_FAR.
 export const DEPTH_MIN = 0;
 export const DEPTH_MAX = 32;
-export const DEPTH_DEFAULT = 20;
+export const DEPTH_DEFAULT = DEPTH_MAX;
 
-// Spring constants of the lab: firm enough that the pins follow a beat-length wave, damped to 0.6 of critical.
-export const STIFFNESS_DEFAULT = 260;
+// The springs: the Stiffness control's range, and its default at the top (the owner's choice: the pins snap to the
+// music), damped to 0.6 of critical. The lab had 260.
+export const STIFFNESS_MIN = 80;
+export const STIFFNESS_MAX = 600;
+export const STIFFNESS_DEFAULT = STIFFNESS_MAX;
 export const DAMPING_RATIO = 0.6;
 
 // The lab's colors: the scene background and the backing plates.

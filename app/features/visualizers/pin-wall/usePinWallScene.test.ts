@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
+import { FakeBassSource } from '~/test/fakeBassSource';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
 import { pinWallBudgetFor } from './pinWallBudget';
@@ -87,6 +88,7 @@ function mount(overrides: Partial<PinWallSceneValues> = {}, enhanced = false, st
     const resizes = installFakeResizeObserver();
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
+    const bass = new FakeBassSource();
     const container = document.createElement('div');
     Object.defineProperty(container, 'clientWidth', { value: 800 });
     Object.defineProperty(container, 'clientHeight', { value: 600 });
@@ -99,6 +101,7 @@ function mount(overrides: Partial<PinWallSceneValues> = {}, enhanced = false, st
             usePinWallScene(containerRef, {
                 hub,
                 layersReader: layers,
+                bassSource: bass.reader('pin-wall'),
                 valuesRef,
                 enhanced: on,
                 onEnhancedStatus,
@@ -114,6 +117,7 @@ function mount(overrides: Partial<PinWallSceneValues> = {}, enhanced = false, st
         renderer: FakeRenderer.last,
         hub,
         layers,
+        bass,
         valuesRef,
         resizes,
         container,
@@ -283,6 +287,23 @@ describe('usePinWallScene', () => {
         vi.unstubAllEnvs();
     });
 
+    it('turns a bass rise with the bass present into a pulse the wall ripples with, and none for mids alone', () => {
+        const update = vi.spyOn(PinWall.prototype, 'update');
+        const pulses = (presence: number) => {
+            update.mockClear();
+            const { renderer, bass } = mount();
+            let time = 0;
+            bass.set({ gateInput: 0.02, presence });
+            for (let i = 0; i < 90; i++) renderer.renderFrame((time += 16));
+            bass.set({ gateInput: 0.08, presence });
+            for (let i = 0; i < 6; i++) renderer.renderFrame((time += 16));
+            expect(bass.read).toHaveBeenCalled();
+            return Math.max(...update.mock.calls.map((call) => call[5] ?? 0));
+        };
+        expect(pulses(0.5)).toBeGreaterThan(0.3);
+        expect(pulses(0)).toBe(0);
+    });
+
     it('clamps the layout aspect to a sane range and leaves normal aspects alone', () => {
         expect(aspectOf(1600, 900)).toBeCloseTo(16 / 9, 9);
         expect(aspectOf(900, 1600)).toBeCloseTo(9 / 16, 9);
@@ -315,7 +336,16 @@ describe('usePinWallScene', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const valuesRef = { current: defaults };
         renderHook(() =>
-            usePinWallScene({ current: container }, { hub, layersReader: layers, valuesRef, enhanced: false }),
+            usePinWallScene(
+                { current: container },
+                {
+                    hub,
+                    layersReader: layers,
+                    bassSource: new FakeBassSource().reader('pin-wall'),
+                    valuesRef,
+                    enhanced: false,
+                },
+            ),
         );
         FakeRenderer.last.renderFrame(0);
         expect(FakeRenderer.last.render).toHaveBeenCalledTimes(1);

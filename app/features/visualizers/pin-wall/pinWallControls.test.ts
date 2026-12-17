@@ -19,6 +19,12 @@ describe('pinWallControls', () => {
         }
     });
 
+    it('puts every slider at its maximum by default', () => {
+        for (const control of pinWallEnhancedControls) {
+            if (control.type === 'range') expect(control.default, control.key).toBe(control.max);
+        }
+    });
+
     it('takes its defaults and depth range from the config', () => {
         expect(defaultValues(pinWallControls)).toEqual({
             stiffness: STIFFNESS_DEFAULT,
@@ -48,8 +54,8 @@ describe('pinWallControls', () => {
             'Enhanced',
         ]);
         expect(pinWallEnhancedControls.slice(-2)).toMatchObject([
-            { key: 'glow', default: 0.6 },
-            { key: 'ripples', default: 0.7 },
+            { key: 'glow', default: 1 },
+            { key: 'ripples', default: 1 },
         ]);
     });
 

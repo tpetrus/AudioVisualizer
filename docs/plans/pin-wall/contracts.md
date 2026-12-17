@@ -125,8 +125,14 @@ follows `spinningVortexBudget.resolveTier`. Mesh capacity is the full cap, so a 
 - `mesh`, `backing`, `lights`, `layout`, `grid`, `heights` and `layoutVersion` (implements `PinWallLike`)
 - `relayout(aspect, tier)`: re-fit, rebuild the pin set into the same capacity, remap the springs, and bump
   `layoutVersion`. It replaces the pin geometry only when the radial segments change.
-- `update(signals, dt, settings, fx?, bands?)`:
+- `update(signals, dt, settings, fx?, bands?, bassPulse?)`:
   - map the signals and step the zones from `bands`
+  - run `bassPulse` (`pinWallBass.ts`) over the wall as a ripple from the apex to the rim: the hook finds it as bass
+    ink finds its swell (the gate input through a sensitive `BassBump` weighted by `BassFrame.presence`, then
+    bass ink's floor and curve), and the ripple carries only the swell's rise, so a held bass does not hold the wall
+    up. It owns `BASS_SHARE` (0.3) of each pin's travel; the zones' heights fill the rest. The pin wall is a bass
+    reader (`'pin-wall'` added to `BASS_READERS`, an additive change to C5 of
+    `docs/plans/bass-isolation-r3/contracts.md`)
   - under reduced motion, scale the tip flash and the zones' ripples by `REDUCED_MOTION_DAMPING`
   - fill the targets, call `fx?.addTargets`, step the springs, write translations and colors
   - call `setDepth` only when `settings.depth` changed
@@ -164,7 +170,8 @@ only stores the aspect; the next `update` calls `relayout` once.
 - `pinWallControls`:
   - Response section: Stiffness, range 80..600, step 10, default `STIFFNESS_DEFAULT`
   - Look section: Depth, range `DEPTH_MIN..DEPTH_MAX`, step 0.5, default `DEPTH_DEFAULT`
+- Every slider defaults to its maximum (owner's choice): Stiffness 600, Depth 32, Relief 1, Glow 1, Ripples 1
   - Look section: Relief, range 0.2..1, step 0.05, default 1
   - Look section: Quality, select auto/low/high, default auto
-- `pinWallEnhancedControls` adds an Enhanced section: Glow 0..1 (default 0.6) and Ripples 0..1 (default 0.7).
+- `pinWallEnhancedControls` adds an Enhanced section: Glow 0..1 and Ripples 0..1 (both default 1).
 - There are no camera props on `ControlPanel`.

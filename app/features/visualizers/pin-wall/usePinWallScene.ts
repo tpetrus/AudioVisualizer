@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { EnhancedGraphicsStatus } from '~/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle';
 import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelemetry';
+import { createBassFrame, type BassSourceReader } from '~/features/audio/hub/bassTypes';
 import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
 import type { AudioHubReader } from '~/features/audio/hub/types';
 import { HubSignalReader } from '~/features/visualizers/hub-signals/hubSignals';
@@ -11,6 +12,7 @@ import { useLatestRef } from '~/hooks/useLatestRef';
 import { useThreeScene } from '~/hooks/useThreeScene';
 import { isSoftwareRenderer } from '~/lib/three/renderBudget';
 import { loadPinWallEnhanced } from './enhanced/loadPinWallEnhanced';
+import { createPinWallBassBump, shapeBassPulse } from './pinWallBass';
 import { resolvePinWallTier } from './pinWallBudget';
 import { BACKGROUND_COLOR, CAMERA_DISTANCE, CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR } from './pinWallConfig';
 import { PinWall } from './pinWallScene';
@@ -43,6 +45,8 @@ interface PinWallSceneOptions {
     hub: AudioHubReader;
     // The layer reader the hub signals read; updating it also updates the hub.
     layersReader: AudioHubLayersReader;
+    // The bass source (contract C5), read once per frame for the gate input and the bass's presence.
+    bassSource: BassSourceReader;
     // Read every frame, so a control change never rebuilds the scene.
     valuesRef: { readonly current: PinWallSceneValues };
     // The visitor's enhanced-graphics choice. Changing it never rebuilds the scene: the look is added or removed.
@@ -69,7 +73,7 @@ export function aspectOf(width: number, height: number): number {
 // so the page has no camera controls and the canvas ignores the pointer and the wheel.
 export function usePinWallScene(
     containerRef: RefObject<HTMLElement | null>,
-    { hub, layersReader, valuesRef, enhanced, onEnhancedStatus, onSlowFrames }: PinWallSceneOptions,
+    { hub, layersReader, bassSource, valuesRef, enhanced, onEnhancedStatus, onSlowFrames }: PinWallSceneOptions,
 ): void {
     // The scene is built once; it reads these through refs so it always sees the current values.
     const enhancedRef = useLatestRef(enhanced);
@@ -116,6 +120,10 @@ export function usePinWallScene(
         camera.lookAt(0, 0, 0);
 
         const reader = new HubSignalReader();
+        // The bass pulse, found as bass ink finds its swell (pinWallBass.ts).
+        const bassFrame = createBassFrame();
+        const bassBump = createPinWallBassBump(bassFrame);
+        let bassPulse = 0;
 
         // The enhanced look. It exists only between a successful load and the next toggle-off (or teardown); until then
         // the basic look keeps rendering.
@@ -235,7 +243,17 @@ export function usePinWallScene(
         if (import.meta.env.DEV) {
             unregisterProbe = registerTelemetryProbe(
                 'pin-wall',
-                ['meanHeight', 'lowZone', 'midZone', 'highZone', 'tipFlash', 'count', 'enhancedLoadMs'],
+                [
+                    'meanHeight',
+                    'lowZone',
+                    'midZone',
+                    'highZone',
+                    'tipFlash',
+                    'count',
+                    'enhancedLoadMs',
+                    'bassPulse',
+                    'bassPush',
+                ],
                 (out) => {
                     const count = wall.layout.count;
                     let sum = 0;
@@ -247,6 +265,8 @@ export function usePinWallScene(
                     out[4] = wall.frame.tipFlash;
                     out[5] = count;
                     out[6] = loadMs;
+                    out[7] = bassPulse;
+                    out[8] = wall.bass.push;
                 },
             );
         }
@@ -257,6 +277,9 @@ export function usePinWallScene(
                 const dt = Math.min(SIGNAL_MAX_DT, Math.max(0, deltaMs / 1000));
                 layersReader.update();
                 reader.read(hub.snapshot, layersReader.layers, dt);
+                // Every bass field describes the render time (the sync offset included); read once, after the hub update.
+                bassSource.read(bassFrame);
+                bassPulse = shapeBassPulse(bassBump.step(bassFrame.gateInput, dt), bassFrame.presence);
                 const values = valuesRef.current;
                 settings.depth = values.depth;
                 settings.relief = values.relief;
@@ -279,7 +302,7 @@ export function usePinWallScene(
                 }
 
                 try {
-                    wall.update(reader.signals, dt, settings, look, hub.snapshot.bands);
+                    wall.update(reader.signals, dt, settings, look, hub.snapshot.bands, bassPulse);
                 } catch (error) {
                     // Only the look's addTargets can throw in here; without it the step is plain arithmetic. The pins
                     // skip this one frame's step and carry on from the next.

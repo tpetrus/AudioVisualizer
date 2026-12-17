@@ -56,6 +56,7 @@ describe('PinWallPage', () => {
         renderWithProviders(<PinWallPage />);
 
         expect(Object.keys(latestOptions()).sort()).toEqual([
+            'bassSource',
             'enhanced',
             'hub',
             'layersReader',

@@ -15,7 +15,16 @@ import {
 import { fillHeightField, pinGridFromLayout, remapSprings, stepSprings, type PinGrid } from './pinWallField';
 import { backingVertices, buildQuadrants, copyLayout, fitWall, setDepth } from './pinWallLayout';
 import { KEY_BASE, RIM_BASE, createPinWallFrame, mapSignalsToFrame, type PinWallFrame } from './pinWallSignals';
-import { ZONE_COUNT, createZoneState, stepZones, zoneInputs, type ZoneState } from './pinWallZones';
+import { createBassRipple, stepBassRipple, type BassRipple } from './pinWallBass';
+import {
+    ZONE_COUNT,
+    ZONE_PROFILE_SIZE,
+    createZoneState,
+    sampleProfile,
+    stepZones,
+    zoneInputs,
+    type ZoneState,
+} from './pinWallZones';
 import type {
     PinLayout,
     PinWallLights,
@@ -28,6 +37,10 @@ import type {
 
 // Stands in for the hub's bands when the caller has none: every zone at rest.
 const SILENT_BANDS: ArrayLike<number> = [];
+
+// The share of each pin's travel the bass ripple owns. The zones' heights are squeezed into the rest, so a bass hit
+// always has room to push the wall out, even where the zones already hold the pins up.
+export const BASS_SHARE = 0.3;
 
 // How far the lights sit from the wall's center: beyond the wall's widest half-diagonal (about 45 at 21:9) plus its depth.
 const LIGHT_DISTANCE = 60;
@@ -63,6 +76,8 @@ export class PinWall implements PinWallLike {
     // The three frequency zones and their ripples; `zones.levels` is also read by the dev telemetry probe.
     readonly zones: ZoneState = createZoneState();
     private readonly zoneInputs = new Float32Array(ZONE_COUNT);
+    // The bass pulse's ripple from the apex to the rim; `bass.pulse` is also read by the dev telemetry probe.
+    readonly bass: BassRipple = createBassRipple(ZONE_PROFILE_SIZE);
     layout: PinLayout;
     grid: PinGrid;
     layoutVersion = 0;
@@ -191,17 +206,20 @@ export class PinWall implements PinWallLike {
 
     // One frame: the signals become a height field, the springs chase it, and the pins' translations and colors follow.
     // Allocation-free. `fx` adds to the targets before the springs step (the enhanced look's ripples). `bands` are the
-    // hub's band energies (AudioHubSnapshot.bands); without them the zones fall to rest.
+    // hub's band energies (AudioHubSnapshot.bands); without them the zones fall to rest. `bassPulse` is the shaped bass
+    // pulse, 0..1 (pinWallBass.ts), which runs over the wall as a ripple.
     update(
         signals: Readonly<HubSignals>,
         dt: number,
         settings: Readonly<PinWallSettings>,
         fx?: PinWallTargetFx,
         bands: Readonly<ArrayLike<number>> = SILENT_BANDS,
+        bassPulse = 0,
     ): void {
         const frame = mapSignalsToFrame(signals, this.frame);
         if (this.reducedMotion) frame.tipFlash *= REDUCED_MOTION_DAMPING;
         stepZones(this.zones, zoneInputs(bands, this.zoneInputs), dt, this.reducedMotion ? REDUCED_MOTION_DAMPING : 1);
+        stepBassRipple(this.bass, this.reducedMotion ? bassPulse * REDUCED_MOTION_DAMPING : bassPulse, dt);
         if (settings.depth !== this.layout.depth) {
             setDepth(this.layout, settings.depth, this.matrices);
             this.writeBacking();
@@ -222,11 +240,16 @@ export class PinWall implements PinWallLike {
         );
 
         // Only the translation changes: the tip walks out along the wedge's normal, less near the seams.
+        // The bass ripple rides on top, after the springs: it is already a smooth envelope, and it moves the pins
+        // directly, as the cubes' backdrop lift does.
         const { base, normal, seam } = layout;
         const matrices = this.matrices;
         const reach = REACH * settings.relief;
+        const bassProfile = this.bass.profile;
+        const u = grid.u;
         for (let i = 0; i < count; i++) {
-            const extension = heights[i] * reach * seam[i];
+            const shown = (1 - BASS_SHARE) * heights[i] + BASS_SHARE * sampleProfile(bassProfile, u[i]);
+            const extension = (shown < 0 ? 0 : shown > 1 ? 1 : shown) * reach * seam[i];
             const o = i * 16;
             const v = i * 3;
             matrices[o + 12] = base[v] + normal[v] * extension;

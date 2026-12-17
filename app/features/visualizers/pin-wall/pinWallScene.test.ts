@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
 import { pinWallBudgetFor } from './pinWallBudget';
 import { DEPTH_DEFAULT, DEPTH_MAX, REACH, REDUCED_MOTION_DAMPING, STIFFNESS_DEFAULT } from './pinWallConfig';
-import { PinWall } from './pinWallScene';
+import { BASS_SHARE, PinWall } from './pinWallScene';
 import { KEY_BASE, TIP_BEAT_GAIN, TIP_FLASH_GAIN } from './pinWallSignals';
 import type { PinWallSettings } from './pinWallTypes';
 
@@ -70,7 +70,8 @@ describe('PinWall', () => {
         let moved = 0;
         for (let i = 0; i < count; i++) {
             if (wall.heights[i] > 0) moved++;
-            const extension = wall.heights[i] * REACH * wall.layout.seam[i];
+            // With no bass pulse the zones' heights fill their share of the reach.
+            const extension = (1 - BASS_SHARE) * wall.heights[i] * REACH * wall.layout.seam[i];
             expect(after[i * 16 + 14]).toBeCloseTo(
                 wall.layout.base[i * 3 + 2] + wall.layout.normal[i * 3 + 2] * extension,
                 4,
@@ -103,10 +104,11 @@ describe('PinWall', () => {
         const baseZ = wall.layout.base.slice(0, count * 3);
         const positions = wall.backing.geometry.getAttribute('position').array.slice();
 
-        wall.update(labTestSignals({ bass: 1 }), 0, settings({ depth: DEPTH_MAX }));
+        // The default is the deepest, so go halfway up.
+        wall.update(labTestSignals({ bass: 1 }), 0, settings({ depth: DEPTH_MAX / 2 }));
 
         expect(wall.layout.count).toBe(count);
-        expect(wall.layout.depth).toBe(DEPTH_MAX);
+        expect(wall.layout.depth).toBe(DEPTH_MAX / 2);
         expect(wall.layout.flatX.slice(0, count)).toEqual(flatX);
         expect(wall.layout.base.slice(0, count * 3)).not.toEqual(baseZ);
         // dt 0 steps no springs, so the heights did not jump.
@@ -266,5 +268,48 @@ describe('PinWall', () => {
         expect(pinMaterial).toHaveBeenCalledTimes(1);
         expect(plateMaterial).toHaveBeenCalledTimes(1);
         expect(wall.root.children).toHaveLength(0);
+    });
+
+    it('runs a bass pulse over every pin from the apex to the rim', () => {
+        const wall = make();
+        const quiet = labTestSignals({});
+        for (let i = 0; i < 30; i++) wall.update(quiet, 1 / 60, settings());
+        // How far the pins of an inner ring and of the rim stand out of their resting tips, on average. (Right at the
+        // apex the seams leave the pins little reach at full Depth, so the inner ring starts a little out.)
+        const reachOut = () => {
+            const sums = [0, 0];
+            const counts = [0, 0];
+            const m = matricesOf(wall);
+            for (let i = 0; i < wall.layout.count; i++) {
+                const u = wall.grid.u[i];
+                const band = u > 0.25 && u < 0.4 ? 0 : u > 0.85 ? 1 : -1;
+                if (band < 0) continue;
+                const o = i * 3;
+                sums[band] += Math.hypot(
+                    m[i * 16 + 12] - wall.layout.base[o],
+                    m[i * 16 + 13] - wall.layout.base[o + 1],
+                    m[i * 16 + 14] - wall.layout.base[o + 2],
+                );
+                counts[band]++;
+            }
+            return [sums[0] / counts[0], sums[1] / counts[1]];
+        };
+        const rest = reachOut();
+        // One short pulse, then quiet: the crest reaches the inner ring first, then the rim.
+        const peak = [0, 0];
+        const when = [-1, -1];
+        for (let frame = 0; frame < 50; frame++) {
+            wall.update(quiet, 1 / 60, settings(), undefined, undefined, frame < 3 ? 1 : 0);
+            const out = reachOut();
+            for (const band of [0, 1]) {
+                if (out[band] - rest[band] > peak[band]) {
+                    peak[band] = out[band] - rest[band];
+                    when[band] = frame;
+                }
+            }
+        }
+        expect(peak[0]).toBeGreaterThan(0.4);
+        expect(peak[1]).toBeGreaterThan(0.8);
+        expect(when[1]).toBeGreaterThan(when[0] + 10);
     });
 });
