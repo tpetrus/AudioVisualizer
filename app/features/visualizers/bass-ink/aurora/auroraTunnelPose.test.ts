@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { auroraTunnelConfig as config } from './auroraTunnelConfig';
-import { poseTunnel } from './auroraTunnelPose';
+import { poseTunnel, turnTunnel } from './auroraTunnelPose';
 
 const ink = new THREE.Vector3(0, 0, 0);
 
@@ -124,5 +124,47 @@ describe('poseTunnel', () => {
         expect(out.position).toBe(outPosition);
         expect(out.quaternion).toBe(outQuaternion);
         expect(out.scale).toBe(outScale);
+    });
+});
+
+describe('turnTunnel', () => {
+    const camera = new THREE.Vector3(2, 1, 11);
+    const posed = () => {
+        const out = new THREE.Object3D();
+        poseTunnel(camera, ink, out);
+        return out;
+    };
+
+    it('is the plain pose with no turn', () => {
+        const a = posed();
+        const b = posed();
+        turnTunnel(b, 0, 0, 0);
+        expect(b.position.distanceTo(a.position)).toBeLessThan(1e-12);
+        expect(b.quaternion.angleTo(a.quaternion)).toBeLessThan(1e-7);
+    });
+
+    it('turns about the far end: it stays put while the near end swings by the bend', () => {
+        const before = posed();
+        const farBefore = world(before, 0, 0, -1);
+        const nearBefore = world(before, 0, 0, 0);
+        const out = posed();
+        turnTunnel(out, 0.03, 0.1, 1.2);
+        expect(world(out, 0, 0, -1).distanceTo(farBefore)).toBeLessThan(1e-9);
+        const length = farBefore.distanceTo(nearBefore);
+        expect(world(out, 0, 0, 0).distanceTo(farBefore)).toBeCloseTo(length, 9);
+        const swing = world(out, 0, 0, 0).distanceTo(nearBefore);
+        expect(swing).toBeGreaterThan(length * 0.09);
+        expect(swing).toBeLessThan(length * 0.11);
+        // The camera stays well inside the cone's wide end.
+        expect(swing).toBeLessThan(config.cameraEndRadius / 2);
+    });
+
+    it('rolls about the axis without moving it', () => {
+        const a = posed();
+        const b = posed();
+        turnTunnel(b, 0, 0, 2);
+        expect(world(b, 0, 0, 0).distanceTo(world(a, 0, 0, 0))).toBeLessThan(1e-9);
+        expect(world(b, 0, 0, -1).distanceTo(world(a, 0, 0, -1))).toBeLessThan(1e-9);
+        expect(world(b, 1, 0, 0).distanceTo(world(a, 1, 0, 0))).toBeGreaterThan(0.5);
     });
 });

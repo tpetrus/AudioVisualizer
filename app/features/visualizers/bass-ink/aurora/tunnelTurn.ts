@@ -10,9 +10,9 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 // Intermittent turns of the hyperspeed tunnel (contract C9). Every so often, while the tunnel moves fast, the flight
-// banks into a gentle turn: the cone rolls around its axis and its far end swings a few degrees off the camera-to-ink
-// line, so the streaks converge off center and sweep across the view like steering. The scene applies `pitch`, `yaw`
-// and `roll` (radians) as local rotations after poseTunnel.
+// banks into a gentle turn: the cone rolls around its axis and its near end swings a few degrees across the camera,
+// pivoting about the far end behind the ink, so the streaks sweep in from the screen edges like steering. The scene
+// applies `pitch`, `yaw` and `roll` (radians) with turnTunnel (auroraTunnelPose.ts) after poseTunnel.
 //
 // Speed is read from the drift the tunnel shows (the mapper's plus the warp's), so a loud passage or a warp both count
 // as fast. `fastness` (0..1) follows it smoothly and scales every turn, and the wait for the next turn only runs while
@@ -69,7 +69,7 @@ export class TunnelTurn {
 
         const shape = this.elapsed < 0 ? 0 : Math.sin((Math.PI * this.elapsed) / this.length) ** 2;
         const amount = shape * this.fastness * this.size;
-        // Banking: the roll turns the same way the far end swings, as a craft leans into its turn.
+        // Banking: the roll turns with the swing, as a craft leans into its turn.
         const rolled = this.roll + this.direction * config.turnRollRate * amount * dt;
         this.roll = rolled - TAU * Math.floor(rolled / TAU);
         const bend = config.turnBend * amount;

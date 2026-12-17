@@ -2176,7 +2176,7 @@ describe('useBassInkScene', () => {
             expect(run(true)).toEqual([0, 0, 0]);
         });
 
-        it('banks the tunnel by the turn on top of the pose, keeping its wide end at the camera (contract C9)', () => {
+        it('banks the tunnel by the turn about its far end, so its near end swings across the camera (contract C9)', () => {
             const allowedCalls: boolean[] = [];
             const step = vi.spyOn(TunnelTurn.prototype, 'step').mockImplementation(function (
                 this: TunnelTurn,
@@ -2194,10 +2194,14 @@ describe('useBassInkScene', () => {
                 frame(1000 / 60);
                 const tunnel = tunnelOf(scene)!;
                 const toInk = new Vector3().sub(camera.position).normalize();
-                // The far end swings off the line to the ink by the yaw; the roll does not move the axis.
+                // The axis turns off the line to the ink by the yaw, about the far end: that end stays on the line, and the
+                // near end swings off it.
                 expect(Math.acos(Math.min(1, axisOf(tunnel).dot(toInk)))).toBeCloseTo(0.08, 6);
-                const offset = tunnel.position.clone().sub(camera.position);
-                expect(offset.clone().normalize().dot(toInk)).toBeCloseTo(1, 6);
+                tunnel.updateMatrixWorld(true);
+                const far = tunnel.localToWorld(new Vector3(0, 0, -1)).sub(camera.position);
+                expect(far.clone().normalize().dot(toInk)).toBeCloseTo(1, 6);
+                const near = tunnel.position.clone().sub(camera.position);
+                expect(near.clone().normalize().dot(toInk)).toBeLessThan(0.999);
                 expect(allowedCalls.at(-1)).toBe(true);
             } finally {
                 step.mockRestore();

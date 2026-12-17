@@ -120,15 +120,17 @@ The user asked for a transition animation of the streaks when the ink changes sh
 ## C9 Intermittent turns at speed (fourth user review, 2026-12-16)
 The user liked the gentle rotation of the streaks and asked for intermittent turns while the tunnel moves fast, for
 immersion. Also in this review: the Trails control's default becomes 0.8 (was 0.4); the value range is unchanged.
-- Look: every so often the flight banks into a gentle turn. The cone rolls around its own axis and its far (ink) end
-  swings a few degrees off the camera-to-ink line, so the streaks converge off center and sweep across the view like
-  steering; then the turn eases out. The roll a turn leaves stays, so the next turn starts from there. Turns happen only
-  when the tunnel moves fast, and are stronger the faster it goes.
+- Look: every so often the flight banks into a gentle turn. The cone rolls around its own axis and its near (camera) end
+  swings a few degrees across the view, so the streaks sweep in from the screen edges like steering; then the turn eases
+  out. The roll a turn leaves stays, so the next turn starts from there. Turns happen only when the tunnel moves fast,
+  and are stronger the faster it goes.
 - `TunnelTurn` (pure, `aurora/tunnelTurn.ts`): `step(dt, drift, allowed)` takes the tunnel's shown drift phase (the
   mapper's plus the warp's) and measures its speed, wrap aware, against the full-energy drift. A fastness 0..1 (a
   smoothed smoothstep of that speed) gates the turns; the time between them only runs while fast. Each turn's length,
   direction and size come from a seeded hash, so a run is repeatable. It exposes `roll` (radians, wrapped) and `yaw`,
   `pitch` (radians, 0 at rest), all smooth, never a step.
-- The scene applies them after `poseTunnel` as local rotations of the tunnel (pitch, yaw, then roll), so the camera stays
-  inside the cone's wide end. `poseTunnel` itself is unchanged. Reduced motion and the aurora off hold the turns: the
+- The scene applies them after `poseTunnel` with `turnTunnel(object, pitch, yaw, roll)`. Revised after the user saw it:
+  the turn pivots about the cone's far (ink) end, so the point the streaks rush out of stays behind the ink and the near
+  end swings across the camera; the turn sweeps in from the screen edges. The swing (length times the bend, about 0.6 of
+  a unit) stays well inside the 1.8 radius at the camera end. `poseTunnel` itself is unchanged. Reduced motion and the aurora off hold the turns: the
   bend eases back to 0, and the roll keeps its last angle. The spray orbit keeps the straight camera-to-ink axis.

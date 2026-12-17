@@ -22,7 +22,7 @@ import { auroraCap, createAuroraState, createAuroraUniforms, mapAurora, readAuro
 import type { AuroraCurtainApi, AuroraInput, AuroraStyle } from './aurora/auroraTypes';
 import { AuroraTunnel } from './aurora/auroraTunnel';
 import { auroraTunnelConfig } from './aurora/auroraTunnelConfig';
-import { poseTunnel } from './aurora/auroraTunnelPose';
+import { poseTunnel, turnTunnel } from './aurora/auroraTunnelPose';
 import { TunnelTurn } from './aurora/tunnelTurn';
 import { TunnelWarp } from './aurora/tunnelWarp';
 import { richLevelFor } from './aurora/auroraCurtainConfig';
@@ -1065,11 +1065,10 @@ export function useBassInkScene(
                 }
                 // The tunnel is posed after the camera has moved this frame (the auto-orbit above, or the orbit controls
                 // before the frame), so it never trails the view by a frame and slips against the ink.
-                // The turns are local rotations on top of the pose: pitch and yaw swing the far end about the wide end at the
-                // camera, so the camera stays inside, then the roll turns the cone about its own axis.
+                // The turns bank the posed cone about its far end, so its near end swings across the camera (turnTunnel).
                 if (tunnel && values.aurora) {
                     poseTunnel(camera.position, orbitTarget, tunnel.object3d);
-                    tunnel.object3d.rotateX(tunnelTurn.pitch).rotateY(tunnelTurn.yaw).rotateZ(tunnelTurn.roll);
+                    turnTunnel(tunnel.object3d, tunnelTurn.pitch, tunnelTurn.yaw, tunnelTurn.roll);
                 }
 
                 // A bass hit throws points off the shell, from where its points are now (its local, unrotated space).

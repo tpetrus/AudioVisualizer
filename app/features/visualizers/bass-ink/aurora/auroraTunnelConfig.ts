@@ -106,9 +106,9 @@ export interface AuroraTunnelConfig {
     // The intermittent turns (contract C9, tunnelTurn.ts). The tunnel counts as fast between turnFastFloor and
     // turnFastFull of the full-energy drift (a smoothstep), followed over turnFastSeconds. The wait between turns, in
     // seconds of fast flight, and each turn's length are picked in [min, max]. At a turn's peak the cone rolls at
-    // turnRollRate radians a second (a turn of about 4 s leaves it about 50 degrees round) and its far end swings
-    // turnBend radians off the line to the ink, in a heading up to turnMaxHeading radians from level; each turn's size
-    // is picked in [turnSizeMin, 1]. Small enough to read as a gentle bank, never as the view lurching.
+    // turnRollRate radians a second (a turn of about 4 s leaves it about 50 degrees round) and swings turnBend radians
+    // about its far end, so its near end crosses the view, in a heading up to turnMaxHeading radians from level; each
+    // turn's size is picked in [turnSizeMin, 1]. Small enough to read as a gentle bank, never as the view lurching.
     turnFastFloor: number;
     turnFastFull: number;
     turnFastSeconds: number;
