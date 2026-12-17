@@ -23,6 +23,7 @@ import type { AuroraCurtainApi, AuroraInput, AuroraStyle } from './aurora/aurora
 import { AuroraTunnel } from './aurora/auroraTunnel';
 import { auroraTunnelConfig } from './aurora/auroraTunnelConfig';
 import { poseTunnel } from './aurora/auroraTunnelPose';
+import { TunnelWarp } from './aurora/tunnelWarp';
 import { richLevelFor } from './aurora/auroraCurtainConfig';
 import { InkCloud } from './inkCloud';
 import { KickRing } from './kickRing';
@@ -154,6 +155,8 @@ export function useBassInkScene(
         // How far the spray's specks orbit with the hyperspeed tunnel (0..1, SprayPool.setOrbit), eased in and out like the
         // style switch, and the scratch axis from the ink toward the camera it is given.
         let sprayOrbit = 0;
+        // The tunnel's warp on a shape transition (contract C8), kept across style switches so a rebuilt tunnel picks it up.
+        const tunnelWarp = new TunnelWarp();
         const sprayAxis = new THREE.Vector3();
         let auroraWasOn = valuesRef.current.aurora;
         // What the scene hands the mapper each frame, preallocated, and the hub's bands as zeros for a frame with no source.
@@ -935,6 +938,10 @@ export function useBassInkScene(
                 auroraFade = Math.min(1, auroraFade + dt / auroraTunnelConfig.switchFadeSeconds);
                 aurora.setFade(auroraFade);
                 aurora.setEnabled(auroraOn);
+                // A shape transition jumps the hyperspeed tunnel (contract C8): the warp follows the cloud's fade, and
+                // reduced motion or the aurora off keep it at 0. Set before the update below, which reads its drift phase.
+                tunnelWarp.step(cloud.transitioning, cloud.blendProgress, dt, auroraOn && !reducedMotion);
+                if (tunnel) tunnel.setWarp(tunnelWarp.level, tunnelWarp.phase);
                 if (auroraOn) {
                     const snapshot = hub.snapshot;
                     readAuroraBands(source ? snapshot.bands : silentBands, auroraInput);

@@ -75,6 +75,19 @@ describe('tunnel shader source', () => {
         expect(auroraTunnelConfig.lengthLoud * auroraTunnelConfig.veilLength).toBeLessThan(1);
     });
 
+    it('declares its own warp uniform after the shared prelude and stretches, thins and brightens with it (C8)', () => {
+        const body = auroraTunnelFragmentShader.slice(auroraFragmentPrelude.length);
+        expect(auroraFragmentPrelude).not.toContain('uWarp');
+        expect(body.startsWith('\nuniform float uWarp;\n')).toBe(true);
+        expect(body).toContain(`${glslFloat(auroraTunnelConfig.warpLength)}, uWarp);`);
+        expect(body).toContain(`mix(1.0, ${glslFloat(auroraTunnelConfig.warpThin)}, uWarp)`);
+        expect(body).toContain(`(1.0 + ${glslFloat(auroraTunnelConfig.warpGain)} * uWarp)`);
+        // The veil stays inside one repeat even at full warp.
+        expect(body).toContain('float veilLen = min(len * ');
+        expect(auroraTunnelConfig.warpLength).toBeLessThan(1);
+        expect(auroraTunnelConfig.warpGain).toBeLessThanOrEqual(0.25);
+    });
+
     it('projects with the standard three.js matrices', () => {
         expect(auroraTunnelVertexShader).toContain('vUv = uv;');
         expect(auroraTunnelVertexShader).toContain('projectionMatrix * modelViewMatrix');

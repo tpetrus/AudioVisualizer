@@ -21,6 +21,8 @@ export class AuroraTunnel implements AuroraCurtainApi {
     private disposed = false;
     // The style-switch fade (setFade), multiplied into the intensity on every update.
     private fade = 1;
+    // The warp of a shape transition (setWarp, contract C8): the extra drift phase added to the mapper's.
+    private warpPhase = 0;
 
     constructor(private readonly caps: AuroraCaps) {
         this.uniforms = {
@@ -37,6 +39,7 @@ export class AuroraTunnel implements AuroraCurtainApi {
             uLayers: { value: 0 },
             uRays: { value: 0 },
             uMaxLuma: { value: 0 },
+            uWarp: { value: 0 },
             uTint0: { value: this.palette.shown[0] },
             uTint1: { value: this.palette.shown[1] },
             uTint2: { value: this.palette.shown[2] },
@@ -85,7 +88,9 @@ export class AuroraTunnel implements AuroraCurtainApi {
         uniforms.uHeight.value = finiteOr(u.height, 0);
         uniforms.uRipple.value = finiteOr(u.ripple, 0);
         uniforms.uSway.value = finiteOr(u.sway, 0);
-        uniforms.uDrift.value = finiteOr(u.drift, 0);
+        // The warp's extra phase rides on the drift; the sum is wrapped, which the whole-number speeds make seamless.
+        const drift = finiteOr(u.drift, 0) + this.warpPhase;
+        uniforms.uDrift.value = drift - Math.floor(drift);
         uniforms.uHueShift.value = finiteOr(u.hueShift, 0);
         // The parallax is the camera azimuth, which the cone's pose already follows, so it stays 0.
         const tintMix = this.palette.advance(u.tintMix);
@@ -111,6 +116,13 @@ export class AuroraTunnel implements AuroraCurtainApi {
     setEnabled(on: boolean): void {
         this.enabled = on;
         this.object3d.visible = on;
+    }
+
+    // Contract C8 (tunnel only, not part of AuroraCurtainApi): the warp's level 0..1 and its extra drift phase, from
+    // TunnelWarp. Read by the next update for the drift; the level goes to the shader at once. Garbage is 0.
+    setWarp(level: number, phase: number): void {
+        this.uniforms.uWarp.value = Math.min(1, Math.max(0, finiteOr(level, 0)));
+        this.warpPhase = finiteOr(phase, 0);
     }
 
     setFade(level: number): void {

@@ -2143,6 +2143,38 @@ describe('useBassInkScene', () => {
             expect(level()).toBe(0);
         });
 
+        it('jumps the tunnel through a shape transition and settles after it, never under reduced motion', () => {
+            const run = (reduced: boolean): number[] => {
+                vi.stubGlobal(
+                    'matchMedia',
+                    vi.fn(() => ({ matches: reduced, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+                );
+                try {
+                    const { frame, scene } = mountScene({}, { auroraStyle: 'conical' });
+                    const warpOf = () => (tunnelOf(scene)!.material as ShaderMaterial).uniforms.uWarp.value as number;
+                    const cloud = currentCloud();
+                    for (let i = 0; i < 30; i++) frame(1000 / 60);
+                    const levels = [warpOf()];
+                    cloud.transitioning = true;
+                    cloud.blendProgress = 0.4;
+                    frame(1000 / 60);
+                    levels.push(warpOf());
+                    cloud.transitioning = false;
+                    cloud.blendProgress = 0;
+                    for (let i = 0; i < 60; i++) frame(1000 / 60);
+                    levels.push(warpOf());
+                    return levels;
+                } finally {
+                    vi.unstubAllGlobals();
+                }
+            };
+            const [before, during, after] = run(false);
+            expect(before).toBe(0);
+            expect(during).toBeGreaterThan(0.8);
+            expect(after).toBe(0);
+            expect(run(true)).toEqual([0, 0, 0]);
+        });
+
         it('switches styles live: the old aurora is freed and taken out, the new one fades in', () => {
             const { frame, scene, camera, valuesRef } = mountScene(
                 { analyser: createAnalyser().node },

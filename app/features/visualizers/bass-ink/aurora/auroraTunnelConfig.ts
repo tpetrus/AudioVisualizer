@@ -92,6 +92,17 @@ export interface AuroraTunnelConfig {
     hazeGain: number;
     hazeReachRest: number;
     hazeReachSpan: number;
+    // The warp on a shape transition (contract C8, tunnelWarp.ts). warpSkew bends the fade's progress so the envelope
+    // peaks a little before the middle (p^skew, under 1). At full warp the streaks reach warpLength of a repeat, are
+    // warpThin as wide, are brighter by warpGain (a quarter at most, so it is a surge and not a flash) and gain warpBoost
+    // drift cycles a second (the full-energy drift is 0.16, so the jump is several times faster than the loudest
+    // passage). warpReleaseSeconds is how fast the warp falls when a fade is cut off or the warp is turned off.
+    warpSkew: number;
+    warpLength: number;
+    warpThin: number;
+    warpGain: number;
+    warpBoost: number;
+    warpReleaseSeconds: number;
     // The seconds a style switch fades the tunnel in or out (the scene calls setFade with it), the same short ease the
     // other style uses so neither pops.
     switchFadeSeconds: number;
@@ -139,5 +150,11 @@ export const auroraTunnelConfig: AuroraTunnelConfig = {
     hazeGain: 0.2,
     hazeReachRest: 0.35,
     hazeReachSpan: 0.65,
+    warpSkew: 0.7,
+    warpLength: 0.85,
+    warpThin: 0.7,
+    warpGain: 0.25,
+    warpBoost: 0.35,
+    warpReleaseSeconds: 0.3,
     switchFadeSeconds: 0.4,
 };

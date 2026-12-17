@@ -102,3 +102,17 @@ byte-identical.
   accelerating rate, and it lives longer (the same uniforms drive the standard and enhanced spray shaders through one
   shared GLSL chunk). It fades as it nears the camera. The scene sets the level from the conical aurora being on, times
   its switch fade. With reduced motion the level stays 0, since the orbit is added motion.
+
+## C8 Warp on shape transitions (third user review, 2026-12-16)
+The user asked for a transition animation of the streaks when the ink changes shape (a formation transition).
+- Look: a hyperspace jump timed to the cloud's cross-fade. Over the transition the streaks stretch long, thin a little,
+  brighten slightly and race faster, peaking a little before the middle of the fade, then settle back as the new shape
+  lands. Only the Hyperspeed tunnel does this; Horizontal stays byte-identical (C4), and the shared prelude is unchanged
+  (the tunnel declares its own `uWarp`).
+- `tunnelWarpEnvelope(progress)` (pure, `aurora/tunnelWarp.ts`): 0 at progress 0 and 1, smooth, at most 1.
+  `TunnelWarp.step(transitioning, progress, dt, allowed)` sets `level` (the envelope while a fade runs and it is allowed,
+  otherwise easing to 0 over `warpReleaseSeconds`, so a cut-off fade never snaps) and `phase` (extra drift, 0..1,
+  advanced by `warpBoost * level * dt` and wrapped, so the whole-number lattice stays seamless).
+- `AuroraTunnel.setWarp(level, phase)` (tunnel only, not part of C2): `uDrift = wrap(drift + phase)`, `uWarp = level`.
+- Not a flash: the brightness rise is at most `warpGain` (25%), it follows a 2 s envelope and the soft luminance cap
+  still applies. Reduced motion and aurora off keep the level at 0. Telemetry (C5) is unchanged.

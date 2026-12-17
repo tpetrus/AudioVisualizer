@@ -176,6 +176,23 @@ describe('AuroraTunnel.setVariant', () => {
 });
 
 describe('AuroraTunnel.update', () => {
+    it('adds the warp phase to the drift, wrapped, and passes the clamped warp level (contract C8)', () => {
+        const { tunnel, u } = make();
+        expect(u.uWarp.value).toBe(0);
+        tunnel.setWarp(0.6, 0.9);
+        tunnel.update(rest);
+        expect(u.uWarp.value).toBe(0.6);
+        expect(u.uDrift.value).toBeCloseTo(0.2, 10);
+        tunnel.setWarp(4, Number.NaN);
+        tunnel.update(rest);
+        expect(u.uWarp.value).toBe(1);
+        expect(u.uDrift.value).toBe(0.3);
+        tunnel.setWarp(Number.NaN, 0);
+        expect(u.uWarp.value).toBe(0);
+        tunnel.setWarp(-1, 0);
+        expect(u.uWarp.value).toBe(0);
+    });
+
     it('copies every field into its uniform and leaves the parallax at 0', () => {
         const { tunnel, u } = make();
         tunnel.update(rest);

@@ -30,7 +30,9 @@ function laneFunction(): string {
 // fast it travels, how often it repeats along v, how bright and what color it is. A lane count is a whole number so the
 // lattice closes at the uv seam, a speed multiplier is a whole number so the drift wrap (1 to 0) lands on the same picture,
 // and uParallax is not read (the camera's azimuth is already the cone's pose).
-export const auroraTunnelFragmentShader = /* glsl */ `${auroraFragmentPrelude}${laneFunction()}
+export const auroraTunnelFragmentShader = /* glsl */ `${auroraFragmentPrelude}
+uniform float uWarp;
+${laneFunction()}
 
 // A streak's brightness at q, its position within one repeat counted from the head: q = 0 is the head on the camera
 // side and the tail trails toward the ink (larger q), like motion blur behind something moving toward the viewer.
@@ -43,7 +45,10 @@ float streakProfile(float q, float len) {
 void main() {
     float sway = TAU * uSway;
     float energy = clamp(uIntensity, 0.0, 1.0);
-    float len = mix(${glslFloat(config.lengthRest)}, ${glslFloat(config.lengthLoud)}, energy);
+    // The warp of a shape transition (uWarp, contract C8) stretches every streak toward warpLength, thins it and
+    // brightens it a little; its speed-up arrives through uDrift.
+    float len = mix(mix(${glslFloat(config.lengthRest)}, ${glslFloat(config.lengthLoud)}, energy), ${glslFloat(config.warpLength)}, uWarp);
+    float veilLen = min(len * ${glslFloat(config.veilLength)}, 0.95);
     float density = ${glslFloat(config.laneDensity)} + ${glslFloat(config.laneDensityRipple)} * uRipple;
     // A lane is a fixed share of the circumference, and the cone is several times wider at the camera end than at the
     // ink end, so a lane-relative width would turn every streak into a wedge that fans out toward the viewer (it read as
@@ -62,8 +67,8 @@ void main() {
         float u = vUv.x + ${glslFloat(config.twistAmplitude)} * sin(sway + fi * 1.9);
         float lanePos = u * lanes;
         float baseLane = floor(lanePos);
-        float coreWidth = mix(${glslFloat(config.widthFar)}, ${glslFloat(config.widthNear)}, depth) * radiusRatio;
-        float layerGain = mix(${glslFloat(config.farGain)}, 1.0, depth);
+        float coreWidth = mix(${glslFloat(config.widthFar)}, ${glslFloat(config.widthNear)}, depth) * radiusRatio * mix(1.0, ${glslFloat(config.warpThin)}, uWarp);
+        float layerGain = mix(${glslFloat(config.farGain)}, 1.0, depth) * (1.0 + ${glslFloat(config.warpGain)} * uWarp);
         // The wave and the veil let a streak reach past its own lane, so this pixel also adds the streaks of both
         // neighboring lanes; otherwise a lane edge would cut a streak off in a straight line.
         for (int k = -1; k <= 1; k++) {
@@ -102,7 +107,7 @@ void main() {
             float gain = flicker * (0.5 + 0.5 * hGain) * layerGain;
             // The veil: a dim, wide body around the streak that trails a little farther, so the streaks read as
             // translucent sheets of light like the curtain's rather than bare lines.
-            float veil = streakProfile(q, len * ${glslFloat(config.veilLength)}) * exp(-veilDx * veilDx) * ${glslFloat(config.veilGain)};
+            float veil = streakProfile(q, veilLen) * exp(-veilDx * veilDx) * ${glslFloat(config.veilGain)};
             float light = (along * headGlow * exp(-coreDx * coreDx) + veil) * gain;
             float tintDepth = clamp(depth + (hTint - 0.5) * 0.5, 0.0, 1.0);
             vec3 tint = mix(
