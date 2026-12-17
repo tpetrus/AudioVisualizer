@@ -7,6 +7,14 @@ export const RIB_SPACING = 4;
 // The largest kick glow, see mapSpinningVortexSignals.
 export const KICK_GLOW_MAX = 0.12;
 
+// The resting motion the bar phase adds on top of the travel: the nave's twist (radians per unit of depth) and the
+// camera's sideways and vertical sway. It runs every bar whether or not anything happens in the music, so it is kept
+// almost still: watched for long, a tunnel that keeps swinging makes people motion sick. At 30 units deep the twist
+// turns the far nave about 7 degrees either way (it was 100 at 0.06), and the camera drifts a few hundredths of a unit.
+export const REST_TWIST = 0.004;
+export const REST_SWAY_X = 0.03;
+export const REST_SWAY_Y = 0.015;
+
 // The vortex has three architecture variants (helical ribs, lancet windows, pointed arches). A section change blends the previous variant
 // into the next one over about a second, so the architecture never cuts.
 export const VARIANT_COUNT = 3;
