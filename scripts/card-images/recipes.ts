@@ -34,9 +34,10 @@ export const CARD_RECIPES: Readonly<Record<string, CardRecipe>> = {
     },
     // Facing the camera, arm up, on the lit floor under the enhanced stage lights.
     'dancing-character': { track: 'summer2000.wav', seconds: 6, selects: { Character: 'Mr Incredible' } },
-    // The pink particle shell early in the track, while the music is still calm enough for the aurora to stand tall
-    // behind it (the aurora recedes once the drums take over, so a later frame would barely show it).
-    'bass-ink': { track: 'summer2000.wav', seconds: 5.5 },
+    // The hyperspeed tunnel at full flow: the streaks surround the shell and the specks thrown off it fly out with them.
+    // Whether this moment falls inside a shape change (and its warp) depends on what the director has heard so far, so a
+    // retake can differ there; both read as the hyperspeed look.
+    'bass-ink': { track: 'summer2000.wav', seconds: 22 },
     // Deep in the vortex while the snare's orange fissures and the hats' cyan frost are both up.
     'spinning-vortex': { track: 'summer2000.wav', seconds: 26 },
 };
