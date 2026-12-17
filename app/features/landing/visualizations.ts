@@ -2,7 +2,7 @@ export interface Visualization {
     to: string;
     title: string;
     image: string;
-    // False for a scene whose view cannot be moved (spinning-vortex flies a fixed path): its page shows no camera lock or
+    // False for a scene whose view cannot be moved (spinning-vortex flies a fixed path, pin-wall faces a fixed wall): its page shows no camera lock or
     // reset view, and the end-to-end tests skip those checks for it. Leave it out everywhere else.
     cameraControls?: false;
 }
@@ -20,4 +20,5 @@ export const VISUALIZATIONS: readonly Visualization[] = [
         image: '/visualization-images/spinning-vortex.png',
         cameraControls: false,
     },
+    { to: '/pin-wall', title: 'Pin Wall', image: '/visualization-images/pin-wall.png', cameraControls: false },
 ];

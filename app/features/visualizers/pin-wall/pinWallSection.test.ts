@@ -3,9 +3,9 @@ import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes'
 import { beatSecondsFor, patternForSection, sectionState, type SectionState } from './pinWallSection';
 
 describe('patternForSection', () => {
-    it('cycles ridge, spiral, tiles, rings by count modulo 4', () => {
-        expect([0, 1, 2, 3, 4, 5].map(patternForSection)).toEqual([0, 1, 2, 3, 0, 1]);
-        expect(patternForSection(-1)).toBe(3);
+    it('cycles ridge, spiral, rings by count modulo 3', () => {
+        expect([0, 1, 2, 3, 4, 5].map(patternForSection)).toEqual([0, 1, 2, 0, 1, 2]);
+        expect(patternForSection(-1)).toBe(2);
     });
 });
 

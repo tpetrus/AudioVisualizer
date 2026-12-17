@@ -40,4 +40,6 @@ export const CARD_RECIPES: Readonly<Record<string, CardRecipe>> = {
     'bass-ink': { track: 'summer2000.wav', seconds: 22 },
     // Deep in the vortex while the snare's orange fissures and the hats' cyan frost are both up.
     'spinning-vortex': { track: 'summer2000.wav', seconds: 26 },
+    // The funnel in full relief once the drums are in, so the kick rings and the tilted wedges both show.
+    'pin-wall': { track: 'summer2000.wav', seconds: 26 },
 };

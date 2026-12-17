@@ -1,14 +1,9 @@
 import { mercuryFoundryPrototype } from '../mercury-foundry/mercuryFoundryPrototype';
-import { pinWallPrototype } from '../pin-wall/pinWallPrototype';
 import { tidepoolLoomPrototype } from '../tidepool-loom/tidepoolLoomPrototype';
 import type { LabPrototype } from './labTypes';
 
 // The lab's concepts, in switcher order. The first one is shown when ?p= names none of them.
-export const LAB_PROTOTYPES: readonly LabPrototype[] = [
-    tidepoolLoomPrototype,
-    pinWallPrototype,
-    mercuryFoundryPrototype,
-];
+export const LAB_PROTOTYPES: readonly LabPrototype[] = [tidepoolLoomPrototype, mercuryFoundryPrototype];
 
 // The prototype `id` names, or the first one; undefined only while the list is empty.
 export function findPrototype(prototypes: readonly LabPrototype[], id: string | null): LabPrototype | undefined {

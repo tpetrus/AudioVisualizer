@@ -18,6 +18,6 @@ describe('createBassFrame', () => {
 
 describe('the contract lists', () => {
     it('name the readers of the plan', () => {
-        expect(BASS_READERS).toHaveLength(6);
+        expect(BASS_READERS).toHaveLength(7);
     });
 });
