@@ -267,6 +267,29 @@ export const bassInkSceneConfig = {
         // Peak alpha, scaled by the burst strength and the flash-intensity control.
         alpha: 0.4,
         size: 0.05,
+        // The orbit with the hyperspeed tunnel (contract C7; SprayPool.setOrbit, the GLSL in meshes/sprayShaders.ts).
+        // While the conical aurora is on, a speck leaves the shell as above, then after handoffSeconds it swings around
+        // the camera-to-ink axis at spin radians a second, widens toward radiusShare of the shell's radius (past the
+        // cloud's edge, so a speck thrown off the front of the shell, near the axis, still swings out from behind the cloud
+        // into the streaks around it; plus flare per unit it has streamed) with time constant radiusSeconds, and streams toward the
+        // camera at stream * t * t units, so it accelerates into the streaks. lifeSeconds replaces the plain life so
+        // the flight is seen; nearFade is the view depth under which it fades out before reaching the camera. These
+        // specks leave the fit's envelope (sprayMaxReach) on purpose: they fly past the viewer like the streaks do.
+        orbit: {
+            handoffSeconds: 0.2,
+            radiusShare: 1.3,
+            flare: 0.08,
+            radiusSeconds: 0.5,
+            spin: 1.2,
+            stream: 3.4,
+            lifeSeconds: 2.2,
+            nearFade: 3,
+            // A speck is a dim dot sized for a short puff beside the shell; flying with the streaks it has to hold its own
+            // against them, so the orbit scales its size and peak alpha up by these factors (eased with the level). The
+            // bursts stay rate limited, so the brighter specks still cannot flash the frame.
+            sizeScale: 1.7,
+            alphaScale: 1.5,
+        },
     },
     bands: {
         // Points take a color from what moves them, so the reactions read apart by color as well as by motion. A point

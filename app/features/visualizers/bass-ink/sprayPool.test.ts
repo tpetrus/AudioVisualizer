@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import type { PalettePair } from './bassInkTypes';
@@ -241,6 +241,52 @@ describe('SprayPool', () => {
         pool.update(3, palette, 1);
         expect(Array.from(uniforms(pool).uColor.value as Float32Array)).toEqual(Array.from(palette.core));
         expect(uniforms(pool).uTime.value).toBe(3);
+    });
+
+    it('starts with the orbit off and the plain life', () => {
+        const pool = new SprayPool(4, 2, 64);
+        pool.update(0, palette, 1);
+        expect(uniforms(pool).uOrbit.value).toBe(0);
+        expect(uniforms(pool).uLife.value).toBeCloseTo(config.lifeSeconds, 6);
+        expect(uniforms(pool).uSize.value).toBeCloseTo(config.size, 6);
+        expect(uniforms(pool).uOrbitSpin.value).toBe(config.orbit.spin);
+        expect(uniforms(pool).uOrbitStream.value).toBe(config.orbit.stream);
+    });
+
+    it('takes the orbit level, center and unit axis, and lengthens the life with the level', () => {
+        const pool = new SprayPool(8, 2, 64);
+        pool.setOrbit(1, new THREE.Vector3(1, 2, 3), new THREE.Vector3(0, 0, 12), 2);
+        pool.update(0, palette, 1);
+        expect(uniforms(pool).uOrbit.value).toBe(1);
+        expect((uniforms(pool).uOrbitCenter.value as THREE.Vector3).toArray()).toEqual([1, 2, 3]);
+        expect((uniforms(pool).uOrbitAxis.value as THREE.Vector3).toArray()).toEqual([0, 0, 1]);
+        expect(uniforms(pool).uLife.value).toBeCloseTo(config.orbit.lifeSeconds, 6);
+        expect(uniforms(pool).uOrbitRadius.value).toBeCloseTo(2 * config.orbit.radiusShare, 6);
+        expect(uniforms(pool).uSize.value).toBeCloseTo(config.size * config.orbit.sizeScale, 6);
+        expect(uniforms(pool).uAlphaScale.value).toBeCloseTo(config.alpha * config.orbit.alphaScale, 6);
+        pool.setOrbit(0.5, new THREE.Vector3(), new THREE.Vector3(0, 3, 0), 2);
+        pool.update(0, palette, 1);
+        expect(uniforms(pool).uLife.value).toBeCloseTo((config.lifeSeconds + config.orbit.lifeSeconds) / 2, 6);
+        // Live specks are counted against the longer life.
+        pool.emit(sphere, 1, 4, 0, 1);
+        pool.setOrbit(1, new THREE.Vector3(), new THREE.Vector3(0, 0, 1), 2);
+        pool.update(config.lifeSeconds + 0.1, palette, 1);
+        expect(pool.liveCount).toBe(4);
+    });
+
+    it('turns the orbit off on garbage and keeps the last good center and axis', () => {
+        const pool = new SprayPool(4, 2, 64);
+        pool.setOrbit(3, new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 2, 0), 2);
+        expect(uniforms(pool).uOrbit.value).toBe(1);
+        pool.setOrbit(-1, new THREE.Vector3(), new THREE.Vector3(0, 2, 0), 2);
+        expect(uniforms(pool).uOrbit.value).toBe(0);
+        pool.setOrbit(Number.NaN, new THREE.Vector3(Number.NaN, 0, 0), new THREE.Vector3(), Number.NaN);
+        expect(uniforms(pool).uOrbit.value).toBe(0);
+        expect((uniforms(pool).uOrbitCenter.value as THREE.Vector3).toArray()).toEqual([0, 0, 0]);
+        expect((uniforms(pool).uOrbitAxis.value as THREE.Vector3).toArray()).toEqual([0, 1, 0]);
+        pool.setOrbit(1, new THREE.Vector3(), new THREE.Vector3(Number.POSITIVE_INFINITY, 0, 0), -1);
+        expect((uniforms(pool).uOrbitAxis.value as THREE.Vector3).toArray()).toEqual([0, 1, 0]);
+        expect(uniforms(pool).uOrbitRadius.value).toBeCloseTo(2 * config.orbit.radiusShare, 6);
     });
 
     it('keeps every point within speed * dragSeconds of its origin at any age', () => {

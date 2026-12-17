@@ -1,3 +1,5 @@
+import { sprayOrbitDeclarations, sprayOrbitFunctions } from '../../meshes/sprayShaders';
+
 // Enhanced variants of the bass-ink shaders. They live only in the lazy chunk and are swapped onto the materials by
 // bassInkEnhanced.ts; the standard strings in meshes/ stay byte-identical. Each variant keeps every uniform and varying
 // of its standard shader and the same motion, color and timing maths, and adds `uEnh*` uniforms that are constants from
@@ -296,7 +298,7 @@ void main() {
 }
 `;
 
-// The spray: the same motion and envelope as the standard shader, plus the distance cue and the glowing profile. Dead
+// The spray: the same motion (the orbit chunk included) and envelope as the standard shader, plus the distance cue and the glowing profile. Dead
 // points still leave the clip volume and cost no fragments.
 export const enhancedSprayVertexShader = /*glsl*/ `
 attribute vec3 aDir;
@@ -322,7 +324,7 @@ uniform float uEnhSpriteScale;
 
 varying float vStrength;
 varying float vEnhDepth;
-
+${sprayOrbitDeclarations}${sprayOrbitFunctions}
 void main() {
     float age = uTime - aBirth;
     if (age < 0.0 || age >= uLife) {
@@ -333,13 +335,14 @@ void main() {
         return;
     }
     vec3 p = position + aDir * uSpeed * uDrag * (1.0 - exp(-age / uDrag));
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vec4 world = modelMatrix * vec4(p, 1.0);
+    vec4 mv = viewMatrix * vec4(sprayOrbitWorld(world.xyz, age), 1.0);
     gl_Position = projectionMatrix * mv;
     float nearK = 1.0 - clamp((-mv.z - uEnhNear) / max(uEnhFar - uEnhNear, 0.0001), 0.0, 1.0);
     vEnhDepth = mix(uEnhFarAlpha, uEnhNearAlpha, nearK);
     float depthSize = mix(uEnhFarSize, uEnhNearSize, nearK);
     gl_PointSize = clamp(uSize * uPointScale / max(-mv.z, 0.1) * depthSize * uEnhSpriteScale, 1.0, uMaxPointSize);
-    vStrength = aStrength * (age < uAttack ? age / uAttack : (uLife - age) / (uLife - uAttack));
+    vStrength = aStrength * (age < uAttack ? age / uAttack : (uLife - age) / (uLife - uAttack)) * sprayOrbitFade(-mv.z);
 }
 `;
 
