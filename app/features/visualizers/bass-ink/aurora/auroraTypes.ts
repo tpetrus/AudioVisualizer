@@ -91,10 +91,16 @@ export interface AuroraCaps {
     enhanced: number;
 }
 
-// Contract C2: the curtain as the scene sees it (implemented by AuroraCurtain in auroraCurtain.ts).
+// The aurora's two shapes (plan bass-ink-hyperspeed-aurora, C1): the screen-space curtain behind the ink, or the
+// world-space cone that wraps the line from the camera to the ink and streams past the camera.
+export type AuroraStyle = 'horizontal' | 'conical';
+
+// Contract C2: the aurora as the scene sees it, whichever style is on (implemented by AuroraCurtain in auroraCurtain.ts
+// and AuroraTunnel in auroraTunnel.ts). The scene holds exactly one at a time.
 export interface AuroraCurtainApi {
-    // One fullscreen quad (frustumCulled false, renderOrder -1, depthTest and depthWrite off, additive, transparent)
-    // that the scene adds as a child of the camera, so it is behind the orbiting cloud at every angle.
+    // The curtain: one fullscreen quad (frustumCulled false, renderOrder -1, depthTest and depthWrite off, additive,
+    // transparent) that the scene adds as a child of the camera, so it is behind the orbiting cloud at every angle. The
+    // tunnel: an open cone in world space that the scene adds to the scene and poses each frame.
     readonly object3d: Object3D;
     // Writes the uniforms into the material. Allocates nothing.
     update(u: Readonly<AuroraUniforms>): void;
@@ -108,6 +114,9 @@ export interface AuroraCurtainApi {
     setAspect(aspect: number): void;
     // Shows or hides the curtain at once (object3d.visible).
     setEnabled(on: boolean): void;
+    // 0..1 multiplier on the intensity uniform, for the fade-in after a style switch. 1 (the default) leaves the
+    // intensity as update() was given it; a value that is not finite counts as 1. Allocates nothing.
+    setFade(level: number): void;
     readonly enabled: boolean;
     // Frees the geometry and the material.
     dispose(): void;

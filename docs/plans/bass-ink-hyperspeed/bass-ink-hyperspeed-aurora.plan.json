@@ -1,0 +1,1103 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "bass-ink-hyperspeed-aurora-20261215t231110z-2f71e063",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R2",
+  "created": "2026-12-15T23:11:10.741Z",
+  "updated": "2026-12-15T23:31:02.609Z",
+  "feature": {
+    "slug": "bass-ink-hyperspeed-aurora",
+    "title": "Bass ink hyperspeed aurora tunnel and beat pulsing inner sphere",
+    "request": "I want to update the auroras in the bass-ink visualization to show more movement and the effect of 'flying at hyperspeed toward the bass ink', with the actual bass-ink object staying how it is today. This would involve changing the direction and shape of the auroras, to wrap in a tube-shape between the camera and the bass ink.  It should continue all of its other aspects today, including color changing, fading, and slowing/speeding to music intensity.\n\nAlong with this change, I also want to change how the inner sphere pulses. I want it to loosely follow the main shape's bass pulses, but I also want it to pulse for the beats, so we get a full experience of the music spectrum. (The exact metric I want it to follow is the visualizer probes - bass-ink beats stat in the dev tools.  It shows vertical bars on each beat. I want each vertical bar to make the inner sphere pulse to whatever its current max size is)"
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "fc743a64cd07c5486a13137c0a32071228660bf8"
+  },
+  "problem": {
+    "statement": "Bass ink's aurora is a screen-space curtain behind the scene, so it reads as a backdrop with little sense of motion. The user wants an optional 'hyperspeed' look where the aurora wraps the line from the camera to the ink as a tube and streams past the camera, keeping today's colour cycling, fading and music-driven speed. Separately, the inner sphere (core) only pulses on beats when the beat-trust weights favour beats, so many beats go unseen; the user wants every beat the tracker counts (the bass-ink.beats probe column, rhythm beatCount) to push the core to its current maximum size, while between beats it loosely follows the shell's bass swell.",
+    "users": [
+      "Viewers of the bass-ink visualizer who want a stronger sense of movement and a core that shows both beat and bass"
+    ],
+    "evidence": []
+  },
+  "goals": [
+    "Add an aurora style setting with two choices: today's horizontal curtain and a new conical tunnel that narrows toward the ink and streams from the ink past the camera.",
+    "The tunnel keeps the aurora's colour cycling (palette tints), fading, enable switch and tempo/energy driven speed, and follows the camera when orbited.",
+    "The core loosely follows the bass like the outer shape, and snaps up to its current section-scaled max on each cymbal hit or high-pitched noise sweep (high-band onsets), so syncopated highs show in the centre.",
+    "The bass-ink object (shell cloud, dust, spray, formations) looks and behaves as today."
+  ],
+  "non_goals": [
+    "No change to the shell cloud, formations, kick rings, dust or brightness mix.",
+    "No camera fly-through or change to orbit, lock and reset view behaviour.",
+    "No change to the rhythm tracker, hub beat detection or the dev probe columns' meaning.",
+    "No three.js upgrade and no new dependency."
+  ],
+  "success_metrics": [
+    "In debug:viz telemetry on a track with hi-hats or cymbals, the core pulse column reaches its section-scaled peak within the attack time (initial value 0.06 s in bassInkConfig) after at least 90 percent of high-band onsets above the hit threshold, at up to 8 hits per second.",
+    "In debug:viz telemetry over a pause and a silent passage, the core pulse column stays at 0 while the level gate is closed.",
+    "The tunnel look adds no per-frame allocation and e2e passes with no WebGL warnings.",
+    "User visual sign-off in npm run dev that the tunnel reads as flying toward the ink from the default and an orbited view."
+  ],
+  "constraints": [
+    "AGENTS.md rules: named exports, logic in classes and pure functions, scene reads controls via refs, every GPU object disposed, no per-frame allocation, why-comments.",
+    "Aurora luminance caps (0.3 standard, 0.38 enhanced) stay under the bloom thresholds; uniform writes go through finiteOr.",
+    "Coverage stays at 95 percent or more; visual baselines are regenerated via the Update visual snapshots workflow; the enhanced look stays a dynamic chunk.",
+    "three.js r186 stays pinned."
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "text": "Given the bass-ink settings panel, when the user opens it, then an aurora style control offers Horizontal and Conical, and the choice persists like other bass-ink controls.",
+      "given": "the bass-ink settings panel",
+      "when": "the user opens it",
+      "then": "an aurora style control offers Horizontal and Conical, and the choice persists like other bass-ink controls"
+    },
+    {
+      "id": "AC2",
+      "text": "Given aurora on and style Conical, when music plays, then the aurora renders as a tube around the camera-to-ink axis whose bands stream from the ink toward and past the camera, and the ink object renders unchanged in front of it.",
+      "given": "aurora on and style Conical",
+      "when": "music plays",
+      "then": "the aurora renders as a tube around the camera-to-ink axis whose bands stream from the ink toward and past the camera, and the ink object renders unchanged in front of it"
+    },
+    {
+      "id": "AC3",
+      "text": "Given style Conical, when tempo or energy rises or falls, then the stream speed rises or falls with the same aurora drive as today, and tints follow the palette and colour speed as today.",
+      "given": "style Conical",
+      "when": "tempo or energy rises or falls",
+      "then": "the stream speed follows the same aurora drive as today, and the tints follow the palette and colour speed as today"
+    },
+    {
+      "id": "AC4",
+      "text": "Given style Conical and the camera unlocked and orbited, when the view changes, then the tunnel stays centred on the line from the camera to the ink.",
+      "given": "style Conical with the camera unlocked and orbited",
+      "when": "the view changes",
+      "then": "the tunnel stays centred on the line from the camera to the ink"
+    },
+    {
+      "id": "AC5",
+      "text": "Given style Horizontal, when music plays, then the aurora output matches today's (existing aurora specs pass unchanged).",
+      "given": "style Horizontal",
+      "when": "music plays",
+      "then": "the aurora output matches today's and the existing aurora specs pass unchanged"
+    },
+    {
+      "id": "AC6",
+      "text": "Given the standard look and a source, when rhythm beatCount increments, then the core reaches 1 times the current phase scale within the beat pulse attack and then decays toward the bass-follow level before the next beat.",
+      "given": "the standard or Focused look with the level gate open",
+      "when": "a cymbal or hat hit raises state.bandOnsets[2] over the hit threshold",
+      "then": "the core reaches 1 times the current phase scale within the attack time and decays toward the bass-follow level"
+    },
+    {
+      "id": "AC7",
+      "text": "Given no beat increments (beatless passage), when bass plays, then the core follows the shell's bass swell at reduced weight and never exceeds the current max.",
+      "given": "music with bass but no high-band hits",
+      "when": "the bass swells",
+      "then": "the core follows the shell's bass swell at reduced weight and never exceeds the current max"
+    },
+    {
+      "id": "AC8",
+      "text": "Given switching styles, toggling the aurora off, or leaving the page, when it happens, then no GPU objects leak (e2e round trips release the WebGL context) and no frame allocates.",
+      "given": "switching styles, toggling the aurora off, or leaving the page",
+      "when": "it happens",
+      "then": "no GPU object leaks (e2e round trips release the WebGL context) and no frame allocates"
+    },
+    {
+      "id": "AC9",
+      "text": "Given reduced motion, when style Conical is active, then the stream slows to the same calm the curtain uses today.",
+      "given": "reduced motion and style Conical",
+      "when": "music plays",
+      "then": "the stream calms the same way the curtain does today"
+    },
+    {
+      "id": "AC10",
+      "given": "a pause, silence or a level under the gate threshold",
+      "when": "high-band onsets or bass occur below the gate",
+      "then": "the core does not pulse and falls to rest; the gate reopens only above its on threshold after the hold"
+    },
+    {
+      "id": "AC11",
+      "given": "reduced motion",
+      "when": "a high-band hit fires",
+      "then": "the core pulse uses the slower attack and smaller amplitude"
+    },
+    {
+      "id": "AC12",
+      "given": "a high-pitched noise sweep (rising high-band level without discrete onsets)",
+      "when": "it builds",
+      "then": "the core rises smoothly with it up to the current max and falls back when it ends"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "text": "The tunnel's motion comes from the aurora streaming past a stationary camera; the camera does not move.",
+      "decided_by": "user",
+      "question": "How is the hyperspeed motion made?",
+      "answer": "The aurora streams past a stationary camera; the camera does not move.",
+      "rationale": "Keeps orbit, lock and reset working."
+    },
+    {
+      "id": "D2",
+      "text": "Aurora shape is a user setting: horizontal (today) or conical (tunnel).",
+      "decided_by": "user",
+      "question": "Replace the aurora or offer a choice?",
+      "answer": "A user setting: Horizontal (today) or Conical (tunnel).",
+      "rationale": "User asked for the choice."
+    },
+    {
+      "id": "D3",
+      "text": "The tunnel follows the current camera-to-ink axis, so it holds when the view is orbited.",
+      "decided_by": "user",
+      "question": "Where does the tunnel point when orbited?",
+      "answer": "Along the current camera-to-ink axis.",
+      "rationale": "The effect holds from any angle."
+    },
+    {
+      "id": "D4",
+      "text": "Beat pulse snaps up to the current max and decays quickly, back near the bass-follow level within a fraction of a beat.",
+      "decided_by": "user",
+      "question": "How does a beat pulse feel?",
+      "answer": "Snap up to the current max, decay quickly toward the bass-follow level within a fraction of a beat.",
+      "rationale": "Beats read clearly at high tempo."
+    },
+    {
+      "id": "D5",
+      "text": "The beat signal is rhythm.state.beatCount, the same counter as the bass-ink.beats probe column (useBassInkScene.ts out[14]) and already read by createBeatPulse.",
+      "decided_by": "user",
+      "question": "Which signal triggers a core pulse?",
+      "answer": "Superseded by D11: the high-band onset (rhythm state.bandOnsets[2], cymbals and hats) and the high-band level for sweeps, not the beat counter.",
+      "rationale": "User changed the trigger in round 3 to follow cymbals and noise sweeps, which carry the syncopation."
+    },
+    {
+      "id": "D6",
+      "text": "Current max size means the core's full bounce (1) scaled by the glided section phase scale (phaseScaleShown), i.e. radius 1 + swellAmplitude times phaseScale.",
+      "decided_by": "user",
+      "question": "What is the core's current max size?",
+      "answer": "A full pulse (1) times the glided section phase scale (phaseScaleShown): biggest at the peak, smaller in warm-up and cool-down.",
+      "rationale": "Chosen in round 3."
+    },
+    {
+      "id": "D7",
+      "question": "Default aurora style?",
+      "answer": "Conical for new and existing users; Horizontal stays selectable.",
+      "decided_by": "user",
+      "rationale": "The new look is the point of the change."
+    },
+    {
+      "id": "D8",
+      "question": "Does the beat pulse apply in the Focused look too?",
+      "answer": "Yes, both the standard and Focused looks; the Focused shell/core kickwave match may need retuning.",
+      "decided_by": "user",
+      "rationale": "User wants the full spectrum shown in both looks."
+    },
+    {
+      "id": "D9",
+      "question": "Toggle for the core pulse?",
+      "answer": "No toggle: the new beat pulse replaces today's trust-weighted core bounce.",
+      "decided_by": "user",
+      "rationale": "One behaviour, fewer settings."
+    },
+    {
+      "id": "D10",
+      "question": "When may the core beat-pulse?",
+      "answer": "Only when the music breaks a loudness threshold and a beat is actually going on: no pulse during a pause, silence, or a passage without a beat, even if the counter ticks.",
+      "decided_by": "user",
+      "rationale": "User does not want the centre pulsing in pauses or beatless passages."
+    },
+    {
+      "id": "D11",
+      "question": "What makes the core pulse between bass follows?",
+      "answer": "Cymbal hits and high-pitched noise sweeps: a rise of state.bandOnsets[2] over a hit threshold snaps the core to its max, and a sustained rise of the high-band level (a sweep) lifts it smoothly; the bass is followed loosely like the shell.",
+      "decided_by": "user",
+      "rationale": "User wants syncopated highs to drive the centre."
+    },
+    {
+      "id": "D12",
+      "question": "Do probe beat bars still pulse the core?",
+      "answer": "No: the beat counter no longer drives the core; the high-band trigger replaces it.",
+      "decided_by": "planner-assumption",
+      "rationale": "The round-3 answer replaced the beat-bar trigger with cymbal and sweep following; the question budget is spent, so the user confirms at the end."
+    },
+    {
+      "id": "D13",
+      "question": "Tunnel shape?",
+      "answer": "A cone: wide around the camera, narrowing toward the ink like a vanishing point.",
+      "decided_by": "user",
+      "rationale": "Strongest hyperspeed feel."
+    },
+    {
+      "id": "D14",
+      "question": "Core pulse under reduced motion?",
+      "answer": "Softer: slower attack and smaller amplitude.",
+      "decided_by": "user",
+      "rationale": "Still follows the music without rapid snapping."
+    },
+    {
+      "id": "D15",
+      "question": "What is the loudness gate's signal?",
+      "answer": "The scene's EnergyTracker energy.fast (absolute level) with on and off thresholds and a short hold (hysteresis) in bassInkConfig; initial values set in S2 from silence, pause and steady-music fixtures.",
+      "decided_by": "planner-assumption",
+      "rationale": "Absolute level reaches rest in silence, unlike the adaptive bass presence."
+    },
+    {
+      "id": "D16",
+      "question": "What happens to the beat-trust bounce machinery?",
+      "answer": "The core no longer uses composeBassInkBounce or beatTrust; S2 removes them from the core path, repoints the bounceMode readout and its probe column slot to the pulse gate state (keeping column indexes), and retires phase:check --bounce with its docs, since the bounce it scored no longer exists.",
+      "decided_by": "planner-assumption",
+      "rationale": "Avoids dead code under the coverage rule and misleading telemetry."
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "Keep the single aurora quad and fragment shader; add a uStyle uniform whose conical branch ray-casts the view ray against a camera-to-ink tube in the fragment shader, plus a gated beat-pulse core driver.",
+      "approach": [
+        "Add auroraStyle select ('horizontal'|'conical', default conical) to bassInkControls.ts and persist it like the aurora checkbox; scene reads it via valuesRef.",
+        "No new geometry: in auroraCurtain.ts keep the screen quad, add uniforms uStyle, uAxisDir (ink direction in view space), uStreamPhase; write them through finiteOr.",
+        "In auroraShaders.ts add a conical branch: from the pixel ray compute angle around the axis and distance along it; map to the existing band layers with u = angle, v = along-axis coordinate scrolled by uStreamPhase (stream toward and past camera). Horizontal branch is the untouched code path so existing specs pass.",
+        "Because the quad is a camera child and the ink sits at a fixed view-space direction, the tube follows orbit for free; pass the ink's view-space direction anyway (cheap, avoids a locked-camera assumption).",
+        "Reuse mapAurora/stepAuroraDrive: the stream phase integrates the same drive that feeds uDrift today; reduced motion calm applies unchanged. Tints, fade, caps stay as is.",
+        "Core: extend createBeatPulse in bassInkBounce.ts with a gate (level over threshold and beat trusted); on a gated beatCount increment snap to 1*phaseScaleShown, fast exponential decay to the bass-follow level; use it in both standard and Focused looks, replacing the trust-weighted bounce. Constants go in bassInkConfig bounce.",
+        "Tests: mapper and shader-uniform unit tests, beat pulse gate tests (silence, pause, untrusted beat), one e2e style round trip; regenerate baselines."
+      ],
+      "components": [
+        {
+          "name": "aurora style control",
+          "responsibility": "persisted Horizontal/Conical choice",
+          "location": "app/features/visualizers/bass-ink/bassInkControls.ts"
+        },
+        {
+          "name": "conical shader branch",
+          "responsibility": "tube ray-cast and streaming bands in the fragment shader",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraShaders.ts"
+        },
+        {
+          "name": "uniform wiring",
+          "responsibility": "uStyle, axis, stream phase uniforms",
+          "location": "aurora/auroraCurtain.ts, aurora/auroraMapping.ts"
+        },
+        {
+          "name": "gated beat pulse",
+          "responsibility": "snap, decay, loudness and trust gate",
+          "location": "bass-ink/bassInkBounce.ts, useBassInkScene.ts"
+        }
+      ],
+      "contracts": [
+        "BassInkControls.auroraStyle: 'horizontal' | 'conical'",
+        "AuroraUniforms gains style, axisDir, streamPhase",
+        "createBeatPulse gains a gate input (level, trusted) and a snap-to-phaseScale output"
+      ],
+      "pros": [
+        "No new GPU objects, so dispose and style switching are trivial",
+        "Horizontal path untouched, so AC5 holds",
+        "Smallest diff; reuses drive, palette and caps"
+      ],
+      "cons": [
+        "Screen-space ray-cast tube has no true depth or parallax, and perspective may look flatter than real geometry",
+        "Fragment shader cost grows with a branch and per-layer trig",
+        "Overrides the layer-on-quad design only visually, not structurally"
+      ],
+      "risks": [
+        "Tube look may fail visual sign-off and need real geometry",
+        "Focused look kickwave match needs retuning",
+        "Gate threshold tuning against real tracks"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 4,
+        "ux": 2,
+        "reversibility": 4
+      },
+      "total": 3.45
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "Add an aurora style setting; render the tunnel as a separate world-space open cone mesh re-posed each frame onto the camera-to-ink axis, and drive the core from a pure, gated BeatCorePulse state machine, with all new logic in pure tested modules and an unchanged horizontal path.",
+      "approach": [
+        "Add 'auroraStyle' select (horizontal|conical, default conical) to bassInkControls.ts; normalise unknown or stale persisted values to the default in one pure parser so old saved settings load safely.",
+        "Create aurora/auroraTunnel.ts, a class beside auroraCurtain: a pre-allocated open-ended cone/cylinder BufferGeometry (UV u=angle, v=distance), BackSide, additive, depthTest and depthWrite off, renderOrder -1, reusing the existing fragment layers via a shared GLSL chunk and the same uniforms; no change to the curtain shader, so AC5 holds byte for byte.",
+        "Tunnel vertex shader maps v to streaming bands; stream offset is the existing aurora phase accumulator (same drive, calm and reduced-motion factor), and a radial and axial alpha fade hides the near-camera and ink-end seams.",
+        "Add pure poseTunnel(camera, inkCenter, out) with preallocated vectors: it orients the cone along the camera-to-ink vector, with a degenerate-length guard, called once per frame, so it follows orbit (AC4).",
+        "A style switcher in useBassInkScene.ts builds or disposes the active aurora object on the ref change, never both; dispose releases geometry and material, plus the unmount path.",
+        "Add bassInkBeatCore.ts with BeatCorePulse.step(dt, beatCount, level, trusted, bassSwell): fires on a beatCount increment only if level is above a hysteresis threshold and the beat is trusted, snaps to 1 and decays with a fast time constant to a bass-follow level. The result is clamped to at most 1, scaled by phaseScaleShown, and used by both looks (replaces the core bounce, D9). The level falls to rest in silence.",
+        "Tune thresholds and the Focused kickwave match in bassInkConfig; extend probe columns and the debug:viz telemetry with the gate state to verify the 95 percent success metric."
+      ],
+      "components": [
+        {
+          "name": "AuroraTunnel",
+          "responsibility": "Cone mesh, shader, pose, dispose",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraTunnel.ts"
+        },
+        {
+          "name": "poseTunnel",
+          "responsibility": "Pure camera-to-ink axis orientation",
+          "location": "aurora/auroraTunnelPose.ts"
+        },
+        {
+          "name": "BeatCorePulse",
+          "responsibility": "Gated beat snap plus bass follow",
+          "location": "bass-ink/bassInkBeatCore.ts"
+        },
+        {
+          "name": "Style setting",
+          "responsibility": "Control plus safe parsing",
+          "location": "bassInkControls.ts"
+        }
+      ],
+      "contracts": [
+        "BassInkControls gains auroraStyle: 'horizontal' | 'conical'",
+        "AuroraTunnel implements the same update(mapped uniforms)/dispose surface as AuroraCurtain",
+        "BeatCorePulse.step(dt, beatCount, level, trusted, bass): number in [0,1]"
+      ],
+      "pros": [
+        "Horizontal path untouched, so AC5 is trivially safe",
+        "Pure units are cheap to cover at 95 percent",
+        "Gate has hysteresis, so pauses never pulse",
+        "Stale settings are handled",
+        "Style switch cannot leak"
+      ],
+      "cons": [
+        "Two aurora classes duplicate some wiring",
+        "A shared GLSL chunk needs a careful refactor",
+        "Focused kickwave retuning is needed"
+      ],
+      "risks": [
+        "Additive seam or luminance over the 0.3/0.38 caps near the camera",
+        "Cone clipping at the camera near plane",
+        "Beatcount counter resets or jumps (guard with a decrease reset)",
+        "Visual baselines must be regenerated"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 4,
+        "effort": 2,
+        "ux": 4,
+        "reversibility": 4
+      },
+      "total": 3.6
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "experience",
+      "summary": "Ship a Conical aurora tunnel plus a gated beat-pulse core, with the style control, motion calm, and gating tuned so the viewer sees a smooth switch, steady stream, and a core that pulses only on real beats.",
+      "approach": [
+        "Add auroraStyle select (Horizontal/Conical, default Conical, persisted like other bass-ink controls) next to the aurora checkbox in bassInkControls.ts; show it disabled-looking/hidden when aurora is off, with a short hint line per choice.",
+        "Add auroraTunnel.ts: a world-space open cone/tube mesh (unit-length CylinderGeometry, open ended, BackSide, additive, depthTest off, renderOrder -1) re-posed each frame onto the camera-to-ink axis by copying camera position and lookAt(ink); no allocation (reused vectors).",
+        "Tunnel vertex shader outputs tube UVs (angle, axial t); fragment reuses auroraShaders layer/ray code with the axial coordinate scrolling by the existing uDrift so stream speed, tints, hue shift, fade and luma caps match today.",
+        "Fade the tunnel's ends: transparent at the camera (avoids a hard near ring and flicker) and at the ink (so the ink reads clean in front); cross-fade intensity over ~0.4s when style or enable changes so switching never pops.",
+        "Reduced motion reuses the curtain's calm factor on uDrift/uSway, so the stream slows identically.",
+        "Replace core bounce with createBeatPulse gated by level above threshold and beat trusted (decide gate with hysteresis so quiet gaps never pulse); snap up to 1 x phaseScaleShown, fast decay, blended with reduced-weight bass follow; both looks; falls to rest in silence.",
+        "Dispose tunnel geometry/material on style switch, aurora off and unmount; extend e2e round trip and add telemetry columns (pulse gate state) to debug:viz and dev probes for tuning."
+      ],
+      "components": [
+        {
+          "name": "AuroraTunnel",
+          "responsibility": "World-space tube mesh aligned to camera-to-ink axis, shared uniforms",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraTunnel.ts"
+        },
+        {
+          "name": "Aurora style control",
+          "responsibility": "Select, default, persistence, hints",
+          "location": "app/features/visualizers/bass-ink/bassInkControls.ts"
+        },
+        {
+          "name": "Beat pulse gate",
+          "responsibility": "Threshold with hysteresis plus beat trust, snap and fast decay, bass follow blend",
+          "location": "app/features/visualizers/bass-ink/bassInkBounce.ts"
+        },
+        {
+          "name": "Scene wiring",
+          "responsibility": "Pick curtain or tunnel, cross-fade, dispose",
+          "location": "app/features/visualizers/bass-ink/useBassInkScene.ts"
+        }
+      ],
+      "contracts": [
+        "BassInkControls.auroraStyle: 'horizontal' | 'conical' (default 'conical')",
+        "Aurora interface shared by curtain and tunnel: update(frame), setStyleWeight(w), dispose()",
+        "createBeatPulse gains gate input {level, trusted} and returns pulse 0..1; config bounce.pulseThreshold, hysteresis, attack, decay"
+      ],
+      "pros": [
+        "Smooth style switching and calm ends avoid visual pops and flicker",
+        "Gate hysteresis stops chatter near threshold, so the core stays still in pauses",
+        "Reuses shader layers, drive, palette, so look and speed match today",
+        "Tuning telemetry makes the threshold adjustable by ear and eye"
+      ],
+      "cons": [
+        "Cross-fade means both aurora objects may exist briefly, extra GPU cost and lifecycle code",
+        "More parts than the minimal path (fade, hints, telemetry)",
+        "Default Conical changes the look for existing users"
+      ],
+      "risks": [
+        "Tube near the camera may clip or look banded; needs end fade tuning",
+        "Threshold value subjective; may miss soft beats or pulse on noise",
+        "Cross-fade keeps two draw calls and could break the zero-allocation rule if not pooled",
+        "Visual baselines change"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 3,
+        "risk": 3,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 3.2
+    },
+    {
+      "id": "O4",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "O2's structure (world-space open cone mesh re-posed onto the camera-to-ink axis, shared GLSL layer chunk, pure gated BeatCorePulse, safe style parsing) plus O3's end fades and a short fade-in on style switch, without O3's two-object cross-fade.",
+      "approach": [
+        "Sources: O2 for the tunnel class, pure pose, safe parsing and pure core pulse; O3 for the camera-end and ink-end alpha fades and a fade-in when the tunnel (re)appears.",
+        "auroraStyle select (horizontal or conical, default conical) in bassInkControls.ts, with a pure parser that maps unknown or missing persisted values to conical.",
+        "Shared layer chunk extracted from auroraShaders.ts, guarded by a test that the assembled curtain fragment source equals a stored pre-change copy.",
+        "aurora/auroraTunnel.ts: preallocated open cone geometry (wide radius at the camera end, narrow at the ink end; u around, v along), BackSide, additive, depthTest and depthWrite off, renderOrder -1, same uniforms object as the curtain. Mapping: u (angle) takes the curtain's horizontal coordinate (ripple, sway, rays); v (along) takes the curtain's vertical coordinate scrolled toward the camera by the stream phase integrated from the existing drive (uDrift), with uHeight setting band thickness along v; uParallax is 0 for the tunnel because it is camera-relative already.",
+        "aurora/auroraTunnelPose.ts: pure poseTunnel(cameraPos, inkCenter, out) with scratch vectors and a degenerate-length guard, called after placeCamera and the orbit update in the same frame; the cone starts past the near plane and ends before the ink.",
+        "useBassInkScene.ts builds only the active style's object; a style change disposes the old one and fades the new one in over about 0.4 s through the intensity uniform; aurora off hides it as today.",
+        "bassInkCorePulse.ts: createCorePulse(config).step(dt, highOnset, highLevel, gateLevel, bassSwell, reducedMotion): a level gate on energy.fast with on/off thresholds and hold; a high onset rising over the hit threshold snaps the pulse to 1 over the attack then decays fast; a sustained high-level rise lifts it smoothly (sweep); output max(pulse, followWeight times bassSwell) clamped to 1, times phaseScaleShown by the scene. Reduced motion uses a slower attack and smaller amplitude.",
+        "Focused look: the bass-follow part keeps its stepInertia body and alone feeds the shellWave divisor, so the shell ring speed does not jump; the high pulse is added after the inertia and is phase-scaled; the switch ease logic keeps working on the body.",
+        "Remove beatTrust and composeBassInkBounce from the core path, repoint the bounceMode readout and probe column slot to the gate state, retire phase:check --bounce and its docs."
+      ],
+      "components": [
+        {
+          "name": "AuroraTunnel",
+          "responsibility": "Cone mesh, material, uniforms, dispose",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraTunnel.ts"
+        },
+        {
+          "name": "poseTunnel",
+          "responsibility": "Pure camera-to-ink orientation",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraTunnelPose.ts"
+        },
+        {
+          "name": "Aurora layer chunk",
+          "responsibility": "Shared fragment layers for curtain and tunnel",
+          "location": "app/features/visualizers/bass-ink/aurora/auroraShaders.ts"
+        },
+        {
+          "name": "BeatCorePulse",
+          "responsibility": "Gated beat snap plus loose bass follow",
+          "location": "app/features/visualizers/bass-ink/bassInkBeatCore.ts"
+        },
+        {
+          "name": "Style control",
+          "responsibility": "Horizontal or Conical, safe parsing",
+          "location": "app/features/visualizers/bass-ink/bassInkControls.ts"
+        }
+      ],
+      "contracts": [
+        "BassInkControls.auroraStyle: horizontal or conical, default conical",
+        "AuroraTunnel exposes the AuroraCurtain surface: setEnabled, setTints, update(uniforms), dispose, object",
+        "createCorePulse(config).step(dt, highOnset, highLevel, gateLevel, bassSwell, reducedMotion) returns 0..1 before the phase scale"
+      ],
+      "pros": [
+        "Real geometry gives true perspective streaming",
+        "Horizontal path unchanged",
+        "Pure units for pose and pulse are easy to cover",
+        "Only one aurora object alive at a time",
+        "End fades avoid a hard ring at the camera"
+      ],
+      "cons": [
+        "Two aurora classes share wiring",
+        "Shader chunk extraction needs care",
+        "Focused kickwave retuning"
+      ],
+      "risks": [
+        "Additive luminance near the camera over the caps",
+        "Gate threshold is subjective"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 4,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 4
+      },
+      "total": 3.75
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O4",
+  "decision_rationale": "O4 scores top. O1 is cheaper, but a screen-space ray-cast tube has no real perspective and is the most likely to fail the user's visual sign-off, which is the point of the feature. O2 and O3 converge on a world-space cone; O4 takes O2's pure, testable structure and O3's end fades and switch fade-in, and drops O3's two-object cross-fade, which costs a second draw and lifecycle code for little gain.",
+  "design": {
+    "overview": "Two independent changes in bass-ink. (1) An aurora style control picks the existing screen-space curtain or a new world-space cone that wraps the camera-to-ink axis, narrows toward the ink and scrolls its bands toward the camera using the existing aurora drive, uniforms, tints and luminance caps. (2) The core's swell comes from a new gated CorePulse in both looks: it follows the shell's bass loosely, snaps to its section-scaled max on each cymbal or hat hit (high-band onset) and rises with high-pitched noise sweeps, and stays at rest while the level gate is closed.",
+    "components": [
+      {
+        "name": "AuroraTunnel",
+        "responsibility": "Open cone mesh with the shared aurora layers, streaming along v, end fades, dispose",
+        "location": "app/features/visualizers/bass-ink/aurora/auroraTunnel.ts"
+      },
+      {
+        "name": "poseTunnel",
+        "responsibility": "Pure, allocation-free orientation of the cone onto the camera-to-ink line, run after the camera moves each frame",
+        "location": "app/features/visualizers/bass-ink/aurora/auroraTunnelPose.ts"
+      },
+      {
+        "name": "auroraShaders",
+        "responsibility": "Shared layer chunk used by curtain and tunnel fragment shaders",
+        "location": "app/features/visualizers/bass-ink/aurora/auroraShaders.ts"
+      },
+      {
+        "name": "auroraConfig",
+        "responsibility": "Cone near and far radius, length, end fade lengths, stream speed factor, switch fade seconds",
+        "location": "app/features/visualizers/bass-ink/aurora/auroraConfig.ts"
+      },
+      {
+        "name": "CorePulse",
+        "responsibility": "Level gate with hysteresis, high-onset snap and fast decay, sweep follow, bass follow, reduced-motion softening, clamp",
+        "location": "app/features/visualizers/bass-ink/bassInkCorePulse.ts"
+      },
+      {
+        "name": "bassInkControls",
+        "responsibility": "auroraStyle select and parser",
+        "location": "app/features/visualizers/bass-ink/bassInkControls.ts"
+      },
+      {
+        "name": "useBassInkScene",
+        "responsibility": "Build the active aurora object, switch and dispose, pose after the camera, feed the core pulse in both looks, probe columns",
+        "location": "app/features/visualizers/bass-ink/useBassInkScene.ts"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "auroraStyle control",
+        "kind": "settings value",
+        "definition": "BassInkControls.auroraStyle: 'horizontal' or 'conical', default 'conical'; unknown or missing persisted values parse to 'conical'."
+      },
+      {
+        "id": "C2",
+        "name": "Aurora object surface",
+        "kind": "class interface",
+        "definition": "AuroraCurtain and AuroraTunnel both expose object, setEnabled(on), setTints(palette), update(uniforms) and dispose(); the scene holds exactly one at a time."
+      },
+      {
+        "id": "C3",
+        "name": "CorePulse",
+        "kind": "pure module",
+        "definition": "createCorePulse(config).step(dt, highOnset, highLevel, gateLevel, bassSwell, reducedMotion) returns 0..1. highOnset is state.bandOnsets[2]; a rise over hitThreshold (initial 0.35) while the gate is open snaps to 1 over attackSeconds (initial 0.06, 0.15 reduced) and decays with decaySeconds (initial 0.18); highLevel rising over sweepFloor lifts the pulse smoothly; gateLevel is energy.fast with gateOn above gateOff and gateHoldSeconds; the result is max(pulse, followWeight times bassSwell) clamped to 1, times reducedAmplitude under reduced motion; reset() clears state. The scene multiplies by phaseScaleShown."
+      }
+    ],
+    "data": "New persisted control value auroraStyle alongside the existing bass-ink controls; no other stored data.",
+    "ux": "Settings panel gains an Aurora style select (Horizontal, Conical) next to the aurora checkbox. Conical is the default. Switching fades the new aurora in over about 0.4 s instead of popping.",
+    "accessibility": "The select uses the shared ControlPanel control with a visible label; reduced motion slows the stream with the curtain's existing calm factor and softens the core pulse (slower attack, smaller amplitude); luminance caps unchanged; the pulse changes size, not brightness.",
+    "security_privacy": "None: client-side rendering only, no new data leaves the browser.",
+    "observability": "Bass-ink DEV probe gains columns for the core pulse value and the level gate state (the former bounceMode slot is repointed so column indexes stay stable), so debug:viz telemetry can check the hit and silence metrics and tune the thresholds.",
+    "rollout": "Ships in one release. The aurora change sits behind the style setting: Horizontal restores today's aurora with no deploy; existing users get Conical by default (D7), noted in the PR description and release notes. The core pulse has no toggle (D9); rollback is a revert and redeploy, or the Cloudflare dashboard rollback. Visual baselines (including a Horizontal case) and the card image regenerated in the same PR; production smoke runs after merge."
+  },
+  "test_strategy": {
+    "unit": "poseTunnel (axis, orbit angles, degenerate camera at the ink, no allocation); CorePulse fixtures (hit at level 0 gives no pulse, hit above the gate snaps to 1 within the attack, hysteresis and hold on re-entry, sweep rises smoothly, silence falls to rest, never above 1, reduced motion slower and smaller); style parser (valid, unknown, missing); AuroraTunnel construct, update with non-finite input via finiteOr, dispose frees geometry and material; assembled curtain fragment source equals the stored pre-change copy; existing aurora specs pass.",
+    "integration": "useBassInkScene with the injected tracker and renderer fakes: switching style disposes the old aurora and builds the new one; aurora off hides it; unmount disposes the active one; the pose uses the camera position after this frame's placement; the core swell equals the pulse times phaseScaleShown in both looks; switching look mid-pulse does not step the shellWave input.",
+    "e2e": "Existing bass-ink round-trip and WebGL-context specs pass with the Conical default; a new spec toggles the style both ways with no console errors and includes a Horizontal visual case; visual baselines regenerated with the Update visual snapshots workflow.",
+    "manual": "npm run dev on a track with hats and syncopated cymbals, one with a riser sweep, a breakdown and a pause: the cone reads as flying toward the ink from the default and an orbited view; the core snaps on cymbal hits and rises with sweeps; no pulsing in pauses; Focused look's shell and core stay in step. debug:viz -- --viz bass-ink checks the new columns.",
+    "non_functional": "No per-frame allocation; bundle size within .size-limit.json; luminance under the 0.3 and 0.38 caps; scorecard and scorecard:check reviewed for changed core cells and the baseline updated with the reason."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "Additive tunnel walls near the camera exceed the luminance caps or trigger bloom",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Camera-end alpha fade, reuse uMaxLuma cap, check with the enhanced look's bloom thresholds."
+    },
+    {
+      "id": "K2",
+      "description": "Near-plane clipping or a visible ring where the tube starts",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Start the tube past the near plane with a fade over its first section."
+    },
+    {
+      "id": "K3",
+      "description": "Hit threshold or level gate misses soft cymbals or pulses on noise, and constant high-hat tracks make the core flicker",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Hysteresis and refractory decay in config, probe columns, tuning on real tracks in S6, with the user's sign-off."
+    },
+    {
+      "id": "K4",
+      "description": "Focused look's shell/core kickwave match and look-switch ease break with the new core pulse",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Only the inertia body feeds shellWave; the pulse is added after; integration test for a mid-pulse look switch."
+    },
+    {
+      "id": "K5",
+      "description": "Scorecard or phase:check bounce cells that read the core bounce change and fail scorecard:check",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Run scorecard and phase:check --bounce before and after; update the baseline in the same PR with the reason, since the change is intended."
+    },
+    {
+      "id": "K6",
+      "description": "The user meant beats and cymbals together, not cymbals replacing beats (D12)",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Confirmed in the end-of-run summary; adding the beat counter as a second trigger is one extra input to CorePulse."
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Aurora style control",
+      "objective": "Add the auroraStyle select and parser, default conical, persisted, read through valuesRef; scene still renders the curtain for both values.",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC1"
+      ],
+      "contracts": [
+        "C1"
+      ],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/bassInkControls.ts",
+        "app/features/visualizers/bass-ink/bassInkControls.test.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Gated core pulse on highs",
+      "objective": "Add CorePulse with fixtures and initial constants, drive the core from it in both looks with the Focused composition above, remove the beat-trust bounce from the core path, repoint the readout and probe slot, retire phase:check --bounce.",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC6",
+        "AC7",
+        "AC10",
+        "AC11",
+        "AC12"
+      ],
+      "contracts": [
+        "C3"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/bassInkCorePulse.ts",
+        "app/features/visualizers/bass-ink/bassInkCorePulse.test.ts",
+        "app/features/visualizers/bass-ink/bassInkConfig.ts",
+        "app/features/visualizers/bass-ink/useBassInkScene.ts",
+        "scripts/phase-check/bounce.ts",
+        "docs/agents/debug-harness.md"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Conical aurora tunnel",
+      "objective": "Start with a dev-only static cone in npm run dev for the user to approve radius and taper, then add AuroraTunnel and poseTunnel (after the camera moves), switch and dispose by style with a fade-in, reduced-motion calm, and the e2e style round-trip spec with a Horizontal case.",
+      "depends_on": [
+        "S1",
+        "S2",
+        "S5"
+      ],
+      "acceptance_refs": [
+        "AC2",
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC8",
+        "AC9"
+      ],
+      "contracts": [
+        "C1",
+        "C2"
+      ],
+      "risk": "R2",
+      "size": "L",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/aurora/auroraTunnel.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraTunnelPose.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraConfig.ts",
+        "app/features/visualizers/bass-ink/useBassInkScene.ts",
+        "e2e/bass-ink-aurora-style.spec.ts"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Tuning, baselines and docs",
+      "objective": "Tune cone and pulse constants by eye and telemetry, regenerate visual baselines and the bass-ink card image, update the scorecard baseline if core cells changed, update the bass-ink entry in the audio presentation audit.",
+      "depends_on": [
+        "S2",
+        "S3"
+      ],
+      "acceptance_refs": [
+        "AC2",
+        "AC6",
+        "AC8"
+      ],
+      "contracts": [],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "docs/agents/audio-presentation-audit.md",
+        "scripts/card-images/recipes.ts"
+      ]
+    },
+    {
+      "id": "S5",
+      "title": "Shared aurora layer chunk",
+      "objective": "Extract the layer GLSL into a shared chunk with a test that the assembled curtain fragment source equals the stored pre-change copy.",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC5"
+      ],
+      "contracts": [],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "app/features/visualizers/bass-ink/aurora/auroraShaders.ts",
+        "app/features/visualizers/bass-ink/aurora/auroraShaders.test.ts"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Final values of the hit threshold, gate thresholds and decay after tuning on real tracks (initial values are in C3).",
+      "owner": "implementer, with the user's sign-off in S4",
+      "blocking": false
+    },
+    {
+      "id": "Q2",
+      "question": "Should the bass-ink landing card image show the new Conical look.",
+      "owner": "user at review",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 1,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "high",
+        "area": "design",
+        "finding": "The beat gate is built on 'trusted' (O4 and C3 say clock.locked, the existing code also has the beatTrust weights), and the gate silently drops beats that the user sees as bars. The user asked for every probe bar (rhythm beatCount) to pulse the core (request, D5). clock.locked only holds once the breathing clock has converged on the bar phase (motionClock.test.ts), so beats during tempo drift, early in a track or after a song change are counted by beatCount but would not pulse. In the Focused look the clock phase is overwritten by freeBreath (useBassInkScene.ts ~765-770), so clock.locked there is not a clean trust signal. C3 and AC10 also do not say which of locked, beatTrust weights or tempoConfidence 'trusted' means.",
+        "suggestion": "Define 'beat going on' in C3 as a concrete, tested signal that is independent of the look. For example, use level gate only, plus a tempoConfidence floor, and do not use clock.locked. Add a unit test that a counted beat during an unlocked passage with audible level still pulses. If a beat trust gate stays, record it as an explicit user-facing tradeoff.",
+        "resolution": "Moot after the user's round-3 change: the beat counter no longer triggers the core (D11, D12), so no beat-trust gate exists; the gate is level only (D15)."
+      },
+      {
+        "id": "F2",
+        "severity": "high",
+        "area": "acceptance",
+        "finding": "The loudness threshold is the user's explicit addition (D10: no pulse in pauses or beatless passages), yet its signal and value are left to Q1 as non-blocking and 'implementer, tuned in S4'. AC10 has no number, no named signal (lastLevel, bassFrame.presence, shapedPresence or energy.ratio) and no fixture, so it cannot be tested in S2. Hysteresis timing is also unspecified. A gate on bassFrame.presence is also adaptive and may not reach rest in true silence.",
+        "suggestion": "Make Q1 blocking for S2. Pick the signal and an initial value in bassInkConfig now, and write AC10 as a unit fixture. Examples: a beatCount tick at level 0 gives no pulse, a tick at level above the high threshold gives a pulse, and re-entry after hysteresis works. Keep S4 for tuning only.",
+        "resolution": "Signal and initial values fixed in C3 and D15 (energy.fast with on/off and hold, hit threshold 0.35); AC10 is a unit fixture in S2; S4 tunes only."
+      },
+      {
+        "id": "F3",
+        "severity": "high",
+        "area": "design",
+        "finding": "Focused look: D8 asks for the pulse in both looks but S2 only says 'retune the Focused kickwave match'. In Focused the core is today stepInertia(swellOut.swell) with no phase scale (useBassInkScene.ts 966-971), and shellWave (984-987) divides by (1 + swellAmplitude * coreSwell). A snapping core feeds that divisor an abrupt per-frame change, so the shell ring speed will jump on every beat. The new core also gets phaseScaleShown in Focused, which it never had, so the core can shrink (phase 0.5) against a shell that is not scaled. The inertia, holdInertia handoff and switchEaseSeconds logic exist to avoid pops on look switch and are not addressed. K4 rates this 'low impact'.",
+        "suggestion": "Decide in the plan how the core pulse composes with the Focused inertia (bypass it for the pulse, keep it for the bass follow). Decide whether phaseScale applies to the Focused core, and smooth or bypass the shellWave input. Raise K4 to medium and add an integration test for look switching mid-beat.",
+        "resolution": "Focused composition decided in O4: the inertia body alone feeds shellWave, the high pulse is added after it and is phase-scaled; K4 raised to medium; integration test for a mid-pulse look switch."
+      },
+      {
+        "id": "F4",
+        "severity": "high",
+        "area": "assumption",
+        "finding": "D6 (planner-assumption) defines 'current max size' as a constant 1 x phaseScaleShown. The user's words are 'pulse to whatever its current max size is', and the brief lists the meaning as an unresolved unknown (a running max is also possible). It was never put to the user. With a constant, every beat reaches the same height, and the 'loose' bass follow at reduced weight never exceeds it (AC7). So kick-heavy and soft beats look identical, which may read as a metronome and miss the 'full spectrum' goal.",
+        "suggestion": "Ask the user this one question before S2, or ship it as a config constant with the alternative (peak of recent shell swell) noted. Do not bake it into C3 as settled.",
+        "resolution": "Asked the user: section-scaled max (D6, now decided by the user)."
+      },
+      {
+        "id": "F5",
+        "severity": "medium",
+        "area": "design",
+        "finding": "Frame ordering for AC4. The aurora is updated at useBassInkScene.ts ~899-926, but the camera is placed later (placeCamera at ~1006, only when locked) and OrbitControls moves it independently when unlocked. auroraInput.cameraAzimuth is already read from the pre-move camera position. Posing the tunnel in the aurora step will trail the camera by a frame, so the tube visibly slips against the ink during orbit. The plan only says poseTunnel is 'called once per frame'.",
+        "suggestion": "State in S3 that poseTunnel runs after placeCamera and the orbit update (or in onBeforeRender), and add an integration check that the pose uses the final camera position of the same frame.",
+        "resolution": "fixed: poseTunnel runs after placeCamera and the orbit update; integration test checks the same-frame camera position."
+      },
+      {
+        "id": "F6",
+        "severity": "medium",
+        "area": "design",
+        "finding": "The tunnel's visual design is underspecified, and it is the feature's headline. The setting is named 'Conical' and the user asked for 'conical auroras', but the plan builds an 'open cylinder'. It is not stated how the curtain's uniforms (uHeight, uRipple, uSway, uParallax from camera azimuth, uRays) map onto tube UVs, nor how the tube radius works against the FOV, the aspect (portrait or mobile) and the applyFit scaling of the ink. The only visual gate is manual sign-off in S4, after the L-sized S3 is built. O1's cons already show how a visual miss costs a rework.",
+        "suggestion": "Add an early S3 checkpoint, with a static dev-only tube and fixed uniforms in npm run dev, for the user to approve the shape (cone vs cylinder, radius) before the switch, fade and dispose plumbing. Write the uniform-to-UV mapping into the plan.",
+        "resolution": "fixed: user chose a cone narrowing at the ink (D13); uniform-to-UV mapping written into O4; S3 opens with a dev-only static cone for the user's approval."
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "AC5 (Horizontal unchanged) is weakly protected. S3 extracts a shared GLSL chunk out of auroraShaders.ts, so the curtain shader is edited, and O4 only claims 'compiled output unchanged' (O2 claimed byte for byte). Every visual baseline now defaults to Conical, so the Horizontal look has no screenshot at all. The existing aurora specs may not catch a reordering of GLSL or a uniform.",
+        "suggestion": "Add a unit test that the assembled curtain fragment source is identical to a stored copy from before the change. Add an e2e visual or probe case with the style set to Horizontal.",
+        "resolution": "fixed: S5 adds a stored-source test for the curtain shader; the e2e spec in S3 includes a Horizontal visual case."
+      },
+      {
+        "id": "F8",
+        "severity": "medium",
+        "area": "delivery",
+        "finding": "Slice conflicts and late verification. S2 and S3 have no dependency but both edit useBassInkScene.ts (a roughly 1,100-line file), so parallel work will conflict. AC8 (no leak on style switch, e2e) is assigned to S3, but the e2e spec (e2e/bass-ink-aurora-style.spec.ts) is only drafted in S4, so S3 has no verification of its own acceptance. S3 is a bundle of five things (shader refactor, class, pose, switch and dispose, fade).",
+        "suggestion": "Order S2 before S3, or give S3 an explicit rebase point. Move the e2e style round-trip spec into S3. Split the shader chunk extraction into its own small slice that lands with the F7 test.",
+        "resolution": "fixed: S3 depends on S2 and S5; chunk extraction split into S5; the e2e style spec moved into S3."
+      },
+      {
+        "id": "F9",
+        "severity": "medium",
+        "area": "data",
+        "finding": "Replacing the trust-weighted core bounce leaves the beatTrust and bounceWeights machinery (useBassInkScene.ts 179, 791, 811) still running and still reported: sectionReadout.bounceMode goes to the page and probe out[49] reports dominantMode(bounceWeights). That mode would then describe something that no longer drives the core, which misleads the UI and telemetry. The plan does not say whether it is removed or kept. Existing consumers include phase:check --bounce and the scorecard cells (K5 only mentions the baselines).",
+        "suggestion": "Add to S2 an explicit decision on beatTrust, composeBassInkBounce and bounceMode: remove or repoint them, and update the page readout, probe column and scripts/phase-check accordingly. Do not leave dead code under the 95 percent coverage rule.",
+        "resolution": "fixed: D16 removes the beat-trust bounce from the core path, repoints the readout and probe slot, retires phase:check --bounce."
+      },
+      {
+        "id": "F10",
+        "severity": "low",
+        "area": "acceptance",
+        "finding": "Smaller gaps. AC6's text says 'standard look' while its given says both looks. AC10 lacks a text field, unlike the others. No AC or design line covers the core pulse under prefers-reduced-motion (a size snap at beat rate, up to several per second), although accessibility notes only mention brightness. Existing users silently get the Conical default (D7) with no rollout note beyond the setting. The success metric of '95 percent within the attack time' does not state the attack value or the beats-per-second ceiling.",
+        "suggestion": "Make AC6 and AC10 consistent in shape, add a reduced-motion line for the pulse (soften the attack or reduce the amplitude, or state that it is unchanged), and give the attack and decay constants in C3 or the config, so the metric is checkable.",
+        "resolution": "fixed: AC6 and AC10 rewritten consistently, AC11 covers reduced motion (D14), attack and decay constants in C3, metric states the ceiling, rollout notes the default change."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "bc782bc58c3264fcda7c68046a5673462a292cc8745086821af240bb112d053e",
+    "cards": {
+      "O1": "d1c9df300523bc0be0f9f9a5a723150027c5d3681e346c7637fab616bf1a0b96",
+      "O2": "fe753eeacad87f9a5629e6895d4b32359423693b6b294bd1e1e32ad6793ab3b9",
+      "O3": "551e02aae9a08f021147f21c9582499c24631e5540642ec1553360d30c1078e7"
+    },
+    "critic_sha256": "87cdf200f21144a65bc5f2fc94d29cebbb17d9c1dac23fbeaf5e8905ff4eeb6b",
+    "critic_basis": {
+      "chosen_option": "O4",
+      "risk": "R2",
+      "contracts_sha256": "b2883d978e5d9258",
+      "acs_sha256": "4c50808d3b7d6e91"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "dcc6ad5830b75a1f",
+      "base_revision": "fc743a64cd07c5486a13137c0a32071228660bf8",
+      "risk": "R2",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "auroraStyle control",
+          "kind": "settings value",
+          "definition": "BassInkControls.auroraStyle: 'horizontal' or 'conical', default 'conical'; unknown or missing persisted values parse to 'conical'."
+        },
+        {
+          "id": "C3",
+          "name": "CorePulse",
+          "kind": "pure module",
+          "definition": "createCorePulse(config).step(dt, highOnset, highLevel, gateLevel, bassSwell, reducedMotion) returns 0..1. highOnset is state.bandOnsets[2]; a rise over hitThreshold (initial 0.35) while the gate is open snaps to 1 over attackSeconds (initial 0.06, 0.15 reduced) and decays with decaySeconds (initial 0.18); highLevel rising over sweepFloor lifts the pulse smoothly; gateLevel is energy.fast with gateOn above gateOff and gateHoldSeconds; the result is max(pulse, followWeight times bassSwell) clamped to 1, times reducedAmplitude under reduced motion; reset() clears state. The scene multiplies by phaseScaleShown."
+        },
+        {
+          "id": "C2",
+          "name": "Aurora object surface",
+          "kind": "class interface",
+          "definition": "AuroraCurtain and AuroraTunnel both expose object, setEnabled(on), setTints(palette), update(uniforms) and dispose(); the scene holds exactly one at a time."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Aurora style control: Add the auroraStyle select and parser, default conical, persisted, read through valuesRef; scene still renders the curtain for both values.",
+          "dependencies": [],
+          "base_revision": "fc743a64cd07c5486a13137c0a32071228660bf8",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/bassInkControls.ts",
+            "app/features/visualizers/bass-ink/bassInkControls.test.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 auroraStyle control (settings value): BassInkControls.auroraStyle: 'horizontal' or 'conical', default 'conical'; unknown or missing persisted values parse to 'conical'."
+          ],
+          "acceptance": [
+            "AC1: Given the bass-ink settings panel, when the user opens it, then an aurora style control offers Horizontal and Conical, and the choice persists like other bass-ink controls"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "Gated core pulse on highs: Add CorePulse with fixtures and initial constants, drive the core from it in both looks with the Focused composition above, remove the beat-trust bounce from the core path, repoint the readout and probe slot, retire phase:check --bounce.",
+          "dependencies": [],
+          "base_revision": "fc743a64cd07c5486a13137c0a32071228660bf8",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/bassInkCorePulse.ts",
+            "app/features/visualizers/bass-ink/bassInkCorePulse.test.ts",
+            "app/features/visualizers/bass-ink/bassInkConfig.ts",
+            "app/features/visualizers/bass-ink/useBassInkScene.ts",
+            "scripts/phase-check/bounce.ts",
+            "docs/agents/debug-harness.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C3 CorePulse (pure module): createCorePulse(config).step(dt, highOnset, highLevel, gateLevel, bassSwell, reducedMotion) returns 0..1. highOnset is state.bandOnsets[2]; a rise over hitThreshold (initial 0.35) while the gate is open snaps to 1 over attackSeconds (initial 0.06, 0.15 reduced) and decays with decaySeconds (initial 0.18); highLevel rising over sweepFloor lifts the pulse smoothly; gateLevel is energy.fast with gateOn above gateOff and gateHoldSeconds; the result is max(pulse, followWeight times bassSwell) clamped to 1, times reducedAmplitude under reduced motion; reset() clears state. The scene multiplies by phaseScaleShown."
+          ],
+          "acceptance": [
+            "AC6: Given the standard or Focused look with the level gate open, when a cymbal or hat hit raises state.bandOnsets[2] over the hit threshold, then the core reaches 1 times the current phase scale within the attack time and decays toward the bass-follow level",
+            "AC7: Given music with bass but no high-band hits, when the bass swells, then the core follows the shell's bass swell at reduced weight and never exceeds the current max",
+            "AC10: Given a pause, silence or a level under the gate threshold, when high-band onsets or bass occur below the gate, then the core does not pulse and falls to rest; the gate reopens only above its on threshold after the hold",
+            "AC11: Given reduced motion, when a high-band hit fires, then the core pulse uses the slower attack and smaller amplitude",
+            "AC12: Given a high-pitched noise sweep (rising high-band level without discrete onsets), when it builds, then the core rises smoothly with it up to the current max and falls back when it ends"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Conical aurora tunnel: Start with a dev-only static cone in npm run dev for the user to approve radius and taper, then add AuroraTunnel and poseTunnel (after the camera moves), switch and dispose by style with a fade-in, reduced-motion calm, and the e2e style round-trip spec with a Horizontal case.",
+          "dependencies": [
+            "S1",
+            "S2",
+            "S5"
+          ],
+          "base_revision": "fc743a64cd07c5486a13137c0a32071228660bf8",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/aurora/auroraTunnel.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraTunnelPose.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraConfig.ts",
+            "app/features/visualizers/bass-ink/useBassInkScene.ts",
+            "e2e/bass-ink-aurora-style.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 auroraStyle control (settings value): BassInkControls.auroraStyle: 'horizontal' or 'conical', default 'conical'; unknown or missing persisted values parse to 'conical'.",
+            "C2 Aurora object surface (class interface): AuroraCurtain and AuroraTunnel both expose object, setEnabled(on), setTints(palette), update(uniforms) and dispose(); the scene holds exactly one at a time."
+          ],
+          "acceptance": [
+            "AC2: Given aurora on and style Conical, when music plays, then the aurora renders as a tube around the camera-to-ink axis whose bands stream from the ink toward and past the camera, and the ink object renders unchanged in front of it",
+            "AC3: Given style Conical, when tempo or energy rises or falls, then the stream speed follows the same aurora drive as today, and the tints follow the palette and colour speed as today",
+            "AC4: Given style Conical with the camera unlocked and orbited, when the view changes, then the tunnel stays centred on the line from the camera to the ink",
+            "AC5: Given style Horizontal, when music plays, then the aurora output matches today's and the existing aurora specs pass unchanged",
+            "AC8: Given switching styles, toggling the aurora off, or leaving the page, when it happens, then no GPU object leaks (e2e round trips release the WebGL context) and no frame allocates",
+            "AC9: Given reduced motion and style Conical, when music plays, then the stream calms the same way the curtain does today"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Tuning, baselines and docs: Tune cone and pulse constants by eye and telemetry, regenerate visual baselines and the bass-ink card image, update the scorecard baseline if core cells changed, update the bass-ink entry in the audio presentation audit.",
+          "dependencies": [
+            "S2",
+            "S3"
+          ],
+          "base_revision": "fc743a64cd07c5486a13137c0a32071228660bf8",
+          "worker_class": "builder",
+          "owned_paths": [
+            "docs/agents/audio-presentation-audit.md",
+            "scripts/card-images/recipes.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [],
+          "acceptance": [
+            "AC2: Given aurora on and style Conical, when music plays, then the aurora renders as a tube around the camera-to-ink axis whose bands stream from the ink toward and past the camera, and the ink object renders unchanged in front of it",
+            "AC6: Given the standard or Focused look with the level gate open, when a cymbal or hat hit raises state.bandOnsets[2] over the hit threshold, then the core reaches 1 times the current phase scale within the attack time and decays toward the bass-follow level",
+            "AC8: Given switching styles, toggling the aurora off, or leaving the page, when it happens, then no GPU object leaks (e2e round trips release the WebGL context) and no frame allocates"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S5",
+          "objective": "Shared aurora layer chunk: Extract the layer GLSL into a shared chunk with a test that the assembled curtain fragment source equals the stored pre-change copy.",
+          "dependencies": [],
+          "base_revision": "fc743a64cd07c5486a13137c0a32071228660bf8",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/bass-ink/aurora/auroraShaders.ts",
+            "app/features/visualizers/bass-ink/aurora/auroraShaders.test.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [],
+          "acceptance": [
+            "AC5: Given style Horizontal, when music plays, then the aurora output matches today's and the existing aurora specs pass unchanged"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 3,
+    "lane_changes": []
+  }
+}

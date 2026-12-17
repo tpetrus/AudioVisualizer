@@ -159,8 +159,8 @@ export const bassInkConfig = {
         shellSquash: [1, 0.82, 0.92] as readonly number[],
         shellTilt: [0.5, -0.35, 0.2] as readonly number[],
     },
-    // The kill switch of the section phase (warm-up, build-up, peak, cool-down) scaling the standard look's bounce. Off,
-    // the phase scale is 1 and the bounce is only the beat-trusted one below.
+    // The kill switch of the section phase (warm-up, build-up, peak, cool-down) scaling the core's pulse. Off, the phase
+    // scale is 1 and the core always pulses to its full size.
     sectionPhase: { enabled: true },
     // The bass presence that gates the standard look's shell, smoothed (presenceShaper.ts) so the shape follows the
     // bass without frame-to-frame jitter.
@@ -176,54 +176,50 @@ export const bassInkConfig = {
         // at 128 bpm), not a ripple and not a tail that drags into the next note.
         releaseSeconds: 0.2,
     },
-    // The standard look's beat bounce, given to the core (the inner sphere): a pulse on every tracked beat, the beat
-    // phase, and the bass swell blended by the trust weights, scaled by where the set is. The shell keeps the tuned
-    // presence-gated swell instead.
+    // How big the core's pulse (corePulse below) may get, by where the set is: the scene multiplies the pulse by this
+    // scale in both looks. The shell keeps its own tuned swell.
     bounce: {
-        // The bounce's size per section phase (warm-up, build-up, peak, cool-down): a set breathes small at the start and
+        // The pulse's size per section phase (warm-up, build-up, peak, cool-down): a set breathes small at the start and
         // end and hits full at the peak, so the same beat reads bigger in a drop than in an intro.
         phaseScale: [0.5, 0.75, 1, 0.5] as readonly number[],
         // The scale glides toward its phase's value with this time constant, so a phase change is a swell of the
-        // bounce over a few seconds and never a step (the tracker's phase can change within one frame).
+        // core's size over a few seconds and never a step (the tracker's phase can change within one frame).
         phaseGlideSeconds: 1.5,
-        beatPulse: {
-            // An eased attack of about three frames, so the core visibly expands on the beat instead of jumping a size in
-            // one frame, while its peak still lands well within a beat's first tenth.
-            attackSeconds: 0.05,
-            // Exponential decay time constant, at most this ...
-            decaySeconds: 0.16,
-            // ... and at most this share of the beat period, so the core is back under 5% before the next beat and each
-            // beat reads as its own expand and fall, even at 175 bpm.
-            decayShare: 0.22,
-        },
-        // Sharpness of the phase pulse, a raised cosine around the beat: higher is a narrower hit.
-        phasePulseSharpness: 3,
-        trust: {
-            // Tempo confidence to start trusting the beat counter, and the lower one to keep trusting it (hysteresis, so
-            // a confidence that hovers near one number does not flip the mode).
-            enterConfidence: 0.35,
-            exitConfidence: 0.15,
-            // The beat counter must advance within this many expected beat periods, or it has stalled.
-            stallPeriods: 1.5,
-            // A trusted counter that has not advanced for this many expected periods stops being trusted at once, because a
-            // beats weight on a silent counter is a dead bounce; the hold below is only for confidence and interval dips.
-            // 3 rather than 2: at 2 the tracker's ordinary late beats flipped fredagain1 and fredagain2 2.5 to 3 times a
-            // minute (phase:check --bounce), over the 2 per minute the plan allows; at 3 they stay at 1.5 and 1.2.
-            stallExitPeriods: 3,
-            // The recent gaps between beat increments must each be within this share of the period 60 / bpm.
-            intervalTolerance: 0.4,
-            // How many recent gaps are checked (a ring), and the fewest known before the counter is trusted.
-            intervalWindow: 4,
-            minIntervals: 3,
-            // A change of mode takes this many beat periods (the middle of 0.8 to 1.2), and this many seconds per beat
-            // while the tempo is unknown.
-            // A trusted counter that turns untrusted must stay so this long before the bounce leaves the beats, so the
-            // tracker's tempo corrections (it often drifts between half and double time for several seconds) do not flip the
-            // mode back and forth. Measured on fredagain1 and fredagain2: 2 s gave 3 changes a minute, 8 s gives under 2.
-            exitHoldSeconds: 8,
-            crossfadeBeats: 1,
-            fallbackPeriodSeconds: 0.5,
-        },
+    },
+    // The core's pulse on high-band hits (hats, claps) and sweeps, gated by loudness (bassInkCorePulse.ts).
+    corePulse: {
+        // A hit needs the high-band onset strength (0..1, raised to a new peak on every onset) to be at least this, so
+        // faint flutter in the high band never pulses the core.
+        hitThreshold: 0.35,
+        // The onset strength must also have risen by more than this since the last frame. Rapid hats may never fall back
+        // under the threshold between hits, so a rise, not a re-arm below the threshold, tells hits apart.
+        riseEpsilon: 0.02,
+        // A hit drives the pulse to 1 in this long; the reduced-motion attack is slower so the flash is gentler.
+        attackSeconds: 0.06,
+        reducedAttackSeconds: 0.15,
+        // Time constant of the exponential fall after a hit. Short enough that 8 hits per second each read separately.
+        decaySeconds: 0.18,
+        // How much of the bass swell the core follows loosely, so the core keeps breathing with the bass between hits.
+        followWeight: 0.35,
+        // The high level must rise this far above its own slow baseline before it counts as a sweep, so steady hats and
+        // small level wobble lift nothing.
+        sweepFloor: 0.08,
+        // Further excess over the floor at which the sweep lift reaches 1 (a smoothstep between floor and floor + range).
+        sweepRange: 0.15,
+        // Time constant of the baseline the high level is compared with; slow, so a sweep lasting a second or more
+        // stays above it while the level drifting between sections does not.
+        sweepBaselineSeconds: 1.5,
+        // Time constant smoothing the lift, so it rises and falls without snapping.
+        sweepSmoothSeconds: 0.25,
+        // The loudness gate reads EnergyTracker.fast (analyser RMS). Silence is under its silenceFloor of 0.005 and
+        // ordinary music is well over 0.03, so the gate opens above 0.02 and closes under 0.01: a margin over the
+        // silence floor, with a gap between the two so a level hovering near one number does not flicker.
+        gateOn: 0.02,
+        gateOff: 0.01,
+        // The level must stay under gateOff this long before the gate closes, so the gap between two beats is not a pause.
+        gateHoldSeconds: 0.35,
+        // Reduced motion scales the whole output by this, so the core pulses less.
+        reducedAmplitude: 0.6,
     },
 };
 
@@ -233,4 +229,4 @@ export type ChromaConfig = typeof bassInkConfig.chroma;
 export type DirectorConfig = typeof bassInkConfig.director;
 export type BrightnessConfig = typeof bassInkConfig.brightness;
 export type FormationsConfig = typeof bassInkConfig.formations;
-export type BeatTrustConfig = typeof bassInkConfig.bounce.trust;
+export type CorePulseConfig = typeof bassInkConfig.corePulse;

@@ -31,6 +31,46 @@ export function sprayAlpha(
     return age < attack ? age / attack : (life - age) / (life - attack);
 }
 
+// The orbit (bass ink's hyperspeed tunnel, contract C7): with uOrbit above 0, a speck that has left the shell is carried,
+// after uOrbitHandoff seconds, around the axis from the ink toward the camera, out to the tunnel's radius (widening as it
+// streams) and toward the camera at an accelerating rate, so it joins the streaks flying past. It works in world space,
+// so the cloud's own turning (the spray's model matrix) does not bend the orbit. The elapsed orbit time is scaled by
+// uOrbit, so at 0 every term is 0 and the speck stays exactly where the drag formula puts it, and a style fade eases the
+// whole orbit in and out. Shared by the standard and the enhanced spray shader so the two never disagree.
+export const sprayOrbitDeclarations = /*glsl*/ `
+uniform float uOrbit;
+uniform vec3 uOrbitCenter;
+uniform vec3 uOrbitAxis;
+uniform float uOrbitHandoff;
+uniform float uOrbitRadius;
+uniform float uOrbitFlare;
+uniform float uOrbitRadiusSeconds;
+uniform float uOrbitSpin;
+uniform float uOrbitStream;
+uniform float uOrbitNearFade;
+`;
+
+export const sprayOrbitFunctions = /*glsl*/ `
+vec3 sprayOrbitWorld(vec3 world, float age) {
+    float t = max(age - uOrbitHandoff, 0.0) * uOrbit;
+    vec3 rel = world - uOrbitCenter;
+    float along = dot(rel, uOrbitAxis);
+    vec3 radial = rel - uOrbitAxis * along;
+    float r = length(radial);
+    vec3 dir = r > 1e-4 ? radial / r : vec3(0.0);
+    float angle = uOrbitSpin * t;
+    vec3 turned = dir * cos(angle) + cross(uOrbitAxis, dir) * sin(angle);
+    float stream = uOrbitStream * t * t;
+    float target = uOrbitRadius + uOrbitFlare * stream;
+    float radius = r + max(target - r, 0.0) * (1.0 - exp(-t / uOrbitRadiusSeconds));
+    return uOrbitCenter + uOrbitAxis * (along + stream) + turned * radius;
+}
+
+float sprayOrbitFade(float viewDepth) {
+    return mix(1.0, smoothstep(0.6, uOrbitNearFade, viewDepth), uOrbit);
+}
+`;
+
 // Declarations. `position` is the origin, `aDir` the unit outward direction, `aBirth` the birth time (far in the past
 // for unused slots) and `aStrength` the burst strength. The uniforms after them are constants from bassInkSceneConfig.
 const VERTEX_HEADER = /*glsl*/ `
@@ -48,10 +88,11 @@ uniform float uMaxPointSize;
 uniform float uPointScale;
 
 varying float vStrength;
-`;
+${sprayOrbitDeclarations}${sprayOrbitFunctions}`;
 
 // Dead points (not born yet, or older than their life) are sent outside the clip volume, so they cost no fragments.
-// Live ones move by the drag formula and take their strength times the attack/fall envelope.
+// Live ones move by the drag formula, then the orbit (a no-op at uOrbit 0), and take their strength times the
+// attack/fall envelope and the orbit's fade near the camera.
 const VERTEX_MAIN = /*glsl*/ `
 void main() {
     float age = uTime - aBirth;
@@ -62,10 +103,11 @@ void main() {
         return;
     }
     vec3 p = position + aDir * uSpeed * uDrag * (1.0 - exp(-age / uDrag));
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vec4 world = modelMatrix * vec4(p, 1.0);
+    vec4 mv = viewMatrix * vec4(sprayOrbitWorld(world.xyz, age), 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp(uSize * uPointScale / max(-mv.z, 0.1), 1.0, uMaxPointSize);
-    vStrength = aStrength * (age < uAttack ? age / uAttack : (uLife - age) / (uLife - uAttack));
+    vStrength = aStrength * (age < uAttack ? age / uAttack : (uLife - age) / (uLife - uAttack)) * sprayOrbitFade(-mv.z);
 }
 `;
 
