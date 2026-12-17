@@ -163,7 +163,7 @@ describe('SpinningVortexView', () => {
 
     it('calms the twist and sway with the music and gives them in full when it is intense', () => {
         const { view, inside } = create();
-        const signals = labTestSignals({ barPhase: 0.25 });
+        const signals = labTestSignals({ beatPosition: 1 });
         view.update(signals, 1 / 60, { ...LAB, intensity: 1 });
         const fullTwist = inside.uniforms.uTwist.value as number;
         const fullSway = (inside.uniforms.uSway.value as THREE.Vector2).x;
