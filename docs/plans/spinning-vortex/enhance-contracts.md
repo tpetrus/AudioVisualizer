@@ -122,11 +122,13 @@ contrast is low (0.017 to 0.046). Old colorfulness ranges from 15 to 49 per fram
 the ribs are matte, near-white glass covering about half the frame, the walls are neutral gray, the end light is a
 white disc and the fog is gray-black. The only hue is the orange crack network.
 
-- The walls get a dark, saturated base (deep indigo to violet-black). Revised after review: the user found the molten
-  crack network cheesy and off-theme, so it is gone. The walls carry caustic light instead, as if the end light came
-  through rippled glass, faint at rest and swelling with intensity. The snare (the old fissure reaction, same drive and
-  bound) brightens and sharpens the caustic lines, and sends a band of light down the rib outlines at
-  `RIB_PULSE_SPEED`, timed by the hub's `snareAge`.
+- The walls get a dark, saturated base (deep indigo to violet-black). Revised twice after review. The molten crack
+  network was cheesy and off-theme, and the caustic lines that replaced it showed the pixels of the half-resolution
+  march. The walls are now eight soft stained-glass facet panels in the variant's color family, with no fine detail.
+  Each snare (the old fissure reaction, same drive and bound) sends one wave of light down the walls and the ribs on
+  the same front, at `RIB_PULSE_SPEED`, timed by the hub's `snareAge`.
+- The bar phase's twist and sway follow the slow intensity (`spinningVortexMotionScale`): 7% of full below 0.8 and full
+  at 1.0, so calm passages settle (motion sickness) and intense ones keep the full spin.
 - The ribs stop being matte white: dark, saturated glass bodies whose edges and fresnel rims glow in a saturated
   version of the variant's tint, so the three variants read as three color families and the frame gains contrast
   instead of losing it to a white mass.
