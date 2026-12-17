@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createBassFrame } from '~/features/audio/hub/bassTypes';
 import {
     createBassRipple,
+    createBassScatter,
+    scatterShare,
+    stepBassScatter,
     createPinWallBassBump,
     pinWallBassConfig,
     shapeBassPulse,
@@ -88,5 +91,44 @@ describe('stepBassRipple', () => {
         stepBassRipple(ripple, 0.5, 10);
         expect(ripple.samples.every(Number.isFinite)).toBe(true);
         expect(ripple.profile.every(Number.isFinite)).toBe(true);
+    });
+});
+
+describe('stepBassScatter', () => {
+    it('kicks on a strong push, eases in, falls back, and waits out its cooldown', () => {
+        const { scatterCooldown } = pinWallBassConfig;
+        const scatter = createBassScatter();
+        stepBassScatter(scatter, 0.3, DT);
+        expect(scatter.impulse).toBe(0);
+        stepBassScatter(scatter, 0.9, DT);
+        expect(scatter.impulse).toBeCloseTo(0.9);
+        expect(scatter.level).toBeGreaterThan(0.2);
+        expect(scatter.level).toBeLessThan(0.9);
+        let peak = 0;
+        for (let i = 0; i < 6; i++) {
+            stepBassScatter(scatter, 0, DT);
+            peak = Math.max(peak, scatter.level);
+        }
+        expect(peak).toBeGreaterThan(0.6);
+        // A second hit inside the cooldown does not kick again.
+        const before = scatter.impulse;
+        stepBassScatter(scatter, 1, DT);
+        expect(scatter.impulse).toBeLessThan(before);
+        for (let i = 0; i < Math.ceil(scatterCooldown * 60) + 60; i++) stepBassScatter(scatter, 0, DT);
+        expect(scatter.level).toBeLessThan(0.05);
+        stepBassScatter(scatter, 1, DT);
+        expect(scatter.impulse).toBe(1);
+        stepBassScatter(scatter, 0, -1);
+        expect(scatter.impulse).toBe(1);
+    });
+});
+
+describe('scatterShare', () => {
+    it('gives each cell a fixed share in 0.4..1.4 that differs between cells', () => {
+        const shares = Array.from({ length: 200 }, (_, cell) => scatterShare(cell));
+        expect(scatterShare(17)).toBe(scatterShare(17));
+        expect(Math.min(...shares)).toBeGreaterThanOrEqual(0.4);
+        expect(Math.max(...shares)).toBeLessThan(1.4);
+        expect(Math.max(...shares) - Math.min(...shares)).toBeGreaterThan(0.8);
     });
 });

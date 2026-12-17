@@ -312,4 +312,44 @@ describe('PinWall', () => {
         expect(peak[1]).toBeGreaterThan(0.8);
         expect(when[1]).toBeGreaterThan(when[0] + 10);
     });
+
+    it('breaks the middle apart toward the viewer on a strong bass push, and leaves the rim', () => {
+        const wall = make();
+        const quiet = labTestSignals({});
+        for (let i = 0; i < 30; i++) wall.update(quiet, 1 / 60, settings());
+        const zOf = () => {
+            const m = matricesOf(wall);
+            const z = new Float32Array(wall.layout.count);
+            for (let i = 0; i < wall.layout.count; i++) z[i] = m[i * 16 + 14];
+            return z;
+        };
+        const rest = zOf();
+        // A sharp rise of the pulse: the push passes the scatter's arm level.
+        for (let i = 0; i < 6; i++) wall.update(quiet, 1 / 60, settings(), undefined, undefined, 1);
+        expect(wall.scatter.level).toBeGreaterThan(0.4);
+        const broken = zOf();
+        let center = 0;
+        let rim = 0;
+        let centerCount = 0;
+        let rimCount = 0;
+        const lifts: number[] = [];
+        for (let i = 0; i < wall.layout.count; i++) {
+            const lift = broken[i] - rest[i];
+            if (wall.grid.u[i] < 0.15) {
+                center += lift;
+                centerCount++;
+                lifts.push(lift);
+            } else if (wall.grid.u[i] > 0.9) {
+                rim += lift;
+                rimCount++;
+            }
+        }
+        // The middle comes toward the viewer by several units, unevenly; the rim moves by the ripple alone.
+        expect(center / centerCount).toBeGreaterThan(2);
+        expect(Math.max(...lifts) - Math.min(...lifts)).toBeGreaterThan(1);
+        expect(rim / rimCount).toBeLessThan(0.5);
+        // And it falls back.
+        for (let i = 0; i < 90; i++) wall.update(quiet, 1 / 60, settings(), undefined, undefined, 1);
+        expect(wall.scatter.level).toBeLessThan(0.05);
+    });
 });

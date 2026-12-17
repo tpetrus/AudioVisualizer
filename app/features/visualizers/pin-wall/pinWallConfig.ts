@@ -41,9 +41,13 @@ export const STIFFNESS_MAX = 600;
 export const STIFFNESS_DEFAULT = STIFFNESS_MAX;
 export const DAMPING_RATIO = 0.6;
 
-// The lab's colors: the scene background and the backing plates.
+// The scene background (only ever seen past the wall's rim, which the fit keeps off screen).
 export const BACKGROUND_COLOR = 0x06080b;
-export const BACKING_COLOR = 0x07090c;
+// The backing plates are brushed silver like the pins (the owner's choice), a little rougher and less metallic so the
+// pins still read against them: with no environment map in the standard look a fully metallic plate would go dark.
+export const BACKING_COLOR = 0xb4bac2;
+export const BACKING_METALNESS = 0.35;
+export const BACKING_ROUGHNESS = 0.5;
 
 // Under prefers-reduced-motion the zones' ripples, the tip flash and the enhanced ripples are scaled by this (D12).
 export const REDUCED_MOTION_DAMPING = 0.35;

@@ -33,7 +33,53 @@ export const pinWallBassConfig = {
     troughDepth: 0.45,
     sampleHz: 120,
     history: 128,
+    // The center's break-apart, the cubes' shatter (cubesFxState.ts) on this file's push: a push past `scatterArm`, at
+    // most every `scatterCooldown` seconds, kicks the scatter to the push's size; it eases in over `scatterAttack` and
+    // falls back over `scatterDecay` (the cubes' 0.28 s and 0.3 s).
+    scatterArm: 0.45,
+    scatterCooldown: 0.3,
+    scatterAttack: 0.04,
+    scatterDecay: 0.28,
+    // Where it breaks: pins are weighted by exp(-(u / scatterRadius)^2), so the middle of the screen breaks and the rim
+    // stays. How far a full scatter moves a pin, in world units: out from the center across the wall, and toward the
+    // viewer. Each pin takes 0.4..1.4 of it by its own hash, so the middle comes apart rather than moving as one.
+    scatterRadius: 0.45,
+    scatterSpread: 4,
+    scatterLift: 14,
 } as const;
+
+export interface BassScatter {
+    // The kicked size, decaying, and the eased level the pins show, 0..1.
+    impulse: number;
+    level: number;
+    cooldown: number;
+}
+
+export function createBassScatter(): BassScatter {
+    return { impulse: 0, level: 0, cooldown: 0 };
+}
+
+// Advances the break-apart by dt with this frame's push (BassRipple.push). Allocation-free.
+export function stepBassScatter(scatter: BassScatter, push: number, dt: number): void {
+    const { scatterArm, scatterCooldown, scatterAttack, scatterDecay } = pinWallBassConfig;
+    const step = dt > 0 ? dt : 0;
+    scatter.impulse *= Math.exp(-step / scatterDecay);
+    scatter.cooldown = Math.max(0, scatter.cooldown - step);
+    const kick = clamp01(push);
+    if (kick > scatterArm && scatter.cooldown <= 0) {
+        scatter.impulse = Math.max(scatter.impulse, kick);
+        scatter.cooldown = scatterCooldown;
+    }
+    scatter.level += (scatter.impulse - scatter.level) * (1 - Math.exp(-step / scatterAttack));
+}
+
+// A pin's 0.4..1.4 share of the scatter, fixed by its lattice cell so it is the same every hit and after a relayout.
+export function scatterShare(cell: number): number {
+    let h = Math.imul(cell | 0, 0x9e3779b1);
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+    h ^= h >>> 13;
+    return 0.4 + (h >>> 0) / 4294967296;
+}
 
 const clamp01 = (value: number): number => (Number.isFinite(value) ? (value > 0 ? (value < 1 ? value : 1) : 0) : 0);
 
