@@ -4,17 +4,16 @@ import type { SectionReadout } from './bassInkBounce';
 
 // How often the readout updates; the scene changes the values every frame, a readout needs no more than this.
 const SAMPLE_INTERVAL_MS = 100;
-const BOUNCE_MODE_LABELS = ['beats', 'phase', 'swell'] as const;
 
 interface Reading {
     level: number;
     trend: number;
     phase: number;
-    bounceMode: number;
+    coreGate: number;
 }
 
-// Debug readout of bass ink's section energy: the section phase, the energy level and trend, and which bounce mode is
-// leading. Read-only; it copies the scene's mutated readout into state a few times a second.
+// Debug readout of bass ink's section energy: the section phase, the energy level and trend, and whether the core
+// pulse's loudness gate is open. Read-only; it copies the scene's mutated readout into state a few times a second.
 export function SectionStats({ section }: { section: SectionReadout }) {
     const [reading, setReading] = useState<Reading>(() => ({ ...section }));
 
@@ -24,7 +23,7 @@ export function SectionStats({ section }: { section: SectionReadout }) {
                 level: section.level,
                 trend: section.trend,
                 phase: section.phase,
-                bounceMode: section.bounceMode,
+                coreGate: section.coreGate,
             });
         }, SAMPLE_INTERVAL_MS);
         return () => window.clearInterval(timer);
@@ -44,7 +43,7 @@ export function SectionStats({ section }: { section: SectionReadout }) {
                 <span>{percent(reading.level)}</span>
             </div>
             <div>trend {trend}</div>
-            <div>bounce: {BOUNCE_MODE_LABELS[reading.bounceMode]}</div>
+            <div>core gate: {reading.coreGate === 1 ? 'open' : 'closed'}</div>
         </div>
     );
 }

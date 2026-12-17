@@ -65,6 +65,11 @@ export class SprayPool {
     private head = 0;
     private live = 0;
     private bursts = 0;
+    // The orbit (setOrbit): its level, the ink center and the unit axis toward the camera, shared with the uniforms by
+    // reference. The life the shader and the live count use follows the level.
+    private orbit = 0;
+    private readonly orbitCenter = new THREE.Vector3();
+    private readonly orbitAxis = new THREE.Vector3(0, 0, 1);
 
     constructor(capacity: number, seed: number, maxPointSize: number) {
         this.capacity = capacity;
@@ -95,6 +100,16 @@ export class SprayPool {
             uPointScale: { value: 500 },
             uColor: { value: this.color },
             uAlphaScale: { value: 0 },
+            uOrbit: { value: 0 },
+            uOrbitCenter: { value: this.orbitCenter },
+            uOrbitAxis: { value: this.orbitAxis },
+            uOrbitHandoff: { value: config.orbit.handoffSeconds },
+            uOrbitRadius: { value: 0 },
+            uOrbitFlare: { value: config.orbit.flare },
+            uOrbitRadiusSeconds: { value: config.orbit.radiusSeconds },
+            uOrbitSpin: { value: config.orbit.spin },
+            uOrbitStream: { value: config.orbit.stream },
+            uOrbitNearFade: { value: config.orbit.nearFade },
         };
         this.material = new THREE.ShaderMaterial({
             uniforms: this.uniforms,
@@ -175,19 +190,47 @@ export class SprayPool {
         this.bursts++;
     }
 
+    // Contract C7: carries live specks into orbit with the hyperspeed tunnel. `level` (0..1, 0 is the plain spray) eases
+    // the orbit in and out, `center` is the ink's world center, `axisTowardCamera` the unit direction from it to the
+    // camera and `shellRadius` the shell's world radius, which the orbit radius is a share of. Garbage leaves the orbit
+    // off, and a center, axis or radius that is not usable keeps the last good one.
+    setOrbit(
+        level: number,
+        center: Readonly<THREE.Vector3>,
+        axisTowardCamera: Readonly<THREE.Vector3>,
+        shellRadius: number,
+    ): void {
+        this.orbit = Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0;
+        this.uniforms.uOrbit.value = this.orbit;
+        if (Number.isFinite(shellRadius) && shellRadius > 0) {
+            this.uniforms.uOrbitRadius.value = shellRadius * bassInkSceneConfig.spray.orbit.radiusShare;
+        }
+        if (Number.isFinite(center.x) && Number.isFinite(center.y) && Number.isFinite(center.z)) {
+            this.orbitCenter.copy(center);
+        }
+        const length = axisTowardCamera.length();
+        if (length > 1e-6 && Number.isFinite(length)) {
+            this.orbitAxis.copy(axisTowardCamera).divideScalar(length);
+        }
+    }
+
     // `intensity` is the flash-intensity control (0..1); it scales the alpha, so 0 shows no spray.
     update(nowSeconds: number, palette: PalettePair, intensity: number): void {
         const config = bassInkSceneConfig.spray;
+        const life = config.lifeSeconds + (config.orbit.lifeSeconds - config.lifeSeconds) * this.orbit;
+        this.uniforms.uLife.value = life;
         this.uniforms.uTime.value = nowSeconds;
+        const orbitAlpha = 1 + (config.orbit.alphaScale - 1) * this.orbit;
+        this.uniforms.uSize.value = config.size * (1 + (config.orbit.sizeScale - 1) * this.orbit);
         this.uniforms.uAlphaScale.value = Number.isFinite(intensity)
-            ? config.alpha * Math.min(1, Math.max(0, intensity))
+            ? config.alpha * orbitAlpha * Math.min(1, Math.max(0, intensity))
             : 0;
         this.color.set(palette.core);
         const births = this.births.array as Float32Array;
         let live = 0;
         for (let i = 0; i < births.length; i++) {
             const age = nowSeconds - births[i];
-            if (age >= 0 && age < config.lifeSeconds) {
+            if (age >= 0 && age < life) {
                 live++;
             }
         }

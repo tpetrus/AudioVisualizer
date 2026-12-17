@@ -16,6 +16,7 @@ import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import { getActivePlayback, type FilePlayback } from '~/features/audio/devFileSource';
 import { auroraCap } from './aurora/auroraMapping';
 import { auroraCurtainConfig } from './aurora/auroraCurtainConfig';
+import { TunnelTurn } from './aurora/tunnelTurn';
 import * as bassInkBass from './bassInkBass';
 import { bassInkConfig } from './bassInkConfig';
 import { bassInkControls, type BassInkControlValues } from './bassInkControls';
@@ -316,7 +317,7 @@ const sprayOf = (scene: Scene) =>
 
 const probeRead = () => telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
 function readProbe(): Float32Array {
-    const out = new Float32Array(51);
+    const out = new Float32Array(52);
     probeRead()(out);
     return out;
 }
@@ -343,7 +344,10 @@ function createContainer(width: number, height: number): HTMLDivElement {
     return container;
 }
 
-function mountScene(initial: Partial<Props> = {}, options: { strict?: boolean } = {}) {
+function mountScene(
+    initial: Partial<Props> = {},
+    options: { strict?: boolean; auroraStyle?: BassInkControlValues['auroraStyle'] } = {},
+) {
     const resizes = installFakeResizeObserver();
     const tracker = new FakeRhythmTracker();
     const hub = new FakeAudioHub();
@@ -361,9 +365,14 @@ function mountScene(initial: Partial<Props> = {}, options: { strict?: boolean } 
     });
     const containerRef = { current: createContainer(800, 600) };
     // The specs outside "the focused look" cover the full-spectrum path (the Focused control off); that describe turns it
-    // on.
+    // on. They also run the Horizontal aurora (the curtain on the camera), so the specs written for it hold unchanged
+    // (plan AC5) and the ink's scene slots stay as they were; "the conical aurora" covers the default tunnel.
     const valuesRef: { current: BassInkControlValues } = {
-        current: { ...defaultValues(bassInkControls), focused: false },
+        current: {
+            ...defaultValues(bassInkControls),
+            focused: false,
+            auroraStyle: options.auroraStyle ?? 'horizontal',
+        },
     };
     const onViewChanged = vi.fn();
     const onEnhancedStatus = vi.fn();
@@ -1672,8 +1681,9 @@ describe('useBassInkScene', () => {
                     'secLevel',
                     'secTrend',
                     'secPhase',
-                    'bounceMode',
+                    'coreGate',
                     'presenceSmooth',
+                    'corePulse',
                 ],
                 expect.any(Function),
             );
@@ -2060,6 +2070,239 @@ describe('useBassInkScene', () => {
         });
     });
 
+    describe('the conical aurora', () => {
+        const tunnelOf = (scene: Scene) => {
+            const found = scene.children.find((child) => (child as Mesh).isMesh && child.renderOrder === -1);
+            return found as Mesh | undefined;
+        };
+        const intensityOf = (mesh: Mesh) => (mesh.material as ShaderMaterial).uniforms.uIntensity.value as number;
+        // The tunnel's -Z (its axis from the wide camera end toward the ink) in world space.
+        const axisOf = (mesh: Mesh) => new Vector3(0, 0, -1).applyQuaternion(mesh.quaternion);
+
+        it('is the default style: a tunnel in the scene after the camera, and nothing on the camera', () => {
+            expect(defaultValues(bassInkControls).auroraStyle).toBe('conical');
+            const { scene, camera } = mountScene({}, { auroraStyle: 'conical' });
+
+            const tunnel = tunnelOf(scene);
+            expect(tunnel).toBeDefined();
+            expect(camera.children).toHaveLength(0);
+            // The ink's four objects keep the first slots, then the camera, then the tunnel.
+            expect(scene.children.indexOf(tunnel!)).toBe(scene.children.indexOf(camera) + 1);
+            expect(tunnel!.visible).toBe(true);
+        });
+
+        it('lies on the line from the camera to the ink, posed after the camera moved in the same frame', () => {
+            const { frame, scene, camera, valuesRef } = mountScene({}, { auroraStyle: 'conical' });
+            valuesRef.current = { ...valuesRef.current, cameraDrift: 1 };
+            for (let i = 0; i < 120; i++) frame();
+            const tunnel = tunnelOf(scene)!;
+            const toInk = new Vector3().sub(camera.position).normalize();
+
+            expect(axisOf(tunnel).dot(toInk)).toBeCloseTo(1, 6);
+            // The origin (the wide end) sits just in front of the camera, on that line.
+            const offset = tunnel.position.clone().sub(camera.position);
+            expect(offset.clone().normalize().dot(toInk)).toBeCloseTo(1, 6);
+            expect(offset.length()).toBeLessThan(camera.position.length());
+        });
+
+        it('follows a camera the orbit controls moved, on the next frame', () => {
+            const { frame, scene, camera, rerender } = mountScene({}, { auroraStyle: 'conical' });
+            rerender({ analyser: undefined, cameraLocked: false } as Props);
+            camera.position.set(3, 2, 1);
+            frame();
+            const toInk = new Vector3().sub(camera.position).normalize();
+
+            expect(axisOf(tunnelOf(scene)!).dot(toInk)).toBeCloseTo(1, 6);
+        });
+
+        it('sends the spray into orbit with the tunnel, eased in and out, around the axis toward the camera', () => {
+            const { frame, scene, camera, valuesRef } = mountScene({}, { auroraStyle: 'conical' });
+            const spray = scene.children.find(
+                (child) =>
+                    (child as Points).isPoints && 'uOrbit' in ((child as Points).material as ShaderMaterial).uniforms,
+            ) as Points;
+            const orbitUniforms = (spray.material as ShaderMaterial).uniforms;
+            const level = () => orbitUniforms.uOrbit.value as number;
+            frame(1000 / 60);
+            const first = level();
+            expect(first).toBeGreaterThan(0);
+            expect(first).toBeLessThan(1);
+            for (let i = 0; i < 60; i++) frame(1000 / 60);
+            expect(level()).toBe(1);
+            const axis = (orbitUniforms.uOrbitAxis.value as Vector3).clone();
+            expect(axis.dot(camera.position.clone().normalize())).toBeCloseTo(1, 6);
+
+            // Off with the aurora, eased the same way; and plain with the curtain.
+            valuesRef.current = { ...valuesRef.current, aurora: false };
+            frame(1000 / 60);
+            expect(level()).toBeGreaterThan(0);
+            expect(level()).toBeLessThan(1);
+            for (let i = 0; i < 60; i++) frame(1000 / 60);
+            expect(level()).toBe(0);
+            valuesRef.current = { ...valuesRef.current, aurora: true, auroraStyle: 'horizontal' };
+            for (let i = 0; i < 60; i++) frame(1000 / 60);
+            expect(level()).toBe(0);
+        });
+
+        it('jumps the tunnel through a shape transition and settles after it, never under reduced motion', () => {
+            const run = (reduced: boolean): number[] => {
+                vi.stubGlobal(
+                    'matchMedia',
+                    vi.fn(() => ({ matches: reduced, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+                );
+                try {
+                    const { frame, scene } = mountScene({}, { auroraStyle: 'conical' });
+                    const warpOf = () => (tunnelOf(scene)!.material as ShaderMaterial).uniforms.uWarp.value as number;
+                    const cloud = currentCloud();
+                    for (let i = 0; i < 30; i++) frame(1000 / 60);
+                    const levels = [warpOf()];
+                    cloud.transitioning = true;
+                    cloud.blendProgress = 0.4;
+                    frame(1000 / 60);
+                    levels.push(warpOf());
+                    cloud.transitioning = false;
+                    cloud.blendProgress = 0;
+                    for (let i = 0; i < 60; i++) frame(1000 / 60);
+                    levels.push(warpOf());
+                    return levels;
+                } finally {
+                    vi.unstubAllGlobals();
+                }
+            };
+            const [before, during, after] = run(false);
+            expect(before).toBe(0);
+            expect(during).toBeGreaterThan(0.8);
+            expect(after).toBe(0);
+            expect(run(true)).toEqual([0, 0, 0]);
+        });
+
+        it('banks the tunnel by the turn about its far end, so its near end swings across the camera (contract C9)', () => {
+            const allowedCalls: boolean[] = [];
+            const step = vi.spyOn(TunnelTurn.prototype, 'step').mockImplementation(function (
+                this: TunnelTurn,
+                _dt: number,
+                _drift: number,
+                allowed: boolean,
+            ) {
+                allowedCalls.push(allowed);
+                this.yaw = 0.08;
+                this.pitch = 0;
+                this.roll = 1;
+            });
+            try {
+                const { frame, scene, camera } = mountScene({}, { auroraStyle: 'conical' });
+                frame(1000 / 60);
+                const tunnel = tunnelOf(scene)!;
+                const toInk = new Vector3().sub(camera.position).normalize();
+                // The axis turns off the line to the ink by the yaw, about the far end: that end stays on the line, and the
+                // near end swings off it.
+                expect(Math.acos(Math.min(1, axisOf(tunnel).dot(toInk)))).toBeCloseTo(0.08, 6);
+                tunnel.updateMatrixWorld(true);
+                const far = tunnel.localToWorld(new Vector3(0, 0, -1)).sub(camera.position);
+                expect(far.clone().normalize().dot(toInk)).toBeCloseTo(1, 6);
+                const near = tunnel.position.clone().sub(camera.position);
+                expect(near.clone().normalize().dot(toInk)).toBeLessThan(0.999);
+                expect(allowedCalls.at(-1)).toBe(true);
+            } finally {
+                step.mockRestore();
+            }
+        });
+
+        it('does not allow turns under reduced motion', () => {
+            vi.stubGlobal(
+                'matchMedia',
+                vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+            );
+            const step = vi.spyOn(TunnelTurn.prototype, 'step');
+            try {
+                const { frame } = mountScene({}, { auroraStyle: 'conical' });
+                frame(1000 / 60);
+                expect(step).toHaveBeenCalled();
+                expect(step.mock.calls.every((call) => call[2] === false)).toBe(true);
+            } finally {
+                step.mockRestore();
+                vi.unstubAllGlobals();
+            }
+        });
+
+        it('switches styles live: the old aurora is freed and taken out, the new one fades in', () => {
+            const { frame, scene, camera, valuesRef } = mountScene(
+                { analyser: createAnalyser().node },
+                { auroraStyle: 'horizontal' },
+            );
+            for (let i = 0; i < 30; i++) frame();
+            const curtain = camera.children[0] as Mesh;
+            const curtainGeometry = vi.spyOn(curtain.geometry, 'dispose');
+            const curtainMaterial = vi.spyOn(curtain.material as ShaderMaterial, 'dispose');
+
+            valuesRef.current = { ...valuesRef.current, auroraStyle: 'conical' };
+            frame();
+            expect(curtainGeometry).toHaveBeenCalledTimes(1);
+            expect(curtainMaterial).toHaveBeenCalledTimes(1);
+            expect(camera.children).toHaveLength(0);
+            const tunnel = tunnelOf(scene)!;
+            const first = intensityOf(tunnel);
+            for (let i = 0; i < 60; i++) frame();
+            const settled = intensityOf(tunnel);
+            expect(settled).toBeGreaterThan(0);
+            expect(first).toBeLessThan(settled * 0.2);
+
+            const tunnelGeometry = vi.spyOn(tunnel.geometry, 'dispose');
+            valuesRef.current = { ...valuesRef.current, auroraStyle: 'horizontal' };
+            frame();
+            expect(tunnelGeometry).toHaveBeenCalledTimes(1);
+            expect(scene.children).not.toContain(tunnel);
+            expect(camera.children).toHaveLength(1);
+            // An unknown value reads as the default, the tunnel.
+            valuesRef.current = { ...valuesRef.current, auroraStyle: 'sideways' };
+            frame();
+            expect(camera.children).toHaveLength(0);
+            expect(tunnelOf(scene)).toBeDefined();
+        });
+
+        it('hides when the aurora is switched off and fades back in when it is switched on', () => {
+            const { frame, scene, valuesRef } = mountScene(
+                { analyser: createAnalyser().node },
+                { auroraStyle: 'conical' },
+            );
+            for (let i = 0; i < 60; i++) frame();
+            const tunnel = tunnelOf(scene)!;
+            const shown = intensityOf(tunnel);
+            expect(shown).toBeGreaterThan(0);
+
+            valuesRef.current = { ...valuesRef.current, aurora: false };
+            frame();
+            expect(tunnel.visible).toBe(false);
+
+            valuesRef.current = { ...valuesRef.current, aurora: true };
+            frame();
+            expect(tunnel.visible).toBe(true);
+            expect(intensityOf(tunnel)).toBeLessThan(shown * 0.2);
+        });
+
+        it('frees the tunnel and takes it out of the scene on unmount', () => {
+            const { scene, unmount } = mountScene({}, { auroraStyle: 'conical' });
+            const tunnel = tunnelOf(scene)!;
+            const geometryDispose = vi.spyOn(tunnel.geometry, 'dispose');
+            const materialDispose = vi.spyOn(tunnel.material as ShaderMaterial, 'dispose');
+
+            unmount();
+
+            expect(geometryDispose).toHaveBeenCalledTimes(1);
+            expect(materialDispose).toHaveBeenCalledTimes(1);
+            expect(scene.children).not.toContain(tunnel);
+        });
+
+        it('follows the viewport aspect across a style switch', () => {
+            const { frame, scene, valuesRef, resizes } = mountScene({}, { auroraStyle: 'horizontal' });
+            resizes.resize(1000, 500);
+            valuesRef.current = { ...valuesRef.current, auroraStyle: 'conical' };
+            frame();
+
+            expect((tunnelOf(scene)!.material as ShaderMaterial).uniforms.uAspect.value).toBeCloseTo(2, 6);
+        });
+    });
+
     describe('the aurora', () => {
         const bandIndex = (name: (typeof HUB_BANDS)[number]) => HUB_BANDS.indexOf(name);
         const bandsWith = (levels: Partial<Record<(typeof HUB_BANDS)[number], number>>) => {
@@ -2315,7 +2558,7 @@ describe('useBassInkScene', () => {
         it('hands the trails and glow control values to the post every frame', () => {
             const { frame, valuesRef } = mountScene();
             const post = currentPost();
-            expect(post.apply).toHaveBeenLastCalledWith({ trails: 0.4, glow: 0.4 });
+            expect(post.apply).toHaveBeenLastCalledWith({ trails: 0.8, glow: 0.4 });
 
             valuesRef.current = { ...valuesRef.current, trails: 0, glow: 0.85 };
             frame();
@@ -2357,27 +2600,27 @@ describe('useBassInkScene', () => {
             const { frame } = mountScene();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.at(-6)).toBe('drift');
-            expect(columns.at(-7)).toBe('tempoRate');
-            expect(columns.at(-8)).toBe('songEnergy');
-            expect(columns.at(-9)).toBe('swellBump');
-            expect(columns.at(-10)).toBe('rawSwell');
-            expect(columns.at(-11)).toBe('auroraCalm');
-            expect(columns.at(-12)).toBe('auroraSway');
-            expect(columns.at(-13)).toBe('aurora');
-            expect(columns.at(-14)).toBe('coreSwell');
-            expect(columns.at(-15)).toBe('stars');
-            expect(columns.at(-16)).toBe('detail');
-            expect(columns.at(-17)).toBe('field');
-            expect(columns.at(-18)).toBe('focused');
-            expect(columns.at(-19)).toBe('renderScale');
-            expect(columns.at(-20)).toBe('enhancedActive');
-            expect(columns.at(-21)).toBe('orbitSpeed');
-            expect(columns.at(-22)).toBe('orbitAngle');
-            expect(columns.at(-23)).toBe('viewYaw');
-            expect(columns.at(-24)).toBe('viewTilt');
-            expect(columns.at(-25)).toBe('postActive');
-            expect(columns.at(-26)).toBe('sprayLive');
+            expect(columns.at(-7)).toBe('drift');
+            expect(columns.at(-8)).toBe('tempoRate');
+            expect(columns.at(-9)).toBe('songEnergy');
+            expect(columns.at(-10)).toBe('swellBump');
+            expect(columns.at(-11)).toBe('rawSwell');
+            expect(columns.at(-12)).toBe('auroraCalm');
+            expect(columns.at(-13)).toBe('auroraSway');
+            expect(columns.at(-14)).toBe('aurora');
+            expect(columns.at(-15)).toBe('coreSwell');
+            expect(columns.at(-16)).toBe('stars');
+            expect(columns.at(-17)).toBe('detail');
+            expect(columns.at(-18)).toBe('field');
+            expect(columns.at(-19)).toBe('focused');
+            expect(columns.at(-20)).toBe('renderScale');
+            expect(columns.at(-21)).toBe('enhancedActive');
+            expect(columns.at(-22)).toBe('orbitSpeed');
+            expect(columns.at(-23)).toBe('orbitAngle');
+            expect(columns.at(-24)).toBe('viewYaw');
+            expect(columns.at(-25)).toBe('viewTilt');
+            expect(columns.at(-26)).toBe('postActive');
+            expect(columns.at(-27)).toBe('sprayLive');
 
             currentPost().active = true;
             expect(readProbe()[26]).toBe(1);
@@ -2544,106 +2787,186 @@ describe('useBassInkScene', () => {
         });
     });
 
-    describe('the section phase and the beat-trusted bounce', () => {
-        const mountBounce = () => {
+    describe('the section phase and the core pulse', () => {
+        const mountBounce = (level = 120) => {
             const { analyser, node } = createAnalyser();
-            analyser.setByteFrequencyData(120);
+            analyser.setByteFrequencyData(level);
             const mounted = mountScene({ analyser: node });
             mounted.tracker.state.beatPhase = undefined;
             return mounted;
         };
         const lastSwell = () => currentCloud().setSwell.mock.calls.at(-1)![0] as number;
-        // The standard look's beat bounce goes to the core (the inner sphere).
+        // The core (the inner sphere) takes the gated pulse in both looks.
         const coreSwell = () => currentCore().setSwell.mock.calls.at(-1)![0] as number;
+        // The focused look's input to the shell's kickwave: the heavy body alone.
+        const shellWave = () => currentCloud().setResponse.mock.calls.at(-1)![0] as number;
+        const { corePulse } = bassInkConfig;
+        // Frames of 1000 / 60 ms until the gate has opened, then one rising high-band onset over the hit threshold.
+        const settle = (frame: (ms?: number) => void) => {
+            for (let i = 0; i < 30; i++) frame(1000 / 60);
+        };
+        const hit = (tracker: { state: { bandOnsets: Float32Array | number[] } }, strength = 0.5) => {
+            tracker.state.bandOnsets[2] = strength;
+        };
+        // The highest shown core swell over the next frames.
+        const peakOver = (frame: (ms?: number) => void, frames: number) => {
+            let peak = 0;
+            for (let i = 0; i < frames; i++) {
+                frame(1000 / 60);
+                peak = Math.max(peak, coreSwell());
+            }
+            return peak;
+        };
 
-        it('appends secLevel, secTrend, secPhase, bounceMode and presenceSmooth after drift, in the swell mode with no tempo', () => {
+        it('appends corePulse last and puts coreGate at column 49, keeping every other column', () => {
             const { frame } = mountBounce();
             frame();
             const columns = telemetry.register.mock.calls.at(-1)![1] as string[];
-            expect(columns.slice(-6)).toEqual([
+            expect(columns.slice(-7)).toEqual([
                 'drift',
                 'secLevel',
                 'secTrend',
                 'secPhase',
-                'bounceMode',
+                'coreGate',
                 'presenceSmooth',
+                'corePulse',
             ]);
-            const out = readProbe();
-            expect(out[48]).toBe(0);
-            expect(out[49]).toBe(2);
+            expect(columns.indexOf('coreGate')).toBe(49);
+            expect(columns.at(-1)).toBe('corePulse');
+            expect(readProbe()[48]).toBe(0);
         });
 
-        it('expands the core on every beat count increment once the tempo is trusted and lets it fall back between', () => {
+        it('swells the core to the top within the attack time on a rising high onset, in the standard look', () => {
             const { frame, tracker } = mountBounce();
-            tracker.state.bpm = 120;
-            tracker.state.tempoConfidence = 0.9;
-            const swells: number[] = [];
-            let next = 0;
-            for (let i = 0; i < 360; i++) {
-                if (i >= next) {
-                    tracker.state.beatCount++;
-                    next += 30;
-                }
-                frame(1000 / 60);
-                swells.push(coreSwell());
-            }
-            expect(readProbe()[49]).toBe(0);
-            // One expand per beat: each 30-frame beat in the tail reaches the top and falls back before the next.
-            for (let beat = 8; beat < 12; beat++) {
-                const span = swells.slice(beat * 30, beat * 30 + 30);
-                expect(Math.max(...span)).toBeGreaterThan(0.9);
-                expect(span.at(-1)!).toBeLessThan(0.1);
-            }
-        });
-
-        it('follows the beat phase when the counter is untrusted but a phase exists', () => {
-            const { frame, tracker } = mountBounce();
-            tracker.state.beatPhase = 0;
-            for (let i = 0; i < 120; i++) frame(1000 / 60);
+            settle(frame);
             expect(readProbe()[49]).toBe(1);
-            expect(coreSwell()).toBeGreaterThan(0.9);
+            hit(tracker);
+            const frames = Math.ceil(corePulse.attackSeconds * 60) + 1;
+            expect(peakOver(frame, frames)).toBeGreaterThan(0.95);
+            expect(readProbe()[51]).toBeGreaterThan(0.5);
         });
 
-        it("scales the core's bounce by the section phase and not at all when the kill switch is off", () => {
+        it('swells the core to the top on the same onset in the focused look, with the shell wave on the body alone', () => {
+            const { frame, tracker, valuesRef } = mountBounce();
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
+                out.swell = 0.4;
+                out.raw = 0.4;
+                out.glow = 0;
+            });
+            for (let i = 0; i < 200; i++) frame(1000 / 60);
+            const restWave = shellWave();
+            const restCore = coreSwell();
+            expect(restCore).toBeCloseTo(0.4, 2);
+            hit(tracker);
+            const frames = Math.ceil(corePulse.attackSeconds * 60) + 1;
+            expect(peakOver(frame, frames)).toBeGreaterThan(0.95);
+            // The pulse is on the shown core only; the shell's ring still reads the body.
+            expect(shellWave()).toBeCloseTo(restWave, 9);
+            swell.mockRestore();
+        });
+
+        it('gives no pulse and lets the core fall to rest while the level gate is closed', () => {
+            const { frame, tracker } = mountBounce(0);
+            settle(frame);
+            expect(readProbe()[49]).toBe(0);
+            hit(tracker);
+            expect(peakOver(frame, 20)).toBe(0);
+            expect(readProbe()[51]).toBe(0);
+        });
+
+        it('keeps a bass-only core at or under the follow weight times the shell swell', () => {
             const { frame } = mountBounce();
-            for (let i = 0; i < 300; i++) frame(1000 / 60);
-            const plain = coreSwell();
-            expect(plain).toBeGreaterThan(0.05);
-            const scales = bassInkConfig.bounce.phaseScale;
+            for (let i = 0; i < 120; i++) {
+                frame(1000 / 60);
+                expect(coreSwell()).toBeLessThanOrEqual(corePulse.followWeight * lastSwell() + 1e-6);
+            }
+            expect(coreSwell()).toBeGreaterThan(0);
+        });
+
+        it('does not step the shell wave input when the look switches in the middle of a pulse', () => {
+            const { frame, tracker, valuesRef } = mountBounce();
+            settle(frame);
+            hit(tracker);
+            for (let i = 0; i < 4; i++) frame(1000 / 60);
+            const shown = coreSwell();
+            expect(shown).toBeGreaterThan(0.8);
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            frame(1000 / 60);
+            const first = shellWave();
+            frame(1000 / 60);
+            const second = shellWave();
+            expect(Math.abs(second - first)).toBeLessThan(0.05);
+            expect(Math.abs(coreSwell() - shown)).toBeLessThan(0.25);
+        });
+
+        it('holds the conical aurora still under reduced motion and pulses the core softer and later', () => {
+            vi.stubGlobal(
+                'matchMedia',
+                vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+            );
+            try {
+                const { analyser, node } = createAnalyser();
+                analyser.setByteFrequencyData(120);
+                const { frame, tracker, scene } = mountScene({ analyser: node }, { auroraStyle: 'conical' });
+                tracker.state.beatPhase = undefined;
+                const tunnel = scene.children.find(
+                    (child) => (child as Mesh).isMesh && child.renderOrder === -1,
+                ) as Mesh;
+                const drift = () => (tunnel.material as ShaderMaterial).uniforms.uDrift.value as number;
+                settle(frame);
+                const rest = drift();
+                // The specks do not orbit either: that is added motion.
+                const spray = scene.children.find(
+                    (child) =>
+                        (child as Points).isPoints &&
+                        'uOrbit' in ((child as Points).material as ShaderMaterial).uniforms,
+                ) as Points;
+                expect((spray.material as ShaderMaterial).uniforms.uOrbit.value).toBe(0);
+                for (let i = 0; i < 60; i++) {
+                    frame(1000 / 60);
+                    expect(drift()).toBe(rest);
+                }
+                bassInkConfig.sectionPhase.enabled = true;
+                forcedSection.phase = 0;
+                for (let i = 0; i < 600; i++) frame(1000 / 60);
+                const scale = bassInkConfig.bounce.phaseScale[0];
+                const top = corePulse.reducedAmplitude * scale;
+                hit(tracker, 0.5);
+                // Within the normal attack time the softer pulse has not reached its top yet.
+                const early = peakOver(frame, Math.ceil(corePulse.attackSeconds * 60));
+                expect(early).toBeLessThan(top * 0.99);
+                const peak = Math.max(early, peakOver(frame, Math.ceil(corePulse.reducedAttackSeconds * 60) + 2));
+                expect(peak).toBeCloseTo(top, 1);
+                expect(drift()).toBe(rest);
+            } finally {
+                forcedSection.phase = undefined;
+                bassInkConfig.sectionPhase.enabled = false;
+                vi.unstubAllGlobals();
+            }
+        });
+
+        it("scales the core's pulse by the section phase and not at all when the kill switch is off", () => {
+            const { frame, tracker } = mountBounce();
+            settle(frame);
             try {
                 bassInkConfig.sectionPhase.enabled = true;
-                // Warm-up (0) halves it, build-up (1) takes three quarters of it.
                 forcedSection.phase = 0;
                 for (let i = 0; i < 600; i++) frame(1000 / 60);
                 expect(readProbe()[48]).toBe(0);
-                expect(coreSwell()).toBeCloseTo(plain * 0.5, 2);
-                expect(scales[0]).toBe(0.5);
-                forcedSection.phase = 1;
-                for (let i = 0; i < 600; i++) frame(1000 / 60);
-                expect(coreSwell()).toBeCloseTo(plain * 0.75, 2);
-                // The kill switch off: the phase is still 1, the bounce is plain again.
+                expect(bassInkConfig.bounce.phaseScale[0]).toBe(0.5);
+                hit(tracker, 0.5);
+                const peak = peakOver(frame, 6);
+                // Warm-up halves the shown pulse; the probe's corePulse is the pulse before the scale.
+                expect(peak).toBeCloseTo(0.5, 1);
                 bassInkConfig.sectionPhase.enabled = false;
                 for (let i = 0; i < 600; i++) frame(1000 / 60);
-                expect(coreSwell()).toBeCloseTo(plain, 2);
+                hit(tracker, 0.9);
+                expect(peakOver(frame, 6)).toBeGreaterThan(0.95);
             } finally {
                 forcedSection.phase = undefined;
+                bassInkConfig.sectionPhase.enabled = false;
             }
-        });
-
-        it('feeds the core the beat bounce during the look-switch ease, so it does not snap after', () => {
-            const { frame, tracker, valuesRef } = mountBounce();
-            tracker.state.beatPhase = 0;
-            valuesRef.current = { ...valuesRef.current, focused: true };
-            for (let i = 0; i < 60; i++) frame(1000 / 60);
-            valuesRef.current = { ...valuesRef.current, focused: false };
-            const coreSwell = () => currentCore().setSwell.mock.calls.at(-1)![0] as number;
-
-            for (let i = 0; i < 90; i++) {
-                frame(1000 / 60);
-            }
-            // In the phase mode at beat phase 0 the bounce is the smoothed presence (the kill switch is off in these
-            // specs, so the scale is 1). The inertia followed it, so when the ease ends the core is already on it.
-            expect(coreSwell()).toBeCloseTo(readProbe()[50], 6);
         });
 
         it('keeps the standard shell on the tuned swell gated by the smoothed presence, never scaled by the phase', () => {
@@ -2663,7 +2986,7 @@ describe('useBassInkScene', () => {
                 forcedSection.phase = 0;
                 for (let i = 0; i < 600; i++) frame(1000 / 60);
                 expect(readProbe()[48]).toBe(0);
-                // Warm-up halves the core's bounce, not the shell.
+                // Warm-up halves the core's pulse, not the shell.
                 expect(lastSwell()).toBeCloseTo(plain, 6);
             } finally {
                 forcedSection.phase = undefined;
@@ -2671,19 +2994,23 @@ describe('useBassInkScene', () => {
             }
         });
 
-        it('writes the readout each frame, resets on source loss and leaves the focused look on the plain swell', () => {
-            const { frame, result, rerender, valuesRef, tracker } = mountBounce();
-            tracker.state.beatPhase = 0;
-            for (let i = 0; i < 120; i++) frame(1000 / 60);
-            expect(result.current.section.bounceMode).toBe(1);
+        it('writes the coreGate readout each frame and resets on source loss', () => {
+            const { frame, result, rerender, tracker } = mountBounce();
+            settle(frame);
+            expect(result.current.section.coreGate).toBe(1);
             expect(result.current.section.phase).toBe(readProbe()[48]);
-            valuesRef.current = { ...valuesRef.current, focused: true };
-            frame(1000 / 60);
-            expect(lastSwell()).toBeLessThan(0.9);
+            hit(tracker);
+            for (let i = 0; i < 6; i++) frame(1000 / 60);
+            expect(coreSwell()).toBeGreaterThan(0.7);
             rerender({ analyser: undefined, cameraLocked: true });
             frame(1000 / 60);
             expect(readProbe()[46]).toBe(0);
             expect(result.current.section.level).toBe(0);
+            expect(result.current.section.coreGate).toBe(0);
+            expect(readProbe()[49]).toBe(0);
+            for (let i = 0; i < 60; i++) frame(1000 / 60);
+            expect(coreSwell()).toBeLessThan(0.01);
+            expect(readProbe()[51]).toBeLessThan(0.01);
         });
     });
 
@@ -2830,6 +3157,8 @@ describe('useBassInkScene', () => {
 
         it("runs the shell's kickwave faster by how much more the core swells, so the fronts meet the rims together", () => {
             const { frame } = mountFocused();
+            // The first loud frame is a sweep of the high band over its baseline; give the pulse time to settle.
+            for (let i = 0; i < 600; i++) frame();
             const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 1;
                 out.raw = 1;
@@ -2849,7 +3178,6 @@ describe('useBassInkScene', () => {
 
         it('gives the core more weight in the focused look: the same swell, reached later, and raw in the standard look', () => {
             const { frame, valuesRef, tracker } = mountFocused();
-            // No beat phase: the standard look's bounce is the plain swell (a phase would blend its pulse in).
             tracker.state.beatPhase = undefined;
             let swellNow = 0;
             const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
@@ -2857,7 +3185,8 @@ describe('useBassInkScene', () => {
                 out.raw = swellNow;
                 out.glow = 0;
             });
-            for (let i = 0; i < 10; i++) frame();
+            // The first loud frame is a sweep of the high band over its baseline; give the pulse time to settle.
+            for (let i = 0; i < 600; i++) frame();
             swellNow = 1;
             frame();
             const shellFirst = currentCloud().setSwell.mock.calls.at(-1)![0] as number;
@@ -2869,17 +3198,17 @@ describe('useBassInkScene', () => {
             // It catches up within a beat.
             for (let i = 0; i < 20; i++) frame();
             expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeGreaterThan(0.9);
-            // The standard look: the core settles onto the swell over the switch's ease, then takes it as it is.
+            // The standard look: the pulse follows the shell's swell loosely, so the core settles onto that share of it
+            // over the switch's ease, then shows it as it is.
             valuesRef.current = { ...valuesRef.current, focused: false };
             swellNow = 0.3;
-            frame();
-            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeGreaterThan(0.5);
-            for (let i = 0; i < 40; i++) frame();
-            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBe(0.3);
+            const follow = bassInkConfig.corePulse.followWeight * 0.3;
+            for (let i = 0; i < 60; i++) frame();
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeCloseTo(follow, 6);
             // Back to focused: it starts from what it showed, with no jump.
             valuesRef.current = { ...valuesRef.current, focused: true };
             frame();
-            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeCloseTo(0.3, 2);
+            expect(currentCore().setSwell.mock.calls.at(-1)![0]).toBeCloseTo(follow, 1);
             swell.mockRestore();
         });
 

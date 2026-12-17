@@ -12,20 +12,20 @@ describe('SectionStats', () => {
         const section = createSectionReadout();
         render(<SectionStats section={section} />);
         expect(screen.getByText(/warm-up/)).toBeInTheDocument();
-        expect(screen.getByText('bounce: swell')).toBeInTheDocument();
+        expect(screen.getByText('core gate: closed')).toBeInTheDocument();
         expect(screen.getByText('trend +0.00')).toBeInTheDocument();
 
         section.level = 0.62;
         section.trend = -0.25;
         section.phase = 2;
-        section.bounceMode = 0;
+        section.coreGate = 1;
         act(() => {
             vi.advanceTimersByTime(100);
         });
         expect(screen.getByText(/peak/)).toBeInTheDocument();
         expect(screen.getByText('62%', { selector: 'span' })).toBeInTheDocument();
         expect(screen.getByText('trend -0.25')).toBeInTheDocument();
-        expect(screen.getByText('bounce: beats')).toBeInTheDocument();
+        expect(screen.getByText('core gate: open')).toBeInTheDocument();
     });
 
     it('clears its interval on unmount', () => {
