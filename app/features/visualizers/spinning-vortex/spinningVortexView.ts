@@ -15,7 +15,7 @@ import {
 import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { FOV_DEGREES, RIB_SPACING } from './spinningVortexConfig';
 import { limitKickGlow } from './spinningVortexGlowLimit';
-import { spinningVortexMotionScale } from './spinningVortexMotion';
+import { advanceRayPhases, createRayPhases, spinningVortexMotionScale } from './spinningVortexMotion';
 import { advancePhases, createPhaseState, type PhaseUniforms } from './spinningVortexPhase';
 import {
     spinningVortexBudgetFor,
@@ -83,6 +83,8 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     private travelPosition = 0;
     private readonly phaseState = createPhaseState();
     private readonly phases: PhaseUniforms = { ribTravel: 0, beamPhase: 0, timePhase: 0, glintTick: 0 };
+    // The end light's two turning ray sets.
+    private readonly rayPhases = createRayPhases();
 
     constructor(renderer: WebGLRenderer, options: SpinningVortexViewOptions) {
         this.renderer = renderer;
@@ -106,6 +108,8 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
             uTan: { value: new Vector2(this.tanHalfFov * this.camera.aspect, this.tanHalfFov) },
             uRibTravel: { value: 0 },
             uBeamPhase: { value: 0 },
+            uRayPhase: { value: 0 },
+            uRayCounter: { value: 0 },
             uTimePhase: { value: 0 },
             uGlintTick: { value: 0 },
             uSpacing: { value: RIB_SPACING },
@@ -177,6 +181,9 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         uniforms.uTwist.value = values.twist * motion;
         uniforms.uSway.value.x = values.swayX * motion;
         uniforms.uSway.value.y = values.swayY * motion;
+        advanceRayPhases(this.rayPhases, dtSeconds, settings.intensity, settings.speed);
+        uniforms.uRayPhase.value = this.rayPhases.main;
+        uniforms.uRayCounter.value = this.rayPhases.counter;
         uniforms.uRibPush.value = values.ribPush;
         // The only fast light besides the strobe, so it always passes the limiter (contract C2).
         uniforms.uKickGlow.value = limitKickGlow(values.kickGlow);

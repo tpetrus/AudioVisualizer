@@ -5,6 +5,8 @@ exports[`MARCH_FRAGMENT helical ribs > matches the basic shader snapshot 1`] = `
 uniform vec2 uTan;          // tan(fov / 2) scaled by the aspect ratio in x
 uniform float uRibTravel;  // travel wrapped to the rib spacing, so ribs repeat exactly
 uniform float uBeamPhase;  // the beams' travel phase, wrapped to 2pi
+uniform float uRayPhase;   // the end light's main ray set, turning, wrapped to 2pi
+uniform float uRayCounter; // its counter-turning ray set, wrapped to 2pi
 uniform float uTimePhase;  // the beams' sway phase, wrapped to 2pi
 uniform float uGlintTick;  // the glint pattern's tick number, an integer wrapped to GLINT_TICKS
 uniform float uSpacing;
@@ -448,7 +450,15 @@ void main() {
     float farness = hit > 0.5 ? smoothstep(20.0, MAX_DIST, t) : 1.0;
     float haze = 1.0 - exp(-min(t, MAX_DIST) * 0.035);
     float endCore = exp(-axisOff * axisOff * 60.0) * farness * (0.667 + 0.333 * uIntensity);
-    float endHalo = exp(-axisOff * 3.0) * 0.3 * haze * (1.0 + 0.5 * uIntensity);
+    // The flare: two ray sets turning in opposite directions (see RAY_TURN_RATE), whole multiples of the angle plus the
+    // wrapped phases, so they never jump. Where they cross the light twinkles. Their weights sum to at most 1, so the
+    // shafts below are never brighter than the single set was, and the halo takes the same spokes, dimmed by at most a
+    // fifth between them, so the corona turns with the rays instead of sitting still.
+    float rayAngle = atan(axisUv.y, dot(axisUv, axisUv) > 1e-12 ? axisUv.x : 1e-6);
+    float rayMain = pow(0.5 + 0.5 * sin(rayAngle * 6.0 + sin(rayAngle * 3.0 + uBeamPhase) * 1.2 + uTimePhase + uRayPhase), 4.0);
+    float rayCounter = pow(0.5 + 0.5 * sin(rayAngle * 4.0 - uRayCounter + 1.3), 6.0);
+    float rays = 0.65 * rayMain + 0.35 * rayCounter;
+    float endHalo = exp(-axisOff * 3.0) * 0.3 * haze * (1.0 + 0.5 * uIntensity) * (0.8 + 0.2 * rays);
     col += endLight * endHalo;
     col += vortexEmission(vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0, endLight * endLight, endCore);
 
@@ -456,8 +466,6 @@ void main() {
     // farther the ray travels, and thinning toward the screen's edge), tinted by the lead's hue. The rays turn with the
     // travel and sway phases, whole-number multiples of them, so they never jump when the phases wrap. Only the lead's
     // level and the slow intensity scale them, and the lead's weight is at most its old beams' 0.5.
-    float rayAngle = atan(axisUv.y, dot(axisUv, axisUv) > 1e-12 ? axisUv.x : 1e-6);
-    float rays = pow(0.5 + 0.5 * sin(rayAngle * 6.0 + sin(rayAngle * 3.0 + uBeamPhase) * 1.2 + uTimePhase), 4.0);
     float reach = exp(-axisOff * 1.4) * (0.35 + 0.65 * haze);
     float shaft = rays * reach * (1.0 + 0.6 * uIntensity);
     col += mix(endLight, hue(uLeadHue), 0.6) * shaft * (0.2 + 0.5 * uLead) * uShaftStrength;

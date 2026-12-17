@@ -290,7 +290,8 @@ describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
         expect(MARCH_FRAGMENT).toContain('uniform float uShaftStrength;');
         expect(MARCH_FRAGMENT).not.toContain('float beams');
         expect(MARCH_FRAGMENT.match(/\bshaft\b/g)).not.toBeNull();
-        const start = MARCH_FRAGMENT.indexOf('// Light shafts:');
+        // The rays are built in the flare block just above the shafts, so the check covers both.
+        const start = MARCH_FRAGMENT.indexOf('// The flare:');
         const shafts = MARCH_FRAGMENT.slice(start, MARCH_FRAGMENT.indexOf('col *= uBrightness;'));
         expect(shafts.match(/\* uShaftStrength;/g)).toHaveLength(1);
         for (const name of ['uLead', 'uLeadHue', 'uBeamPhase', 'uTimePhase', 'uIntensity']) {
@@ -303,6 +304,23 @@ describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
         expect(shafts).toContain('(0.2 + 0.5 * uLead)');
         expect(shafts).not.toContain('map(');
         expect(MARCH_FRAGMENT.match(/\bmap\(/g)).toHaveLength(MAP_CALLS);
+    });
+
+    // Two ray sets turn in opposite directions from their own wrapped phases, weighted to at most 1 together, and the
+    // halo takes the same spokes, dimmed by at most a fifth, so the flare never adds light it did not have.
+    it('turns the flare with two counter-rotating ray sets that never brighten it', () => {
+        const flare = MARCH_FRAGMENT.slice(
+            MARCH_FRAGMENT.indexOf('// The flare:'),
+            MARCH_FRAGMENT.indexOf('col *= uBrightness;'),
+        );
+        expect(flare).toContain('+ uTimePhase + uRayPhase), 4.0);');
+        expect(flare).toContain('sin(rayAngle * 4.0 - uRayCounter + 1.3), 6.0);');
+        expect(flare).toContain('float rays = 0.65 * rayMain + 0.35 * rayCounter;');
+        expect(0.65 + 0.35).toBe(1);
+        expect(flare).toContain('* (0.8 + 0.2 * rays);');
+        for (const fast of ['uStrobe', 'uFlash', 'uKickGlow', 'uFissure', 'uFrost', 'uSnareAge']) {
+            expect(flare).not.toContain(fast);
+        }
     });
 
     it('takes the end light and the shafts from the lead hue, and lights the end only through the bounded core', () => {

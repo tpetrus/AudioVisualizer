@@ -1,4 +1,4 @@
-import { REST_MOTION_SCALE } from './spinningVortexConfig';
+import { RAY_COUNTER_RATE, RAY_TURN_RATE, REST_MOTION_SCALE } from './spinningVortexConfig';
 import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
@@ -173,6 +173,14 @@ describe('SpinningVortexView', () => {
         view.update(signals, 1 / 60, { ...LAB, intensity: 0.5 });
         expect(inside.uniforms.uTwist.value).toBeCloseTo(fullTwist * REST_MOTION_SCALE, 9);
         expect((inside.uniforms.uSway.value as THREE.Vector2).x).toBeCloseTo(fullSway * REST_MOTION_SCALE, 9);
+    });
+
+    it("turns the flare's two ray sets every frame", () => {
+        const { view, inside } = create();
+        expect(inside.uniforms.uRayPhase.value).toBe(0);
+        view.update(labTestSignals({}), 0.5, { ...LAB, intensity: 1 });
+        expect(inside.uniforms.uRayPhase.value).toBeCloseTo(0.5 * RAY_TURN_RATE, 9);
+        expect(inside.uniforms.uRayCounter.value).toBeCloseTo(0.5 * RAY_COUNTER_RATE, 9);
     });
 
     it('passes the newest snare onset age to the rib band, parking it for a bad value', () => {

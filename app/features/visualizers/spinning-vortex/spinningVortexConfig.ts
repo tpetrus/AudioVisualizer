@@ -16,6 +16,15 @@ export const REST_MOTION_SCALE = 0.07;
 export const MOTION_CALM_INTENSITY = 0.8;
 export const MOTION_FULL_INTENSITY = 1.0;
 
+// The end light's flare: two sets of rays that turn in opposite directions, so the light twinkles where they cross
+// instead of sitting in the middle like a still image. The rates are phase radians per second; the main set has six
+// rays and the counter set four, so at full intensity each turns about 11 degrees a second. They follow the same
+// intensity curve as the twist, but never slower than RAY_REST_SCALE of full, so the flare still drifts in a calm
+// passage. Nothing fast drives them: the flare turns, it never flashes.
+export const RAY_TURN_RATE = 1.2;
+export const RAY_COUNTER_RATE = 0.8;
+export const RAY_REST_SCALE = 0.35;
+
 // The vortex has three architecture variants (helical ribs, lancet windows, pointed arches). A section change blends the previous variant
 // into the next one over about a second, so the architecture never cuts.
 export const VARIANT_COUNT = 3;
