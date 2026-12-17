@@ -23,6 +23,7 @@ import type { AuroraCurtainApi, AuroraInput, AuroraStyle } from './aurora/aurora
 import { AuroraTunnel } from './aurora/auroraTunnel';
 import { auroraTunnelConfig } from './aurora/auroraTunnelConfig';
 import { poseTunnel } from './aurora/auroraTunnelPose';
+import { TunnelTurn } from './aurora/tunnelTurn';
 import { TunnelWarp } from './aurora/tunnelWarp';
 import { richLevelFor } from './aurora/auroraCurtainConfig';
 import { InkCloud } from './inkCloud';
@@ -157,6 +158,8 @@ export function useBassInkScene(
         let sprayOrbit = 0;
         // The tunnel's warp on a shape transition (contract C8), kept across style switches so a rebuilt tunnel picks it up.
         const tunnelWarp = new TunnelWarp();
+        // The tunnel's intermittent turns at speed (contract C9), seeded like the formations so a run is repeatable.
+        const tunnelTurn = new TunnelTurn(bassInkConfig.director.formationSeed);
         const sprayAxis = new THREE.Vector3();
         let auroraWasOn = valuesRef.current.aurora;
         // What the scene hands the mapper each frame, preallocated, and the hub's bands as zeros for a frame with no source.
@@ -971,6 +974,9 @@ export function useBassInkScene(
                     aurora.update(auroraUniforms);
                 }
 
+                // The turns read the drift the tunnel shows (the mapper's plus the warp's), so a warp counts as fast too.
+                tunnelTurn.step(dt, auroraUniforms.drift + tunnelWarp.phase, auroraOn && !reducedMotion);
+
                 brightnessMix.update(cue, kickFired, lastKickStrength, now, dt, values.intensity);
                 // After the kick flash, so a kick and a bass pulse on one frame share the soft cap in that order.
                 brightnessMix.requestBassGlow(swellOut.glow, now, values.intensity);
@@ -1059,7 +1065,12 @@ export function useBassInkScene(
                 }
                 // The tunnel is posed after the camera has moved this frame (the auto-orbit above, or the orbit controls
                 // before the frame), so it never trails the view by a frame and slips against the ink.
-                if (tunnel && values.aurora) poseTunnel(camera.position, orbitTarget, tunnel.object3d);
+                // The turns are local rotations on top of the pose: pitch and yaw swing the far end about the wide end at the
+                // camera, so the camera stays inside, then the roll turns the cone about its own axis.
+                if (tunnel && values.aurora) {
+                    poseTunnel(camera.position, orbitTarget, tunnel.object3d);
+                    tunnel.object3d.rotateX(tunnelTurn.pitch).rotateY(tunnelTurn.yaw).rotateZ(tunnelTurn.roll);
+                }
 
                 // A bass hit throws points off the shell, from where its points are now (its local, unrotated space).
                 if (sprayTrigger.step(swellOut.raw, now)) {

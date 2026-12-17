@@ -106,7 +106,7 @@ byte-identical.
 ## C8 Warp on shape transitions (third user review, 2026-12-16)
 The user asked for a transition animation of the streaks when the ink changes shape (a formation transition).
 - Look: a hyperspace jump timed to the cloud's cross-fade. Over the transition the streaks stretch long, thin a little,
-  brighten slightly and race faster, peaking a little before the middle of the fade, then settle back as the new shape
+  brighten a little and race faster, peaking a little before the middle of the fade, then settle back as the new shape
   lands. Only the Hyperspeed tunnel does this; Horizontal stays byte-identical (C4), and the shared prelude is unchanged
   (the tunnel declares its own `uWarp`).
 - `tunnelWarpEnvelope(progress)` (pure, `aurora/tunnelWarp.ts`): 0 at progress 0 and 1, smooth, at most 1.
@@ -114,5 +114,21 @@ The user asked for a transition animation of the streaks when the ink changes sh
   otherwise easing to 0 over `warpReleaseSeconds`, so a cut-off fade never snaps) and `phase` (extra drift, 0..1,
   advanced by `warpBoost * level * dt` and wrapped, so the whole-number lattice stays seamless).
 - `AuroraTunnel.setWarp(level, phase)` (tunnel only, not part of C2): `uDrift = wrap(drift + phase)`, `uWarp = level`.
-- Not a flash: the brightness rise is at most `warpGain` (25%), it follows a 2 s envelope and the soft luminance cap
-  still applies. Reduced motion and aurora off keep the level at 0. Telemetry (C5) is unchanged.
+- Not a flash: the brightness rise is at most `warpGain` (0.35 after the user tuned it by eye, with `warpThin` 0.1 and
+  `tailWidth` 0.8; it stays under half), it follows a 2 s envelope and the soft luminance cap still applies. Reduced motion and aurora off keep the level at 0. Telemetry (C5) is unchanged.
+
+## C9 Intermittent turns at speed (fourth user review, 2026-12-16)
+The user liked the gentle rotation of the streaks and asked for intermittent turns while the tunnel moves fast, for
+immersion. Also in this review: the Trails control's default becomes 0.8 (was 0.4); the value range is unchanged.
+- Look: every so often the flight banks into a gentle turn. The cone rolls around its own axis and its far (ink) end
+  swings a few degrees off the camera-to-ink line, so the streaks converge off center and sweep across the view like
+  steering; then the turn eases out. The roll a turn leaves stays, so the next turn starts from there. Turns happen only
+  when the tunnel moves fast, and are stronger the faster it goes.
+- `TunnelTurn` (pure, `aurora/tunnelTurn.ts`): `step(dt, drift, allowed)` takes the tunnel's shown drift phase (the
+  mapper's plus the warp's) and measures its speed, wrap aware, against the full-energy drift. A fastness 0..1 (a
+  smoothed smoothstep of that speed) gates the turns; the time between them only runs while fast. Each turn's length,
+  direction and size come from a seeded hash, so a run is repeatable. It exposes `roll` (radians, wrapped) and `yaw`,
+  `pitch` (radians, 0 at rest), all smooth, never a step.
+- The scene applies them after `poseTunnel` as local rotations of the tunnel (pitch, yaw, then roll), so the camera stays
+  inside the cone's wide end. `poseTunnel` itself is unchanged. Reduced motion and the aurora off hold the turns: the
+  bend eases back to 0, and the roll keeps its last angle. The spray orbit keeps the straight camera-to-ink axis.

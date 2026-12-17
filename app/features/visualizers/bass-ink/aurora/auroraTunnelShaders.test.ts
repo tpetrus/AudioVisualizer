@@ -85,7 +85,8 @@ describe('tunnel shader source', () => {
         // The veil stays inside one repeat even at full warp.
         expect(body).toContain('float veilLen = min(len * ');
         expect(auroraTunnelConfig.warpLength).toBeLessThan(1);
-        expect(auroraTunnelConfig.warpGain).toBeLessThanOrEqual(0.25);
+        // A surge, not a flash: the brightness rise over the 2 s envelope stays well under half.
+        expect(auroraTunnelConfig.warpGain).toBeLessThan(0.5);
     });
 
     it('projects with the standard three.js matrices', () => {

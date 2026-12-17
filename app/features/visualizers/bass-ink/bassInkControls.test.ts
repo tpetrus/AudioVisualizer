@@ -71,7 +71,7 @@ describe('bassInkControls', () => {
                 min: 0,
                 max: 1,
                 step: 0.05,
-                default: 0.4,
+                default: 0.8,
             },
             { section: 'Look', key: 'glow', label: 'Glow', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4 },
             { section: 'Look', key: 'aurora', label: 'Aurora', type: 'checkbox', default: BASS_INK_AURORA_DEFAULT },

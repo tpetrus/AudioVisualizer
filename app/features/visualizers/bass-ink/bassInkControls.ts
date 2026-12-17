@@ -58,7 +58,7 @@ export const bassInkControls = [
         step: 0.05,
         default: 0.3,
     },
-    { section: 'Look', key: 'trails', label: 'Trails', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4 },
+    { section: 'Look', key: 'trails', label: 'Trails', type: 'range', min: 0, max: 1, step: 0.05, default: 0.8 },
     { section: 'Look', key: 'glow', label: 'Glow', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4 },
     // A dim curtain of light behind the cloud that the mids and highs shape, so the bass stays the ink's alone. Unchecked
     // it is gone and the sky is plain black again.

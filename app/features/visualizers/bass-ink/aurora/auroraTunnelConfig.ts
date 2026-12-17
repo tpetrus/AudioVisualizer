@@ -94,15 +94,32 @@ export interface AuroraTunnelConfig {
     hazeReachSpan: number;
     // The warp on a shape transition (contract C8, tunnelWarp.ts). warpSkew bends the fade's progress so the envelope
     // peaks a little before the middle (p^skew, under 1). At full warp the streaks reach warpLength of a repeat, are
-    // warpThin as wide, are brighter by warpGain (a quarter at most, so it is a surge and not a flash) and gain warpBoost
-    // drift cycles a second (the full-energy drift is 0.16, so the jump is several times faster than the loudest
-    // passage). warpReleaseSeconds is how fast the warp falls when a fade is cut off or the warp is turned off.
+    // warpThin as wide (a hairline at full warp), are brighter by warpGain (both set by eye; the rise stays well under
+    // half, so it is a surge and not a flash) and gain warpBoost drift cycles a second (the full-energy drift is 0.16,
+    // so the jump is several times faster than the loudest passage). warpReleaseSeconds is how fast the warp falls when a fade is cut off or the warp is turned off.
     warpSkew: number;
     warpLength: number;
     warpThin: number;
     warpGain: number;
     warpBoost: number;
     warpReleaseSeconds: number;
+    // The intermittent turns (contract C9, tunnelTurn.ts). The tunnel counts as fast between turnFastFloor and
+    // turnFastFull of the full-energy drift (a smoothstep), followed over turnFastSeconds. The wait between turns, in
+    // seconds of fast flight, and each turn's length are picked in [min, max]. At a turn's peak the cone rolls at
+    // turnRollRate radians a second (a turn of about 4 s leaves it about 50 degrees round) and its far end swings
+    // turnBend radians off the line to the ink, in a heading up to turnMaxHeading radians from level; each turn's size
+    // is picked in [turnSizeMin, 1]. Small enough to read as a gentle bank, never as the view lurching.
+    turnFastFloor: number;
+    turnFastFull: number;
+    turnFastSeconds: number;
+    turnWaitMin: number;
+    turnWaitMax: number;
+    turnLengthMin: number;
+    turnLengthMax: number;
+    turnRollRate: number;
+    turnBend: number;
+    turnMaxHeading: number;
+    turnSizeMin: number;
     // The seconds a style switch fades the tunnel in or out (the scene calls setFade with it), the same short ease the
     // other style uses so neither pops.
     switchFadeSeconds: number;
@@ -130,7 +147,7 @@ export const auroraTunnelConfig: AuroraTunnelConfig = {
     tailDecay: 3.5,
     widthFar: 0.12,
     widthNear: 0.22,
-    tailWidth: 0.55,
+    tailWidth: 0.8,
     headGlow: 1.5,
     headGlowShare: 0.08,
     laneJitter: 0.2,
@@ -152,9 +169,20 @@ export const auroraTunnelConfig: AuroraTunnelConfig = {
     hazeReachSpan: 0.65,
     warpSkew: 0.7,
     warpLength: 0.85,
-    warpThin: 0.7,
-    warpGain: 0.25,
+    warpThin: 0.1,
+    warpGain: 0.35,
     warpBoost: 0.35,
     warpReleaseSeconds: 0.3,
+    turnFastFloor: 0.2,
+    turnFastFull: 0.5,
+    turnFastSeconds: 1,
+    turnWaitMin: 5,
+    turnWaitMax: 11,
+    turnLengthMin: 3,
+    turnLengthMax: 5,
+    turnRollRate: 0.45,
+    turnBend: 0.1,
+    turnMaxHeading: 0.6,
+    turnSizeMin: 0.6,
     switchFadeSeconds: 0.4,
 };

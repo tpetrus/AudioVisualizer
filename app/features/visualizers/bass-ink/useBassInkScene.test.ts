@@ -16,6 +16,7 @@ import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import { getActivePlayback, type FilePlayback } from '~/features/audio/devFileSource';
 import { auroraCap } from './aurora/auroraMapping';
 import { auroraCurtainConfig } from './aurora/auroraCurtainConfig';
+import { TunnelTurn } from './aurora/tunnelTurn';
 import * as bassInkBass from './bassInkBass';
 import { bassInkConfig } from './bassInkConfig';
 import { bassInkControls, type BassInkControlValues } from './bassInkControls';
@@ -2175,6 +2176,51 @@ describe('useBassInkScene', () => {
             expect(run(true)).toEqual([0, 0, 0]);
         });
 
+        it('banks the tunnel by the turn on top of the pose, keeping its wide end at the camera (contract C9)', () => {
+            const allowedCalls: boolean[] = [];
+            const step = vi.spyOn(TunnelTurn.prototype, 'step').mockImplementation(function (
+                this: TunnelTurn,
+                _dt: number,
+                _drift: number,
+                allowed: boolean,
+            ) {
+                allowedCalls.push(allowed);
+                this.yaw = 0.08;
+                this.pitch = 0;
+                this.roll = 1;
+            });
+            try {
+                const { frame, scene, camera } = mountScene({}, { auroraStyle: 'conical' });
+                frame(1000 / 60);
+                const tunnel = tunnelOf(scene)!;
+                const toInk = new Vector3().sub(camera.position).normalize();
+                // The far end swings off the line to the ink by the yaw; the roll does not move the axis.
+                expect(Math.acos(Math.min(1, axisOf(tunnel).dot(toInk)))).toBeCloseTo(0.08, 6);
+                const offset = tunnel.position.clone().sub(camera.position);
+                expect(offset.clone().normalize().dot(toInk)).toBeCloseTo(1, 6);
+                expect(allowedCalls.at(-1)).toBe(true);
+            } finally {
+                step.mockRestore();
+            }
+        });
+
+        it('does not allow turns under reduced motion', () => {
+            vi.stubGlobal(
+                'matchMedia',
+                vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+            );
+            const step = vi.spyOn(TunnelTurn.prototype, 'step');
+            try {
+                const { frame } = mountScene({}, { auroraStyle: 'conical' });
+                frame(1000 / 60);
+                expect(step).toHaveBeenCalled();
+                expect(step.mock.calls.every((call) => call[2] === false)).toBe(true);
+            } finally {
+                step.mockRestore();
+                vi.unstubAllGlobals();
+            }
+        });
+
         it('switches styles live: the old aurora is freed and taken out, the new one fades in', () => {
             const { frame, scene, camera, valuesRef } = mountScene(
                 { analyser: createAnalyser().node },
@@ -2508,7 +2554,7 @@ describe('useBassInkScene', () => {
         it('hands the trails and glow control values to the post every frame', () => {
             const { frame, valuesRef } = mountScene();
             const post = currentPost();
-            expect(post.apply).toHaveBeenLastCalledWith({ trails: 0.4, glow: 0.4 });
+            expect(post.apply).toHaveBeenLastCalledWith({ trails: 0.8, glow: 0.4 });
 
             valuesRef.current = { ...valuesRef.current, trails: 0, glow: 0.85 };
             frame();
