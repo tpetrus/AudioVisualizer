@@ -9,43 +9,52 @@ const pinWall = VISUALIZERS_UNDER_TEST.find(({ path }) => path === '/pin-wall')!
 const BACKGROUND = [0x06, 0x08, 0x0b];
 const TOLERANCE = 6;
 const WINDOW = 8;
+// Each screen corner lies on a diagonal, where the seam gap between two wedges shows the dark backing plate, whose color
+// is within TOLERANCE of the background. At full Depth the gap is wide enough to fill the corner's own window, so a
+// corner also counts as covered when the windows this far along either edge from it show pins.
+const EDGE_OFFSET = 24;
 
 // Small windows keep software WebGL affordable.
 const WIDE = { width: 960, height: 540 };
 const TALL = { width: 540, height: 960 };
 
-// For each corner of the canvas, whether its 8x8 window is flat background. The pixels are read in an animation frame
+// For each corner of the canvas, whether its 8x8 window and the windows EDGE_OFFSET pixels along both edges from it are
+// all flat background. The pixels are read in an animation frame
 // after the scene's own render callback, while the finished frame is still in the buffer (the app does not preserve it).
 function flatCorners(page: Page): Promise<boolean[]> {
     return page.evaluate(
-        ([background, tolerance, size]) =>
+        ([background, tolerance, size, offset]) =>
             new Promise<boolean[]>((resolve) => {
                 requestAnimationFrame(() => {
                     const canvas = document.querySelector('canvas')!;
                     const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGL2RenderingContext;
                     const width = gl.drawingBufferWidth;
                     const height = gl.drawingBufferHeight;
+                    // Each corner's origin and the directions its two edges run in.
                     const corners = [
-                        [0, 0],
-                        [width - size, 0],
-                        [0, height - size],
-                        [width - size, height - size],
+                        [0, 0, 1, 1],
+                        [width - size, 0, -1, 1],
+                        [0, height - size, 1, -1],
+                        [width - size, height - size, -1, -1],
                     ];
-                    resolve(
-                        corners.map(([x, y]) => {
-                            const pixels = new Uint8Array(size * size * 4);
-                            gl.readPixels(x, y, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-                            for (let i = 0; i < pixels.length; i += 4) {
-                                for (let channel = 0; channel < 3; channel++) {
-                                    if (Math.abs(pixels[i + channel] - background[channel]) > tolerance) return false;
-                                }
+                    const flat = (x: number, y: number) => {
+                        const pixels = new Uint8Array(size * size * 4);
+                        gl.readPixels(x, y, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                        for (let i = 0; i < pixels.length; i += 4) {
+                            for (let channel = 0; channel < 3; channel++) {
+                                if (Math.abs(pixels[i + channel] - background[channel]) > tolerance) return false;
                             }
-                            return true;
-                        }),
+                        }
+                        return true;
+                    };
+                    resolve(
+                        corners.map(
+                            ([x, y, dx, dy]) => flat(x, y) && flat(x + dx * offset, y) && flat(x, y + dy * offset),
+                        ),
                     );
                 });
             }),
-        [BACKGROUND, TOLERANCE, WINDOW] as const,
+        [BACKGROUND, TOLERANCE, WINDOW, EDGE_OFFSET] as const,
     );
 }
 
