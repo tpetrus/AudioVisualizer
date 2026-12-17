@@ -469,7 +469,11 @@ void main() {
     float rayMain = pow(0.5 + 0.5 * sin(rayAngle * 6.0 + sin(rayAngle * 3.0 + uBeamPhase) * 1.2 + uTimePhase + uRayPhase), 4.0);
     float rayCounter = pow(0.5 + 0.5 * sin(rayAngle * 4.0 - uRayCounter + 1.3), 6.0);
     float rays = 0.65 * rayMain + 0.35 * rayCounter;
-    float endHalo = exp(-axisOff * 3.0) * 0.3 * haze * (1.0 + 0.5 * uIntensity) * (0.8 + 0.2 * rays);
+    // The flare pulses with the rest of the end light: the enhanced bloom lifts the end light on the hub's flash, so the
+    // halo and the rays lift with the same flash, by at most a fifth (half the flash measured more flashes than the old look). The flash is the one scene-wide pulse (capped at
+    // MAX_FLASHES_PER_SECOND), and the core stays inside its own bound.
+    float flarePulse = 1.0 + 0.2 * uStrobe;
+    float endHalo = exp(-axisOff * 3.0) * 0.3 * haze * (1.0 + 0.5 * uIntensity) * (0.8 + 0.2 * rays) * flarePulse;
     col += endLight * endHalo;
     col += vortexEmission(vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0, endLight * endLight, endCore);
 
@@ -478,7 +482,7 @@ void main() {
     // travel and sway phases, whole-number multiples of them, so they never jump when the phases wrap. Only the lead's
     // level and the slow intensity scale them, and the lead's weight is at most its old beams' 0.5.
     float reach = exp(-axisOff * 1.4) * (0.35 + 0.65 * haze);
-    float shaft = rays * reach * (1.0 + 0.6 * uIntensity);
+    float shaft = rays * reach * (1.0 + 0.6 * uIntensity) * flarePulse;
     col += mix(endLight, hue(uLeadHue), 0.6) * shaft * (0.2 + 0.5 * uLead) * uShaftStrength;
 
     col *= uBrightness;

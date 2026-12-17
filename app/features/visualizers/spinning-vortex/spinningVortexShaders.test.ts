@@ -41,6 +41,9 @@ function smoothstepSites(source: string): { text: string; edge0: number; edge1: 
     return sites;
 }
 
+// The one line where the capped flash reaches the end light's flare.
+const FLARE_PULSE = 'float flarePulse = 1.0 + 0.2 * uStrobe;';
+
 describe('MARCH_FRAGMENT smoothstep edges', () => {
     const sites = smoothstepSites(MARCH_FRAGMENT);
 
@@ -216,9 +219,10 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
         expect(veins).toContain('panelMask * (0.06 + 0.16 * uIntensity)');
     });
 
-    it('adds the rib inner glow within +0.2 and scales the shafts by at most 1.6', () => {
+    it('adds the rib inner glow within +0.2 and scales the shafts by at most 1.6, and 1.2 more on a full flash', () => {
         expect(MARCH_FRAGMENT).toContain('col += ribColor * (0.03 + 0.97 * rim) * 0.2 * uIntensity * uGlow * ribMask;');
-        expect(MARCH_FRAGMENT).toContain('float shaft = rays * reach * (1.0 + 0.6 * uIntensity);');
+        expect(MARCH_FRAGMENT).toContain('float shaft = rays * reach * (1.0 + 0.6 * uIntensity) * flarePulse;');
+        expect(MARCH_FRAGMENT).toContain(FLARE_PULSE);
     });
 
     it('draws round sparkles that stay inside their cell, mostly on the ribs', () => {
@@ -292,7 +296,11 @@ describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
         expect(MARCH_FRAGMENT.match(/\bshaft\b/g)).not.toBeNull();
         // The rays are built in the flare block just above the shafts, so the check covers both.
         const start = MARCH_FRAGMENT.indexOf('// The flare:');
-        const shafts = MARCH_FRAGMENT.slice(start, MARCH_FRAGMENT.indexOf('col *= uBrightness;'));
+        // The capped flash reaches the flare through one line only (FLARE_PULSE), so it is taken out before the check.
+        const shafts = MARCH_FRAGMENT.slice(start, MARCH_FRAGMENT.indexOf('col *= uBrightness;')).replace(
+            FLARE_PULSE,
+            '',
+        );
         expect(shafts.match(/\* uShaftStrength;/g)).toHaveLength(1);
         for (const name of ['uLead', 'uLeadHue', 'uBeamPhase', 'uTimePhase', 'uIntensity']) {
             expect(shafts).toContain(name);
@@ -312,15 +320,29 @@ describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
         const flare = MARCH_FRAGMENT.slice(
             MARCH_FRAGMENT.indexOf('// The flare:'),
             MARCH_FRAGMENT.indexOf('col *= uBrightness;'),
-        );
+        ).replace(FLARE_PULSE, '');
         expect(flare).toContain('+ uTimePhase + uRayPhase), 4.0);');
         expect(flare).toContain('sin(rayAngle * 4.0 - uRayCounter + 1.3), 6.0);');
         expect(flare).toContain('float rays = 0.65 * rayMain + 0.35 * rayCounter;');
         expect(0.65 + 0.35).toBe(1);
-        expect(flare).toContain('* (0.8 + 0.2 * rays);');
+        expect(flare).toContain('* (0.8 + 0.2 * rays) * flarePulse;');
         for (const fast of ['uStrobe', 'uFlash', 'uKickGlow', 'uFissure', 'uFrost', 'uSnareAge']) {
             expect(flare).not.toContain(fast);
         }
+    });
+
+    // The flare pulses with the rest of the end light: the enhanced bloom lifts the end light on the hub's flash, so the
+    // halo and the rays take the same flash, by at most a fifth. It is the only fast input anywhere near the end light, it
+    // is the capped scene-wide flash, and the core never takes it.
+    it('pulses the halo and the rays with the capped flash and keeps the core steady', () => {
+        expect(MARCH_FRAGMENT.split(FLARE_PULSE)).toHaveLength(2);
+        expect(MARCH_FRAGMENT).toContain('* (0.8 + 0.2 * rays) * flarePulse;');
+        expect(MARCH_FRAGMENT).toContain('float shaft = rays * reach * (1.0 + 0.6 * uIntensity) * flarePulse;');
+        const core = MARCH_FRAGMENT.slice(
+            MARCH_FRAGMENT.indexOf('float endCore = '),
+            MARCH_FRAGMENT.indexOf('float endCore = ') + 200,
+        );
+        expect(core.split('\n')[0]).not.toMatch(/uStrobe|uFlash|uKickGlow|uFissure|uFrost|uSnareAge|flarePulse/);
     });
 
     it('takes the end light and the shafts from the lead hue, and lights the end only through the bounded core', () => {
@@ -343,7 +365,7 @@ describe('MARCH_FRAGMENT emissive palette (contract C1)', () => {
             MARCH_FRAGMENT.indexOf('vec3 pal = '),
             MARCH_FRAGMENT.indexOf('vec3 slate'),
         );
-        for (const block of [end, veins, palette, VORTEX_PALETTE_GLSL]) {
+        for (const block of [end.replace(FLARE_PULSE, ''), veins, palette, VORTEX_PALETTE_GLSL]) {
             for (const fast of ['uStrobe', 'uFlash', 'uKickGlow', 'uFissure', 'uFrost']) {
                 expect(block).not.toContain(fast);
             }
