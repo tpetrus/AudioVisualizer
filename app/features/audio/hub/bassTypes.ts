@@ -32,6 +32,8 @@ export const BASS_READERS = [
     'bass-ink',
     'cubes',
     'dancing-character',
+    // Added by the pin wall (its bass ripple reads the gate input and presence as bass ink's swell does).
+    'pin-wall',
     'trio-color-wave',
     'band-levels',
     'rhythm-stats',

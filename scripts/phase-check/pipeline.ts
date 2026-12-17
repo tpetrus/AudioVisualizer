@@ -28,7 +28,7 @@ import { RENDER_HZ } from '../scorecard/engine/replay';
 // render clock, modeled on scripts/scorecard/engine/setDirector.ts. At every render tick it hands the caller what bass
 // ink would have in hand at that moment: the analyser's absolute bass, mid and high levels, the hub's bass presence, the
 // rhythm state (tempo, beats, band onsets, song changes) and the set director's drop cue. The per-tick callback is the
-// seam a later offline check (the bounce check against .beats.json) plugs into, so it needs no second replay loop.
+// seam an offline check plugs into, so it needs no second replay loop.
 //
 // Fidelity notes. The analyser is emulated from the post-gain audio with the Web Audio spec's steps (a Blackman window
 // over the last fftSize samples, magnitudes over fftSize, one smoothing step per read, the dB-to-byte mapping), read once

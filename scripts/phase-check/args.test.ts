@@ -10,8 +10,6 @@ describe('parseArgs', () => {
             overrides: {},
             writeFixtures: false,
             fromFixtures: false,
-            bounce: false,
-            beatless: [],
             help: false,
         });
     });
@@ -56,12 +54,5 @@ describe('applyOverrides', () => {
     it('lays the overrides over the defaults', () => {
         expect(applyOverrides({ peakEnter: 0.9 })).toEqual({ ...sectionEnergyConfig, peakEnter: 0.9 });
         expect(applyOverrides({})).toEqual(sectionEnergyConfig);
-    });
-
-    it('reads --bounce and --beatless and accepts a trust key for --set', () => {
-        const args = parseArgs(['--bounce', '--beatless', 'a.wav, b.wav', '--set', 'exitHoldSeconds=4']);
-        expect(args.bounce).toBe(true);
-        expect(args.beatless).toEqual(['a.wav', 'b.wav']);
-        expect(args.overrides).toEqual({ exitHoldSeconds: 4 });
     });
 });

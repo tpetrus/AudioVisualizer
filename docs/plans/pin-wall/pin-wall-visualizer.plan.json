@@ -1,0 +1,1060 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "pin-wall-visualizer-20261216t001835z-360bae18",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R1",
+  "created": "2026-12-16T00:18:35.130Z",
+  "updated": "2026-12-16T00:30:43.350Z",
+  "feature": {
+    "slug": "pin-wall-visualizer",
+    "title": "Pin wall visualizer from the lab",
+    "request": "in a new worktree, not the main checkout, I want to implement the pin wall visualization that is currently in the lab into a real, fully fleshed out visualization.  I really like the look of it right now, but the wall needs to fill the full field of view, just like how cubes does.  since we wont be able to see the depth if we look at it straight on, I want to break up the wall into 4 triangular quadrants, where they are all angled slightly towards the center. This way we get a very interesting visualization, and dont lose the depth of the pin wall.  I also want to have an enhanced graphics mode that adds extra interest to the visualization"
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "dab95e4f6350e224be5cc218dd50b38b87f44725"
+  },
+  "problem": {
+    "statement": "The pin wall exists only as a DEV-only lab prototype (app/features/visualizers-lab/pin-wall/) with a fixed camera that does not fill the screen, no controls and no enhanced look. Users of the deployed app cannot open it, and viewed straight on a flat wall would hide the pin depth that makes it interesting.",
+    "users": [
+      "Visitors of the deployed app who pick an audio source and open visualizers",
+      "The repo owner, who tunes and maintains visualizers with the debug harness"
+    ],
+    "evidence": [
+      "context-brief.md: pinWallPrototype.ts L70-72 fixed camera, fov 42, resize only sets aspect",
+      "context-brief.md: prototypes.ts L2-11 registers it only in the DEV /lab",
+      "User request in this session"
+    ]
+  },
+  "goals": [
+    "Ship pin wall as a first-class visualizer (route, landing card, controls, e2e and visual coverage) that keeps the current lab look",
+    "Fill the full field of view at any aspect ratio, like cubes, re-fitting on resize",
+    "Split the wall into four triangular quadrants (top, right, bottom, left) meeting at the screen center, each tilted inward (recessed funnel) so pin depth stays visible head-on",
+    "Add an enhanced graphics mode: bloom with emissive pin-tip glow, PBR metal pins with environment reflections and soft shadows, seam light and beat ripples from the center",
+    "Graduate the prototype: remove it from the lab registry, no duplicate code"
+  ],
+  "non_goals": [
+    "Changing the hub, rhythm tracker or signal mapping semantics beyond what the quadrant layout needs",
+    "Upgrading three.js or adding new runtime dependencies",
+    "Reworking other visualizers or the shared enhanced-graphics store",
+    "Mobile-specific UI beyond the existing quality tiers"
+  ],
+  "success_metrics": [
+    "All CI gates green: format, lint, typecheck, 95% coverage, build, size budget, Lighthouse, e2e including the new visual baselines",
+    "Owner sign-off in npm run dev: look matches the lab, quadrant depth reads head-on, enhanced mode adds visible interest",
+    "No WebGL context or GPU leaks on round trips (existing e2e round-trip spec)"
+  ],
+  "constraints": [
+    "Work in a new git worktree with its own npm ci; no junctions/symlinks; remove with npm run worktree:remove (AGENTS.md)",
+    "Follow add-visualizer skill and cubes/trio-color-wave as reference; named exports; logic outside React; no per-frame allocation; refs for changing values",
+    "Enhanced look follows architecture.md section 8: enhancedGraphicsStore, lazy dynamic import, off by default",
+    "three.js r186 pinned, addons only from three/addons",
+    "Bundle budget .size-limit.json; enhanced code must be lazy so the entry chunk does not grow",
+    "PR title is a Conventional Commit, feat(pin-wall): ... (minor bump)"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "an audio source is chosen on /",
+      "when": "the user opens the Pin Wall card",
+      "then": "/pin-wall renders exactly one canvas; a unit test with the real PerspectiveCamera shows the wall and backing plates cover every frustum corner and edge-midpoint ray at 16:9, 21:9, 4:3 and 9:16; an e2e smoke check finds no flat background-coloured 8x8 window at the canvas corners"
+    },
+    {
+      "id": "AC2",
+      "given": "the pin wall page is open",
+      "when": "the viewport changes between 16:9 and 9:16, including a burst of 20 resize events",
+      "then": "the wall re-fits without a scene rebuild, re-layout runs at most once per animation frame, spring heights are remapped by normalized position where pins overlap, and no WebGL-context warning or console error is logged"
+    },
+    {
+      "id": "AC3",
+      "given": "the fixed straight-on camera",
+      "when": "the scene renders",
+      "then": "the wall is four triangular wedges whose apexes coincide in 3D at the screen center (unit-tested), adjacent wedge edges meet along each diagonal, and at the default Depth a fully extended corner pin's tip is offset at least 6 px on screen from its base"
+    },
+    {
+      "id": "AC4",
+      "given": "audio is playing",
+      "when": "bass, beats and spectrum change",
+      "then": "pins extend and spring with the same signal mapping and colours as the lab prototype, across all four quadrants"
+    },
+    {
+      "id": "AC5",
+      "given": "the pin wall page",
+      "when": "the user changes controls, including Depth, or drags and scrolls on the canvas",
+      "then": "the scene updates live; across a Depth change the pin count and flat positions are identical and heights continuous (unit-tested); pointer and wheel input never move the camera; there is no camera lock or reset view"
+    },
+    {
+      "id": "AC6",
+      "given": "enhanced graphics is turned on",
+      "when": "the pin wall renders",
+      "then": "luminance in a tip-glow region is higher than with enhanced off, a ripple frame differs from a no-beat frame, and toggling on and off logs no console or shader errors (e2e); environment-reflective metal, seam lights and full-tier shadows are checked manually; under reduced motion ripples and glow pulses are damped (integration test with matchMedia); turning it off restores the base look and frees the enhanced resources"
+    },
+    {
+      "id": "AC7",
+      "given": "the production build",
+      "when": "the lab registry and build output are inspected",
+      "then": "the pin wall is no longer a lab prototype, e2e/lab.spec.ts is updated, and the enhanced code is in a lazy chunk with size and Lighthouse budgets passing"
+    },
+    {
+      "id": "AC8",
+      "given": "the full CI suite",
+      "when": "format, lint, typecheck, test:coverage, build, size, lighthouse and test:e2e run",
+      "then": "all pass, including new visual baselines for the pin wall settings panel and landing card, and the landing card image exists in AVIF/WebP"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "Quadrant orientation and control",
+      "answer": "Recessed funnel; a single Depth control sets the center recess, and each wedge's tilt is derived so all four apexes meet at one point (side wedges tilt less on wide screens)",
+      "decided_by": "user",
+      "rationale": "Critic F1: one shared angle cannot close the funnel at non-square aspect"
+    },
+    {
+      "id": "D2",
+      "question": "Enhanced mode content",
+      "answer": "Bloom plus pin-tip glow, PBR metal and soft shadows, seam light and beat ripples; ideators may add more",
+      "decided_by": "user",
+      "rationale": "User selected all options"
+    },
+    {
+      "id": "D3",
+      "question": "Lab prototype after graduation",
+      "answer": "Remove it from the lab",
+      "decided_by": "user",
+      "rationale": "No duplicate code"
+    },
+    {
+      "id": "D4",
+      "question": "Camera",
+      "answer": "Fixed straight-on camera that fills the screen; no orbit, no camera lock or reset view (landing entry sets cameraControls false so the shared e2e camera test skips)",
+      "decided_by": "user",
+      "rationale": "User chose to prevent orbiting entirely after the critic showed orbit reveals the wall edges"
+    },
+    {
+      "id": "D5",
+      "question": "Where to work",
+      "answer": "A new git worktree, not the main checkout",
+      "decided_by": "user",
+      "rationale": "Stated in the request"
+    },
+    {
+      "id": "D6",
+      "question": "Enhanced toggle mechanism",
+      "answer": "Shared enhancedGraphicsStore with a lazy dynamic-imported look, as in architecture.md section 8",
+      "decided_by": "repo-fact",
+      "rationale": "Existing pattern used by cubes, bass-ink, spinning-vortex"
+    },
+    {
+      "id": "D7",
+      "question": "Fill maths and camera",
+      "answer": "Fixed perspective camera with fov 50 at a fixed distance (cubes values as the start); extent ray-cast onto the wedge planes at the maximum Depth so the pin set does not change with Depth",
+      "decided_by": "repo-fact",
+      "rationale": "cubes useCubesScene L35-36; critic pass 2 F1 and F4"
+    },
+    {
+      "id": "D8",
+      "question": "Route and name",
+      "answer": "Route /pin-wall, title Pin Wall; the Pin Wall string is deliberately removed from LAB_MARKERS in e2e/lab.spec.ts",
+      "decided_by": "planner-assumption",
+      "rationale": "Matches the lab name"
+    },
+    {
+      "id": "D9",
+      "question": "Pin density at full screen",
+      "answer": "Full tier: pitch set so a 16:9 view shows about 96 columns across (the lab density); the full cap is the count at 21:9 plus max-Depth overscan, written as a number in pinWallBudget; beyond the cap pitch scales by sqrt(count/cap). Low tier (also CI) uses a coarser pitch by an explicit scale factor",
+      "decided_by": "user",
+      "rationale": "User accepted coarser low tier; numbers per critic pass 2 F4"
+    },
+    {
+      "id": "D10",
+      "question": "Framing confirmation",
+      "answer": "Confirmed as written in problem, goals, non-goals and ACs",
+      "decided_by": "user",
+      "rationale": "Full-lane checkpoint"
+    },
+    {
+      "id": "D11",
+      "question": "Tier source after leaving the lab",
+      "answer": "Use the app-level render budget the other visualizers use (lib/three render budget), not lab core; pin-wall imports nothing from visualizers-lab",
+      "decided_by": "repo-fact",
+      "rationale": "Critic F3: the lab budget is DEV-only"
+    },
+    {
+      "id": "D12",
+      "question": "Reduced motion",
+      "answer": "Under prefers-reduced-motion the base kick ring and key-light flash and the enhanced ripples and glow pulses are damped",
+      "decided_by": "planner-assumption",
+      "rationale": "Critic F9 and pass 2 F10; bass-ink precedent"
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "Promote the lab pin wall into app/features/visualizers/pin-wall using one InstancedMesh per quadrant via per-instance transforms in a single mesh, reuse pure field/signal modules, fit from fov like cubes, and add one lazy in-place enhanced look.",
+      "approach": [
+        "git worktree + npm ci; git mv pin-wall/ pinWallField/Signals/Budget/Colors into visualizers/pin-wall, delete lab registry entry and lab-only wiring for it",
+        "New pinWallLayout.ts (pure): fitWallSize(fov, distance, aspect) like gridSizeForView; build one pin grid over the fitted rectangle and assign each pin to a quadrant by its diagonal wedge (|x|/w vs |y|/h), dropping nothing so wedges meet at the center",
+        "Quadrant tilt: one InstancedMesh, per-instance matrix = quadrant rotation about the center-edge axis (tilt control, subtle default) times pin z; spring/field code unchanged; all four quadrants share one pin count, within the tier cap",
+        "useThreeScene hook usePinWallScene.ts: camera straight-on, resize recomputes fit and rebuilds the grid only when the dimensions change; refs for controls, no per-frame allocation",
+        "pinWallPage.tsx with settings panel (tilt, existing lab params), camera lock, reset view; route /pin-wall in routes.ts; landing card entry plus card image recipe, npm run images",
+        "enhanced/pinWallEnhanced.ts dynamic-imported behind enhancedGraphicsStore: UnrealBloomPass, emissive tip colour, MeshStandardMaterial metal with PMREM room env, shadow light, seam point lights, beat ripple added to heights; dispose frees all in place",
+        "Update e2e/lab.spec.ts, add visual baselines and e2e spec, unit specs per file for 95% coverage"
+      ],
+      "components": [
+        {
+          "name": "pinWallLayout",
+          "responsibility": "fit maths and quadrant assignment and tilt matrices",
+          "location": "app/features/visualizers/pin-wall/pinWallLayout.ts"
+        },
+        {
+          "name": "usePinWallScene",
+          "responsibility": "scene, camera fit, resize, per-frame update",
+          "location": "app/features/visualizers/pin-wall/usePinWallScene.ts"
+        },
+        {
+          "name": "pinWallEnhanced",
+          "responsibility": "lazy bloom, PBR, shadows, seam lights, ripples",
+          "location": "app/features/visualizers/pin-wall/enhanced/pinWallEnhanced.ts"
+        },
+        {
+          "name": "pinWallPage and settings",
+          "responsibility": "route UI and controls",
+          "location": "app/features/visualizers/pin-wall/pinWallPage.tsx"
+        }
+      ],
+      "contracts": [
+        "fitWallSize(fovDeg, distance, aspect): {width, height}",
+        "assignQuadrants(grid, tiltRad): Float32Array instance matrices",
+        "PinWallSettings gains tiltDeg (default about 12)",
+        "Route /pin-wall; landing card id pin-wall"
+      ],
+      "pros": [
+        "Reuses pure lab maths and signal mapping unchanged",
+        "Single draw call, no instance multiplication",
+        "Follows cubes pattern and enhanced in-place pattern"
+      ],
+      "cons": [
+        "Straight-on tilt of a wedge slightly shifts pin footprint at seams, so tilt maths needs care",
+        "Enhanced look is a single tuned preset with few options"
+      ],
+      "risks": [
+        "Wedge seams show gaps or overlap at high tilt",
+        "Software WebGL e2e slow with shadows and bloom",
+        "Entry chunk growth if enhanced imports leak"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 3,
+        "effort": 4,
+        "ux": 3,
+        "reversibility": 5
+      },
+      "total": 4
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "Graduate pin wall into visualizers/pin-wall with a pure, unit-tested quadrant layout module that owns fit maths and one shared InstancedMesh, plus a lazy enhanced look that attaches and disposes in place.",
+      "approach": [
+        "In a new worktree (npm ci), git mv the lab pin-wall files into app/features/visualizers/pin-wall/; keep signals, field and budget pure; remove the lab registry entry and fix e2e/lab.spec.ts.",
+        "Add pinWallLayout.ts, a pure module: fitWall(fov, distance, aspect) gives the visible rectangle; buildQuadrants(rect, pitch, tiltRad, cap) returns per-quadrant triangle pin cells with a flat Float32Array of positions, a quadrant index and a tilt matrix. Pin pitch and size stay at the lab values (D9); a cap scales the pitch only when the tier is exceeded.",
+        "Use one InstancedMesh for all quadrants. Per-instance base matrix is precomputed, so the per-frame update writes only the z extension in the quadrant's local normal, with no allocation. Springs stay in one pass over a single Float32Array.",
+        "Overscan the wall by the tilt foreshortening factor 1/cos(tilt) plus a margin, so no background shows at the edges. On resize, re-fit and rebuild only the layout buffers, reusing the geometry and material. Debounce the rebuild with rAF.",
+        "Write usePinWallScene on useThreeScene with orbit, camera lock and reset view. Add pinWallPage with a settings panel (tilt, pin height, spring and similar) driven by refs. Add the route, landing card, card recipe and AVIF/WebP images.",
+        "Write enhanced/pinWallEnhanced.ts, loaded by dynamic import behind enhancedGraphicsStore. It adds EffectComposer bloom with an emissive tip instanceColor, a MeshStandardMaterial swap with metalness and a PMREM RoomEnvironment, a shadow-casting key light, seam lights along the quadrant diagonals, and beat ripples as a radial uniform from the center. Its dispose() restores base materials and frees the composer, render targets, PMREM and lights.",
+        "Test the layout module exhaustively, with coverage and edge aspects. Add a round-trip e2e, a resize e2e at 16:9 and 9:16, an enhanced toggle e2e that checks resources are freed, and visual baselines for the settings panel and landing card."
+      ],
+      "components": [
+        {
+          "name": "pinWallLayout",
+          "responsibility": "Pure fit maths and quadrant triangle layout with tilt, overscan and cap",
+          "location": "app/features/visualizers/pin-wall/pinWallLayout.ts"
+        },
+        {
+          "name": "usePinWallScene",
+          "responsibility": "Scene lifecycle, resize re-fit, controls via refs, enhanced attach and detach",
+          "location": "app/features/visualizers/pin-wall/usePinWallScene.ts"
+        },
+        {
+          "name": "pinWallEnhanced",
+          "responsibility": "Lazy bloom, PBR, shadows, seam light and ripples with symmetric dispose",
+          "location": "app/features/visualizers/pin-wall/enhanced/pinWallEnhanced.ts"
+        },
+        {
+          "name": "pinWallPage and route",
+          "responsibility": "Page, settings panel, /pin-wall route, landing card",
+          "location": "app/features/visualizers/pin-wall/, app/routes.ts, app/features/landing/visualizations.ts"
+        }
+      ],
+      "contracts": [
+        "fitWall(fovDeg, distance, aspect): {w, h}",
+        "buildQuadrants(opts): {count, positions: Float32Array, quad: Uint8Array}",
+        "PinWallEnhanced: {attach(ctx), update(dt, beat), resize(), dispose()}",
+        "Settings: tiltDeg, with a default of about 12"
+      ],
+      "pros": [
+        "Layout is pure and fully testable, which keeps the 95% coverage gate safe",
+        "One draw call and one spring pass regardless of quadrant count",
+        "Enhanced mode attaches and disposes in place, so there is no scene rebuild and leaks are testable",
+        "Reuses the existing patterns, so maintenance is familiar"
+      ],
+      "cons": [
+        "More upfront design than a four-mesh copy",
+        "A custom tilt-aware overscan needs careful maths and visual tuning",
+        "A shared mesh means the shadow and ripple code must handle per-quadrant normals"
+      ],
+      "risks": [
+        "Software WebGL e2e may time out with bloom and shadows",
+        "Triangle edge pins at the seams may z-fight or overlap between quadrants",
+        "Bundle budget pressure from the composer if its addons are not shared with the other lazy chunks",
+        "Pin count at 9:16 or ultrawide may exceed the tier cap, and then the pitch changes, which is a deviation from D9"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 3,
+        "ux": 4,
+        "reversibility": 5
+      },
+      "total": 4.2
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "experience",
+      "summary": "Ship /pin-wall with a fitted four-quadrant funnel wall, a full control panel with live updates and reset, and an enhanced mode that fades in/out smoothly with clear loading and fallback states.",
+      "approach": [
+        "Graduate pin-wall into app/features/visualizers/pin-wall/ (folder move, reuse pinWallSignals/Field/Budget), add usePinWallScene via useThreeScene, route /pin-wall, landing card, AVIF/WebP image via cards:capture.",
+        "Fit maths: pinWallLayout.ts computes visible width/height from fov, distance, aspect (like gridSizeForView); the four triangles share apex at center, cover the viewport corners with a small overscan so no background shows; on resize only re-fit instance transforms and counts within the tier cap, no scene rebuild (no flicker, no new context).",
+        "Quadrants: one InstancedMesh per quadrant (4 draw calls) with per-quadrant group rotated inward by tilt; pins outside the triangle are culled at build time; springs stepped in one shared typed array to avoid per-frame allocation.",
+        "Controls panel (existing settings pattern): tilt angle (subtle default, 0 means flat), pin height, spring stiffness, colour mode, camera lock, Reset view; changes write to refs and apply live; tilt rotates groups only.",
+        "Enhanced mode via enhancedGraphicsStore + dynamic import: bloom with pin-tip emissive, PBR metal with env map, soft shadows, seam light along the four diagonals, beat ripples from the center. Crossfade over about 300 ms; the base look stays visible while the chunk loads, and on load failure the toggle reverts with an inline notice. Off disposes all passes, targets and env maps.",
+        "Reduced motion: ripples and tilt animation are softened, and the page offers a text status (live region) for loading, enhanced on or off, and error states; controls are keyboard reachable with visible labels.",
+        "Update lab registry, lab.spec.ts, add e2e/visual baselines for settings panel and landing card."
+      ],
+      "components": [
+        {
+          "name": "pinWallLayout",
+          "responsibility": "Pure fit and quadrant triangle maths from fov, distance, aspect, tilt",
+          "location": "app/features/visualizers/pin-wall/pinWallLayout.ts"
+        },
+        {
+          "name": "usePinWallScene",
+          "responsibility": "Scene lifecycle, resize re-fit, live control refs, reset view",
+          "location": "app/features/visualizers/pin-wall/usePinWallScene.ts"
+        },
+        {
+          "name": "PinWallSettings",
+          "responsibility": "Controls panel with tilt, lock, reset, enhanced toggle and status text",
+          "location": "app/features/visualizers/pin-wall/pinWallSettings.tsx"
+        },
+        {
+          "name": "pinWallEnhanced",
+          "responsibility": "Lazy bloom, PBR, shadows, seam lights, ripples with fade and dispose",
+          "location": "app/features/visualizers/pin-wall/enhanced/pinWallEnhanced.ts"
+        }
+      ],
+      "contracts": [
+        "PinWallSettings { tilt: number (deg), pinHeight, stiffness, cameraLock }",
+        "layoutQuadrants(fov, distance, aspect, tilt, tier) => per-quadrant pin positions and counts",
+        "enhanced look: { attach(scene), setBeat(v), fade(t), dispose() } as in bass-ink enhanced"
+      ],
+      "pros": [
+        "No flicker on resize or control change; reset is predictable",
+        "Enhanced toggle never blanks the screen and fails gracefully",
+        "Reuses existing patterns, so panel and landing card feel consistent with cubes"
+      ],
+      "cons": [
+        "Crossfade and error notice add code and tests beyond the bare minimum",
+        "Four InstancedMeshes cost more draw calls than one",
+        "Overscan wastes some pins outside the view"
+      ],
+      "risks": [
+        "Software WebGL in e2e makes enhanced visual specs slow or flaky",
+        "Bloom plus shadows on low tier may hurt frame rate; mitigate with tier-gated shadows",
+        "Size budget if shared post-processing is not tree-shaken into the lazy chunk"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 5
+      },
+      "total": 3.6
+    },
+    {
+      "id": "O4",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "O2's pure tested quadrant layout and single shared InstancedMesh with tilt-aware overscan, plus O3's rebuild-free resize and control updates, tier-gated shadows, and enhanced mode that keeps the base look visible while its chunk loads and reverts cleanly on load failure. Sources: O2, O3, O1.",
+      "approach": [
+        "New worktree with its own npm ci; capture lab reference screenshots first; git mv the lab pin-wall pure modules into app/features/visualizers/pin-wall/, delete pinWallPrototype.ts and its registry entry and the lab.spec.ts marker in the same slice, replace LabBudget with the app render budget",
+        "pinWallLayout.ts (pure): extent ray-cast at the maximum Depth so the pin set is fixed per aspect; one Depth gives per-wedge tilts so apexes coincide; an exclusion band near each diagonal sized from reach and the angle between normals, with extension attenuated toward the seam; backing plates meet on the shared diagonal",
+        "Live-count field, springs and colours; Depth rewrites only base matrices and normals; resize re-lays out at most once per frame and remaps springs by normalized xy",
+        "PinWall scene class with one InstancedMesh, backing wedge plates, fitted lights and the lab background; fixed straight-on camera like spinning-vortex, no orbit view",
+        "Page, controls (Depth plus lab parameters), route /pin-wall, landing card with cameraControls false and a placeholder image, e2e smoke checks",
+        "Lazy enhanced look: per-instance emissive tip attribute via onBeforeCompile, environment map, full-tier shadows, seam strips, pure ripple input, reduced-motion damping",
+        "Card image, visual baselines, PR; worktree removed only after merge"
+      ],
+      "components": [
+        {
+          "name": "pinWallLayout",
+          "responsibility": "Pure fit, quadrant wedge layout, tilt matrices, overscan, tier cap",
+          "location": "app/features/visualizers/pin-wall/pinWallLayout.ts"
+        },
+        {
+          "name": "usePinWallScene",
+          "responsibility": "Scene lifecycle, camera, resize re-fit, refs, enhanced attach/detach",
+          "location": "app/features/visualizers/pin-wall/usePinWallScene.ts"
+        },
+        {
+          "name": "pinWallPage and config",
+          "responsibility": "Page, controls, route module",
+          "location": "app/features/visualizers/pin-wall/pinWallPage.tsx, app/routes/pinWall.tsx"
+        },
+        {
+          "name": "pinWallEnhanced",
+          "responsibility": "Lazy bloom, PBR, shadows, seam lights, ripples with symmetric dispose",
+          "location": "app/features/visualizers/pin-wall/enhanced/pinWallEnhanced.ts"
+        }
+      ],
+      "contracts": [
+        "fitWall(fovDeg, distance, aspect): {width, height}",
+        "buildQuadrants(opts): {count, matrices: Float32Array, normals: Float32Array, quadrant: Uint8Array}",
+        "PinWallEnhanced: {update(dt, frame), resize(w, h), render(), dispose()}",
+        "PinWall controls: tiltDeg (default about 12), plus lab parameters",
+        "Route /pin-wall and landing card id pin-wall"
+      ],
+      "pros": [
+        "Pure layout keeps coverage and the hard maths testable",
+        "One draw call and one spring pass",
+        "No flicker on resize or control change",
+        "Enhanced resources fully freed and leak-testable"
+      ],
+      "cons": [
+        "More upfront design than a direct port",
+        "Overscan maths needs visual tuning"
+      ],
+      "risks": [
+        "Seam overlap or gaps at high tilt",
+        "Software WebGL e2e slow with bloom and shadows",
+        "Lazy chunk size and entry growth"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 3,
+        "ux": 5,
+        "reversibility": 5
+      },
+      "total": 4.35
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O4",
+  "decision_rationale": "O2's pure layout module and single mesh carry the risk; O3 adds the rebuild-free resize and loading behaviour that make AC2 and AC5 hold without flicker. O1 is cheaper but leaves the overscan and resize details to chance.",
+  "design": {
+    "overview": "Graduate the lab pin wall into app/features/visualizers/pin-wall/ as a standard visualizer with a fixed straight-on camera (no orbit). A pure layout module fits the wall to the perspective frustum by ray casting and splits it into four triangular wedges (top, right, bottom, left). One Depth value recesses the center; each wedge's tilt is derived from it so all four apexes coincide. All pins live in one InstancedMesh with precomputed base matrices; the per-frame update extends pins along their wedge normal using the lab's signal mapping and spring field on normalized flat-grid coordinates. Four backing plates, fitted lights and the lab background keep the lab look. An optional lazy enhanced look adds bloom with per-pin tip glow, an environment map, full-tier shadows, seam lights and beat ripples.",
+    "components": [
+      {
+        "name": "pinWallLayout",
+        "responsibility": "fitWall and buildQuadrants, pure",
+        "location": "app/features/visualizers/pin-wall/pinWallLayout.ts"
+      },
+      {
+        "name": "pinWallField, pinWallSignals, pinWallColors, pinWallSection, pinWallBudget",
+        "responsibility": "Moved from the lab; live count and app render budget",
+        "location": "app/features/visualizers/pin-wall/"
+      },
+      {
+        "name": "PinWall scene class",
+        "responsibility": "Owns mesh, backing plates, lights, background; update(dt, frame), setDepth(), relayout(aspect), dispose()",
+        "location": "app/features/visualizers/pin-wall/pinWallScene.ts"
+      },
+      {
+        "name": "usePinWallScene",
+        "responsibility": "Wires useThreeScene with a fixed camera (spinning-vortex precedent, no orbit view), refs, rAF-coalesced resize, enhanced store",
+        "location": "app/features/visualizers/pin-wall/usePinWallScene.ts"
+      },
+      {
+        "name": "pinWallPage, pinWallConfig",
+        "responsibility": "Page, control definitions and defaults",
+        "location": "app/features/visualizers/pin-wall/"
+      },
+      {
+        "name": "pinWallEnhanced",
+        "responsibility": "Lazy enhanced look",
+        "location": "app/features/visualizers/pin-wall/enhanced/"
+      },
+      {
+        "name": "Route, landing card, card image",
+        "responsibility": "Registration",
+        "location": "app/routes.ts, app/routes/, app/features/landing/visualizations.ts, scripts/card-images/recipes.ts, public/visualization-images/"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "fitWall",
+        "kind": "pure function",
+        "definition": "fitWall(camera params, aspect, maxDepth): extent found by casting frustum corner and edge-midpoint rays onto each wedge plane at the maximum Depth, plus one pitch; independent of the current Depth"
+      },
+      {
+        "id": "C2",
+        "name": "buildQuadrants",
+        "kind": "pure function",
+        "definition": "buildQuadrants({extent, pitch, cap, out}) fixes the pin set (flat normalized xy, wedge index) for an aspect; setDepth(depth, out) writes base matrices and normals only. Wedge tilt = atan(depth / half-extent of its axis) so apexes coincide. Pins in a diagonal band sized from reach times sin of the angle between neighbouring normals are skipped and extension is attenuated toward the seam; tips of the two nearest pins across each diagonal stay at least one pin diameter apart at full extension (unit-tested). Depth range fixed in S1, wide enough for Q1 tuning"
+      },
+      {
+        "id": "C3",
+        "name": "PinWallEnhanced",
+        "kind": "class interface",
+        "definition": "createPinWallEnhanced(ctx) returns {update(dt, frame), resize(w, h), render(), dispose()}. Tip glow via a per-instance emissive attribute and onBeforeCompile; ripple(distance, t) is pure and added to heights before the spring step; reduced motion damps ripples and glow pulses; dispose restores the base material and frees composer, targets, PMREM and lights. S2 ships a no-op seam"
+      },
+      {
+        "id": "C4",
+        "name": "Pin wall controls and route",
+        "kind": "UI and route",
+        "definition": "/pin-wall route; landing card pin-wall with cameraControls false; controls are Depth plus the lab parameters; no camera lock or reset view"
+      }
+    ],
+    "data": "No persistent data beyond the shared enhancedGraphicsStore and control values pattern.",
+    "ux": "Fixed straight-on full-screen view; Depth control live; enhanced toggle keeps the base look until the chunk loads.",
+    "accessibility": "Controls via the shared ControlPanel; axe check in e2e; reduced motion damps enhanced ripples and glow pulses.",
+    "security_privacy": "Client-side only; no new data or network.",
+    "observability": "PerformanceStats overlay as in other visualizers; debug:viz harness works with --viz pin-wall.",
+    "rollout": "Single PR feat(pin-wall) from the worktree branch; Cloudflare preview URL checked; revert the merge to roll back."
+  },
+  "test_strategy": {
+    "unit": "pinWallLayout: coverage of frustum rays with a real PerspectiveCamera at 16:9, 21:9, 4:3, 9:16; apexes coincide; plates meet on the diagonals; single ownership; seam tip separation at full extension; pin count and flat xy unchanged across Depth; corner tip offset at least 6 px at default Depth; 16:9 full-tier count in the expected range; cap and low-tier scale. Springs: live count, remap by normalized xy. Scene class with the renderer fake: update writes only extension, dispose frees all. Enhanced: ripple pure function, damping, dispose. Import check: nothing from visualizers-lab.",
+    "integration": "usePinWallScene with renderWithProviders: mount, resize burst coalesced to one re-layout per frame, Depth change, pointer and wheel do not move the camera, reduced-motion matchMedia damping, unmount frees resources under StrictMode.",
+    "e2e": "Generic specs cover the card (camera test skips via cameraControls false). pin-wall spec: corner smoke check at 16:9 and 9:16; enhanced tip-glow luminance higher than off, ripple frame differs, no console or shader errors on toggle. lab.spec.ts marker removed. Visual baselines via the Update visual snapshots workflow.",
+    "manual": "npm run dev: compare with the lab look before removal (screenshot the lab first), check edges at several window sizes and ultrawide, tilt range, enhanced mode, console for WebGL warnings; npm run debug:viz with --viz pin-wall on a local track.",
+    "non_functional": "npm run size and npm run lighthouse after build; confirm enhanced code is in its own chunk; frame rate check on low tier."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "Seam gaps or crossing pins along the diagonals",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Coincident apexes by construction, reach-sized diagonal band with attenuated extension, unit tests for tip separation, plate seams and single ownership"
+    },
+    {
+      "id": "K2",
+      "description": "Background visible at edges",
+      "likelihood": "low",
+      "impact": "medium",
+      "mitigation": "Ray-cast fit against the perspective camera, fixed camera, e2e pixel probes at two aspects"
+    },
+    {
+      "id": "K3",
+      "description": "Low tier looks coarser than the lab",
+      "likelihood": "high",
+      "impact": "low",
+      "mitigation": "Accepted by the user (D9); scale factor recorded in the budget"
+    },
+    {
+      "id": "K4",
+      "description": "Bloom and shadows make software-WebGL e2e slow or flaky",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "Enhanced is off by default; enhanced e2e only toggles and checks errors; shadows only on full tier"
+    },
+    {
+      "id": "K5",
+      "description": "Entry or total JS budget grows",
+      "likelihood": "low",
+      "impact": "medium",
+      "mitigation": "Run build and size at the end of S2 and S3 and record headroom; enhanced is a dynamic import"
+    },
+    {
+      "id": "K6",
+      "description": "Lab look lost during the move",
+      "likelihood": "low",
+      "impact": "high",
+      "mitigation": "Capture reference screenshots of /lab?p=pin-wall before deleting; reuse the moved modules unchanged; compare in dev"
+    },
+    {
+      "id": "K7",
+      "description": "Relief too subtle head-on at the default Depth",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "AC3 6 px tip-offset test sets the default; Q1 tunes it in dev"
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Worktree, graduate modules, pure quadrant layout",
+      "objective": "Create the worktree with npm ci and capture lab reference screenshots; move the pure modules with their specs, delete the prototype, its registry entry and the lab.spec.ts marker; switch to the app render budget with live counts; add pinWallLayout (C1, C2) and budget numbers with exhaustive specs; all gates green",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC3",
+        "AC7"
+      ],
+      "contracts": [
+        "C1",
+        "C2"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/pin-wall/pinWallLayout.ts",
+        "app/features/visualizers/pin-wall/pinWallLayout.test.ts",
+        "app/features/visualizers/pin-wall/pinWallField.ts",
+        "app/features/visualizers/pin-wall/pinWallBudget.ts",
+        "app/features/visualizers-lab/pin-wall/pinWallPrototype.ts",
+        "app/features/visualizers-lab/core/prototypes.ts",
+        "e2e/lab.spec.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Scene class and fixed-camera hook",
+      "objective": "PinWall scene class (mesh, backing plates, fitted lights, background, Depth, relayout with spring remap, base reduced-motion damping) and usePinWallScene with fixed camera, rAF-coalesced resize and an enhanced no-op seam, with unit and integration tests",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC3",
+        "AC4",
+        "AC5"
+      ],
+      "contracts": [
+        "C1",
+        "C2"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/pin-wall/pinWallScene.ts",
+        "app/features/visualizers/pin-wall/usePinWallScene.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Page, controls, route, card and e2e",
+      "objective": "pinWallPage and pinWallConfig with Depth and lab controls, route /pin-wall, landing card with cameraControls false and a placeholder image, pin-wall e2e smoke checks, build and size baseline",
+      "depends_on": [
+        "S2"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC2",
+        "AC5",
+        "AC7"
+      ],
+      "contracts": [
+        "C4"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/pin-wall/pinWallPage.tsx",
+        "app/features/visualizers/pin-wall/pinWallConfig.ts",
+        "app/routes/pinWall.tsx",
+        "app/routes.ts",
+        "app/features/landing/visualizations.ts",
+        "e2e/pin-wall.spec.ts"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Enhanced graphics look",
+      "objective": "Lazy pinWallEnhanced (C3) with tip-glow attribute, environment map, full-tier shadows, seam lights, pure ripples, reduced-motion damping, store hookup, enhanced e2e probes, size check",
+      "depends_on": [
+        "S3"
+      ],
+      "acceptance_refs": [
+        "AC6",
+        "AC7"
+      ],
+      "contracts": [
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "L",
+      "draft_paths": [
+        "app/features/visualizers/pin-wall/enhanced/pinWallEnhanced.ts",
+        "app/features/visualizers/pin-wall/enhanced/pinWallEnhanced.test.ts",
+        "app/features/visualizers/pin-wall/usePinWallScene.ts",
+        "e2e/pin-wall.spec.ts"
+      ]
+    },
+    {
+      "id": "S5",
+      "title": "Card image, baselines, PR",
+      "objective": "Final card recipe and AVIF/WebP image, all gates (size, lighthouse, e2e), feat(pin-wall) PR, visual baselines via the workflow; remove the worktree with npm run worktree:remove only after merge",
+      "depends_on": [
+        "S4"
+      ],
+      "acceptance_refs": [
+        "AC8"
+      ],
+      "contracts": [
+        "C4"
+      ],
+      "risk": "R1",
+      "size": "S",
+      "draft_paths": [
+        "scripts/card-images/recipes.ts",
+        "public/visualization-images/pin-wall.png"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Fine-tune the default Depth in dev within the range fixed in S1",
+      "owner": "repo owner during S2 manual check",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 2,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "high",
+        "area": "design",
+        "finding": "Depth is said to update only base matrices and normals and to keep spring state (AC5, O4 approach, S2). But C1 sizes the wall extent by ray-casting frustum rays onto the tilted wedge planes, so the required extent depends on Depth. A deeper recess pushes the planes farther away, so the grid has to grow. Changing Depth then changes the pin set and count, so it needs a re-layout and a spring reset. That is the pop the AC5 continuity test is meant to prevent. The unit test can pass on the heights array while the on-screen result still pops, because pin indices map to different positions.",
+        "suggestion": "Size the extent once for the maximum Depth, which is the overscan, and keep the pin set fixed for any Depth at a given aspect. Then Depth only rewrites matrices and normals. State this in C1 and C2, and have the AC5 test assert that pin count and flat xy are identical across Depth.",
+        "resolution": "Changed: extent sized at maximum Depth so the pin set is fixed per aspect; Depth only rewrites matrices; AC5 asserts identical count and flat xy"
+      },
+      {
+        "id": "F2",
+        "severity": "high",
+        "area": "design",
+        "finding": "K1 and C2 only skip pins within half a pitch of a diagonal. Pins extend along their own wedge normal, and in the inward funnel the normals of the two wedges at a seam converge. In the lab, PIN_LENGTH is 1.6 and REACH is 1.2 against a pitch of 0.1 (pinWallPrototype.ts L10-13, L27), so reach is about 12 pitches. The tips of neighbouring pins from the two wedges converge by roughly 2*ext*sin(angle between normals). That is several pitches at the 6 px or greater tilt that AC3 forces. Fully extended pins near each diagonal interpenetrate, and the long pin bodies behind the plane cross as well. The half-pitch skip band does not stop that, and no test covers it. Only pin-centre ownership is tested.",
+        "suggestion": "Size the exclusion band from reach and the angle between normals (about reach*sin(tilt) per side), or attenuate extension toward the diagonal. Add a C2 unit test that the tip positions of the two pins nearest each diagonal stay at least one pin diameter apart at full extension. Also say how the four backing plates meet at the seam, since plates offset along different normals do not meet on the shared diagonal.",
+        "resolution": "Changed: reach-sized diagonal band plus attenuation, tip-separation unit test, plates meet on the diagonal (C2, K1)"
+      },
+      {
+        "id": "F3",
+        "severity": "high",
+        "area": "acceptance",
+        "finding": "The AC1 and AC2 pixel probe asserts that corners and edge midpoints are not the scene background. The plan keeps the lab colours: background 0x06080b, backing plate 0x07090c, and dark metal pins under a low ambient light (pinWallPrototype.ts L30, L56, L66). A corner pixel can land in a gap between pins and show the near-identical backing colour. A pixel on a dim pin can also be near-black. The probe therefore gives false fails, and if a tolerance is added to fix those, it gives false passes when the fit is wrong. Edge coverage is the main K2 mitigation, so this matters.",
+        "suggestion": "Add a test-only way to set the scene background to a saturated colour, for example a query flag or a debug hook. Probe for that colour in a small window, such as 8x8 px, at each corner and edge midpoint. Alternatively, assert the wall mesh bounds project outside the viewport in a unit test with the real camera, and keep the e2e probe as a smoke check.",
+        "resolution": "Changed: coverage gated by a unit test with the real camera at four aspects; e2e is a smoke check for flat background windows (AC1)"
+      },
+      {
+        "id": "F4",
+        "severity": "high",
+        "area": "problem",
+        "finding": "D9 and goal 1 say the full tier keeps the lab pitch and size. The lab pitch is WALL_WIDTH/cols in world units (0.1), which has no meaning on screen until a camera distance and fov are fixed. D7 fits from fov, distance and aspect but gives no values. The pin count is therefore free: the apparent pin size and the 'cap raised to cover 21:9 plus overscan' are both unspecified, and the same applies to what the cap does beyond that. The pattern functions use normalized units (y spans -1..1, ring radius, 7*r cosine rings in pinWallField.ts), so the look also changes with pin density. 'Keeps the lab look' (goal 1, AC4, K6) cannot be falsified. The coverage gate also never tests it.",
+        "suggestion": "In S1, fix the camera distance and fov and a reference pin pitch in px at 1080p. Derive the full-tier cap from that at 21:9 plus overscan, with a numeric value in pinWallBudget. Define the portrait and beyond-cap behaviour, such as pitch scaling with a stated factor. Add a unit test that the pin count at 16:9 full tier lands in the expected range.",
+        "resolution": "Changed: D7 fixes camera from cubes values, D9 fixes pitch at about 96 columns across 16:9, numeric cap, beyond-cap scaling, count unit test"
+      },
+      {
+        "id": "F5",
+        "severity": "high",
+        "area": "delivery",
+        "finding": "S1 moves pinWallField, Signals, Budget and Colors into visualizers/pin-wall, changes the budget type away from LabBudget, and adds live-count parameters to stepSprings, fillHeightField and fillPinColors. But the lab registry entry and pinWallPrototype.ts stay until S2. The prototype imports './pinWallBudget', './pinWallField' and so on from the old folder (pinWallPrototype.ts L4-7). It passes LabBudget and a full-length array. After S1 it either does not compile or needs edits that are in no S1 draft_paths (the prototype and prototypes.ts are only listed in S2). S1 therefore cannot be a green, verifiable slice, and typecheck and the lab specs fail between S1 and S2.",
+        "suggestion": "Either do S1 as copy-then-delete, with the S1 spec checking the new modules and the prototype deleted in the same slice, or move the prototype and registry removal into S1 together with the lab.spec.ts marker edit. If the lab entry has to stay for reference screenshots, take them first and say so. Add pinWallPrototype.ts and prototypes.ts to S1 draft_paths.",
+        "resolution": "Changed: S1 deletes the prototype, registry entry and lab marker after taking reference screenshots"
+      },
+      {
+        "id": "F6",
+        "severity": "medium",
+        "area": "design",
+        "finding": "The design components list usePinWallScene as wiring 'useThreeScene, createOrbitView', but D4, AC5 and C4 say there is no orbit, no camera lock and no reset view. The spinning-vortex precedent (useSpinningVortexScene.ts L65) does without an orbit view. An orbit view left in the hook would let a drag reveal the wall edges and break AC1. It would also require the camera-lock controls that cameraControls false removes. The plan contradicts itself on what S2 builds.",
+        "suggestion": "Delete createOrbitView from the usePinWallScene responsibility. Add an S2 unit or integration check that no pointer or wheel input changes the camera. Name spinning-vortex as the reference for the fixed-camera hook.",
+        "resolution": "Changed: no orbit view, spinning-vortex fixed-camera precedent, test that input never moves the camera"
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "Resize deliberately resets springs and re-lays out (O4 approach, C2). Fullscreen toggles, mobile browser chrome and window-edge drags all fire many resizes, so the wall repeatedly drops to flat and re-springs. AC2 only checks that 'the wall re-fits without a scene rebuild' and has no pop or rate criterion. The D9 low tier with its changing cap can also change the count on each aspect change. Re-layout during a continuous drag also has no debounce stated (O2 had an rAF debounce, O4 dropped it).",
+        "suggestion": "Remap springs by normalized xy where the pin set overlaps, or at least debounce re-layout to the end of the resize or to one per rAF. Add an AC2 clause that a resize storm of N events produces a bounded number of re-layouts and logs no errors.",
+        "resolution": "Changed: re-layout coalesced per frame, springs remapped by normalized xy, AC2 resize-burst clause"
+      },
+      {
+        "id": "F8",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "AC6 e2e luminance probe: 'differs from enhanced off' passes on any change, including a broken bloom, a lost environment map or a black frame. It does not show that tip glow, seam lights or ripples are visible. Under software WebGL (K4) the enhanced material patch via onBeforeCompile can silently fail to compile on a three.js update, and a shader compile error would show as a console error only. The enhanced e2e uses the low tier, where shadows are off. Reduced-motion damping is covered in unit tests only (D12 planner-assumption), so its integration with the real hook is untested.",
+        "suggestion": "Make AC6 assert directional properties. Bloom should raise luminance in the glow region relative to enhanced off, and a ripple frame should differ from a no-beat frame. Add a console and shader-error assertion after toggling enhanced on and off, and one integration test with matchMedia reduced motion set.",
+        "resolution": "Changed: directional AC6 checks (tip-glow luminance up, ripple frame differs), shader and console error check, reduced-motion integration test"
+      },
+      {
+        "id": "F9",
+        "severity": "medium",
+        "area": "delivery",
+        "finding": "S2 holds scene class, hook, page, controls, route, card, lab removal, lab.spec edit, enhanced seam, e2e probes and the size baseline, and the size is L with six ACs. S3 then edits the same files (pinWallScene.ts, usePinWallScene.ts) and the same e2e spec. S4 lists e2e/visualizers.ts, which derives its entries from VISUALIZATIONS (e2e/visualizers.ts L15-18), so it probably needs no edit, and S4 also removes the worktree before the visual-snapshot workflow has committed baselines to the PR branch. If baselines need a fix, the worktree is gone. Q1 depth tuning is non-blocking, but the default Depth is baked into S1 tests (AC3 6 px).",
+        "suggestion": "Split S2 into scene and hook with probes, then page, route and card. Move worktree removal to after merge. Drop e2e/visualizers.ts from S4 unless a real edit is identified. Keep the Q1 tuning range wide enough that a change does not invalidate the S1 AC3 test.",
+        "resolution": "Changed: split into five slices, worktree removed after merge, e2e/visualizers.ts dropped, Depth range wide for Q1"
+      },
+      {
+        "id": "F10",
+        "severity": "low",
+        "area": "assumption",
+        "finding": "D12 (reduced motion damps only enhanced ripples and glow pulses) and D8 (route and name) are planner assumptions. The base look already has beat-driven bass-wave and flash behaviour (kick ring, snare scan, key light intensity in frame.keyIntensity). Reduced motion is not addressed in the base mode, even though the bass-ink spec in recent commits covers it. The 'Pin Wall' marker leaves LAB_MARKERS in lab.spec.ts but the title will now be in the build, so the marker edit has to be made at the same time (it is, in S2), and 'Pin Wall' must not remain in the lab test's expected strings elsewhere.",
+        "suggestion": "Say whether the base look is exempt from reduced motion and why, or damp the kick ring and key flash too. Record in D8 that the title string is deliberately moved out of LAB_MARKERS.",
+        "resolution": "Changed: D12 damps the base kick ring and key flash too; D8 records the LAB_MARKERS removal"
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "92de07ba331183f38f22ab467fb75dc732ec66934d104e757e8335f854b4042a",
+    "cards": {
+      "O1": "6d511374f4307316f678f05a83e3d1849c7207d781f06248e5897cc81cecc5dc",
+      "O2": "d6ec481cf47617b3540fc29270d7cc8ef4c12b2b77288cea59663d482df642a3",
+      "O3": "b1f06936bcf70fbf2881e6232496381b9daf77459f73c2297f69a17a13babb57"
+    },
+    "critic_sha256": "c10130a8b4afbb2a28eaa1f9c29538b8240cb9f1be4d4375f69bfdedaab2bb3d",
+    "critic_basis": {
+      "chosen_option": "O4",
+      "risk": "R1",
+      "contracts_sha256": "7b550b1b771f2d7d",
+      "acs_sha256": "362fc49ad8b9f8ac"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "ecda96c3e8813543",
+      "base_revision": "dab95e4f6350e224be5cc218dd50b38b87f44725",
+      "risk": "R1",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "fitWall",
+          "kind": "pure function",
+          "definition": "fitWall(camera params, aspect, maxDepth): extent found by casting frustum corner and edge-midpoint rays onto each wedge plane at the maximum Depth, plus one pitch; independent of the current Depth"
+        },
+        {
+          "id": "C2",
+          "name": "buildQuadrants",
+          "kind": "pure function",
+          "definition": "buildQuadrants({extent, pitch, cap, out}) fixes the pin set (flat normalized xy, wedge index) for an aspect; setDepth(depth, out) writes base matrices and normals only. Wedge tilt = atan(depth / half-extent of its axis) so apexes coincide. Pins in a diagonal band sized from reach times sin of the angle between neighbouring normals are skipped and extension is attenuated toward the seam; tips of the two nearest pins across each diagonal stay at least one pin diameter apart at full extension (unit-tested). Depth range fixed in S1, wide enough for Q1 tuning"
+        },
+        {
+          "id": "C4",
+          "name": "Pin wall controls and route",
+          "kind": "UI and route",
+          "definition": "/pin-wall route; landing card pin-wall with cameraControls false; controls are Depth plus the lab parameters; no camera lock or reset view"
+        },
+        {
+          "id": "C3",
+          "name": "PinWallEnhanced",
+          "kind": "class interface",
+          "definition": "createPinWallEnhanced(ctx) returns {update(dt, frame), resize(w, h), render(), dispose()}. Tip glow via a per-instance emissive attribute and onBeforeCompile; ripple(distance, t) is pure and added to heights before the spring step; reduced motion damps ripples and glow pulses; dispose restores the base material and frees composer, targets, PMREM and lights. S2 ships a no-op seam"
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Worktree, graduate modules, pure quadrant layout: Create the worktree with npm ci and capture lab reference screenshots; move the pure modules with their specs, delete the prototype, its registry entry and the lab.spec.ts marker; switch to the app render budget with live counts; add pinWallLayout (C1, C2) and budget numbers with exhaustive specs; all gates green",
+          "dependencies": [],
+          "base_revision": "dab95e4f6350e224be5cc218dd50b38b87f44725",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/pin-wall/pinWallLayout.ts",
+            "app/features/visualizers/pin-wall/pinWallLayout.test.ts",
+            "app/features/visualizers/pin-wall/pinWallField.ts",
+            "app/features/visualizers/pin-wall/pinWallBudget.ts",
+            "app/features/visualizers-lab/pin-wall/pinWallPrototype.ts",
+            "app/features/visualizers-lab/core/prototypes.ts",
+            "e2e/lab.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 fitWall (pure function): fitWall(camera params, aspect, maxDepth): extent found by casting frustum corner and edge-midpoint rays onto each wedge plane at the maximum Depth, plus one pitch; independent of the current Depth",
+            "C2 buildQuadrants (pure function): buildQuadrants({extent, pitch, cap, out}) fixes the pin set (flat normalized xy, wedge index) for an aspect; setDepth(depth, out) writes base matrices and normals only. Wedge tilt = atan(depth / half-extent of its axis) so apexes coincide. Pins in a diagonal band sized from reach times sin of the angle between neighbouring normals are skipped and extension is attenuated toward the seam; tips of the two nearest pins across each diagonal stay at least one pin diameter apart at full extension (unit-tested). Depth range fixed in S1, wide enough for Q1 tuning"
+          ],
+          "acceptance": [
+            "AC3: Given the fixed straight-on camera, when the scene renders, then the wall is four triangular wedges whose apexes coincide in 3D at the screen center (unit-tested), adjacent wedge edges meet along each diagonal, and at the default Depth a fully extended corner pin's tip is offset at least 6 px on screen from its base",
+            "AC7: Given the production build, when the lab registry and build output are inspected, then the pin wall is no longer a lab prototype, e2e/lab.spec.ts is updated, and the enhanced code is in a lazy chunk with size and Lighthouse budgets passing"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "Scene class and fixed-camera hook: PinWall scene class (mesh, backing plates, fitted lights, background, Depth, relayout with spring remap, base reduced-motion damping) and usePinWallScene with fixed camera, rAF-coalesced resize and an enhanced no-op seam, with unit and integration tests",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "dab95e4f6350e224be5cc218dd50b38b87f44725",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/pin-wall/pinWallScene.ts",
+            "app/features/visualizers/pin-wall/usePinWallScene.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 fitWall (pure function): fitWall(camera params, aspect, maxDepth): extent found by casting frustum corner and edge-midpoint rays onto each wedge plane at the maximum Depth, plus one pitch; independent of the current Depth",
+            "C2 buildQuadrants (pure function): buildQuadrants({extent, pitch, cap, out}) fixes the pin set (flat normalized xy, wedge index) for an aspect; setDepth(depth, out) writes base matrices and normals only. Wedge tilt = atan(depth / half-extent of its axis) so apexes coincide. Pins in a diagonal band sized from reach times sin of the angle between neighbouring normals are skipped and extension is attenuated toward the seam; tips of the two nearest pins across each diagonal stay at least one pin diameter apart at full extension (unit-tested). Depth range fixed in S1, wide enough for Q1 tuning"
+          ],
+          "acceptance": [
+            "AC3: Given the fixed straight-on camera, when the scene renders, then the wall is four triangular wedges whose apexes coincide in 3D at the screen center (unit-tested), adjacent wedge edges meet along each diagonal, and at the default Depth a fully extended corner pin's tip is offset at least 6 px on screen from its base",
+            "AC4: Given audio is playing, when bass, beats and spectrum change, then pins extend and spring with the same signal mapping and colours as the lab prototype, across all four quadrants",
+            "AC5: Given the pin wall page, when the user changes controls, including Depth, or drags and scrolls on the canvas, then the scene updates live; across a Depth change the pin count and flat positions are identical and heights continuous (unit-tested); pointer and wheel input never move the camera; there is no camera lock or reset view"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Page, controls, route, card and e2e: pinWallPage and pinWallConfig with Depth and lab controls, route /pin-wall, landing card with cameraControls false and a placeholder image, pin-wall e2e smoke checks, build and size baseline",
+          "dependencies": [
+            "S2"
+          ],
+          "base_revision": "dab95e4f6350e224be5cc218dd50b38b87f44725",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/pin-wall/pinWallPage.tsx",
+            "app/features/visualizers/pin-wall/pinWallConfig.ts",
+            "app/routes/pinWall.tsx",
+            "app/routes.ts",
+            "app/features/landing/visualizations.ts",
+            "e2e/pin-wall.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C4 Pin wall controls and route (UI and route): /pin-wall route; landing card pin-wall with cameraControls false; controls are Depth plus the lab parameters; no camera lock or reset view"
+          ],
+          "acceptance": [
+            "AC1: Given an audio source is chosen on /, when the user opens the Pin Wall card, then /pin-wall renders exactly one canvas; a unit test with the real PerspectiveCamera shows the wall and backing plates cover every frustum corner and edge-midpoint ray at 16:9, 21:9, 4:3 and 9:16; an e2e smoke check finds no flat background-coloured 8x8 window at the canvas corners",
+            "AC2: Given the pin wall page is open, when the viewport changes between 16:9 and 9:16, including a burst of 20 resize events, then the wall re-fits without a scene rebuild, re-layout runs at most once per animation frame, spring heights are remapped by normalized position where pins overlap, and no WebGL-context warning or console error is logged",
+            "AC5: Given the pin wall page, when the user changes controls, including Depth, or drags and scrolls on the canvas, then the scene updates live; across a Depth change the pin count and flat positions are identical and heights continuous (unit-tested); pointer and wheel input never move the camera; there is no camera lock or reset view",
+            "AC7: Given the production build, when the lab registry and build output are inspected, then the pin wall is no longer a lab prototype, e2e/lab.spec.ts is updated, and the enhanced code is in a lazy chunk with size and Lighthouse budgets passing"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Enhanced graphics look: Lazy pinWallEnhanced (C3) with tip-glow attribute, environment map, full-tier shadows, seam lights, pure ripples, reduced-motion damping, store hookup, enhanced e2e probes, size check",
+          "dependencies": [
+            "S3"
+          ],
+          "base_revision": "dab95e4f6350e224be5cc218dd50b38b87f44725",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/pin-wall/enhanced/pinWallEnhanced.ts",
+            "app/features/visualizers/pin-wall/enhanced/pinWallEnhanced.test.ts",
+            "app/features/visualizers/pin-wall/usePinWallScene.ts",
+            "e2e/pin-wall.spec.ts"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C3 PinWallEnhanced (class interface): createPinWallEnhanced(ctx) returns {update(dt, frame), resize(w, h), render(), dispose()}. Tip glow via a per-instance emissive attribute and onBeforeCompile; ripple(distance, t) is pure and added to heights before the spring step; reduced motion damps ripples and glow pulses; dispose restores the base material and frees composer, targets, PMREM and lights. S2 ships a no-op seam"
+          ],
+          "acceptance": [
+            "AC6: Given enhanced graphics is turned on, when the pin wall renders, then luminance in a tip-glow region is higher than with enhanced off, a ripple frame differs from a no-beat frame, and toggling on and off logs no console or shader errors (e2e); environment-reflective metal, seam lights and full-tier shadows are checked manually; under reduced motion ripples and glow pulses are damped (integration test with matchMedia); turning it off restores the base look and frees the enhanced resources",
+            "AC7: Given the production build, when the lab registry and build output are inspected, then the pin wall is no longer a lab prototype, e2e/lab.spec.ts is updated, and the enhanced code is in a lazy chunk with size and Lighthouse budgets passing"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S5",
+          "objective": "Card image, baselines, PR: Final card recipe and AVIF/WebP image, all gates (size, lighthouse, e2e), feat(pin-wall) PR, visual baselines via the workflow; remove the worktree with npm run worktree:remove only after merge",
+          "dependencies": [
+            "S4"
+          ],
+          "base_revision": "dab95e4f6350e224be5cc218dd50b38b87f44725",
+          "worker_class": "builder",
+          "owned_paths": [
+            "scripts/card-images/recipes.ts",
+            "public/visualization-images/pin-wall.png"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C4 Pin wall controls and route (UI and route): /pin-wall route; landing card pin-wall with cameraControls false; controls are Depth plus the lab parameters; no camera lock or reset view"
+          ],
+          "acceptance": [
+            "AC8: Given the full CI suite, when format, lint, typecheck, test:coverage, build, size, lighthouse and test:e2e run, then all pass, including new visual baselines for the pin wall settings panel and landing card, and the landing card image exists in AVIF/WebP"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 3,
+    "lane_changes": []
+  }
+}
