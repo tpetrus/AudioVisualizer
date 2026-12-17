@@ -49,9 +49,9 @@ vec3 enhSoftCap(vec3 c) {
 `;
 
 // Shading: replaces the basic headlamp color. It runs in the hit branch with p, n, rd, ro, t, dist, lamp, diff, open,
-// tint, pal, ribColor, ribBacklight, endLight, wallUv, causticMask, ribAmt, ribMask and col in scope, and ends with the
+// tint, pal, ribColor, ribBacklight, endLight, wallUv, panelMask, ribAmt, ribMask and col in scope, and ends with the
 // fade mix, so at uEnhance = 0 the color is the basic one. The surface is dark, saturated glass and wall whose edges,
-// rims and the caustic light glow in the palette (contract C1); every glow reads only the geometry, the depth and the slow
+// rims and the wall panels glow in the palette (contract C1); every glow reads only the geometry, the depth and the slow
 // intensity, so nothing here flashes (contract C2).
 export const ENHANCED_SHADING = /* glsl */ `
 #ifdef ENHANCED_SURFACE
@@ -93,9 +93,9 @@ export const ENHANCED_SHADING = /* glsl */ `
     enhanced += pal * pow(1.0 - diff, 3.0) * 0.12 * (1.0 - ribAmt);
     // The end light seen through the glass, in the lead's hue.
     enhanced += endLight * ribBacklight * (0.6 - 0.3 * diff) * (1.0 + 0.5 * uIntensity) * ribAmt * 0.35;
-    // The veins: the caustic light glows in the palette, above the bloom threshold. This adds to the basic veins that follow the
+    // The veins: the wall panels glow in the palette, above the bloom threshold. This adds to the basic veins that follow the
     // marker, and their weights sum to at most 1, so the veins stay inside their bound (contract C1).
-    float enhVeinWeight = causticMask * ENH_VEIN_GLOW * (0.6 + 0.4 * uIntensity)
+    float enhVeinWeight = panelMask * ENH_VEIN_GLOW * (0.6 + 0.4 * uIntensity)
         * (1.0 - 0.5 * clamp(t / 40.0, 0.0, 1.0));
     enhanced += vortexEmission(pal, enhVeinWeight, vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0);
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
-import { KICK_GLOW_MAX, REST_SWAY_X, REST_SWAY_Y, REST_TWIST, RIB_SPACING } from './spinningVortexConfig';
+import { KICK_GLOW_MAX, RIB_SPACING } from './spinningVortexConfig';
 import { createSpinningVortexValues, mapSpinningVortexSignals } from './spinningVortexSignals';
 
 function map(values: Parameters<typeof labTestSignals>[0]) {
@@ -40,18 +40,6 @@ describe('mapSpinningVortexSignals', () => {
         expect(map({ barPhase: 0.75 }).twist).toBeLessThan(0);
         expect(map({ barPhase: 0.25 }).swayX).toBeGreaterThan(0);
         expect(map({ barPhase: 0 }).swayY).toBeGreaterThan(0);
-    });
-
-    // The resting motion runs every bar, so it is kept almost still (motion sickness); see REST_TWIST.
-    it('keeps the resting twist and sway almost still', () => {
-        for (let i = 0; i < 16; i++) {
-            const v = map({ barPhase: i / 16 });
-            expect(Math.abs(v.twist)).toBeLessThanOrEqual(REST_TWIST);
-            expect(Math.abs(v.swayX)).toBeLessThanOrEqual(REST_SWAY_X);
-            expect(Math.abs(v.swayY)).toBeLessThanOrEqual(REST_SWAY_Y);
-        }
-        // The far nave (30 units deep) turns at most about 7 degrees either way.
-        expect((REST_TWIST * 30 * 180) / Math.PI).toBeLessThan(7.5);
     });
 
     it('pushes the ribs and glows locally on a kick but never strobes', () => {

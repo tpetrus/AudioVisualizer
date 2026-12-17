@@ -1,5 +1,5 @@
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
-import { KICK_GLOW_MAX, REST_SWAY_X, REST_SWAY_Y, REST_TWIST, RIB_SPACING } from './spinningVortexConfig';
+import { KICK_GLOW_MAX, RIB_SPACING } from './spinningVortexConfig';
 import { createVariantBlend, pickVariants, type VariantBlend } from './spinningVortexVariants';
 
 // The values the shader reads, in the concept's own terms.
@@ -18,8 +18,7 @@ export interface SpinningVortexValues {
     kickGlow: number;
     // Scene-wide strobe of the ribs and a small lift of the whole frame. Only `flash` drives them (AC9).
     strobe: number;
-    // 0..1 accents: the snare's caustic light on the walls and band down the ribs (still named fissure), cyan frost
-    // glints, stained-glass shafts and their hue.
+    // 0..1 accents: orange wall fissures, cyan frost glints, stained-glass shafts and their hue.
     fissure: number;
     frost: number;
     lead: number;
@@ -58,9 +57,9 @@ export function mapSpinningVortexSignals(
     out.wallHeave = 0.9 * signals.sub + 0.5 * signals.bass;
     out.vaultHeave = 0.6 * signals.bass + 0.8 * signals.sub;
     const barAngle = signals.barPhase * Math.PI * 2;
-    out.twist = REST_TWIST * Math.sin(barAngle);
-    out.swayX = REST_SWAY_X * Math.sin(barAngle);
-    out.swayY = REST_SWAY_Y * Math.cos(barAngle * 2);
+    out.twist = 0.06 * Math.sin(barAngle);
+    out.swayX = 0.2 * Math.sin(barAngle);
+    out.swayY = 0.1 * Math.cos(barAngle * 2);
     out.ribPush = 0.35 * signals.kickStrength;
     // The camera sits inside the nave, so the near walls this glow reaches fill much of the frame. Kicks are not
     // flash-capped, so the glow stays a faint local lift (well under a tenth of the lit wall's brightness); the rib

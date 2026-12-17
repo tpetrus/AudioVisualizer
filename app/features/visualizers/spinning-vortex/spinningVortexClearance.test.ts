@@ -43,8 +43,7 @@ function inputs(over: Partial<ClearanceInputs> = {}): ClearanceInputs {
     };
 }
 
-// Wider than the ranges the signal mapping can reach now (REST_SWAY_X / REST_SWAY_Y, REST_TWIST); kept at the old sway
-// 0.2 / 0.1 and twist 0.06 so the clearance holds with margin, heave 0.9 + 0.5 and 0.6 + 0.8, rib push 0.35.
+// The ranges the signal mapping can reach: sway 0.2 / 0.1, twist 0.06, heave 0.9 + 0.5 and 0.6 + 0.8, rib push 0.35.
 const EXTREMES: Partial<ClearanceInputs>[] = [
     {},
     { swayX: 0.2, swayY: 0.1, twist: 0.06 },

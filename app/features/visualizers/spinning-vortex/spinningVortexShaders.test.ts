@@ -136,9 +136,9 @@ describe('MARCH_FRAGMENT architecture (contract C4)', () => {
         }
     });
 
-    it('keeps ribAmt, tp and causticMask in scope before the shading marker', () => {
+    it('keeps ribAmt, tp and panelMask in scope before the shading marker', () => {
         const marker = MARCH_FRAGMENT.indexOf(ENHANCED_SHADING_MARKER);
-        for (const decl of ['float ribAmt = surfaceRib(p);', 'vec3 tp = twistedFrame(p);', 'float causticMask = ']) {
+        for (const decl of ['float ribAmt = surfaceRib(p);', 'vec3 tp = twistedFrame(p);', 'float panelMask = ']) {
             const at = MARCH_FRAGMENT.indexOf(decl);
             expect(at).toBeGreaterThan(0);
             expect(marker).toBeGreaterThan(at);
@@ -158,47 +158,62 @@ describe('MARCH_FRAGMENT fractures, embers and sparkles (contract C5)', () => {
         expect(MARCH_FRAGMENT.replace(VORTEX_PALETTE_GLSL, '')).not.toMatch(/crack|voronoi|ember/i);
     });
 
-    // The caustic must close around the nave, land on itself when the travel wraps at RIB_SPACING, and not jump when
-    // the time phase wraps: every frequency of the wall angles and of the phase is a whole number.
-    it('lays the caustic out in the traveling twisted frame with whole-number frequencies', () => {
-        expect(MARCH_FRAGMENT).toContain('vec3 tp = twistedFrame(p);\n        tp.z += uRibTravel;');
-        expect(MARCH_FRAGMENT).toContain('return vec2(a, mod(tp.z, RIB_SPACING) / RIB_SPACING);');
-        expect(MARCH_FRAGMENT).toContain('float ridge = causticRidge(wallUv * WALL_TAU, uTimePhase);');
-        const fn = MARCH_FRAGMENT.slice(MARCH_FRAGMENT.indexOf('float causticRidge('));
-        const body = fn.slice(0, fn.indexOf('\n}\n'));
-        const terms = [...body.matchAll(/(-?\d+\.\d+) \* (a\.x|a\.y|ph)\b/g)];
-        expect(terms).toHaveLength(14);
-        for (const [, k] of terms) expect(Number.isInteger(Number(k))).toBe(true);
-        // A bare ph (frequency 1) counts too; nothing else may scale the phase.
-        expect(body).not.toMatch(/\d\.\d*[1-9]\d* \* ph/);
+    it('has no thin-line wall pattern left', () => {
+        // The march renders at half resolution, so thin lines on the walls showed their pixels.
+        expect(MARCH_FRAGMENT).not.toMatch(/caustic|ridge/i);
     });
 
-    it('keeps the caustic off the ribs and the resting light slow', () => {
-        expect(MARCH_FRAGMENT).toContain('float causticMask = pow(ridge, 16.0 * lineSoft) * (1.0 - ribAmt);');
+    // The panels must land on themselves when the travel wraps at RIB_SPACING: every bay between two ribs is the same,
+    // and the facet comes from the angle alone.
+    it('lays the panels out per facet and bay in the traveling twisted frame', () => {
+        expect(MARCH_FRAGMENT).toContain('vec3 tp = twistedFrame(p);\n        tp.z += uRibTravel;');
+        expect(MARCH_FRAGMENT).toContain('return vec2(a, mod(tp.z, RIB_SPACING) / RIB_SPACING);');
+        expect(MARCH_FRAGMENT).toContain('float panelMask = wallPanel(wallUv, facet) * (1.0 - ribAmt);');
+        const fn = MARCH_FRAGMENT.slice(MARCH_FRAGMENT.indexOf('float wallPanel('));
+        const body = fn.slice(0, fn.indexOf('\n}\n'));
+        expect(body).toContain('float u = (wallUv.x - 0.5) * 8.0;');
+        expect(body).toContain('facet = mod(floor(u + 0.5), 8.0);');
+        expect(body).not.toMatch(/uTime|uRibTravel|uFissure|uSnareAge/);
+    });
+
+    // A wide soft falloff stays smooth at the march's half resolution; anything narrower would show pixels.
+    it('keeps the panel falloff wide', () => {
+        expect(MARCH_FRAGMENT).toContain('1.0 - smoothstep(0.05, 0.38, abs(u - floor(u + 0.5)))');
+        expect(MARCH_FRAGMENT).toContain('smoothstep(0.05, 0.35, wallUv.y) * (1.0 - smoothstep(0.65, 0.95, wallUv.y))');
         expect(MARCH_FRAGMENT).toContain('vec3 slate = vec3(0.04, 0.0, 0.16) + pal * pal * 0.05;');
     });
 
-    it('drives the snare light as the old fissure did, within the contract bounds', () => {
-        expect(MARCH_FRAGMENT).toContain('float snare = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;');
+    it('drives the snare wave by the snare within the contract bounds', () => {
+        expect(MARCH_FRAGMENT).toContain('float snare = uFissure * (1.0 + 1.5 * uIntensity);');
         // 1 + 1.5 is the 2.5 times the snare-only level the contract allows.
         expect(1 + 1.5).toBeLessThanOrEqual(2.5);
-        // Each part saturates at 1 and the walls and the ribs split one weight, so it is at most 1 (the 2.0 bound).
-        expect(MARCH_FRAGMENT).toContain('float wallSnare = 1.0 - exp(-lineHot * lineHot * snare * 2.5);');
+        // Each part is at most 1, and the walls (at most 0.35) and the ribs split one weight: at most the 2.0 bound.
+        expect(MARCH_FRAGMENT).toContain('float wallSnare = (1.0 - exp(-snare * 2.5)) * exp(');
+        expect(MARCH_FRAGMENT).toContain('* (0.35 + 0.65 * panelMask);');
+        expect(MARCH_FRAGMENT).toContain('float ribSnare = clamp(1.5 * uFissure, 0.0, 1.0) * exp(');
+        expect(MARCH_FRAGMENT).toContain('* clamp(0.15 + outline, 0.0, 1.0);');
         expect(MARCH_FRAGMENT).toContain(
-            'float ribSnare = clamp(1.5 * uFissure, 0.0, 1.0) * pulseBand * clamp(0.15 + outline, 0.0, 1.0);',
-        );
-        expect(MARCH_FRAGMENT).toContain(
-            'float snareWeight = mix(0.5 * wallSnare * (1.0 - ribAmt), ribSnare, ribAmt);',
+            'float snareWeight = mix(0.35 * wallSnare * (1.0 - ribAmt), ribSnare, ribAmt);',
         );
         expect(MARCH_FRAGMENT).toContain('snareColor, snareWeight,');
     });
 
-    it('runs the rib band from the newest snare at a fixed speed', () => {
+    it('runs the walls and the ribs on one wave front from the newest snare at a fixed speed', () => {
         expect(MARCH_FRAGMENT).toContain('uniform float uSnareAge;');
         expect(MARCH_FRAGMENT).toContain('float pulseFront = 1.0 + RIB_PULSE_SPEED * uSnareAge;');
+        expect(MARCH_FRAGMENT).toContain('float pulseOffset = dist - pulseFront;');
+        expect(MARCH_FRAGMENT.match(/pulseOffset \* pulseOffset/g)).toHaveLength(2);
         expect(MARCH_FRAGMENT).toContain(`const float RIB_PULSE_SPEED = ${glslFloat(RIB_PULSE_SPEED)};`);
-        // Past the fog (about 30 units) within a second, so one hit is one sweep and a band never lingers.
+        // Past the fog (about 30 units) within a second, so one hit is one sweep and a wave never lingers.
         expect(30 / RIB_PULSE_SPEED).toBeLessThan(1);
+    });
+
+    it('keeps the resting panel glow slow', () => {
+        const veins = MARCH_FRAGMENT.slice(
+            MARCH_FRAGMENT.indexOf('float veinWeight = '),
+            MARCH_FRAGMENT.indexOf('col += vortexEmission('),
+        );
+        expect(veins).toContain('panelMask * (0.06 + 0.16 * uIntensity)');
     });
 
     it('adds the rib inner glow within +0.2 and scales the shafts by at most 1.6', () => {

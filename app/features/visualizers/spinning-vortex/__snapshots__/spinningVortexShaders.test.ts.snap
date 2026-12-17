@@ -229,17 +229,17 @@ vec2 wallCoord(vec3 tp) {
     return vec2(a, mod(tp.z, RIB_SPACING) / RIB_SPACING);
 }
 
-// Caustic light on the walls, as if the end light came through rippled glass: two warped wave fields, and the curved
-// lines where their sums cross zero. Returns the ridge, 1 on a line and falling off beside it; the caller sharpens it.
-// a is the wall coordinate in radians. Every frequency is a whole number of a, and of ph (the wrapped time phase), so the
-// light closes around the nave, lands on itself when the travel wraps at RIB_SPACING, and never jumps when ph wraps.
-// Around the nave a radian is about five times longer than along it (a 3.2 radius against a 4-unit spacing), so the
-// around frequencies are about five times the along ones and the cells come out roughly round, about 1.5 units across.
-float causticRidge(vec2 a, float ph) {
-    float w1 = sin(13.0 * a.x + 3.0 * a.y + ph + 1.4 * sin(7.0 * a.x - 2.0 * a.y + 2.0 * ph));
-    float w2 = sin(-11.0 * a.x + 2.0 * a.y - ph + 1.4 * sin(9.0 * a.x + 3.0 * a.y - ph));
-    float w3 = sin(17.0 * a.x - 4.0 * a.y + 2.0 * ph + 1.2 * sin(-6.0 * a.x + 4.0 * a.y + ph));
-    return max(1.0 - 0.5 * abs(w1 + w2), 1.0 - 0.5 * abs(w2 + w3));
+// The walls are eight flat facets, each lit from behind like a stained-glass panel between two ribs. Returns the panel's
+// glow at a wall coordinate (1 in its middle, falling smoothly to 0 at the facet's edges and at the ribs) and, through
+// facet, which of the eight it is. The falloff is wide on purpose: the march renders at half the screen's resolution,
+// so a thin line or a sharp edge would show its pixels, and a broad soft shape never does. The octagon's faces are
+// centered on the axes and the diagonals, so a facet's middle sits at a whole multiple of 45 degrees.
+float wallPanel(vec2 wallUv, out float facet) {
+    float u = (wallUv.x - 0.5) * 8.0;
+    facet = mod(floor(u + 0.5), 8.0);
+    float across = 1.0 - smoothstep(0.05, 0.38, abs(u - floor(u + 0.5)));
+    float along = smoothstep(0.05, 0.35, wallUv.y) * (1.0 - smoothstep(0.65, 0.95, wallUv.y));
+    return across * along;
 }
 
 
@@ -328,16 +328,22 @@ void main() {
         float ribAmt = surfaceRib(p);
         float ribMask = ribAmt;
 
-        // The walls carry caustic light, laid out in the twisted frame. tp.z includes the wrapped travel and the pattern
-        // repeats every rib spacing, so the light travels with the nave and wraps exactly. The lines widen with the
-        // distance (a softer exponent), so far light stays smooth instead of crawling. causticMask is the resting light:
-        // dim, slow and 0 on the ribs.
+        // The wall panels, laid out in the twisted frame. tp.z includes the wrapped travel and every bay between two ribs
+        // is the same, so the panels travel with the nave and land on themselves when the travel wraps. panelMask is the
+        // panel's soft glow, 0 on the ribs.
         vec3 tp = twistedFrame(p);
         tp.z += uRibTravel;
         vec2 wallUv = wallCoord(tp);
-        float ridge = causticRidge(wallUv * WALL_TAU, uTimePhase);
-        float lineSoft = 1.0 / (1.0 + 0.06 * t);
-        float causticMask = pow(ridge, 16.0 * lineSoft) * (1.0 - ribAmt);
+        float facet;
+        float panelMask = wallPanel(wallUv, facet) * (1.0 - ribAmt);
+        // Each facet takes its own hue from the palette (warm near, cool far, pulled toward the variant), so the ring of
+        // panels reads as stained glass. The hue changes only where the glow has already fallen to 0.
+        // Half the ribs' saturated variant hue and half the palette, cubed and brought back to a unit peak: the palette
+        // alone is pastel, and pastel panels over that much of the frame made the walls read as a gray haze. The panels
+        // stay in the variant's color family, as deep stained glass, and each facet still shifts its hue a little.
+        vec3 panelColor = vortexPalette(clamp(t / 40.0, 0.0, 1.0), facet / 8.0, tint, uLeadHue, uIntensity);
+        panelColor = mix(ribColor, panelColor, 0.5);
+        panelColor = vortexUnit(panelColor * panelColor * panelColor);
 
         // The palette's hue here: warm near the camera, cool far away, pulled toward the variant and the lead. Only the
         // wrapped travel, the angle and the slow intensity move it.
@@ -388,22 +394,23 @@ void main() {
         float rim = pow(1.0 - diff, 4.0);
         col += ribColor * (0.03 + 0.97 * rim) * 0.2 * uIntensity * uGlow * ribMask;
 
-        // The snare's light, the same reaction the walls always had: the snare drives it, the intensity boosts it, and a
-        // small glow shows only when the music is intense. On the walls the caustic lines brighten and sharpen (a higher
-        // exponent narrows them, so a hit reads as the light focusing). On the ribs a band of light runs along the lit
-        // outlines away from the camera: its front is RIB_PULSE_SPEED times the seconds since the hit, and it fades as
-        // the snare layer decays with the hit's age. Both share the snare's bounded weight (at most 1, so at most the 2.0
-        // linear bound; the walls take half of it, since their lines cover far more of the frame than the old thin fissures
-        // did), and the walls and the ribs never overlap, so together they can never exceed it.
-        float snare = uFissure * (1.0 + 1.5 * uIntensity) + 0.15 * uIntensity;
-        float lineHot = pow(ridge, mix(16.0, 32.0, uFissure) * lineSoft);
-        float wallSnare = 1.0 - exp(-lineHot * lineHot * snare * 2.5);
+        // The snare's light: one wave of light per hit that runs away from the camera down the whole nave. Its front is
+        // RIB_PULSE_SPEED times the seconds since the hit (the hub's snareAge), on the walls as a broad soft ring that
+        // lights the panels most, and on the ribs as a band along the lit outlines. The snare drives it and the intensity
+        // boosts it, as the old wall reaction did, and it fades as the snare layer decays with the hit's age. Each part
+        // saturates at 1, the walls take at most 0.35 of the snare's bound (the ring covers far more of the frame than a
+        // thin line), and the walls and the ribs never overlap, so together they stay under the 2.0 linear bound.
+        float snare = uFissure * (1.0 + 1.5 * uIntensity);
         float pulseFront = 1.0 + RIB_PULSE_SPEED * uSnareAge;
-        float pulseWidth = 0.8 + 0.04 * pulseFront;
-        float pulseBand = exp(-(dist - pulseFront) * (dist - pulseFront) / (pulseWidth * pulseWidth));
-        float ribSnare = clamp(1.5 * uFissure, 0.0, 1.0) * pulseBand * clamp(0.15 + outline, 0.0, 1.0);
-        float snareWeight = mix(0.5 * wallSnare * (1.0 - ribAmt), ribSnare, ribAmt);
-        vec3 snareColor = mix(vortexUnit(mix(pal * pal, ribColor, 0.35)), vortexUnit(mix(ribColor, endLight, 0.35) + 0.1), ribAmt);
+        float pulseOffset = dist - pulseFront;
+        float ribWidth = 0.8 + 0.04 * pulseFront;
+        float wallWidth = 1.6 + 0.08 * pulseFront;
+        float ribSnare = clamp(1.5 * uFissure, 0.0, 1.0) * exp(-pulseOffset * pulseOffset / (ribWidth * ribWidth))
+            * clamp(0.15 + outline, 0.0, 1.0);
+        float wallSnare = (1.0 - exp(-snare * 2.5)) * exp(-pulseOffset * pulseOffset / (wallWidth * wallWidth))
+            * (0.35 + 0.65 * panelMask);
+        float snareWeight = mix(0.35 * wallSnare * (1.0 - ribAmt), ribSnare, ribAmt);
+        vec3 snareColor = mix(panelColor, vortexUnit(mix(ribColor, endLight, 0.35) + 0.1), ribAmt);
 
         // Cyan frost: round sparkles. Each 0.5 cell holds one point, jittered within 0.3..0.7 of the cell, a margin of
         // 0.15 that the radius (at most 0.14) never reaches, so the light never meets a cell boundary and no lattice
@@ -418,12 +425,12 @@ void main() {
         float sparkleLight = sparkle * sparkle * sparkle * 4.0 + sparkle * 0.5;
         float frostWeight = sparkleLight / 4.5 * lit * mix(0.25, 1.0, ribAmt) * uFrost * max(diff, 0.3);
 
-        // The resting caustic light swells with the slow intensity; the snare light, frost and strobe keep their own
-        // drivers (snare, hats, flash), and every term stays under its bound. The vein weight reads only causticMask, the
-        // intensity and the depth, never a fast input.
-        float veinWeight = causticMask * (0.15 + 0.45 * uIntensity) * (1.0 - 0.5 * clamp(t / 40.0, 0.0, 1.0));
+        // The panels glow softly at rest and swell with the slow intensity; the snare light, frost and strobe keep their
+        // own drivers (snare, hats, flash), and every term stays under its bound. The vein weight reads only panelMask,
+        // the intensity and the depth, never a fast input.
+        float veinWeight = panelMask * (0.06 + 0.16 * uIntensity) * (1.0 - 0.5 * clamp(t / 40.0, 0.0, 1.0));
         col += vortexEmission(
-            pal * pal, veinWeight,
+            panelColor, veinWeight,
             snareColor, snareWeight,
             vec3(0.55, 0.95, 1.0), frostWeight,
             ribColor, ribMask * uStrobe * uGlow,
