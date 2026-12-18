@@ -166,7 +166,7 @@ export function useCubesScene(
         if (import.meta.env.DEV) {
             unregisterProbe = registerTelemetryProbe(
                 'cubes',
-                ['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid'],
+                ['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid', 'kicks'],
                 (out) => {
                     out[0] = bass.input;
                     out[1] = bass.fast;
@@ -177,6 +177,7 @@ export function useCubesScene(
                     let sum = 0;
                     for (let column = 0; column < levels.length; column++) sum += levels[column];
                     out[6] = levels.length > 0 ? sum / levels.length : 0;
+                    out[7] = focusedState.kicks.count;
                 },
             );
         }

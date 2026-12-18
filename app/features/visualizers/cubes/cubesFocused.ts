@@ -76,6 +76,8 @@ interface RippleSet {
     next: number;
     newest: number;
     armed: boolean;
+    // Hits since the state was created. Only telemetry reads it, so a reset keeps it.
+    count: number;
 }
 
 export interface CubesFocusedState {
@@ -90,6 +92,7 @@ function createRippleSet(): RippleSet {
         next: 0,
         newest: -1,
         armed: true,
+        count: 0,
     };
 }
 
@@ -130,6 +133,7 @@ function stepRipples(set: RippleSet, value: number, seconds: number): void {
         set.age[slot] = 0;
         set.strength[slot] = value;
         set.newest = slot;
+        set.count++;
         set.next = (slot + 1) % MAX_RIPPLES;
     } else if (!set.armed && value < RIPPLE_REARM) {
         set.armed = true;

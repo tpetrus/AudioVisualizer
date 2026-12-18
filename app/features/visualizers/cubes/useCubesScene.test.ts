@@ -719,11 +719,25 @@ describe('useCubesScene', () => {
 
             expect(telemetry.register).toHaveBeenCalledWith(
                 'cubes',
-                ['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid'],
+                ['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid', 'kicks'],
                 expect.any(Function),
             );
             // Focused is on by default, and the grid is at rest.
-            expect(Array.from(readProbe(7))).toEqual([0, 0, 0, 1, 0, 1, 0]);
+            expect(Array.from(readProbe(8))).toEqual([0, 0, 0, 1, 0, 1, 0, 0]);
+        });
+
+        it('counts the kick rings, one per hit, and never goes back when Focused comes on again', () => {
+            const { frame, bass, valuesRef } = mountScene();
+            bass.set({ kickStrength: 1 });
+            frame(16);
+            frame(32);
+            expect(readProbe(8)[7]).toBe(1);
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame(48);
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            bass.set({ kickStrength: 0 });
+            frame(64);
+            expect(readProbe(8)[7]).toBe(1);
         });
 
         it('reads the bass envelope values and ticks with the frame time in seconds', () => {
