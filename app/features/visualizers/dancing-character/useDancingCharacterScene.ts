@@ -7,7 +7,10 @@ import { disposeDancingCharacterAssets, isAbortError, loadDancingCharacterAssets
 import { CHARACTER_REGISTRY, DEFAULT_CHARACTER_ID, findCharacter, type CharacterEntry } from './characterRegistry';
 import { CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR, DANCER_BUMP, MAX_FRAME_DT } from './dancingCharacterConfig';
 import type { DancingCharacterSettings } from './dancingCharacterControls';
+import { FrameLuma, LUMA_CELLS } from './dancingCharacterFrameLuma';
+import { createIntensitySignal, type IntensityInput } from './dancingCharacterIntensity';
 import { DancingCharacterScene, type DancingCharacterFrame } from './dancingCharacterScene';
+import { SectionLevelReader } from '~/features/visualizers/shared/sectionLevels';
 import { useLatestRef } from '~/hooks/useLatestRef';
 import { useThreeScene } from '~/hooks/useThreeScene';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
@@ -25,13 +28,16 @@ export type DancingCharacterLoadStatus = 'loading' | 'ready' | 'modelFailed';
 interface DancingCharacterSceneOptions {
     // Only used to notice a new source; the bass itself comes from the bass source.
     analyser: AnalyserNode | undefined;
+    // The scene's own node (SECTION_LEVELS_ANALYSER), whose spectrum says how intense the music is.
+    levelsAnalyser: AnalyserNode | undefined;
     // The app-wide rhythm tracker: a stable instance, so the scene reads its state without a ref.
     rhythm: RhythmTracker;
     valuesRef: { readonly current: DancingCharacterSettings };
     // Locked means the picture can't be dragged, rotated or zoomed.
     cameraLocked: boolean;
     onViewChanged: (changed: boolean) => void;
-    // True when the visitor asked for reduced motion; the club's flashes are then softer.
+    // True when the visitor asked for reduced motion as the page opened: the club's flashes are then softer and the show
+    // stays calm. A change of the preference while the scene runs is followed here, without a rebuild.
     reducedMotion: boolean;
     // Called from the load callbacks, never from the render loop.
     onStatus: (status: DancingCharacterLoadStatus) => void;
@@ -58,6 +64,7 @@ export function useDancingCharacterScene(
     containerRef: RefObject<HTMLElement | null>,
     {
         analyser,
+        levelsAnalyser,
         rhythm,
         valuesRef,
         cameraLocked,
@@ -77,6 +84,7 @@ export function useDancingCharacterScene(
     const poseRef = useRef<CameraPose | undefined>(undefined);
     // The scene is built once; it reads these through refs so it always sees the current values.
     const analyserRef = useLatestRef(analyser);
+    const levelsAnalyserRef = useLatestRef(levelsAnalyser);
     const cameraLockedRef = useLatestRef(cameraLocked);
     const reducedMotionRef = useLatestRef(reducedMotion);
     const onViewChangedRef = useLatestRef(onViewChanged);
@@ -99,9 +107,12 @@ export function useDancingCharacterScene(
 
             // Built before the orbit view: the scene writes the starting camera pose, and that pose is what Reset view
             // returns to.
+            const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
             const character = new DancingCharacterScene(scene, camera, valuesRef.current, {
-                reducedMotion: reducedMotionRef.current,
+                reducedMotion: motionQuery?.matches ?? reducedMotionRef.current,
             });
+            const onMotionChange = (event: MediaQueryListEvent) => character.setReducedMotion(event.matches);
+            motionQuery?.addEventListener('change', onMotionChange);
             const orbit = createOrbitView(camera, renderer.domElement, {
                 locked: cameraLockedRef.current,
                 onViewChanged: (changed) => onViewChangedRef.current(changed),
@@ -212,6 +223,9 @@ export function useDancingCharacterScene(
                         }
                         if (!danced)
                             console.error(`Dancing character "${entry.title}" cannot dance: ${missing.join(', ')}`);
+                        // The show's lights are hidden until the music earns them; their shaders are built now, so the
+                        // first drop does not stutter.
+                        renderer.compile(scene, camera);
                         onStatusRef.current('ready');
                     })
                     .catch((error: unknown) => {
@@ -234,6 +248,7 @@ export function useDancingCharacterScene(
                             renderer,
                             scene,
                             club: character.clubSet,
+                            stage: character.showStage,
                             keyLight: character.keyLight,
                             signal,
                             onStatus: (status) => {
@@ -243,6 +258,8 @@ export function useDancingCharacterScene(
                             },
                         });
                         look.apply();
+                        // The look changed the show's hidden materials too, so they are built again ahead of time.
+                        renderer.compile(scene, camera);
                         if (currentModel) look.onModelChanged(currentModel, character.danceBounds);
                     })
                     .catch((error: unknown) => {
@@ -259,6 +276,16 @@ export function useDancingCharacterScene(
             // there is no catch-up to do when the scene is built.
             const bassFrame = createBassFrame();
             let boundAnalyser: AnalyserNode | undefined;
+            // How intense the music is, from the scene's own analyser, the bass frame and the rhythm tracker.
+            const levelReader = new SectionLevelReader();
+            const intensity = createIntensitySignal();
+            const intensityInput: IntensityInput = {
+                levels: undefined,
+                presence: 0,
+                kickOnset: 0,
+                bandOnsets: rhythm.state.bandOnsets,
+                songChangeCount: 0,
+            };
             // The bass envelope over the hub's gate-input bass. A new source gets a fresh one so the old source's levels are
             // not carried over; it is replaced only then, never per frame.
             const newBump = () => new BassBump(DANCER_BUMP);
@@ -276,12 +303,16 @@ export function useDancingCharacterScene(
                 settings: valuesRef.current,
                 cameraLocked: true,
                 danceSelection: valuesRef.current.dance,
+                intensity,
             };
 
             // DEV only: the gate's input is the frame's bass (the hub's gate-input bass through the bump envelope); the rest
             // is read from the scene after its update.
             let unregisterProbe: (() => void) | undefined;
+            let frameLuma: FrameLuma | undefined;
             if (import.meta.env.DEV) {
+                const luma = new FrameLuma();
+                frameLuma = luma;
                 unregisterProbe = registerTelemetryProbe(
                     'dancing-character',
                     [
@@ -320,6 +351,12 @@ export function useDancingCharacterScene(
                         'phaseOnsets',
                         'sceneBuiltAt',
                         'modelParsedAt',
+                        'showLevel',
+                        'showPhase',
+                        'showDropCount',
+                        'showStrobe',
+                        'frameLuma',
+                        ...LUMA_CELLS,
                     ],
                     (out) => {
                         const gate = character.bassGate;
@@ -360,6 +397,12 @@ export function useDancingCharacterScene(
                         out[32] = rhythm.phaseOnsets;
                         out[33] = onRecordingClock(sceneBuiltMs, analyserRef.current?.context.currentTime);
                         out[34] = onRecordingClock(modelParsedMs, analyserRef.current?.context.currentTime);
+                        out[35] = intensity.level;
+                        out[36] = intensity.phase;
+                        out[37] = intensity.dropCount;
+                        out[38] = character.show.strobe;
+                        // Draws the scene once more, small, so it is done only while a recording asks for it.
+                        luma.measure(renderer, scene, camera, out, 39);
                     },
                 );
             }
@@ -387,6 +430,7 @@ export function useDancingCharacterScene(
                     const source = analyserRef.current;
                     if (source !== boundAnalyser) {
                         bump = newBump();
+                        intensity.reset();
                         boundAnalyser = source;
                         if (source) character.restartDance();
                     }
@@ -402,6 +446,14 @@ export function useDancingCharacterScene(
                     lowEnd = source ? bassFrame.lowEnd : 0;
                     gateLevel = source ? bassFrame.gateInput : 0;
                     frame.bass = source ? bump.step(gateLevel, frame.dt) : 0;
+                    // The kick and the presence are the bass source's own, not the gated bass: a drop is heard even while the
+                    // gate is still closed after a break.
+                    intensityInput.levels = levelReader.read(source ? levelsAnalyserRef.current : undefined);
+                    intensityInput.presence = source ? bassFrame.presence : 0;
+                    intensityInput.kickOnset = source ? bassFrame.kickOnset : 0;
+                    intensityInput.bandOnsets = rhythm.state.bandOnsets;
+                    intensityInput.songChangeCount = rhythm.state.songChangeCount;
+                    intensity.step(intensityInput, delta / 1000);
                     frame.settings = valuesRef.current;
                     frame.danceSelection = valuesRef.current.dance;
                     frame.cameraLocked = cameraLockedRef.current;
@@ -428,6 +480,8 @@ export function useDancingCharacterScene(
                     orbit.dispose();
                     character.dispose();
                     unregisterProbe?.();
+                    frameLuma?.dispose();
+                    motionQuery?.removeEventListener('change', onMotionChange);
                 },
             };
         },

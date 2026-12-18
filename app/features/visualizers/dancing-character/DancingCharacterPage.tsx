@@ -15,6 +15,7 @@ import {
 import { isSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { SlowFrameNotice } from '~/features/settings/SlowFrameNotice';
 import { useAnalyser } from '~/features/audio/useAudioState';
+import { SECTION_LEVELS_ANALYSER } from '~/features/visualizers/shared/sectionLevels';
 import { useRhythm } from '~/features/rhythm/rhythmTrackerContext';
 
 export function DancingCharacterPage() {
@@ -22,6 +23,8 @@ export function DancingCharacterPage() {
     const fullscreenRef = useRef<HTMLDivElement>(null);
     const fullscreen = useFullscreen(fullscreenRef);
     const analyser = useAnalyser();
+    // The scene's own node for the music's intensity; undefined until the engine has a source.
+    const levelsAnalyser = useAnalyser(SECTION_LEVELS_ANALYSER);
     const rhythm = useRhythm();
     // The control table is chosen once on mount (reduced motion gets calmer defaults); useControlValues needs it stable.
     const [controls] = useState(() => controlsForMotionPreference());
@@ -38,10 +41,11 @@ export function DancingCharacterPage() {
 
     const { resetView } = useDancingCharacterScene(containerRef, {
         analyser,
+        levelsAnalyser,
         rhythm,
         valuesRef,
         cameraLocked,
-        // The reduced-motion table is the one that was chosen, so the preference is read once, in one place.
+        // The reduced-motion table is the one that was chosen; the scene follows a later change of the preference itself.
         reducedMotion: controls !== dancingCharacterControls,
         onViewChanged: setViewChanged,
         onStatus: setStatus,

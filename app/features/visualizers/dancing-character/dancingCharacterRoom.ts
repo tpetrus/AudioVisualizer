@@ -320,7 +320,7 @@ export class BoilerRoom {
     }
 
     // Writes every tube's instance color in place. No allocation per call. The mean of the base levels moves at most
-    // ROOM_MAX_LUMA_STEP per call (limitStep); the flash term rides on top.
+    // ROOM_MAX_LUMA_STEP per call (limitStep); the flash term rides on top. `dim` multiplies the base levels only.
     update(
         beatPhase: number | undefined,
         bass: number,
@@ -328,6 +328,7 @@ export class BoilerRoom {
         flash: number,
         reducedMotion: boolean,
         palette: ClubPalette,
+        dim = 1,
     ): void {
         if (this.disposed) return;
         const { u, v, group } = this.layout;
@@ -335,7 +336,7 @@ export class BoilerRoom {
         this.time += dt;
         let sum = 0;
         for (let i = 0; i < count; i++) {
-            const base = tubeBase(u[i], v[i], group[i] as TubeGroup, beatPhase, bass, this.time, reducedMotion);
+            const base = tubeBase(u[i], v[i], group[i] as TubeGroup, beatPhase, bass, this.time, reducedMotion) * dim;
             this.base[i] = base;
             sum += base;
         }
