@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { nearCameraFade, sweepOpening, writeBeamPose, type BeamPose } from './dancingCharacterFormations';
+import {
+    distanceToBeam,
+    nearCameraFade,
+    sweepOpening,
+    writeBeamPose,
+    type BeamPose,
+} from './dancingCharacterFormations';
 import { REST_SHOW_FRAME, type ShowFrame } from './dancingCharacterShowFrame';
 import {
     CLUB_BACKGROUND,
@@ -115,21 +121,6 @@ export function shockwaveAt(radius: number, age: number): number {
     const t = age / SHOCKWAVE_SECONDS;
     const offset = (radius - t * SHOCKWAVE_TRAVEL) / SHOCKWAVE_WIDTH;
     return Math.exp(-offset * offset) * smoothstep(0, 0.15, t) * (1 - smoothstep(0.6, 1, t));
-}
-
-// The distance from `point` to the visible part of a beam: the segment of `length` from `origin` along the unit vector
-// `direction`.
-export function distanceToBeam(
-    point: Readonly<THREE.Vector3>,
-    origin: Readonly<THREE.Vector3>,
-    direction: Readonly<THREE.Vector3>,
-    length: number,
-): number {
-    const dx = point.x - origin.x;
-    const dy = point.y - origin.y;
-    const dz = point.z - origin.z;
-    const along = Math.min(length, Math.max(0, dx * direction.x + dy * direction.y + dz * direction.z));
-    return Math.hypot(dx - along * direction.x, dy - along * direction.y, dz - along * direction.z);
 }
 
 // Where a tile is in the floor's color pattern, 0..1 around the color wheel (the caller wraps it). `u` and `v` are the
@@ -549,7 +540,7 @@ export class ClubSet {
         // The ripple needs a known beat; without one the floor only runs its patterns.
         const beat = beatPhase === undefined ? undefined : beatPhase - Math.floor(beatPhase);
         this.stepPattern(beat, dt);
-        const level = CLUB_TILE_CALM_LEVEL + (CLUB_TILE_DANCE_LEVEL - CLUB_TILE_CALM_LEVEL) * activity * show.dim;
+        const level = (CLUB_TILE_CALM_LEVEL + (CLUB_TILE_DANCE_LEVEL - CLUB_TILE_CALM_LEVEL) * activity) * show.dim;
         const drift = this.time * CLUB_PATTERN_DRIFT;
         const blend = this.patternBlend;
         const lift = flash * CLUB_FLOOR_FLASH_LIFT + show.strobe * STROBE_FLOOR_LIFT;

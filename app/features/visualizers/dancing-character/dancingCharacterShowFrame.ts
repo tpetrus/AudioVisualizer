@@ -17,7 +17,8 @@ export interface ShowFrame {
     formationFrom: number;
     formationTo: number;
     formationBlend: number;
-    // Multiplies the resting brightness of the floor, the spill lights and the room (never the flash).
+    // Multiplies the resting brightness of the floor, the spill lights and the room. The flash level is not touched, but
+    // on a dimmed floor a flash is dimmer too.
     dim: number;
     // 0..1 brightness of the extra moving heads and of the laser fans. At 0 they are not drawn.
     rigGain: number;

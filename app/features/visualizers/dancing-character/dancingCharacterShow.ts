@@ -283,7 +283,8 @@ export class ShowChoreography {
                 : smoothstep(0, SHOW_DROP_PUSH_IN_SECONDS, out.dropAge) *
                   Math.exp(-out.dropAge / SHOW_DROP_PUSH_OUT_SECONDS);
         out.orbitGain = 1 + share * this.cameraEase * SHOW_ORBIT_GAIN;
-        out.elevationOffset = -share * this.cameraEase * SHOW_ELEVATION;
+        // Subtracted from zero, so at rest it is a plain 0 and not -0.
+        out.elevationOffset = 0 - share * this.cameraEase * SHOW_ELEVATION;
         out.pushFraction = share * (this.cameraEase * SHOW_PEAK_PUSH + push * SHOW_DROP_PUSH);
     }
 }

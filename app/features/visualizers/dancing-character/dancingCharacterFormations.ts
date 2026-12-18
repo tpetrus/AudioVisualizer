@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { CLUB_CONE_SWEEP_ANGLE } from './dancingCharacterConfig';
 import type { ShowFrame } from './dancingCharacterShowFrame';
 
@@ -94,4 +95,19 @@ export function nearCameraFade(distance: number, none: number, full: number): nu
 // How far the sweep has opened beyond the resting swing, 0..1: the beams only need the near-camera fade once they do.
 export function sweepOpening(sweepAngle: number): number {
     return Math.min(1, Math.max(0, sweepAngle / CLUB_CONE_SWEEP_ANGLE - 1));
+}
+
+// The distance from `point` to the visible part of a beam: the segment of `length` from `origin` along the unit vector
+// `direction`.
+export function distanceToBeam(
+    point: Readonly<THREE.Vector3>,
+    origin: Readonly<THREE.Vector3>,
+    direction: Readonly<THREE.Vector3>,
+    length: number,
+): number {
+    const dx = point.x - origin.x;
+    const dy = point.y - origin.y;
+    const dz = point.z - origin.z;
+    const along = Math.min(length, Math.max(0, dx * direction.x + dy * direction.y + dz * direction.z));
+    return Math.hypot(dx - along * direction.x, dy - along * direction.y, dz - along * direction.z);
 }

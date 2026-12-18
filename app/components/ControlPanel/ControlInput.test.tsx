@@ -31,6 +31,22 @@ const select: SelectControl = {
 };
 
 describe('ControlInput', () => {
+    it.each([range, checkbox, color, select])('points a $type with a hint at it, and only then', (definition) => {
+        const { container, rerender } = render(
+            <ControlInput definition={definition} value={definition.default} onChange={vi.fn()} />,
+        );
+        const control = () => container.querySelector(`#${definition.key}`);
+        expect(control()).not.toHaveAttribute('aria-describedby');
+        rerender(
+            <ControlInput
+                definition={{ ...definition, hint: 'Careful' }}
+                value={definition.default}
+                onChange={vi.fn()}
+            />,
+        );
+        expect(control()).toHaveAttribute('aria-describedby', `${definition.key}-hint`);
+    });
+
     it('renders a range slider with the definition limits and reports numbers', () => {
         const onChange = vi.fn();
         render(<ControlInput definition={range} value={1} onChange={onChange} />);

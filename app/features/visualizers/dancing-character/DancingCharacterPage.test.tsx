@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dancingCharacterControls } from './dancingCharacterControls';
+import { dancingCharacterControls, STROBE_WARNING } from './dancingCharacterControls';
 import { DancingCharacterPage } from './DancingCharacterPage';
 import { useDancingCharacterScene } from './useDancingCharacterScene';
 import { installFakeFullscreen, type FakeFullscreen } from '~/test/fakeFullscreen';
@@ -69,6 +69,21 @@ describe('DancingCharacterPage', () => {
         expect(screen.getByLabelText('Zoom')).toBeInTheDocument();
         expect(screen.getByLabelText('Orbit around the dancer')).toBeInTheDocument();
         expect(screen.getByLabelText('Skin tint')).toBeInTheDocument();
+    });
+
+    it('offers the Strobe off, with its warning shown and read with it', async () => {
+        const { user } = renderWithProviders(<DancingCharacterPage />);
+        await user.click(screen.getByRole('button', { name: /settings/i }));
+
+        expect(screen.getByLabelText('Intensity')).toHaveValue('1');
+        const strobe = screen.getByRole('checkbox', { name: 'Strobe' });
+        expect(strobe).not.toBeChecked();
+        expect(strobe).toHaveAccessibleDescription(STROBE_WARNING);
+        expect(screen.getByText(STROBE_WARNING)).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText('Intensity'), { target: { value: '0.5' } });
+        await user.click(strobe);
+        expect(latestOptions().valuesRef.current).toMatchObject({ intensity: 0.5, strobe: true });
     });
 
     it('shows no status note until the model fails to load', () => {

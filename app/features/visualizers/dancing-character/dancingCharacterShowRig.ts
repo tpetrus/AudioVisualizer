@@ -7,7 +7,7 @@ import {
     ROOM_HALF_EXTENT,
     ROOM_HEIGHT,
 } from './dancingCharacterConfig';
-import { nearCameraFade, writeBeamPose, type BeamPose } from './dancingCharacterFormations';
+import { distanceToBeam, nearCameraFade, writeBeamPose, type BeamPose } from './dancingCharacterFormations';
 import type { ShowFrame } from './dancingCharacterShowFrame';
 
 // The extra lights that join the club when the music peaks: eight moving heads on a ring and two fans of laser beams.
@@ -71,25 +71,6 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 function finiteUnit(value: number): number {
     return Number.isNaN(value) ? 0 : Math.min(1, Math.max(0, value));
-}
-
-// The distance from the viewer to the closest point of the segment that starts at (ox, oy, oz) and runs `length` along
-// the unit direction (dx, dy, dz). Plain arithmetic, so it allocates nothing.
-function segmentDistance(
-    ox: number,
-    oy: number,
-    oz: number,
-    dx: number,
-    dy: number,
-    dz: number,
-    length: number,
-    viewer: Readonly<THREE.Vector3>,
-): number {
-    const wx = viewer.x - ox;
-    const wy = viewer.y - oy;
-    const wz = viewer.z - oz;
-    const along = Math.min(length, Math.max(0, wx * dx + wy * dy + wz * dz));
-    return Math.hypot(wx - dx * along, wy - dy * along, wz - dz * along);
 }
 
 // How far along one axis of a beam that starts at `from` and points `step` per unit it takes to leave the slab between
@@ -266,20 +247,7 @@ export class ShowRig {
             this.heads.setMatrixAt(i, matrix);
             if (withCores) this.cores.setMatrixAt(i, matrix);
 
-            const near = nearCameraFade(
-                segmentDistance(
-                    position.x,
-                    position.y,
-                    position.z,
-                    direction.x,
-                    direction.y,
-                    direction.z,
-                    HEAD_LENGTH,
-                    viewer,
-                ),
-                NEAR_NONE,
-                NEAR_FULL,
-            );
+            const near = nearCameraFade(distanceToBeam(viewer, position, direction, HEAD_LENGTH), NEAR_NONE, NEAR_FULL);
             this.heads.setColorAt(i, color.copy(this.headColors[i]).multiplyScalar(intensity * near));
             if (withCores) {
                 this.cores.setColorAt(
@@ -331,11 +299,7 @@ export class ShowRig {
                 matrix.compose(position, quaternion, scale);
                 const index = f * count + j;
                 this.lasers.setMatrixAt(index, matrix);
-                const near = nearCameraFade(
-                    segmentDistance(ox, oy, oz, direction.x, direction.y, direction.z, length, viewer),
-                    NEAR_NONE,
-                    NEAR_FULL,
-                );
+                const near = nearCameraFade(distanceToBeam(viewer, position, direction, length), NEAR_NONE, NEAR_FULL);
                 this.lasers.setColorAt(index, color.copy(this.laserColors[f]).multiplyScalar(intensity * near));
             }
         }
