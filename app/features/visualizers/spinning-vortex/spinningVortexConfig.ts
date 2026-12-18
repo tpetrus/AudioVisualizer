@@ -7,6 +7,24 @@ export const RIB_SPACING = 4;
 // The largest kick glow, see mapSpinningVortexSignals.
 export const KICK_GLOW_MAX = 0.12;
 
+// The bar phase twists the nave and sways the camera every bar. At full strength the far nave swings about 100 degrees
+// either way, which is right for an intense passage but makes people motion sick when it keeps going through a calm
+// one. So the motion follows the music's slow intensity: below CALM it is REST_MOTION_SCALE of its full size (the far
+// nave turns about 7 degrees), and it grows smoothly to full by FULL. The intensity sits around 0.9 through a busy
+// section and 0.75 to 0.8 in a lull (measured on the debug tracks), so the ramp spans the top of its range.
+export const REST_MOTION_SCALE = 0.07;
+export const MOTION_CALM_INTENSITY = 0.8;
+export const MOTION_FULL_INTENSITY = 1.0;
+
+// The end light's flare: two sets of rays that turn in opposite directions, so the light twinkles where they cross
+// instead of sitting in the middle like a still image. The rates are phase radians per second; the main set has six
+// rays and the counter set four, so at full intensity each turns about 11 degrees a second. They follow the same
+// intensity curve as the twist, but never slower than RAY_REST_SCALE of full, so the flare still drifts in a calm
+// passage. Nothing fast drives them: the flare turns, it never flashes.
+export const RAY_TURN_RATE = 1.2;
+export const RAY_COUNTER_RATE = 0.8;
+export const RAY_REST_SCALE = 0.35;
+
 // The vortex has three architecture variants (helical ribs, lancet windows, pointed arches). A section change blends the previous variant
 // into the next one over about a second, so the architecture never cuts.
 export const VARIANT_COUNT = 3;
@@ -20,6 +38,11 @@ export const FULL_RENDER_SCALE = 0.5;
 export const FULL_STEPS = 96;
 export const LOW_RENDER_SCALE = 0.33;
 export const LOW_STEPS = 40;
+// The medium tier is where the enhanced look steps down to on a laptop iGPU that misses its 60 fps target at full. It
+// trades about a third of the march pixels (0.42^2 against 0.5^2 is 0.7x) and a quarter of the steps for a frame time
+// that holds, while staying sharper than the low tier built for software WebGL.
+export const MEDIUM_RENDER_SCALE = 0.42;
+export const MEDIUM_STEPS = 72;
 
 // Wrapped phases (spinningVortexPhase.ts). The shader gets each periodic term as its own uniform, wrapped on the CPU in
 // float64 to that term's own period, so a session of hours never feeds float32 a large number.
