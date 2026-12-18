@@ -13,6 +13,7 @@ import {
     spinningVortexEnhancedControls,
     type SpinningVortexEnhancedControlValues as SpinningVortexControlValues,
 } from './spinningVortexControls';
+import { dismissSlowNotice, FrameRateMonitor, resetSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { ENHANCED_LOAD_TIMEOUT_MS, useSpinningVortexScene } from './useSpinningVortexScene';
 
 vi.mock('three', async (importOriginal) => {
@@ -80,6 +81,7 @@ interface FakeLook {
     options: unknown;
     target: { width: number; height: number };
     update: ReturnType<typeof vi.fn>;
+    setTier: ReturnType<typeof vi.fn>;
     render: ReturnType<typeof vi.fn>;
     resize: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
@@ -89,6 +91,7 @@ const looks: FakeLook[] = [];
 class FakeLookClass {
     target = { width: 400, height: 300 };
     update = vi.fn();
+    setTier = vi.fn();
     render = vi.fn();
     resize = vi.fn((width: number, height: number) => {
         this.target.width = width;
@@ -165,7 +168,10 @@ describe('useSpinningVortexScene', () => {
         telemetry.unregister.mockClear();
         telemetry.tick.mockClear();
     });
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        resetSlowNoticeDismissed();
+    });
 
     it('builds one view sized to the canvas, on the full tier for a real GPU', () => {
         const { view, renderer } = mount();
@@ -634,6 +640,103 @@ describe('useSpinningVortexScene', () => {
             time = 0;
             for (let i = 0; i < 600; i++) standard.renderer.renderFrame((time += 100));
             expect(standard.onSlowFrames).not.toHaveBeenCalled();
+        });
+
+        describe('slow-frame step-down', () => {
+            // Slow frames long enough to pass the monitor's warm-up and window.
+            const runSlow = (renderer: { renderFrame: (t: number) => void }) => {
+                let time = 0;
+                for (let i = 0; i < 600; i++) renderer.renderFrame((time += 100));
+            };
+
+            it('keeps the resolved tier until the signal', async () => {
+                const { renderer, view } = mount({}, true);
+                await settle();
+                renderer.renderFrame(0);
+                renderer.renderFrame(16);
+
+                expect(view.setTier).toHaveBeenLastCalledWith('full');
+                expect(looks[0].setTier).toHaveBeenLastCalledWith('full');
+            });
+
+            it('steps the view and the look from full to medium after the signal', async () => {
+                const { renderer, view } = mount({}, true);
+                await settle();
+                runSlow(renderer);
+
+                expect(view.setTier).toHaveBeenLastCalledWith('medium');
+                expect(looks[0].setTier).toHaveBeenLastCalledWith('medium');
+            });
+
+            it('restarts the monitor warm-up on the step, so the recompile hitch is not measured as the new tier', async () => {
+                const { renderer } = mount({}, true);
+                await settle();
+                const restart = vi.spyOn(FrameRateMonitor.prototype, 'restartWarmup');
+                const sample = vi.spyOn(FrameRateMonitor.prototype, 'sample');
+                runSlow(renderer);
+
+                const fired = sample.mock.results.findIndex((r) => r.value === true);
+                expect(fired).toBeGreaterThanOrEqual(0);
+                expect(restart).toHaveBeenCalled();
+                expect(restart.mock.invocationCallOrder[0]).toBeGreaterThan(sample.mock.invocationCallOrder[fired]);
+                restart.mockRestore();
+                sample.mockRestore();
+            });
+
+            it('records the tier in the dev telemetry probe: 2 full, then 1 after the step', async () => {
+                const { renderer } = mount({}, true);
+                await settle();
+                const [, columns, read] = telemetry.register.mock.calls.at(-1) as [
+                    string,
+                    string[],
+                    (out: number[]) => void,
+                ];
+                const out = new Array<number>(columns.length).fill(-1);
+                renderer.renderFrame(0);
+                read(out);
+                expect(out[columns.indexOf('tier')]).toBe(2);
+
+                runSlow(renderer);
+                read(out);
+                expect(out[columns.indexOf('tier')]).toBe(1);
+            });
+
+            it('leaves a forced low quality at low', async () => {
+                const { renderer, view } = mount({ quality: 'low' }, true);
+                await settle();
+                runSlow(renderer);
+
+                expect(view.setTier).toHaveBeenLastCalledWith('low');
+                expect(looks[0].setTier).toHaveBeenLastCalledWith('low');
+            });
+
+            it('steps down even when the notice was dismissed, without calling onSlowFrames', async () => {
+                dismissSlowNotice();
+                const { renderer, view, onSlowFrames } = mount({}, true);
+                await settle();
+                runSlow(renderer);
+
+                expect(onSlowFrames).not.toHaveBeenCalled();
+                expect(view.setTier).toHaveBeenLastCalledWith('medium');
+                expect(looks[0].setTier).toHaveBeenLastCalledWith('medium');
+            });
+
+            it('clears when enhanced graphics are turned off, so the next look starts at full', async () => {
+                const { renderer, view, rerender } = mount({}, true);
+                await settle();
+                runSlow(renderer);
+                expect(view.setTier).toHaveBeenLastCalledWith('medium');
+
+                rerender({ on: false });
+                renderer.renderFrame(100_000);
+                expect(view.setTier).toHaveBeenLastCalledWith('full');
+
+                rerender({ on: true });
+                await settle();
+                renderer.renderFrame(100_016);
+                expect(view.setTier).toHaveBeenLastCalledWith('full');
+                expect(looks[1].setTier).toHaveBeenLastCalledWith('full');
+            });
         });
     });
 });
