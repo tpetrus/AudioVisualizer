@@ -11,10 +11,20 @@ import { FrameRateMonitor, isSlowNoticeDismissed, SLOW_FRAME_OPTIONS } from '~/f
 import { useLatestRef } from '~/hooks/useLatestRef';
 import { useThreeScene } from '~/hooks/useThreeScene';
 import { isSoftwareRenderer } from '~/lib/three/renderBudget';
+import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import { loadPinWallEnhanced } from './enhanced/loadPinWallEnhanced';
 import { createPinWallBassBump, shapeBassPulse } from './pinWallBass';
 import { resolvePinWallTier } from './pinWallBudget';
+import { cameraPose, createPinWallPose } from './pinWallCamera';
 import { BACKGROUND_COLOR, CAMERA_DISTANCE, CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR } from './pinWallConfig';
+import {
+    createPinWallDriveFrame,
+    createPinWallDriveInput,
+    createPinWallDriveState,
+    resetPinWallDrive,
+    stepPinWallDrive,
+} from './pinWallDrive';
+import { PinWallLevelReader } from './pinWallLevels';
 import { PinWall } from './pinWallScene';
 import type { PinWallEnhancedApi, PinWallEnhancedSettings, PinWallSettings } from './pinWallTypes';
 
@@ -34,6 +44,9 @@ export interface PinWallSceneValues {
     depth: number;
     relief: number;
     stiffness: number;
+    // 0..1: how much the wall follows the music's intensity, and how far the camera moves.
+    intensity: number;
+    cameraMotion: number;
     quality: string;
     // Only read while the enhanced look is active.
     glow: number;
@@ -47,6 +60,11 @@ interface PinWallSceneOptions {
     layersReader: AudioHubLayersReader;
     // The bass source (contract C5), read once per frame for the gate input and the bass's presence.
     bassSource: BassSourceReader;
+    // The wall's own analyser node (PIN_WALL_ANALYSER), undefined until the engine has a source. Only its byte spectrum is
+    // read, for the absolute levels the drive needs. A change never rebuilds the scene.
+    analyser: AnalyserNode | undefined;
+    // The app-wide rhythm tracker: a stable instance, so the scene reads its state without a ref.
+    rhythm: RhythmTracker;
     // Read every frame, so a control change never rebuilds the scene.
     valuesRef: { readonly current: PinWallSceneValues };
     // The visitor's enhanced-graphics choice. Changing it never rebuilds the scene: the look is added or removed.
@@ -69,13 +87,24 @@ export function aspectOf(width: number, height: number): number {
     return Math.min(MAX_LAYOUT_ASPECT, Math.max(MIN_LAYOUT_ASPECT, width / height));
 }
 
-// The Pin Wall rendered into `containerRef`. There is no orbit view: the camera is fixed straight in front of the wall,
-// so the page has no camera controls and the canvas ignores the pointer and the wheel.
+// The Pin Wall rendered into `containerRef`. There is no orbit view: the camera only drifts and pushes in
+// by itself (pinWallCamera.ts), so the page has no camera lock and the canvas ignores the pointer and the wheel.
 export function usePinWallScene(
     containerRef: RefObject<HTMLElement | null>,
-    { hub, layersReader, bassSource, valuesRef, enhanced, onEnhancedStatus, onSlowFrames }: PinWallSceneOptions,
+    {
+        hub,
+        layersReader,
+        bassSource,
+        analyser,
+        rhythm,
+        valuesRef,
+        enhanced,
+        onEnhancedStatus,
+        onSlowFrames,
+    }: PinWallSceneOptions,
 ): void {
     // The scene is built once; it reads these through refs so it always sees the current values.
+    const analyserRef = useLatestRef(analyser);
     const enhancedRef = useLatestRef(enhanced);
     const onEnhancedStatusRef = useLatestRef(onEnhancedStatus);
     const onSlowFramesRef = useLatestRef(onSlowFrames);
@@ -114,7 +143,7 @@ export function usePinWallScene(
         scene.background = new THREE.Color(BACKGROUND_COLOR);
         scene.add(wall.root);
 
-        // Straight in front of the wall, never moved.
+        // Straight in front of the wall at rest; cameraPose moves it from there each frame.
         const camera = new THREE.PerspectiveCamera(CAMERA_FOV, layoutAspect, CAMERA_NEAR, CAMERA_FAR);
         camera.position.set(0, 0, CAMERA_DISTANCE);
         camera.lookAt(0, 0, 0);
@@ -124,6 +153,14 @@ export function usePinWallScene(
         const bassFrame = createBassFrame();
         const bassBump = createPinWallBassBump(bassFrame);
         let bassPulse = 0;
+
+        // The drive that conducts everything: how intense the music is, the shared pace and the big moments.
+        const levelReader = new PinWallLevelReader();
+        const driveState = createPinWallDriveState();
+        const driveInput = createPinWallDriveInput(reducedMotion);
+        const drive = createPinWallDriveFrame();
+        let boundAnalyser: AnalyserNode | undefined;
+        const pose = createPinWallPose();
 
         // The enhanced look. It exists only between a successful load and the next toggle-off (or teardown); until then
         // the basic look keeps rendering.
@@ -253,11 +290,27 @@ export function usePinWallScene(
                     'enhancedLoadMs',
                     'bassPulse',
                     'bassPush',
+                    'intensity',
+                    'phase',
+                    'pace',
+                    'moment',
+                    'shapeWeight',
+                    'cameraX',
+                    'cameraY',
+                    'cameraZ',
+                    'meanShown',
+                    'meanHeat',
                 ],
                 (out) => {
                     const count = wall.layout.count;
                     let sum = 0;
-                    for (let i = 0; i < count; i++) sum += wall.heights[i];
+                    let shown = 0;
+                    let heat = 0;
+                    for (let i = 0; i < count; i++) {
+                        sum += wall.heights[i];
+                        shown += wall.shown[i];
+                        heat += wall.heat[i];
+                    }
                     out[0] = count > 0 ? sum / count : 0;
                     out[1] = wall.zones.drives[0];
                     out[2] = wall.zones.drives[1];
@@ -267,6 +320,16 @@ export function usePinWallScene(
                     out[6] = loadMs;
                     out[7] = bassPulse;
                     out[8] = wall.bass.push;
+                    out[9] = drive.intensity;
+                    out[10] = drive.phase ?? -1;
+                    out[11] = drive.pace;
+                    out[12] = drive.momentStrength;
+                    out[13] = drive.shapeWeight;
+                    out[14] = camera.position.x;
+                    out[15] = camera.position.y;
+                    out[16] = camera.position.z;
+                    out[17] = count > 0 ? shown / count : 0;
+                    out[18] = count > 0 ? heat / count : 0;
                 },
             );
         }
@@ -285,6 +348,21 @@ export function usePinWallScene(
                 settings.relief = values.relief;
                 settings.stiffness = values.stiffness;
 
+                // A different node is a different source: its levels must not be judged against the old one's history.
+                const source = analyserRef.current;
+                if (source !== boundAnalyser) {
+                    boundAnalyser = source;
+                    resetPinWallDrive(driveState);
+                }
+                driveInput.levels = levelReader.read(source);
+                driveInput.bassPresence = bassFrame.presence;
+                driveInput.bandOnsets = rhythm.state.bandOnsets;
+                driveInput.songChangeCount = rhythm.state.songChangeCount;
+                driveInput.bpm = rhythm.state.bpm;
+                driveInput.tempoConfidence = rhythm.state.tempoConfidence;
+                driveInput.follow = values.intensity;
+                stepPinWallDrive(driveState, driveInput, dt, drive);
+
                 // One relayout per frame at most, for a tier change from the control or any number of resizes.
                 const nextTier = resolvePinWallTier(values.quality, isSoftware);
                 if (nextTier !== tier || pendingAspect !== layoutAspect) {
@@ -301,8 +379,20 @@ export function usePinWallScene(
                     }
                 }
 
+                // After the relayout, so the pose is fitted to the wall this frame draws.
+                cameraPose(
+                    drive.pace,
+                    drive.push,
+                    reducedMotion ? 0 : values.cameraMotion,
+                    layoutAspect,
+                    wall.layout.extent,
+                    pose,
+                );
+                camera.position.set(pose.x, pose.y, pose.z);
+                camera.lookAt(pose.targetX, pose.targetY, pose.targetZ);
+
                 try {
-                    wall.update(reader.signals, dt, settings, look, hub.snapshot.bands, bassPulse);
+                    wall.update(reader.signals, dt, settings, drive, look, hub.snapshot.bands, bassPulse);
                 } catch (error) {
                     // Only the look's addTargets can throw in here; without it the step is plain arithmetic. The pins
                     // skip this one frame's step and carry on from the next.
@@ -313,7 +403,7 @@ export function usePinWallScene(
                     fxSettings.glow = values.glow;
                     fxSettings.ripples = values.ripples;
                     try {
-                        look.update(dt, reader.signals, fxSettings);
+                        look.update(dt, reader.signals, fxSettings, drive);
                     } catch (error) {
                         failEnhanced(error);
                     }

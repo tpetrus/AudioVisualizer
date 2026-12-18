@@ -12,10 +12,13 @@ import { useControlValues } from '~/components/ControlPanel/useControlValues';
 import { useAudioHubLayers } from '~/features/audio/hub/layers/useAudioHubLayers';
 import { useAudioHub } from '~/features/audio/hub/useAudioHub';
 import { useBassSource } from '~/features/audio/hub/useBassSource';
+import { useAnalyser } from '~/features/audio/useAudioState';
 import { FullscreenLayer } from '~/features/fullscreen/FullscreenLayer';
+import { useRhythm } from '~/features/rhythm/rhythmTrackerContext';
 import { useFullscreen } from '~/hooks/useFullscreen';
 import { pinWallControls, pinWallEnhancedControls } from './pinWallControls';
 import { PIN_WALL_ENHANCED_STRINGS } from './pinWallEnhancedStrings';
+import { PIN_WALL_ANALYSER } from './pinWallLevels';
 import { usePinWallScene } from './usePinWallScene';
 
 export function PinWallPage() {
@@ -33,10 +36,15 @@ export function PinWallPage() {
     const [slowNoticeShown, setSlowNoticeShown] = useState(false);
 
     const bassSource = useBassSource('pin-wall');
+    // The wall's own analyser node, for the music's intensity; undefined until the engine has a source.
+    const analyser = useAnalyser(PIN_WALL_ANALYSER);
+    const rhythm = useRhythm();
     usePinWallScene(containerRef, {
         hub,
         layersReader,
         bassSource,
+        analyser,
+        rhythm,
         valuesRef,
         enhanced,
         onEnhancedStatus: (next) => {

@@ -6,7 +6,14 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import type { PinGrid } from '../pinWallField';
-import type { PinWallEnhancedApi, PinWallEnhancedContext, PinWallEnhancedSettings, PinWallTier } from '../pinWallTypes';
+import { BACKING_OFFSET } from '../pinWallConfig';
+import type {
+    PinWallDriveFrame,
+    PinWallEnhancedApi,
+    PinWallEnhancedContext,
+    PinWallEnhancedSettings,
+    PinWallTier,
+} from '../pinWallTypes';
 import { pinWallEnhancedConfig } from './pinWallEnhancedConfig';
 import { createRipplePool, hasLiveRipple, sampleRipples, stepRipplePool } from './pinWallRipple';
 
@@ -18,8 +25,14 @@ function clamp01(value: number): number {
     return value > 0 ? (value < 1 ? value : 1) : 0;
 }
 
+// Moves toward a target by at most `most`.
+function slew(current: number, target: number, most: number): number {
+    return current + Math.max(-most, Math.min(most, target - current));
+}
+
 // Adds the per-instance glow to the standard material's emissive term. The attribute rides to the fragment stage in a
-// varying; the color is one uniform so the glow's tint is a single constant.
+// varying. The glow's color is one uniform, leaning toward the pin's own instance color, which carries its
+// heat; that is clamped, because it also carries the flash, which must not be multiplied by the glow.
 function patchGlowShader(shader: THREE.WebGLProgramParametersWithUniforms, glowColor: THREE.Color): void {
     shader.uniforms.uGlowColor = { value: glowColor };
     shader.vertexShader = shader.vertexShader
@@ -29,7 +42,7 @@ function patchGlowShader(shader: THREE.WebGLProgramParametersWithUniforms, glowC
         .replace('#include <common>', '#include <common>\nvarying float vGlow;\nuniform vec3 uGlowColor;')
         .replace(
             '#include <emissivemap_fragment>',
-            '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uGlowColor * vGlow;',
+            `#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(uGlowColor, min(vColor.rgb, vec3(1.0)), ${pinWallEnhancedConfig.glow.tintByPin}) * vGlow;`,
         );
 }
 
@@ -112,6 +125,11 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         config.bloom.radius,
         config.bloom.threshold,
     );
+    // Made with the look and kept until dispose, so the number of lights (and with it the pins' program) changes only on
+    // a toggle, never while the music plays.
+    const apexLight = new THREE.PointLight(config.apexLight.color, 0, 0, config.apexLight.decay);
+    let apexDepth = NaN;
+
     let composer: EffectComposer | undefined;
     let renderPass: RenderPass | undefined;
     let output: OutputPass | undefined;
@@ -128,6 +146,8 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         material.dispose();
         environmentTexture?.dispose();
         environmentTexture = undefined;
+        scene.remove(apexLight);
+        apexLight.dispose();
 
         scene.environment = saved.environment;
         scene.environmentIntensity = saved.environmentIntensity;
@@ -206,15 +226,27 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         glowGeometry = geometry;
     }
 
-    // The extent the shadow camera was last fitted to.
+    // Puts the apex light in front of the funnel's bottom, which moves with the Depth control.
+    function placeApexLight(): void {
+        const { depth } = wall.layout;
+        if (depth === apexDepth) return;
+        apexDepth = depth;
+        apexLight.position.set(0, 0, -depth + Math.max(config.apexLight.liftMin, depth * config.apexLight.liftShare));
+    }
+
+    // The extent and Depth the shadow camera was last fitted to.
     let shadowExtentW = NaN;
     let shadowExtentH = NaN;
+    let shadowDepth = NaN;
 
     function fitShadow(): void {
         const { halfWidth, halfHeight } = wall.layout.extent;
         shadowExtentW = halfWidth;
         shadowExtentH = halfHeight;
-        const radius = Math.hypot(halfWidth, halfHeight) + config.shadow.margin;
+        shadowDepth = wall.layout.depth;
+        // The key light sweeps around the wall, so the camera covers a ball around the wall's center that holds both the
+        // rim's corners and the apex: then every direction sees the whole wall.
+        const radius = Math.max(Math.hypot(halfWidth, halfHeight), shadowDepth + BACKING_OFFSET) + config.shadow.margin;
         const shadowCamera = lights.key.shadow.camera;
         shadowCamera.left = -radius;
         shadowCamera.right = radius;
@@ -248,6 +280,8 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
         if (tier === 'full') applyShadows(true);
 
         attachGlow();
+        placeApexLight();
+        scene.add(apexLight);
         wall.setMaterialOverride(material);
 
         composer = new EffectComposer(renderer);
@@ -277,7 +311,12 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
             }
         },
 
-        update(dt: number, signals: Readonly<HubSignals>, settings: Readonly<PinWallEnhancedSettings>): void {
+        update(
+            dt: number,
+            signals: Readonly<HubSignals>,
+            settings: Readonly<PinWallEnhancedSettings>,
+            drive: Readonly<PinWallDriveFrame>,
+        ): void {
             if (disposed) return;
             latest.glow = settings.glow;
             latest.ripples = settings.ripples;
@@ -289,7 +328,17 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
             if (wall.mesh.geometry !== glowGeometry || glowAttribute?.count !== wall.layout.capacity) attachGlow();
 
             const extent = wall.layout.extent;
-            if (shadows && (extent.halfWidth !== shadowExtentW || extent.halfHeight !== shadowExtentH)) fitShadow();
+            if (
+                shadows &&
+                (extent.halfWidth !== shadowExtentW ||
+                    extent.halfHeight !== shadowExtentH ||
+                    wall.layout.depth !== shadowDepth)
+            ) {
+                fitShadow();
+            }
+            placeApexLight();
+
+            const { intensity, momentSwell } = drive;
 
             const glow = clamp01(settings.glow);
             // The beat's pulse is strongest on the beat and falls off by the cube of the phase's distance from it.
@@ -299,18 +348,24 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
             const attribute = glowAttribute;
             if (attribute) {
                 const values = attribute.array as Float32Array;
-                const heights = wall.heights;
+                const { shown, heat } = wall;
+                const heatGain = glow * config.glow.heatGain;
                 const count = wall.layout.count;
-                const gain = glow * config.glow.tipGain;
-                const pulseGain = glow * pulse;
+                const level = config.glow.calmShare + (1 - config.glow.calmShare) * intensity;
+                const gain = glow * (level * (config.glow.tipGain + pulse) + config.glow.momentGain * momentSwell);
                 for (let i = 0; i < count; i++) {
-                    const h = clamp01(heights[i]);
-                    values[i] = (gain + pulseGain) * h ** config.glow.heightPower;
+                    values[i] = gain * shown[i] ** config.glow.heightPower + heatGain * heat[i] * heat[i];
                 }
                 attribute.needsUpdate = true;
             }
 
-            bloom.strength = glow * config.bloom.strengthMax;
+            const step = dt > 0 ? dt : 0;
+            const halo =
+                config.bloom.strengthMax * (config.bloom.calmShare + (1 - config.bloom.calmShare) * intensity) +
+                config.bloom.momentGain * momentSwell;
+            bloom.strength = slew(bloom.strength, glow * halo, config.bloom.slewPerSecond * step);
+            const ember = config.apexLight.strengthMax * intensity + config.apexLight.momentGain * momentSwell;
+            apexLight.intensity = slew(apexLight.intensity, glow * ember, config.apexLight.slewPerSecond * step);
         },
 
         setTier(next: PinWallTier): void {
