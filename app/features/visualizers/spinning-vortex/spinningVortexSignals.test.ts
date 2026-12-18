@@ -35,11 +35,31 @@ describe('mapSpinningVortexSignals', () => {
         expect(map({ bass: 1 }).vaultHeave).toBeGreaterThan(0);
     });
 
-    it('twists and sways with the bar phase', () => {
-        expect(map({ barPhase: 0.25 }).twist).toBeGreaterThan(0);
-        expect(map({ barPhase: 0.75 }).twist).toBeLessThan(0);
-        expect(map({ barPhase: 0.25 }).swayX).toBeGreaterThan(0);
-        expect(map({ barPhase: 0 }).swayY).toBeGreaterThan(0);
+    it('twists and sways once per bar, counted from the beat position', () => {
+        expect(map({ beatPosition: 1 }).twist).toBeGreaterThan(0);
+        expect(map({ beatPosition: 3 }).twist).toBeLessThan(0);
+        expect(map({ beatPosition: 1 }).swayX).toBeGreaterThan(0);
+        expect(map({ beatPosition: 0 }).swayY).toBeGreaterThan(0);
+    });
+
+    // The tracker's bar phase jumps on a relock or a moved downbeat; the twist must not jump with it.
+    it('ignores the bar phase, so a tracker jump never snaps the rotation', () => {
+        const before = map({ beatPosition: 13.37, barPhase: 0.1 });
+        const twist = before.twist;
+        const swayX = before.swayX;
+        const after = map({ beatPosition: 13.37, barPhase: 0.85 });
+        expect(after.twist).toBe(twist);
+        expect(after.swayX).toBe(swayX);
+    });
+
+    it('moves the twist smoothly as the beat position advances', () => {
+        let previous = map({ beatPosition: 0 }).twist;
+        for (let i = 1; i <= 400; i++) {
+            const next = map({ beatPosition: i / 50 }).twist;
+            // A fiftieth of a beat moves the twist by at most 0.06 * 2pi / 200.
+            expect(Math.abs(next - previous)).toBeLessThanOrEqual((0.06 * 2 * Math.PI) / 200 + 1e-12);
+            previous = next;
+        }
     });
 
     it('pushes the ribs and glows locally on a kick but never strobes', () => {
