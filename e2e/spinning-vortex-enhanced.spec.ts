@@ -10,8 +10,7 @@ import {
 } from './fixtures';
 import { openSettings, openVisualizer, VISUALIZERS_UNDER_TEST } from './visualizers';
 
-// Software WebGL is slow, and the look builds an environment map and compiles a heavy march before it reports ready, so
-// every wait on it is generous.
+// Software WebGL is slow, and the look compiles a heavy march before it reports ready, so every wait on it is generous.
 const ENHANCED_READY_TIMEOUT = 90_000;
 // A small window keeps the software-rendered march and bloom affordable.
 const SMALL_VIEWPORT = { width: 480, height: 320 };
@@ -21,7 +20,7 @@ const vortex = VISUALIZERS_UNDER_TEST.find(({ path }) => path === '/spinning-vor
 const enhancedSwitch = (page: Page) => page.getByRole('switch', { name: /Enhanced graphics/ });
 const readyStatus = (page: Page) => page.getByText('Enhanced graphics on', { exact: true });
 
-// Records every request for the lazy enhanced chunk and the three textures it loads.
+// Records every request for the lazy enhanced chunk, and for any stone or ice texture, which the look no longer loads.
 function trackEnhancedRequests(page: Page): { chunk: string[]; textures: string[] } {
     const requested = { chunk: [] as string[], textures: [] as string[] };
     page.on('request', (request) => {
@@ -56,7 +55,7 @@ test.describe('spinning vortex enhanced graphics', () => {
         expect(requested.textures).toEqual([]);
     });
 
-    test('with the preference on the textured look loads its textures, reports it is on and renders', async ({
+    test('with the preference on the emissive look loads its chunk and no texture, reports it is on and renders', async ({
         page,
     }) => {
         const requested = trackEnhancedRequests(page);
@@ -70,7 +69,7 @@ test.describe('spinning vortex enhanced graphics', () => {
         // The fixtures fail the test on any console error, so a shader that does not compile or link fails here too.
         await expect(readyStatus(page)).toBeVisible({ timeout: ENHANCED_READY_TIMEOUT });
         expect(requested.chunk.length).toBeGreaterThan(0);
-        expect(new Set(requested.textures.map((url) => url.replace(/-[^/-]*\.webp.*$/, ''))).size).toBe(3);
+        expect(requested.textures).toEqual([]);
         await expectSingleCanvas(page);
         await expectCanvasRendering(page);
     });
