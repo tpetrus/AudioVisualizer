@@ -1,8 +1,10 @@
 import type * as THREE from 'three';
+import type { SectionPhase } from '~/features/rhythm/sectionEnergy';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import type { PinGrid } from './pinWallField';
 
-// Frozen contracts C1, C2 and C3 of docs/plans/pin-wall/contracts.md. Type-only, so the eager pin-wall chunk can import
+// Frozen contracts C1, C2 and C3 of docs/plans/pin-wall/contracts.md, and the drive frame of
+// docs/plans/pin-wall-energy/contracts.md. Type-only, so the eager pin-wall chunk can import
 // it without pulling in the lazy enhanced look. A change here is an escalation to the orchestrator.
 
 // 'low' on a software rasterizer (SwiftShader, llvmpipe: e2e and some CI machines), 'full' otherwise.
@@ -80,6 +82,28 @@ export interface PinWallSettings {
     stiffness: number;
 }
 
+// What the drive (pinWallDrive.ts) writes each frame and everything on the wall reads: one preallocated object.
+export interface PinWallDriveFrame {
+    // 0..1: how intense the music is, slew-limited, so brightness and travel can follow it directly.
+    intensity: number;
+    // The section energy tracker's phase, or undefined while there is no source.
+    phase: SectionPhase | undefined;
+    // Cycles of the drift bass ink's hyperspeed and spinning vortex share, added up while there is sound. Every slow
+    // motion (light sweep, camera, wave travel, shapes) is a function of it, so they speed up and rest together.
+    pace: number;
+    // Seconds since the last big moment was launched (SIGNAL_NEVER before the first), its strength while it lasts (0
+    // otherwise; damped under reduced motion), and the light envelope that follows from them.
+    momentAge: number;
+    momentStrength: number;
+    momentSwell: number;
+    // How far the sculptures press out, 0..1, which one shows and how far it has turned into the next.
+    shapeWeight: number;
+    shapeIndex: number;
+    shapeBlend: number;
+    // 0..1: the camera's push toward the wall.
+    push: number;
+}
+
 // C3 seam: anything that adds to the pins' targets before the spring step (the enhanced look's ripples).
 export interface PinWallTargetFx {
     addTargets(targets: Float32Array, grid: Readonly<PinGrid>, count: number, dt: number): void;
@@ -94,6 +118,12 @@ export interface PinWallLike {
     readonly grid: Readonly<PinGrid>;
     // Spring heights, 0..1, live for the first layout.count entries.
     readonly heights: Float32Array;
+    // How far each pin stands out, 0..1 of its reach, and how hot it is, 0..1, as drawn this frame. Same live entries.
+    readonly shown: Float32Array;
+    // How far the wall as a whole stands beyond its recent average. Light that follows `shown` takes it off first, so a
+    // bass hit that throws every pin at once does not flash the screen.
+    readonly lift: number;
+    readonly heat: Float32Array;
     // Bumped whenever relayout changes the pin set, so the look can refresh anything sized or placed per pin.
     readonly layoutVersion: number;
     // Draws the pins with `material` instead of the base material; null restores the base material. The scene never
@@ -134,7 +164,12 @@ export interface PinWallEnhancedSettings {
 // dispose puts back everything it changed (pin material, renderer, lights, scene) and frees its composer, render
 // targets, PMREM texture, lights and meshes.
 export interface PinWallEnhancedApi extends PinWallTargetFx {
-    update(dt: number, signals: Readonly<HubSignals>, settings: Readonly<PinWallEnhancedSettings>): void;
+    update(
+        dt: number,
+        signals: Readonly<HubSignals>,
+        settings: Readonly<PinWallEnhancedSettings>,
+        drive: Readonly<PinWallDriveFrame>,
+    ): void;
     setTier(tier: PinWallTier): void;
     resize(width: number, height: number): void;
     render(): void;

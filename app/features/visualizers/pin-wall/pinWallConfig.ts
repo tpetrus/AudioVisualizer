@@ -14,9 +14,10 @@ export const LOW_TIER_PITCH_SCALE = 1.5;
 
 // A pin's radius as a share of the pitch in use, as the lab had it.
 export const PIN_RADIUS_RATIO = 0.34;
-// How far a pin's tip travels out of the wall at full height, in world units. The lab had 12 pitches; the reach is 10
-// here because the camera looks straight at the wall, where the lab looked across it.
-export const REACH = 10 * PIN_PITCH;
+// How far a pin's tip travels out of the wall at full height, in world units. Long enough that a bass hit moves the
+// pins visibly from the straight-on camera; near the seams each pin gets less (setDepth), so none crosses into the next
+// wedge.
+export const REACH = 15 * PIN_PITCH;
 // How far the dark backing plates sit behind the pins' resting tips, measured along z, so the gaps between pins read
 // as depth. A plain z shift keeps the four plates meeting on the same diagonals as the wedges.
 export const BACKING_OFFSET = 2.5;
@@ -43,9 +44,10 @@ export const DAMPING_RATIO = 0.6;
 
 // The scene background (only ever seen past the wall's rim, which the fit keeps off screen).
 export const BACKGROUND_COLOR = 0x06080b;
-// The backing plates are brushed silver like the pins (the owner's choice), a little rougher and less metallic so the
-// pins still read against them: with no environment map in the standard look a fully metallic plate would go dark.
-export const BACKING_COLOR = 0xb4bac2;
+// The backing plates are dark graphite, neutral in hue, so they recede and take their color from the molten core
+// behind them (pinWallBacking.ts) and the lights. They were brushed silver, which caught the cold rim light and stayed
+// blue whatever the pins did.
+export const BACKING_COLOR = 0x2a2b2d;
 export const BACKING_METALNESS = 0.35;
 export const BACKING_ROUGHNESS = 0.5;
 

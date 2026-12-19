@@ -44,10 +44,9 @@ describe('stepBassRipple', () => {
         const ripple = createBassRipple(65);
         const last = ripple.profile.length - 1;
         for (let i = 0; i < 10; i++) stepBassRipple(ripple, 0, DT);
-        stepBassRipple(ripple, 1, DT);
-        stepBassRipple(ripple, 1, DT);
+        for (let i = 0; i < 3; i++) stepBassRipple(ripple, 1, DT);
         expect(ripple.pulse).toBe(1);
-        expect(ripple.profile[0]).toBeGreaterThan(0.9);
+        expect(ripple.profile[0]).toBeGreaterThan(0.85);
         expect(ripple.profile[last]).toBe(0);
         // Track where each point's crest and trough fall.
         const crestFrame = new Array<number>(last + 1).fill(-1);
@@ -64,27 +63,40 @@ describe('stepBassRipple', () => {
             }
         }
         // The rim's crest comes 1 / speed seconds after the apex's.
-        expect(crestFrame[last]).toBeGreaterThan(crestFrame[last / 2]);
+        expect(crestFrame[last]).toBeGreaterThanOrEqual(crestFrame[last / 2]);
         expect(Math.abs(crestFrame[last] - 60 / pinWallBassConfig.speed)).toBeLessThan(4);
-        expect(crest[last]).toBeGreaterThan(0.9);
-        expect(lowest).toBeLessThan(-0.3);
+        expect(crest[last]).toBeGreaterThan(0.85);
+        // Fast enough that the wall is thrown out as one.
+        expect(1 / pinWallBassConfig.speed).toBeLessThan(0.1);
+        expect(lowest).toBeLessThan(-0.1);
         expect(lowest).toBeGreaterThanOrEqual(-pinWallBassConfig.troughDepth - 1e-6);
     });
 
     it('pushes on the rise of the pulse only, so a held swell leaves the wall at rest', () => {
         const ripple = createBassRipple(9);
+        // Thrown out over a few frames, not in one.
         stepBassRipple(ripple, 1, 1 / 60);
-        expect(ripple.push).toBe(1);
+        expect(ripple.push).toBeLessThan(0.7);
+        for (let i = 0; i < 4; i++) stepBassRipple(ripple, 1, 1 / 60);
+        expect(ripple.push).toBeGreaterThan(0.9);
         for (let i = 0; i < 180; i++) stepBassRipple(ripple, 1, 1 / 60);
         expect(ripple.push).toBeLessThan(0.01);
         expect(Math.max(...ripple.profile)).toBeLessThan(0.01);
+    });
+
+    it('remembers for a while that the bass is playing', () => {
+        const ripple = createBassRipple(9);
+        for (let i = 0; i < 120; i++) stepBassRipple(ripple, i % 30 < 6 ? 1 : 0, DT);
+        expect(ripple.activity).toBeGreaterThan(0.5);
+        for (let i = 0; i < 600; i++) stepBassRipple(ripple, 0, DT);
+        expect(ripple.activity).toBeLessThan(0.05);
     });
 
     it('clamps the pulse, ignores a negative dt and keeps the history bounded through a long frame', () => {
         const ripple = createBassRipple(9);
         stepBassRipple(ripple, 3, -1);
         expect(ripple.pulse).toBe(1);
-        expect(ripple.push).toBe(1);
+        expect(ripple.push).toBe(0);
         stepBassRipple(ripple, 0.5, 10);
         expect(ripple.samples.every(Number.isFinite)).toBe(true);
         expect(ripple.profile.every(Number.isFinite)).toBe(true);
