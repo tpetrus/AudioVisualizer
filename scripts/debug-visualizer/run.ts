@@ -226,6 +226,11 @@ async function applyToggles(page: Page, toggles: readonly string[]): Promise<voi
     }
     for (const label of toggles) {
         const box = page.getByLabel(label, { exact: true });
+        // The panel can take a moment to render under a heavy scene, so give the control time before calling it missing.
+        await box
+            .first()
+            .waitFor({ state: 'attached', timeout: 5000 })
+            .catch(() => undefined);
         if (!(await box.count())) throw new UserError(`No setting labeled "${label}" on this visualizer.`);
         // Only the first panel section starts open; a checkbox in a closed one cannot be clicked until it is opened.
         const section = box.first().locator('xpath=ancestor::details[1]');
