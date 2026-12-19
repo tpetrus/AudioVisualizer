@@ -12,8 +12,10 @@ import {
     type IUniform,
     type WebGLRenderer,
 } from 'three';
-import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { FOV_DEGREES, RIB_SPACING } from './spinningVortexConfig';
+import { limitKickGlow } from './spinningVortexGlowLimit';
+import { advanceRayPhases, createRayPhases, spinningVortexMotionScale } from './spinningVortexMotion';
 import { advancePhases, createPhaseState, type PhaseUniforms } from './spinningVortexPhase';
 import {
     spinningVortexBudgetFor,
@@ -81,6 +83,8 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     private travelPosition = 0;
     private readonly phaseState = createPhaseState();
     private readonly phases: PhaseUniforms = { ribTravel: 0, beamPhase: 0, timePhase: 0, glintTick: 0 };
+    // The end light's two turning ray sets.
+    private readonly rayPhases = createRayPhases();
 
     constructor(renderer: WebGLRenderer, options: SpinningVortexViewOptions) {
         this.renderer = renderer;
@@ -104,6 +108,8 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
             uTan: { value: new Vector2(this.tanHalfFov * this.camera.aspect, this.tanHalfFov) },
             uRibTravel: { value: 0 },
             uBeamPhase: { value: 0 },
+            uRayPhase: { value: 0 },
+            uRayCounter: { value: 0 },
             uTimePhase: { value: 0 },
             uGlintTick: { value: 0 },
             uSpacing: { value: RIB_SPACING },
@@ -115,6 +121,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
             uKickGlow: { value: 0 },
             uStrobe: { value: 0 },
             uFissure: { value: 0 },
+            uSnareAge: { value: SIGNAL_NEVER },
             uFrost: { value: 0 },
             uLead: { value: 0 },
             uLeadHue: { value: 0 },
@@ -124,6 +131,9 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
             uBrightness: { value: 1 },
             uGlow: { value: 1 },
             uIntensity: { value: 0 },
+            // Multiplies the light shafts. The basic look runs at 1; the enhanced look sets the tier table's value and puts 1
+            // back on dispose.
+            uShaftStrength: { value: 1 },
         };
         this.marchMaterial = new ShaderMaterial({
             uniforms: this.uniforms,
@@ -165,13 +175,23 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         uniforms.uGlintTick.value = this.phases.glintTick;
         uniforms.uWallHeave.value = values.wallHeave;
         uniforms.uVaultHeave.value = values.vaultHeave;
-        uniforms.uTwist.value = values.twist;
-        uniforms.uSway.value.x = values.swayX;
-        uniforms.uSway.value.y = values.swayY;
+        // The bar phase's twist and sway calm down with the music and come back in full when it is intense; the march's
+        // clearance and camera path read the same uniforms, so they always agree.
+        const motion = spinningVortexMotionScale(settings.intensity);
+        uniforms.uTwist.value = values.twist * motion;
+        uniforms.uSway.value.x = values.swayX * motion;
+        uniforms.uSway.value.y = values.swayY * motion;
+        advanceRayPhases(this.rayPhases, dtSeconds, settings.intensity, settings.speed);
+        uniforms.uRayPhase.value = this.rayPhases.main;
+        uniforms.uRayCounter.value = this.rayPhases.counter;
         uniforms.uRibPush.value = values.ribPush;
-        uniforms.uKickGlow.value = values.kickGlow;
+        // The only fast light besides the strobe, so it always passes the limiter (contract C2).
+        uniforms.uKickGlow.value = limitKickGlow(values.kickGlow);
         uniforms.uStrobe.value = values.strobe;
         uniforms.uFissure.value = values.fissure;
+        // The rib band's front runs at a fixed speed from the newest snare, so it needs the onset's age. A bad value
+        // parks the band out of sight, the same as no snare yet.
+        uniforms.uSnareAge.value = Number.isFinite(signals.snareAge) ? Math.max(0, signals.snareAge) : SIGNAL_NEVER;
         uniforms.uFrost.value = values.frost;
         uniforms.uLead.value = values.lead;
         uniforms.uLeadHue.value = values.leadHue;

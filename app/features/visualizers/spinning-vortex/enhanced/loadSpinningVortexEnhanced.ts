@@ -2,7 +2,7 @@ import type { SpinningVortexEnhancedLoadOptions, SpinningVortexEnhancedLookApi }
 
 export type SpinningVortexEnhancedModule = typeof import('./createSpinningVortexEnhanced');
 
-// The only importer of the lazy chunk, so the look, its textures, the PMREM room and the bloom addon are requested only
+// The only importer of the lazy chunk, so the look, its shader and the bloom addon are requested only
 // when the visitor chose enhanced graphics. Resolves the look, or null when anything failed or the signal aborted, and
 // never rejects, so the caller keeps the basic look. A look that finishes after an abort is freed here. `importer` is
 // for tests only.

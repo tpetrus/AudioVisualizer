@@ -1,7 +1,9 @@
+import { RAY_COUNTER_RATE, RAY_TURN_RATE, REST_MOTION_SCALE } from './spinningVortexConfig';
+import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { createLabTestRenderer, createdGpuObjectCount, labTestSignals, undisposedGpuObjects } from '~/test/labThree';
-import { RIB_SPACING } from './spinningVortexConfig';
+import { KICK_GLOW_MAX, RIB_SPACING } from './spinningVortexConfig';
 import { MARCH_FRAGMENT } from './spinningVortexShaders';
 import { SpinningVortexView, type SpinningVortexSettings } from './spinningVortexView';
 
@@ -43,6 +45,7 @@ describe('SpinningVortexView', () => {
         expect(uniforms.uBeamPhase.value).toBe(0);
         expect(uniforms.uTimePhase.value).toBe(0);
         expect(uniforms.uGlintTick.value).toBe(0);
+        expect(uniforms.uShaftStrength.value).toBe(1);
         expect(uniforms.uTravel).toBeUndefined();
         expect(uniforms.uTime).toBeUndefined();
         expect(uniforms.uSpacing.value).toBe(RIB_SPACING);
@@ -118,6 +121,17 @@ describe('SpinningVortexView', () => {
         expect(tan.x).toBeCloseTo(tan.y * 2, 12);
     });
 
+    it('writes the kick glow only through the limiter (contract C2)', () => {
+        const { view, inside } = create();
+        view.update(labTestSignals({ kickStrength: 1 }), 1 / 60, LAB);
+        expect(inside.uniforms.uKickGlow.value).toBe(KICK_GLOW_MAX);
+        // A runaway or non-finite strength can never push the glow past its ceiling or blank the frame.
+        view.update(labTestSignals({ kickStrength: 50 }), 1 / 60, LAB);
+        expect(inside.uniforms.uKickGlow.value).toBe(KICK_GLOW_MAX);
+        view.update(labTestSignals({ kickStrength: Number.NaN }), 1 / 60, LAB);
+        expect(inside.uniforms.uKickGlow.value).toBe(0);
+    });
+
     it('hands the music intensity to the shared uIntensity uniform, which every program sees', () => {
         const { view, inside } = create();
         expect(inside.uniforms.uIntensity.value).toBe(0);
@@ -129,7 +143,7 @@ describe('SpinningVortexView', () => {
 
     it('applies glow to the kick glow, the rib crystal glow and the rib strobe in the shader', () => {
         expect(MARCH_FRAGMENT).toContain('uKickGlow * uGlow');
-        expect(MARCH_FRAGMENT).toContain('0.4 * uGlow');
+        expect(MARCH_FRAGMENT).toContain('0.012 * ribMask * uGlow');
         expect(MARCH_FRAGMENT).toContain('uStrobe * uGlow');
         expect(MARCH_FRAGMENT).toContain('col *= uBrightness;');
     });
@@ -145,6 +159,39 @@ describe('SpinningVortexView', () => {
         expect(inside.uniforms.uKickGlow.value).toBeGreaterThan(0);
         expect(inside.uniforms.uFissure.value).toBe(0.5);
         expect(inside.uniforms.uMix.value).toBeGreaterThan(0);
+    });
+
+    it('calms the twist and sway with the music and gives them in full when it is intense', () => {
+        const { view, inside } = create();
+        const signals = labTestSignals({ beatPosition: 1 });
+        view.update(signals, 1 / 60, { ...LAB, intensity: 1 });
+        const fullTwist = inside.uniforms.uTwist.value as number;
+        const fullSway = (inside.uniforms.uSway.value as THREE.Vector2).x;
+        expect(fullTwist).toBeCloseTo(0.06, 9);
+        expect(fullSway).toBeCloseTo(0.2, 9);
+
+        view.update(signals, 1 / 60, { ...LAB, intensity: 0.5 });
+        expect(inside.uniforms.uTwist.value).toBeCloseTo(fullTwist * REST_MOTION_SCALE, 9);
+        expect((inside.uniforms.uSway.value as THREE.Vector2).x).toBeCloseTo(fullSway * REST_MOTION_SCALE, 9);
+    });
+
+    it("turns the flare's two ray sets every frame", () => {
+        const { view, inside } = create();
+        expect(inside.uniforms.uRayPhase.value).toBe(0);
+        view.update(labTestSignals({}), 0.5, { ...LAB, intensity: 1 });
+        expect(inside.uniforms.uRayPhase.value).toBeCloseTo(0.5 * RAY_TURN_RATE, 9);
+        expect(inside.uniforms.uRayCounter.value).toBeCloseTo(0.5 * RAY_COUNTER_RATE, 9);
+    });
+
+    it('passes the newest snare onset age to the rib band, parking it for a bad value', () => {
+        const { view, inside } = create();
+        expect(inside.uniforms.uSnareAge.value).toBe(SIGNAL_NEVER);
+        view.update(labTestSignals({ snareStrength: 0.8, snareAge: 0.25 }), 1 / 60, LAB);
+        expect(inside.uniforms.uSnareAge.value).toBe(0.25);
+        view.update(labTestSignals({ snareAge: -1 }), 1 / 60, LAB);
+        expect(inside.uniforms.uSnareAge.value).toBe(0);
+        view.update(labTestSignals({ snareAge: Number.NaN }), 1 / 60, LAB);
+        expect(inside.uniforms.uSnareAge.value).toBe(SIGNAL_NEVER);
     });
 
     describe('render', () => {
