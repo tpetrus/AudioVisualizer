@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createOnsetRate, createSectionEnergyTracker } from '~/features/rhythm/sectionEnergy';
 import { createRhythmState } from '~/features/rhythm/types';
-import { createBassInkBump, createBassInkSwellBump, swellFromBump, type BassSwell } from './bassInkBass';
-import { glidePhaseScale, phaseScaleFor } from './bassInkBounce';
-import { createCorePulse } from './bassInkCorePulse';
+import { createGateBump, createSwellBump, swellFromBump, type BassSwell } from './bassSwell';
+import { glidePhaseScale, phaseScaleFor } from './phaseScale';
+import { createCorePulse } from './corePulse';
 import { EnergyTracker } from './energyEnvelope';
 import golden from './reactionsGolden.json';
 import { SetDirector } from './setDirector';
@@ -44,8 +44,8 @@ function inputs(frame: number) {
 
 function play(): number[][] {
     const presence = { presence: 0 };
-    const gateBump = createBassInkBump(presence);
-    const swellBump = createBassInkSwellBump(presence);
+    const gateBump = createGateBump(presence);
+    const swellBump = createSwellBump(presence);
     const swell: BassSwell = { swell: 0, glow: 0, raw: 0 };
     const energy = new EnergyTracker();
     const section = createSectionEnergyTracker();

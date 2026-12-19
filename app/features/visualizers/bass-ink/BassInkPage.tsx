@@ -2,7 +2,7 @@ import { LoadingOrb } from '~/components/LoadingOrb/LoadingOrb';
 import { useRef, useState } from 'react';
 import { bassInkControls } from './bassInkControls';
 import { BASS_INK_ENHANCED_STRINGS } from './bassInkEnhancedStrings';
-import { BASS_INK_ANALYSER } from './bassInkAnalyser';
+import { REACTION_ANALYSER } from '~/features/visualizers/shared/reactions/reactionAnalyser';
 import { useBassInkScene } from './useBassInkScene';
 import { SectionStats } from './SectionStats';
 import { FullscreenLayer } from '~/features/fullscreen/FullscreenLayer';
@@ -24,7 +24,7 @@ export function BassInkPage() {
     const containerRef = useRef<HTMLDivElement>(null);
     const fullscreenRef = useRef<HTMLDivElement>(null);
     const fullscreen = useFullscreen(fullscreenRef);
-    const analyser = useAnalyser(BASS_INK_ANALYSER);
+    const analyser = useAnalyser(REACTION_ANALYSER);
     const hub = useAudioHub();
     const layers = useAudioHubLayers();
     const bassSource = useBassSource('bass-ink');

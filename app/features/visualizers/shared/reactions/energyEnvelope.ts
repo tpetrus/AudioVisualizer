@@ -1,5 +1,5 @@
-import { bassInkConfig, type EnergyConfig } from './bassInkConfig';
-import type { EnergyEnvelope } from './bassInkTypes';
+import { reactionConfig, type EnergyConfig } from './reactionConfig';
+import type { EnergyEnvelope } from './reactionTypes';
 
 // Number of FFT bins from bin 1 (bin 0 is the DC offset) up to `cutoffHz`, at least 1.
 export function bassBinCount(sampleRate: number, fftSize: number, cutoffHz: number): number {
@@ -50,7 +50,7 @@ export class EnergyTracker implements EnergyEnvelope {
     private silentSeconds = 0;
     private readonly config: EnergyConfig;
 
-    constructor(config: EnergyConfig = bassInkConfig.energy) {
+    constructor(config: EnergyConfig = reactionConfig.energy) {
         this.config = config;
     }
 

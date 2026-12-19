@@ -61,7 +61,7 @@ the hit (p95 80 to 95 ms) in all eight recordings. That misses the target by 2 t
    `beatless`, 0.74 on `drums-128`). That was a bass-ink tuning question, not a hub fault. bass-ink now measures the
    bump against its own running level (`BassSwellShaper` in `bassInkBass.ts`), so a plateau rests at 0 and a rise
    stands out. (Since bass-ink-energy the swell has its own, more sensitive bump and a presence-gated floor:
-   `createBassInkSwellBump` and `swellFromBump` in `bassInkBass.ts`; `BassSwellShaper` no longer exists.) Re-measured the same way on 2026-11-26: mean swell 0.11 on `beatless`, 0.18 on `drums-128` and
+   `createSwellBump` and `swellFromBump` in `shared/reactions/bassSwell.ts`; `BassSwellShaper` no longer exists.) Re-measured the same way on 2026-11-26: mean swell 0.11 on `beatless`, 0.18 on `drums-128` and
    `low-bpm-rnb`, 0.14 on `syncopation-no-kick`; upward crossings of 0.6 per 20 s were 15, 19, 24 and 21. Open: the hub's
    gate bass carries bursts of the same size on tracks without a kick, so `syncopation-no-kick` pulses about as often
    as `drums-128`. Separating them needs a better gate input from the hub, which bass-ink-refine did not change.

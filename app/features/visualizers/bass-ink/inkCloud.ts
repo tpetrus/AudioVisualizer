@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
-import { KICK_SLOTS, type DirectorCue, type KickRingView, type PalettePair } from './bassInkTypes';
-import { hash01, writeFormation } from './formations';
+import { KICK_SLOTS, type KickRingView, type PalettePair } from './bassInkTypes';
+import { writeFormation } from './formations';
+import { hash01 } from '~/features/visualizers/shared/reactions/hash01';
+import type { DirectorCue } from '~/features/visualizers/shared/reactions/reactionTypes';
 import { inkFragmentShader, inkVertexShader } from '../meshes/inkShaders';
 
 // Depths where the fade starts and ends, relative to the cloud center's view depth (the shader subtracts the center's),

@@ -17,7 +17,6 @@ import { getActivePlayback, type FilePlayback } from '~/features/audio/devFileSo
 import { auroraCap } from './aurora/auroraMapping';
 import { auroraCurtainConfig } from './aurora/auroraCurtainConfig';
 import { TunnelTurn } from './aurora/tunnelTurn';
-import * as bassInkBass from './bassInkBass';
 import { bassInkConfig } from './bassInkConfig';
 import { bassInkControls, type BassInkControlValues } from './bassInkControls';
 import { MAX_HUE_CYCLES_PER_SECOND } from './bassInkColor';
@@ -25,13 +24,15 @@ import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { writeOrbitPose } from './bassInkOrbit';
 import { ENHANCED_RENDER_SCALES } from './enhanced/bassInkEnhancedConfig';
 import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
-import { FORMATION_COUNT, type DirectorCue, type PalettePair } from './bassInkTypes';
+import type { PalettePair } from './bassInkTypes';
 import { formationOuterRadius, grownFitScale } from './framing';
 import * as inkFocused from './inkFocused';
 import { FOCUSED_RIPPLE_GAIN } from './inkFocused';
 import { SprayPool } from './sprayPool';
 import { SpectrumField } from './spectrumField';
 import { readBandLevels } from '~/features/visualizers/shared/bandLevels';
+import * as bassSwell from '~/features/visualizers/shared/reactions/bassSwell';
+import { FORMATION_COUNT, type DirectorCue } from '~/features/visualizers/shared/reactions/reactionTypes';
 import { pointCountFor } from './renderBudget';
 import { useBassInkScene } from './useBassInkScene';
 
@@ -110,6 +111,8 @@ vi.mock('~/features/rhythm/bassGate', async (importOriginal) => {
 
 // The director is scripted: a spec writes the cue it wants the scene to see.
 const script = vi.hoisted(() => ({
+    // Scripted directors built so far: a mock left on an old path would be ignored and the real one would run.
+    built: 0,
     cue: {
         phase: 'groove',
         tension: 0,
@@ -122,8 +125,11 @@ const script = vi.hoisted(() => ({
         transitionCount: 0,
     } as DirectorCue,
 }));
-vi.mock('./setDirector', () => ({
+vi.mock('~/features/visualizers/shared/reactions/setDirector', () => ({
     SetDirector: class {
+        constructor() {
+            script.built++;
+        }
         cue = script.cue;
         phaseCode = 2;
         update = vi.fn(() => this.cue);
@@ -443,6 +449,12 @@ function scroll(element: HTMLElement, deltaY: number): void {
 }
 
 describe('useBassInkScene', () => {
+    it('runs on the scripted director, so the mock is on the path the scene imports', () => {
+        const before = script.built;
+        mountScene();
+        expect(script.built).toBeGreaterThan(before);
+    });
+
     beforeEach(() => {
         // The specs below read the plain swell; the section phase scale has its own describe.
         bassInkConfig.sectionPhase.enabled = false;
@@ -2849,7 +2861,7 @@ describe('useBassInkScene', () => {
         it('swells the core to the top on the same onset in the focused look, with the shell wave on the body alone', () => {
             const { frame, tracker, valuesRef } = mountBounce();
             valuesRef.current = { ...valuesRef.current, focused: true };
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
+            const swell = vi.spyOn(bassSwell, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 0.4;
                 out.raw = 0.4;
                 out.glow = 0;
@@ -2971,7 +2983,7 @@ describe('useBassInkScene', () => {
 
         it('keeps the standard shell on the tuned swell gated by the smoothed presence, never scaled by the phase', () => {
             const { frame } = mountBounce();
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump');
+            const swell = vi.spyOn(bassSwell, 'swellFromBump');
             for (let i = 0; i < 300; i++) frame(1000 / 60);
             // Two swells a frame: the unsmoothed one (focused look, glow, spray) and the shell's.
             const [level, bump, presence, out] = swell.mock.calls.at(-1)!;
@@ -3099,7 +3111,7 @@ describe('useBassInkScene', () => {
 
         it('draws no outline from the layers alone: the shell takes its shape from the swell, like the core', () => {
             const { frame, layers } = mountFocused();
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
+            const swell = vi.spyOn(bassSwell, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 0;
                 out.raw = 0;
                 out.glow = 0;
@@ -3159,7 +3171,7 @@ describe('useBassInkScene', () => {
             const { frame } = mountFocused();
             // The first loud frame is a sweep of the high band over its baseline; give the pulse time to settle.
             for (let i = 0; i < 600; i++) frame();
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
+            const swell = vi.spyOn(bassSwell, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 1;
                 out.raw = 1;
                 out.glow = 0;
@@ -3180,7 +3192,7 @@ describe('useBassInkScene', () => {
             const { frame, valuesRef, tracker } = mountFocused();
             tracker.state.beatPhase = undefined;
             let swellNow = 0;
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
+            const swell = vi.spyOn(bassSwell, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = swellNow;
                 out.raw = swellNow;
                 out.glow = 0;
@@ -3317,7 +3329,7 @@ describe('useBassInkScene', () => {
 
         it('moves the shell and the core as one body in focused mode, and each on its own in the standard look', () => {
             const { frame, valuesRef } = mountFocused();
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
+            const swell = vi.spyOn(bassSwell, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 0;
                 out.raw = 0;
                 out.glow = 0;
@@ -3365,7 +3377,7 @@ describe('useBassInkScene', () => {
             const { frame, layers, valuesRef } = mountFocused();
             layers.rest();
             let swellNow = 0;
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
+            const swell = vi.spyOn(bassSwell, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = swellNow;
                 out.raw = swellNow;
                 out.glow = 0;
@@ -3462,7 +3474,7 @@ describe('useBassInkScene', () => {
 
         it('fades the field with no source, in both modes', () => {
             const { frame, rerender, valuesRef } = mountFocused();
-            const swell = vi.spyOn(bassInkBass, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
+            const swell = vi.spyOn(bassSwell, 'swellFromBump').mockImplementation((_level, _bump, _presence, out) => {
                 out.swell = 1;
                 out.raw = 1;
                 out.glow = 0;

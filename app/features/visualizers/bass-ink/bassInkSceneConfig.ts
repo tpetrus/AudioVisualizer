@@ -1,3 +1,5 @@
+import { reactionConfig } from '~/features/visualizers/shared/reactions/reactionConfig';
+
 // Tunables of the Bass Ink scene (the cloud, its shaders and the camera), kept apart from bassInkConfig, which holds the
 // set-logic tunables. Distances are world units; the unit formations have radius about 1 and are scaled by `radius`.
 
@@ -65,27 +67,8 @@ export const bassInkSceneConfig = {
         // transition as it blends the fits.
         formationAlpha: [1, 0.68, 0.56, 0.95] as readonly number[],
     },
-    // The swell that sizes the cloud (swellFromBump). The glow, the Focused ripple and the spray still read the gate's
-    // own bump, so these tunables move only the cloud's size.
-    swell: {
-        // The swell has its own bump envelope (createBassInkSwellBump). The gate's margin of 1.15 and gain of 1.5 are for
-        // a loud bass: a soft bassline's fast level hardly clears that over its slow one, so the cloud stayed still. A
-        // margin of 1.02 lets a rise of a couple of percent of the fast level over the slow one start a pulse (and keeps a
-        // steady bass's own wobble from doing so), and the gain makes a small rise a large one: a soft bassline whose
-        // notes lift its level by a third swings the swell by about 0.42.
-        bumpMargin: 1.02,
-        bumpGain: 4,
-        // The swell is weighted by BassFrame.presence (the bass's share of the music, 1 at its usual share), with a
-        // smooth step between these two. Below the lower one the swell is exactly 0, so silence and mids alone leave the
-        // cloud at rest; the upper one is under the share a muted bass has, so it counts as really there.
-        presenceLo: 0.06,
-        presenceHi: 0.22,
-        // Share of the swell a pulse of any size gives once the bass is there, so a soft note is a confident bounce and
-        // not a twitch; the bump supplies the rest.
-        floor: 0.1,
-        // Exponent on the bump, below 1 so a mid-sized pulse already reaches most of the swell.
-        curve: 0.8,
-    },
+    // The swell that sizes the cloud (swellFromBump), shared with the other visualizers that show it.
+    swell: reactionConfig.swell,
     bass: {
         // The glow's own bump (not the swell's shaped one) keeps the levels below, which were tuned on it.
         // The glow arms at this swell and re-arms only below the lower one, so a pulse that wobbles around one level
@@ -353,11 +336,9 @@ export const bassInkSceneConfig = {
     // The camera's own slow circle around the cloud while the view is locked. It speeds up as the music fills out, read
     // from the same analyser spectrum as everything else, and is scaled by the camera-drift control (0 = no orbit).
     orbit: {
-        // The three bands the level is read from, in Hz. They equal the defaults of the trio visualizer's band controls
-        // (a spec checks it), so "bass, mids and highs" mean the same thing in both.
-        bandEdges: { bassLow: 25, bassHigh: 140, midsHigh: 4000, highsHigh: 16000 },
-        // Log-spaced samples per band. Few are enough: the level is a mean, not a picture, and it is read every frame.
-        columns: 32,
+        // The three bands the level is read from, and the samples per band, shared with the section energy.
+        bandEdges: reactionConfig.bands.edges,
+        columns: reactionConfig.bands.columns,
         // The combined level follows the music quickly upward and lets go slowly, so a hit nudges the speed and a quiet
         // bar does not make the camera stall.
         attackSeconds: 0.4,
