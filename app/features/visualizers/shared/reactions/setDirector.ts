@@ -1,8 +1,7 @@
-import type { RhythmState } from '~/features/rhythm/types';
-import { bassInkConfig, type DirectorConfig } from './bassInkConfig';
-import { FORMATION_COUNT, type DirectorCue, type EnergyEnvelope } from './bassInkTypes';
-import { DominantPitch } from './chromaPalette';
-import { hash01 } from './formations';
+import { reactionConfig, type DirectorConfig } from './reactionConfig';
+import { FORMATION_COUNT, type DirectorCue, type EnergyEnvelope, type ReactionRhythm } from './reactionTypes';
+import { DominantPitch } from './dominantPitch';
+import { hash01 } from './hash01';
 
 const PHASE_CODES = { groove: 0, build: 1, drop: 2, afterglow: 3 } as const;
 
@@ -49,7 +48,7 @@ export class SetDirector {
     // Scene time the bass surge started holding without a break, or -1 while it does not hold.
     private surgeSince = -1;
 
-    constructor(config: DirectorConfig = bassInkConfig.director) {
+    constructor(config: DirectorConfig = reactionConfig.director) {
         this.config = config;
         this.pitch = new DominantPitch();
         this.tensionFallSeconds = config.tensionFallAfterDropSeconds;
@@ -72,7 +71,7 @@ export class SetDirector {
         return this.cueHeldSince < 0 ? 0 : this.lastNow - this.cueHeldSince;
     }
 
-    update(state: RhythmState, energy: EnergyEnvelope, nowSeconds: number): DirectorCue {
+    update(state: ReactionRhythm, energy: EnergyEnvelope, nowSeconds: number): DirectorCue {
         const config = this.config;
         const cue = this.cue;
         const dt = this.started ? Math.max(0, nowSeconds - this.lastNow) : 0;
@@ -136,7 +135,7 @@ export class SetDirector {
         return cue;
     }
 
-    private updateGroove(state: RhythmState, energy: EnergyEnvelope, now: number): void {
+    private updateGroove(state: ReactionRhythm, energy: EnergyEnvelope, now: number): void {
         const config = this.config;
         const sounding = energy.fast > config.silenceFloor;
         if (sounding && this.soundSince < 0) {
@@ -223,7 +222,7 @@ export class SetDirector {
         }
     }
 
-    private updateBuild(state: RhythmState, energy: EnergyEnvelope, now: number): void {
+    private updateBuild(state: ReactionRhythm, energy: EnergyEnvelope, now: number): void {
         const config = this.config;
         const cue = this.cue;
         const elapsed = now - this.buildStart;

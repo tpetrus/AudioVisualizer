@@ -15,7 +15,7 @@ move is checked by leakage (no worse) and reaction F (at most 0.02 below).
 |---|---|---|---|---|
 | bass-ink | bass level of its own analyser's byte spectrum (`bassLevel(spectrum, bassBins)`), drives the set director's energy | `bass-ink/useBassInkScene.ts` (`source.getByteFrequencyData`, `lastLevel`) | `bassEnv` (or `lowEnd`; decided in S6) | own-analyser |
 | bass-ink | band levels from the same spectrum (`readBandLevels`, not focused) | `bass-ink/useBassInkScene.ts`, `visualizers/shared/bandLevels.ts` | `lowEnd` for the bass band only | own-analyser |
-| bass-ink | `BassBump(GATE_BASS_BUMP)` stepped on `hub.snapshot.gateBass.pulse` (`lastGateRaw`) | `bass-ink/useBassInkScene.ts`, `bass-ink/bassInkBass.ts` | `gateInput` | hub-signal |
+| bass-ink | `BassBump(GATE_BASS_BUMP)` stepped on `hub.snapshot.gateBass.pulse` (`lastGateRaw`) | `bass-ink/useBassInkScene.ts`, `shared/reactions/bassSwell.ts` | `gateInput` | hub-signal |
 | bass-ink (Focused, `inkFocused`) | `layers.kick` into the kick ripples (`layerKicks.step`); `max(layers.bassline, layers.low)` as bass in `inkFocused.ts` | `bass-ink/useBassInkScene.ts`, `bass-ink/inkFocused.ts` | `kickStrength`; `max(bassEnv, presence)` | hub-signal |
 | cubes | bass energy of its own analyser spectrum (`getByteFrequencyData`) | `cubes/useCubesScene.ts` | `lowEnd` | own-analyser |
 | cubes (`cubesBass`) | `BassBump` on `snapshot.gateBass.pulse`, drives the backdrop flash | `cubes/cubesBass.ts`, `cubes/useCubesScene.ts` | `gateInput` | hub-signal |
@@ -24,7 +24,7 @@ move is checked by leakage (no worse) and reaction F (at most 0.02 below).
 | dancing-character | `BassBump(DANCER_BUMP)` on `gateBass.pulse`, input of the bass gate | `dancing-character/useDancingCharacterScene.ts`, `dancingCharacterConfig.ts` | `gateInput` | hub-signal |
 | trio-color-wave | bass bars from its own analyser (`createAnalyser` in the sheet) | `trio-color-wave/trioColorWaveSheet.ts` | `lowEnd` | own-analyser |
 | trio-color-wave (`trioFocused`) | `max(layers.bassline, layers.kick, layers.low)` as the bass bar | `trio-color-wave/trioFocused.ts` | `max(bassEnv, kickStrength, presence)` | hub-signal |
-| RhythmStats, bass-ink set director, trio enhanced look | `tracker.state.bandOnsets[0]` (kick band onset level) | `components/RhythmStats/RhythmStats.tsx`, `bass-ink/setDirector.ts`, `trio-color-wave/enhanced/trioEnhancedLook.ts` | `kickStrength` | hub-signal |
+| RhythmStats, bass-ink set director, trio enhanced look | `tracker.state.bandOnsets[0]` (kick band onset level) | `components/RhythmStats/RhythmStats.tsx`, `shared/reactions/setDirector.ts`, `trio-color-wave/enhanced/trioEnhancedLook.ts` | `kickStrength` | hub-signal |
 
 `readBandLevels` (`visualizers/shared/bandLevels.ts`) is shared by bass-ink and keeps its displayed behavior when the
 bass band moves.

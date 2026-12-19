@@ -5,14 +5,12 @@ import { orbitAngularSpeed, smoothCombined, stepOrbitAngle, writeOrbitPose } fro
 import { parseAuroraStyle, type BassInkControlValues } from './bassInkControls';
 import { BassInkPost, type PostSettings } from './bassInkPost';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
-import { FORMATION_COUNT, type PalettePair } from './bassInkTypes';
-import { createSectionReadout, glidePhaseScale, phaseScaleFor, type SectionReadout } from './bassInkBounce';
-import { createCorePulse } from './bassInkCorePulse';
+import type { PalettePair } from './bassInkTypes';
+import { createSectionReadout, type SectionReadout } from './bassInkBounce';
 import { createPresenceShaper } from './presenceShaper';
-import { createBassInkBump, createBassInkSwellBump, LayerKicks, swellFromBump, type BassSwell } from './bassInkBass';
+import { LayerKicks } from './bassInkBass';
 import { BrightnessMix } from './brightnessMix';
 import { advanceHuePhase, writeCustomPalette } from './bassInkColor';
-import { bassBinCount, bassLevel, EnergyTracker, followLevel } from './energyEnvelope';
 import { formationOuterRadius, grownFitScale } from './framing';
 import { createInertia, holdInertia, stepInertia } from './coreInertia';
 import { DUST_SPARK_GROUPS, DustField } from './dustField';
@@ -30,10 +28,25 @@ import { InkCloud } from './inkCloud';
 import { KickRing } from './kickRing';
 import { advance, beatPunch, createMotionClock } from './motionClock';
 import { isSoftwareRenderer, maxPointSize, pointCountFor } from './renderBudget';
-import { SetDirector } from './setDirector';
 import { SpectrumField } from './spectrumField';
 import { SprayPool, SprayTrigger } from './sprayPool';
 import { ViewSwing, type ViewAngles } from './viewSwing';
+import {
+    createGateBump,
+    createSwellBump,
+    swellFromBump,
+    type BassSwell,
+} from '~/features/visualizers/shared/reactions/bassSwell';
+import { createCorePulse } from '~/features/visualizers/shared/reactions/corePulse';
+import {
+    bassBinCount,
+    bassLevel,
+    EnergyTracker,
+    followLevel,
+} from '~/features/visualizers/shared/reactions/energyEnvelope';
+import { glidePhaseScale, phaseScaleFor } from '~/features/visualizers/shared/reactions/phaseScale';
+import { FORMATION_COUNT } from '~/features/visualizers/shared/reactions/reactionTypes';
+import { SetDirector } from '~/features/visualizers/shared/reactions/setDirector';
 import { createBandLevelState, readBandLevels, type BandLevels } from '~/features/visualizers/shared/bandLevels';
 import { createBassFrame, type BassSourceReader } from '~/features/audio/hub/bassTypes';
 import type { AudioHubReader } from '~/features/audio/hub/types';
@@ -195,7 +208,7 @@ export function useBassInkScene(
             songChangeCount: 0,
             drop: false,
         };
-        // The core's gated pulse on high-band hits and sweeps (bassInkCorePulse.ts), used by both looks.
+        // The core's gated pulse on high-band hits and sweeps (corePulse.ts), used by both looks.
         const corePulse = createCorePulse();
         // The standard look's shell: the tuned presence-gated swell, but gated by a smoothed presence so the shape does
         // not jitter with the hub's frame-to-frame presence. Its own swell, so the focused look and the glow, spray and
@@ -286,11 +299,11 @@ export function useBassInkScene(
         // fresh one so the old source's levels are not carried over; it is replaced only then, never per frame.
         // One frame, filled in place each animation frame; the envelope reads its presence from it.
         const bassFrame = createBassFrame();
-        const newBump = () => createBassInkBump(bassFrame);
+        const newBump = () => createGateBump(bassFrame);
         let bump = newBump();
-        // The swell's own envelope over the same input (createBassInkSwellBump): it sizes the cloud, so a quiet bass
+        // The swell's own envelope over the same input (createSwellBump): it sizes the cloud, so a quiet bass
         // still moves it. Replaced with the gate's.
-        const newSwellBump = () => createBassInkSwellBump(bassFrame);
+        const newSwellBump = () => createSwellBump(bassFrame);
         let swellBump = newSwellBump();
         let lastSwellBump = 0;
         // True while a source feeds the envelope, so one that goes away and comes back starts afresh too.

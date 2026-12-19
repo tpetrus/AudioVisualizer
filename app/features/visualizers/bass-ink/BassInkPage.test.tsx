@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { audioHub } from '~/features/audio/hub/audioHub';
 import { audioHubLayers } from '~/features/audio/hub/layers/layerReader';
-import { BASS_INK_ANALYSER } from './bassInkAnalyser';
+import { REACTION_ANALYSER } from '~/features/visualizers/shared/reactions/reactionAnalyser';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bassInkControls } from './bassInkControls';
@@ -53,7 +53,7 @@ describe('BassInkPage', () => {
         act(() => engine.setAnalyser(analyser));
 
         // The page's node is its own, carrying the declared settings; the engine's tap is not handed out.
-        expect(latestOptions().analyser).toMatchObject(BASS_INK_ANALYSER);
+        expect(latestOptions().analyser).toMatchObject(REACTION_ANALYSER);
         expect(latestOptions().analyser).not.toBe(analyser);
         const defaults = Object.fromEntries(bassInkControls.map((control) => [control.key, control.default]));
         expect(latestOptions().valuesRef.current).toEqual(defaults);

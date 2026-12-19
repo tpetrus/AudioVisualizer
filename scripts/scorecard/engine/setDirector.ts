@@ -1,8 +1,12 @@
 import { AudioHub } from '../../../app/features/audio/hub/audioHub';
-import { BASS_INK_ANALYSER } from '../../../app/features/visualizers/bass-ink/bassInkAnalyser';
-import { bassInkConfig } from '../../../app/features/visualizers/bass-ink/bassInkConfig';
-import { bassBinCount, bassLevel, EnergyTracker } from '../../../app/features/visualizers/bass-ink/energyEnvelope';
-import { SetDirector } from '../../../app/features/visualizers/bass-ink/setDirector';
+import {
+    bassBinCount,
+    bassLevel,
+    EnergyTracker,
+} from '../../../app/features/visualizers/shared/reactions/energyEnvelope';
+import { REACTION_ANALYSER } from '../../../app/features/visualizers/shared/reactions/reactionAnalyser';
+import { reactionConfig } from '../../../app/features/visualizers/shared/reactions/reactionConfig';
+import { SetDirector } from '../../../app/features/visualizers/shared/reactions/setDirector';
 import { BandOnsets } from '../../../app/features/rhythm/bandOnsets';
 import { OnsetExtractor, packFrame } from '../../../app/features/rhythm/onsetExtractor';
 import { RhythmAnalyzer } from '../../../app/features/rhythm/rhythmAnalyzer';
@@ -46,7 +50,7 @@ const BLACKMAN_ALPHA = 0.16;
 // The analyser's smoothed byte spectrum over the bins the scene sums into its bass level, from audio samples. Allocates
 // once, at construction; `level` allocates nothing.
 export class BassByteLevel {
-    private readonly fftSize = BASS_INK_ANALYSER.fftSize;
+    private readonly fftSize = REACTION_ANALYSER.fftSize;
     private readonly count: number;
     // The window times cosine and sine of each bin, bins 1 to `count`, so one read is a few thousand multiplies.
     private readonly cosines: Float64Array[] = [];
@@ -56,7 +60,7 @@ export class BassByteLevel {
 
     constructor(sampleRate: number) {
         const size = this.fftSize;
-        this.count = bassBinCount(sampleRate, size, bassInkConfig.energy.bassCutoffHz);
+        this.count = bassBinCount(sampleRate, size, reactionConfig.energy.bassCutoffHz);
         this.smoothed = new Float64Array(this.count + 1);
         this.bytes = new Uint8Array(this.count + 1);
         const a0 = (1 - BLACKMAN_ALPHA) / 2;
@@ -78,8 +82,8 @@ export class BassByteLevel {
     // bass level. Samples before the start of the audio read as silence.
     level(pcm: Float32Array, end: number): number {
         const { fftSize, count, smoothed, bytes } = this;
-        const tau = BASS_INK_ANALYSER.smoothingTimeConstant;
-        const range = BASS_INK_ANALYSER.maxDecibels - BASS_INK_ANALYSER.minDecibels;
+        const tau = REACTION_ANALYSER.smoothingTimeConstant;
+        const range = REACTION_ANALYSER.maxDecibels - REACTION_ANALYSER.minDecibels;
         const start = end - fftSize;
         for (let bin = 1; bin <= count; bin++) {
             const cosine = this.cosines[bin - 1];
@@ -97,7 +101,7 @@ export class BassByteLevel {
             const decibels = 20 * Math.log10(smoothed[bin]);
             bytes[bin] = Math.min(
                 255,
-                Math.max(0, Math.floor((255 * (decibels - BASS_INK_ANALYSER.minDecibels)) / range)),
+                Math.max(0, Math.floor((255 * (decibels - REACTION_ANALYSER.minDecibels)) / range)),
             );
         }
         return bassLevel(bytes, count);
