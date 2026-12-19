@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import type { PalettePair } from './bassInkTypes';
-import { hash01 } from './formations';
+import { hash01 } from '~/features/visualizers/shared/reactions/hash01';
 import { dustFragmentShader, dustVertexShader } from '../meshes/dustShaders';
 
 // Contract C1: a sparse, faint field of points around the whole scene. It fills the black void and gives depth and

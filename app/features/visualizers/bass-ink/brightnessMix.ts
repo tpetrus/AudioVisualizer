@@ -1,7 +1,7 @@
 import { bassInkConfig, type BrightnessConfig } from './bassInkConfig';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { BrightnessGovernor } from './brightnessGovernor';
-import type { DirectorCue } from './bassInkTypes';
+import type { DirectorCue } from '~/features/visualizers/shared/reactions/reactionTypes';
 
 // The single place every global-brightness term goes through (plan F3). Kick flashes, the drop burst and the core gain
 // steps all ask the governor, and the level only ever rises on a granted frame, so the total number of brightness

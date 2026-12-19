@@ -112,6 +112,49 @@ describe('CubesFxState', () => {
         expect(out.wavePhase).toBeCloseTo(Math.PI / 2);
     });
 
+    describe('with the age of a detected kick', () => {
+        const beat = { beatPhase: 0.5, barPhase: 0, barLocked: true };
+
+        it('ignores the beat and the bar: the same wave and no dolly, locked or not', () => {
+            const locked = run(new CubesFxState(), frame({ ...beat, kickAge: 0.1 }), 30);
+            const free = run(new CubesFxState(), frame({ kickAge: 0.1 }), 30);
+            expect(locked).toEqual(free);
+            expect(locked.motionDolly).toBe(0);
+            expect(run(new CubesFxState(), frame({ ...beat, kickAge: null }), 30).waveAmplitude).toBe(0);
+        });
+
+        it('runs the wave from each kick and holds it at the far side', () => {
+            const state = new CubesFxState();
+            expect(run(state, frame({ kickAge: 0 }), 1).wavePhase).toBe(0);
+            expect(run(state, frame({ kickAge: 0.225 }), 1).wavePhase).toBeCloseTo(Math.PI, 6);
+            expect(run(state, frame({ kickAge: 0.8 }), 1).wavePhase).toBeCloseTo(2 * Math.PI, 6);
+            expect(run(state, frame({ kickAge: null }), 1).wavePhase).toBeCloseTo(2 * Math.PI, 6);
+            expect(run(state, frame({ kickAge: 0 }), 1).wavePhase).toBe(0);
+        });
+
+        it('rises with the kick, dies away after it and never falls by more than 0.1 in a frame', () => {
+            const state = new CubesFxState();
+            let last = 0;
+            let most = 0;
+            for (let i = 0; i < 180; i++) {
+                // Two kicks, then none; the loud flash ends at once, so the target falls faster than the wave may.
+                const kickAge = i < 100 ? (i % 30) / 60 : null;
+                const { waveAmplitude } = run(state, frame({ kickAge, bassFlash: i % 30 < 8 ? 1 : 0 }), 1);
+                expect(last - waveAmplitude).toBeLessThanOrEqual(0.1 + 1e-9);
+                most = Math.max(most, waveAmplitude);
+                last = waveAmplitude;
+            }
+            expect(most).toBeGreaterThan(0.2);
+            expect(last).toBe(0);
+        });
+
+        it('stays capped under reduced motion and takes a bad age as no kick', () => {
+            const reduced = run(new CubesFxState(), frame({ kickAge: 0, bassFlash: 1 }), 60, true);
+            expect(reduced.waveAmplitude).toBeLessThanOrEqual(config.reduced.waveMax);
+            expect(run(new CubesFxState(), frame({ kickAge: Number.NaN }), 5).waveAmplitude).toBe(0);
+        });
+    });
+
     it('fades the wave in after a lock rather than jumping', () => {
         const out = run(new CubesFxState(), frame({ beatPhase: 0.5 }), 1);
         expect(out.waveAmplitude).toBeGreaterThan(0);

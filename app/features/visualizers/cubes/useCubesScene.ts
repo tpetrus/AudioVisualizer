@@ -11,9 +11,13 @@ import {
     createCubesFocusedState,
     resetCubesFocusedState,
     focusedSpin,
+    newestKickAge,
     stepAccentTint,
     stepCubesFocused,
 } from './cubesFocused';
+import { CubesFocusedReactions, type CubesReactionInput } from './cubesFocusedReactions';
+import { CubesGlints, ENHANCED_GLINT_SCALE, type GlintLayers } from './cubesGlints';
+import { levelAt } from './cubesPatterns';
 import type {
     CubesEnhancedLookApi,
     CubesEnhancedSettings,
@@ -28,6 +32,10 @@ import { FrameRateMonitor, isSlowNoticeDismissed, SLOW_FRAME_OPTIONS } from '~/f
 import { createBassFrame, type BassSourceReader } from '~/features/audio/hub/bassTypes';
 import type { AudioHubReader } from '~/features/audio/hub/types';
 import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
+import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
+import { createBandLevelState, readBandLevels, type BandLevels } from '~/features/visualizers/shared/bandLevels';
+import { bassBinCount, bassLevel } from '~/features/visualizers/shared/reactions/energyEnvelope';
+import { reactionConfig } from '~/features/visualizers/shared/reactions/reactionConfig';
 import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelemetry';
 import { createOrbitView } from '~/lib/three/orbitView';
 import { disposeScene } from '~/lib/three/disposeScene';
@@ -54,9 +62,19 @@ const MAX_BACKDROP_LIFT = 2;
 // frame (about a third of a second at 60 fps). Kept small so it accents the bar without hiding the bass.
 const DOWNBEAT_ACCENT_LIFT = 0.35;
 const DOWNBEAT_ACCENT_DECAY = 0.9;
+// Focused mode's slow breath lifts the resting cubes by up to this much (a full bass hit is MAX_BACKDROP_LIFT), so a quiet
+// grid is alive but the bass still stands out. Back in full mode what is left of it fades within this time.
+const BREATH_LIFT = 0.5;
+const BREATH_FADE_SECONDS = 0.6;
+// What the glints follow while Focused is off: nothing, so they fade out.
+const NO_GLINT_LAYERS: Readonly<GlintLayers> = { hats: 0, high: 0, mid: 0, lead: 0 };
 
 interface CubesSceneOptions {
     analyser: AnalyserNode | undefined;
+    // The spectrum of the focused reactions (REACTION_ANALYSER), read only while the Focused switch is on.
+    reactionAnalyser: AnalyserNode | undefined;
+    // Read only while the Focused switch is on, for the onsets, novelty, chroma and song changes it hears.
+    rhythm: RhythmTracker;
     // The app-wide audio hub: a stable instance, so the scene reads its snapshot without a ref.
     hub: AudioHubReader;
     // The opt-in layer reader: read only while the Focused switch is on.
@@ -81,6 +99,8 @@ export function useCubesScene(
     containerRef: RefObject<HTMLElement | null>,
     {
         analyser,
+        reactionAnalyser,
+        rhythm,
         hub,
         layersReader,
         bassSource,
@@ -94,6 +114,7 @@ export function useCubesScene(
 ): { resetView: () => void } {
     // The scene is built once; it reads these through refs so it always sees the current values.
     const analyserRef = useLatestRef(analyser);
+    const reactionAnalyserRef = useLatestRef(reactionAnalyser);
     const cameraLockedRef = useLatestRef(cameraLocked);
     const onViewChangedRef = useLatestRef(onViewChanged);
     const enhancedRef = useLatestRef(enhanced);
@@ -137,8 +158,28 @@ export function useCubesScene(
         // One frame, filled in place each animation frame; the envelope reads its presence from it.
         const bassFrame = createBassFrame();
         const bass = createCubesBassEnvelope(bassFrame);
-        // What the focused grid reads: the bass from the frame, the snare from the layers. Filled in place each frame.
-        const focusedInput = { bassline: 0, kick: 0, snare: 0 };
+        // What the focused grid reads: the swell, pulse and tension from the reactions, the kick from the bass frame and
+        // the snare from the layers. Filled in place each frame, as is the reactions' own input.
+        const focusedInput = { swell: 0, pulse: 0, tension: 0, kick: 0, snare: 0 };
+        const reactions = new CubesFocusedReactions();
+        const reactionInput: CubesReactionInput = {
+            gateInput: 0,
+            presence: 0,
+            bassLevel: 0,
+            mids: 0,
+            highs: 0,
+            rhythm: rhythm.state,
+            hasSource: false,
+            reducedMotion: false,
+        };
+        let boundReactionAnalyser: AnalyserNode | undefined;
+        let reactionSpectrum = new Uint8Array(0);
+        let reactionBassBins = 0;
+        const reactionBandState = createBandLevelState(reactionConfig.bands.columns);
+        const reactionBands: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
+        let glints = new CubesGlints(grid.mesh.count);
+        // The breath shown now, 0..1. It outlives the switch for a moment, so Focused off does not drop the grid at once.
+        let shownBreath = 0;
         const restingColor = new THREE.Color();
         const raisedColor = new THREE.Color();
         // Focused mode: the dominant layer's accent tint, mixed into the raised color. Colors only, never heights.
@@ -166,7 +207,10 @@ export function useCubesScene(
         if (import.meta.env.DEV) {
             unregisterProbe = registerTelemetryProbe(
                 'cubes',
-                ['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid'],
+                [
+                    ...['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid', 'kicks'],
+                    ...['swell', 'pulse', 'phase', 'tension', 'pattern', 'shown'],
+                ],
                 (out) => {
                     out[0] = bass.input;
                     out[1] = bass.fast;
@@ -177,6 +221,14 @@ export function useCubesScene(
                     let sum = 0;
                     for (let column = 0; column < levels.length; column++) sum += levels[column];
                     out[6] = levels.length > 0 ? sum / levels.length : 0;
+                    out[7] = focusedState.kicks.count;
+                    const { frame } = reactions;
+                    out[8] = focusedNow ? frame.swell : 0;
+                    out[9] = focusedNow ? frame.centerPulse : 0;
+                    out[10] = focusedNow ? frame.phase : 0;
+                    out[11] = focusedNow ? frame.tension : 0;
+                    out[12] = reactions.leadingPattern;
+                    out[13] = grid.meanActivation;
                 },
             );
         }
@@ -185,6 +237,33 @@ export function useCubesScene(
             spectrum = new Uint8Array(source.frequencyBinCount);
             bins = bandBinsFor(source);
             boundAnalyser = source;
+        };
+
+        // The reactions' spectrum: binds a changed source and reads its levels. A changed or lost source is other music, so
+        // everything learned from the old one, rings included, is forgotten.
+        const readReactionLevels = () => {
+            const source = reactionAnalyserRef.current;
+            if (source !== boundReactionAnalyser) {
+                boundReactionAnalyser = source;
+                reactions.resetSource();
+                resetCubesFocusedState(focusedState);
+                if (source) {
+                    reactionSpectrum = new Uint8Array(source.frequencyBinCount);
+                    reactionBassBins = bassBinCount(
+                        source.context.sampleRate,
+                        source.fftSize,
+                        reactionConfig.energy.bassCutoffHz,
+                    );
+                }
+            }
+            reactionInput.hasSource = source !== undefined;
+            if (!source) return;
+            source.getByteFrequencyData(reactionSpectrum);
+            reactionInput.bassLevel = bassLevel(reactionSpectrum, reactionBassBins);
+            const binHz = source.context.sampleRate / source.fftSize;
+            readBandLevels(reactionSpectrum, binHz, reactionConfig.bands.edges, reactionBandState, reactionBands);
+            reactionInput.mids = reactionBands.mids;
+            reactionInput.highs = reactionBands.highs;
         };
 
         // The enhanced look. It exists only between a successful load and the next toggle-off (or teardown); until then
@@ -333,13 +412,30 @@ export function useCubesScene(
                 bassSource.read(bassFrame);
 
                 const source = analyserRef.current;
-                if (values.focused && !focusedNow) resetCubesFocusedState(focusedState);
+                const seconds = delta / 1000;
+                if (values.focused && !focusedNow) {
+                    resetCubesFocusedState(focusedState);
+                    reactions.restart();
+                }
                 focusedNow = values.focused;
+                let patternWeights: Float32Array | undefined;
+                shownBreath = Math.max(0, shownBreath - Math.max(0, seconds) / BREATH_FADE_SECONDS);
                 if (focusedNow) {
-                    // The layer reader updates the hub first. The spectrum is not read at all: the columns follow the
-                    // layers. The levels carry over from the last frame, so switching modes eases instead of flashing.
+                    // The layer reader updates the hub first. The columns' own spectrum is not read at all: they follow the
+                    // reactions, which are the ones focused bass-ink runs, and the layers. The levels carry over from the last frame, so switching modes eases instead of flashing.
                     layersReader.update();
-                    focusedInput.bassline = bassFrame.bassEnv;
+                    readReactionLevels();
+                    rhythm.updatePhase();
+                    reactionInput.rhythm = rhythm.state;
+                    reactionInput.gateInput = bassFrame.gateInput;
+                    reactionInput.presence = bassFrame.presence;
+                    reactionInput.reducedMotion = reducedMotion;
+                    const reaction = reactions.step(reactionInput, seconds);
+                    patternWeights = reaction.patternWeights;
+                    shownBreath = Math.max(shownBreath, reaction.breath);
+                    focusedInput.swell = reaction.swell;
+                    focusedInput.pulse = reaction.centerPulse;
+                    focusedInput.tension = reaction.tension;
                     focusedInput.kick = bassFrame.kickStrength;
                     focusedInput.snare = layersReader.layers.snare;
                     stepCubesFocused(
@@ -347,9 +443,9 @@ export function useCubesScene(
                         focusedInput,
                         { sensitivity: values.sensitivity, smoothing: values.smoothing },
                         focusedState,
-                        delta / 1000,
+                        seconds,
                     );
-                    stepAccentTint(accentTint, layersReader.layers.dominant, delta / 1000);
+                    stepAccentTint(accentTint, layersReader.layers.dominant, seconds);
                 } else if (source) {
                     // A new source: keep the scene and just rebind.
                     if (source !== boundAnalyser) {
@@ -363,6 +459,8 @@ export function useCubesScene(
                     });
                 }
 
+                if (!focusedNow) patternWeights = reactions.release(seconds);
+
                 // Always update the hub here, also in focused mode: the layer reader updates the app's hub singleton,
                 // but a provider may hand this scene another hub, and a second update at the same time changes nothing.
                 hub.update();
@@ -370,7 +468,8 @@ export function useCubesScene(
                 if (beat.downbeatCount !== seenDownbeats) {
                     seenDownbeats = beat.downbeatCount;
                     // Only a meter the tracker is sure about gets an accent; a guessed bar would pulse on the wrong beat.
-                    if (beat.barLocked) {
+                    // Focused follows no tracked beat at all, so there an older accent only fades.
+                    if (beat.barLocked && !focusedNow) {
                         downbeatAccent = 1;
                     }
                 }
@@ -385,12 +484,24 @@ export function useCubesScene(
                     shownRaisedColor.lerp(accentColors[accentTint.index], accentTint.mix);
                 }
 
+                // Reduced motion has no twinkling at all; otherwise the glints fade out with Focused.
+                let light: Float32Array | undefined;
+                if (reducedMotion) {
+                    glints.reset();
+                } else {
+                    const glintLayers = focusedNow ? layersReader.layers : NO_GLINT_LAYERS;
+                    light = glints.step(glintLayers, seconds, look ? ENHANCED_GLINT_SCALE : 1);
+                }
+
                 grid.update(levels, {
                     depth: values.depth,
                     spin: focusedNow ? focusedSpin(values.spin, layersReader.layers.hats) : values.spin,
                     restingColor,
                     raisedColor: shownRaisedColor,
-                    backdropLift: (pulse + downbeatAccent * DOWNBEAT_ACCENT_LIFT) * MAX_BACKDROP_LIFT,
+                    backdropLift:
+                        (pulse + downbeatAccent * DOWNBEAT_ACCENT_LIFT) * MAX_BACKDROP_LIFT + shownBreath * BREATH_LIFT,
+                    patternWeights,
+                    glints: light,
                 });
 
                 if (look) {
@@ -399,7 +510,9 @@ export function useCubesScene(
                     fxFrame.beatPhase = beat.locked ? (beat.phase ?? null) : null;
                     fxFrame.barPhase = beat.barLocked ? (beat.barPhase ?? null) : null;
                     fxFrame.barLocked = beat.barLocked;
-                    fxFrame.dt = delta / 1000;
+                    // Focused: the wave starts with the kick that starts the ring, never with a tracked beat.
+                    fxFrame.kickAge = focusedNow ? newestKickAge(focusedState) : undefined;
+                    fxFrame.dt = seconds;
                     fxSettings.glow = values.glow;
                     fxSettings.particles = values.particles;
                     fxSettings.cameraMotion = values.cameraMotion;
@@ -411,7 +524,7 @@ export function useCubesScene(
                 }
 
                 if (import.meta.env.DEV) {
-                    tickTelemetry(delta / 1000);
+                    tickTelemetry(seconds);
                 }
             },
 
@@ -432,7 +545,14 @@ export function useCubesScene(
                     grid = new CubeGrid(gridSize);
                     scene.add(grid.mesh);
                     // The band layout depends on the column count.
+                    const previous = levels;
                     levels = new Float32Array(grid.bandCount);
+                    // Focused keeps its shape over a resize: the levels are places from the center to the edge, not bands.
+                    if (focusedNow) {
+                        const last = Math.max(1, levels.length - 1);
+                        for (let i = 0; i < levels.length; i++) levels[i] = levelAt(previous, i / last);
+                    }
+                    glints = new CubesGlints(grid.mesh.count);
                     if (boundAnalyser) {
                         bins = bandBinsFor(boundAnalyser);
                     }

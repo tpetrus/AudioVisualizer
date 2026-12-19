@@ -1,4 +1,4 @@
-import { bassInkConfig, type CorePulseConfig } from './bassInkConfig';
+import { reactionConfig, type CorePulseConfig } from './reactionConfig';
 
 // The core's pulse on high-band hits and sweeps, behind a loudness gate. A hit (a rise of the high-band onset strength
 // to at least hitThreshold) drives the pulse to 1 and it then falls exponentially; a sustained rise of the high level
@@ -30,7 +30,7 @@ function blend(dt: number, tau: number): number {
     return tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
 }
 
-export function createCorePulse(config: CorePulseConfig = bassInkConfig.corePulse): CorePulse {
+export function createCorePulse(config: CorePulseConfig = reactionConfig.corePulse): CorePulse {
     let gateOpen = false;
     let belowSeconds = 0;
     let lastOnset = 0;

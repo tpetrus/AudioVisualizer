@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import type { PalettePair } from './bassInkTypes';
-import { hash01 } from './formations';
+import { hash01 } from '~/features/visualizers/shared/reactions/hash01';
 import { sprayFragmentShader, sprayVertexShader } from '../meshes/sprayShaders';
 
 // Birth time of a slot that was never written: so far back that the shader draws nothing for it.

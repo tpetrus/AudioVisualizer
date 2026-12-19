@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createRhythmState } from '~/features/rhythm/types';
-import { bassInkConfig } from './bassInkConfig';
-import type { EnergyEnvelope } from './bassInkTypes';
-import { FORMATION_COUNT } from './bassInkTypes';
+import { reactionConfig } from './reactionConfig';
+import type { EnergyEnvelope } from './reactionTypes';
+import { FORMATION_COUNT } from './reactionTypes';
 import { SetDirector } from './setDirector';
 
-const config = bassInkConfig.director;
+const config = reactionConfig.director;
 // Most sequences start their build at once; the warm-up has its own spec below.
 const noWarmup = { ...config, warmupSeconds: 0 };
 // A loud build and the drop out of it, from the configured thresholds so the sequences follow tuning.
