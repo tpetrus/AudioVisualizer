@@ -6,6 +6,10 @@ const STORAGE_KEY = 'audioVisualizer.enhancedGraphics';
 const BASELINE_STANDARD = 19;
 const BASELINE_ENHANCED = 45;
 const ALLOWED_GROWTH = 1.25;
+// What the show may draw on top at a peak or a drop, one instanced draw each: moving heads, lasers, jets and smoke, and
+// in the enhanced look the heads' cores as well, all of it a second time in the reflective floor.
+const SHOW_DRAWS_STANDARD = 4;
+const SHOW_DRAWS_ENHANCED = 10;
 // How long the model takes to load and the dancer to start, then how long the draws are counted. Software WebGL is slow.
 const STANDARD_SETTLE_MS = 10_000;
 const ENHANCED_SETTLE_MS = 30_000;
@@ -31,7 +35,7 @@ test.describe('dancing character boiler room', () => {
             `standard: ${drawsPerFrame.toFixed(1)} draws per frame, longest frame gap ${after.longestGapMs.toFixed(0)} ms`,
         );
         expect(after.frames - before.frames).toBeGreaterThan(0);
-        expect(drawsPerFrame).toBeLessThanOrEqual(BASELINE_STANDARD * ALLOWED_GROWTH);
+        expect(drawsPerFrame).toBeLessThanOrEqual(BASELINE_STANDARD * ALLOWED_GROWTH + SHOW_DRAWS_STANDARD);
     });
 
     test('enhanced graphics stay within the draw-call budget', async ({ page }) => {
@@ -50,6 +54,6 @@ test.describe('dancing character boiler room', () => {
             `enhanced: ${drawsPerFrame.toFixed(1)} draws per frame, longest frame gap ${after.longestGapMs.toFixed(0)} ms`,
         );
         expect(after.frames - before.frames).toBeGreaterThan(0);
-        expect(drawsPerFrame).toBeLessThanOrEqual(BASELINE_ENHANCED * ALLOWED_GROWTH);
+        expect(drawsPerFrame).toBeLessThanOrEqual(BASELINE_ENHANCED * ALLOWED_GROWTH + SHOW_DRAWS_ENHANCED);
     });
 });

@@ -7,8 +7,11 @@ import {
     rippleAt,
     rippleEnvelope,
     stepFlashLimiter,
+    shockwaveAt,
     type FlashLimiterState,
 } from './dancingCharacterClub';
+import { SHOW_FORMATION_COUNT } from './dancingCharacterFormations';
+import { createShowFrame } from './dancingCharacterShowFrame';
 import { BoilerRoom } from './dancingCharacterRoom';
 import {
     CLUB_BACKGROUND,
@@ -30,6 +33,9 @@ import {
     ROOM_IDLE_MIN,
     ROOM_MAX_LUMA_STEP,
     ROOM_REDUCED_MOTION_MIN_RATIO,
+    SHOCKWAVE_SECONDS,
+    SHOW_BURST_ANGLE,
+    SHOW_PEAK_ANGLE,
 } from './dancingCharacterConfig';
 
 // Counts the objects created through three's constructors, so a spec can prove a call allocates none. The subclasses
@@ -549,6 +555,159 @@ describe('ripple shape', () => {
         expect(rippleEnvelope(0.3)).toBe(1);
         expect(rippleAt(0.3 * 1.1, 0.3)).toBeCloseTo(1);
         expect(rippleAt(0.9, 0.3)).toBeLessThan(0.01);
+    });
+});
+
+describe('the show', () => {
+    it('sweeps as much faster as the show asks, without a jump in the beams', () => {
+        const { club, cones } = setup();
+        const show = createShowFrame();
+        const travel = (seconds: number) => {
+            const start = club.beamPhase;
+            let last = cones.map((cone) => cone.rotation.x);
+            for (let i = 0; i < seconds * 60; i++) {
+                club.update(undefined, 0, 1, FRAME, show);
+                cones.forEach((cone, c) => expect(Math.abs(cone.rotation.x - last[c])).toBeLessThan(0.06));
+                last = cones.map((cone) => cone.rotation.x);
+            }
+            return club.beamPhase - start;
+        };
+        const calm = travel(2);
+        show.sweepRate = 3.6;
+        expect(travel(2) / calm).toBeGreaterThanOrEqual(3);
+    });
+
+    it('dims the floor, the spill lights and the room, but not a flash', () => {
+        const { club, floor, scene } = setup();
+        const show = createShowFrame();
+        const light = scene.children.find((child) => (child as THREE.PointLight).isPointLight) as THREE.PointLight;
+        const settle = () => {
+            for (let i = 0; i < 300; i++) club.update(undefined, 0, 1, FRAME, show);
+            return { floor: sumLuma(floor).sum, room: club.room.meanLevel, light: light.intensity };
+        };
+        const full = settle();
+        show.dim = 0.65;
+        const dim = settle();
+        expect(dim.floor).toBeLessThan(full.floor * 0.8);
+        expect(dim.room).toBeLessThan(full.room);
+        expect(dim.light).toBeCloseTo(full.light * 0.65);
+        club.update(undefined, 1, 1, FRAME, show);
+        expect(club.flashLevel).toBe(1);
+    });
+
+    it('flashes for a drop, waiting for the free slot when a flash has just gone', () => {
+        const { club } = setup();
+        const show = createShowFrame();
+        club.update(undefined, 1, 1, FRAME, show);
+        expect(club.flashCount).toBe(1);
+        show.burst = 1;
+        club.update(undefined, 0, 1, FRAME, show);
+        show.burst = 0;
+        expect(club.flashCount).toBe(1);
+        let waited = FRAME;
+        while (club.flashCount === 1 && waited < 1) {
+            club.update(undefined, 0, 1, FRAME, show);
+            waited += FRAME;
+        }
+        expect(club.flashCount).toBe(2);
+        expect(waited).toBeLessThanOrEqual(CLUB_MIN_FLASH_INTERVAL_SECONDS + 2 * FRAME);
+        // One burst is one flash.
+        for (let i = 0; i < 60; i++) club.update(undefined, 0, 1, FRAME, show);
+        expect(club.flashCount).toBe(2);
+    });
+
+    it('holds its own flashes back while the strobe runs and shows the strobe instead', () => {
+        const { club } = setup();
+        const show = createShowFrame();
+        show.strobeActive = true;
+        for (let i = 0; i < 30; i++) club.update(undefined, 1, 1, FRAME, show);
+        expect(club.flashCount).toBe(0);
+        expect(club.flashLevel).toBe(0);
+        show.strobe = 1;
+        club.update(undefined, 1, 1, FRAME, show);
+        expect(club.flashLevel).toBe(1);
+        // The strobe's flash restarts the gap the limiter keeps.
+        show.strobe = 0;
+        show.strobeActive = false;
+        club.update(undefined, 1, 1, FRAME, show);
+        expect(club.flashCount).toBe(0);
+    });
+
+    it('runs one ring out over the floor at a drop', () => {
+        const brightest = (age: number) => {
+            let best = 0;
+            for (let r = 0; r <= 1.4; r += 0.01) if (shockwaveAt(r, age) > shockwaveAt(best, age)) best = r;
+            return best;
+        };
+        expect(brightest(0.2)).toBeLessThan(brightest(0.4));
+        expect(brightest(0.4)).toBeLessThan(brightest(0.6));
+        expect(shockwaveAt(0, 0)).toBe(0);
+        expect(shockwaveAt(0.5, SHOCKWAVE_SECONDS)).toBe(0);
+        expect(shockwaveAt(0.5, Infinity)).toBe(0);
+
+        const { club, floor } = setup();
+        const show = createShowFrame();
+        for (let i = 0; i < 120; i++) club.update(undefined, 0, 1, FRAME, show);
+        const before = sumLuma(floor).sum;
+        show.dropAge = 0.4;
+        club.update(undefined, 0, 1, FRAME, show);
+        expect(sumLuma(floor).sum).toBeGreaterThan(before * 1.05);
+    });
+
+    it('winds the pattern in as the beams converge', () => {
+        const { club, floor } = setup();
+        const show = createShowFrame();
+        club.update(undefined, 0, 1, 0, show);
+        const middle = tileColor(floor, Math.floor(club.tileCount / 2));
+        const corner = tileColor(floor, 0);
+        show.converge = 1;
+        club.update(undefined, 0, 1, 0, show);
+        const moved = (a: THREE.Color, b: THREE.Color) =>
+            Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b);
+        expect(moved(corner, tileColor(floor, 0))).toBeGreaterThan(
+            moved(middle, tileColor(floor, Math.floor(club.tileCount / 2))) + 0.02,
+        );
+    });
+
+    it('fades a wide open beam out where it crosses the camera, and only there', () => {
+        const { club, cones } = setup();
+        const viewer = new THREE.Vector3();
+        const show = createShowFrame();
+        const origin = cones[0].position;
+        club.update(undefined, 0, 1, 0, show);
+        const full = cones[0].material.opacity;
+        const on = new THREE.Vector3(0, -1, 0).applyEuler(cones[0].rotation).multiplyScalar(2).add(origin);
+
+        club.setViewer(viewer.copy(on));
+        // At the resting sweep nothing is faded: no orbit gets near a beam then.
+        club.update(undefined, 0, 1, 0, show);
+        expect(cones[0].material.opacity).toBe(full);
+
+        show.sweepAngle = CLUB_CONE_SWEEP_ANGLE + SHOW_PEAK_ANGLE + SHOW_BURST_ANGLE;
+        for (let formation = 0; formation < SHOW_FORMATION_COUNT; formation++) {
+            show.formationFrom = show.formationTo = formation;
+            club.update(undefined, 0, 1, 0, show);
+            const beam = new THREE.Vector3(0, -1, 0).applyEuler(cones[0].rotation);
+            viewer.copy(beam).multiplyScalar(3).add(origin);
+            club.update(undefined, 0, 1, 0, show);
+            expect(cones[0].material.opacity).toBeLessThan(0.01 * full);
+            viewer.set(0, 1, 40);
+            club.update(undefined, 0, 1, 0, show);
+            expect(cones[0].material.opacity).toBeCloseTo(full);
+        }
+    });
+
+    it('allocates nothing while everything runs', () => {
+        const { club } = setup();
+        club.setViewer(new THREE.Vector3(0, 1, 4));
+        const show = createShowFrame();
+        Object.assign(show, { sweepAngle: 0.4, converge: 0.5, formationTo: 2, formationBlend: 0.5, strobe: 1 });
+        constructed.color = constructed.vector = constructed.matrix = 0;
+        for (let i = 0; i < 120; i++) {
+            show.dropAge = i / 60;
+            club.update((i / 60) % 1, i % 5 === 0 ? 1 : 0, 0.8, FRAME, show);
+        }
+        expect(constructed).toEqual({ color: 0, vector: 0, matrix: 0 });
     });
 });
 

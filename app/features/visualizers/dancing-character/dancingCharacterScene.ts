@@ -29,7 +29,12 @@ import { fadeSeconds } from './dancingCharacterFade';
 import type { DancingCharacterSettings } from './dancingCharacterControls';
 import { computeFraming } from './dancingCharacterFraming';
 import { applyRelaxedHands } from './dancingCharacterHands';
-import { stepCameraDolly } from './dancingCharacterCamera';
+import { addShowPush, stepCameraDolly } from './dancingCharacterCamera';
+import { DropEffects } from './dancingCharacterDropEffects';
+import type { IntensityReading } from './dancingCharacterIntensity';
+import { ShowChoreography, type ShowInput } from './dancingCharacterShow';
+import type { ShowFrame } from './dancingCharacterShowFrame';
+import { ShowRig } from './dancingCharacterShowRig';
 import { createBassGateState, forgetBassline, stepBassGate } from '~/features/rhythm/bassGate';
 import { orbitAngularSpeed } from './dancingCharacterOrbit';
 import { computeDanceTiming, createDanceTimingResult, createDanceTimingState } from './dancingCharacterSync';
@@ -48,7 +53,11 @@ export interface DancingCharacterFrame {
     cameraLocked: boolean;
     // The Dance setting: AUTO_DANCE, a dance id, or anything else (which counts as AUTO_DANCE). Undefined is AUTO_DANCE.
     danceSelection?: string;
+    // How intense the music is (the hook steps it). Undefined is no music: the club then looks as it always has.
+    intensity?: IntensityReading;
 }
+
+const NO_INTENSITY: IntensityReading = { level: 0, phase: 0, build: 0, dropCount: 0, dropAge: Infinity };
 
 // Look-and-feel numbers that only this scene uses; the shared tuning constants are in dancingCharacterConfig.ts.
 
@@ -83,12 +92,31 @@ export interface DancingCharacterSceneOptions {
     reducedMotion?: boolean;
 }
 
+// The lights that only a show brings (the extra beams, the jets and the smoke), for the enhanced look: it draws more
+// of them and keeps their colors from being tone mapped.
+export interface ShowStage {
+    readonly materials: readonly THREE.Material[];
+    setDetail(detail: 'standard' | 'enhanced'): void;
+}
+
 export class DancingCharacterScene {
     readonly lookTarget = new THREE.Vector3(0, 0, 0);
 
     private readonly scene: THREE.Scene;
     private readonly camera: THREE.PerspectiveCamera;
     private readonly club: ClubSet;
+    private readonly rig: ShowRig;
+    private readonly effects: DropEffects;
+    private readonly choreography = new ShowChoreography();
+    private readonly showInput: ShowInput = {
+        signal: NO_INTENSITY,
+        intensity: 0,
+        strobe: false,
+        reducedMotion: false,
+        downbeatCount: 0,
+        barLocked: false,
+        flashCount: 0,
+    };
     private readonly lights: THREE.Object3D[] = [];
     private readonly rimLight: THREE.PointLight;
     private readonly keyLightObject: THREE.DirectionalLight;
@@ -170,10 +198,10 @@ export class DancingCharacterScene {
 
         // The club owns the background and the haze; the lights below keep the dancer clearly lit in the dark room.
         this.club = new ClubSet(scene);
-        if (options.reducedMotion) {
-            this.club.setFlashStrength(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
-            this.club.setReducedMotion(true);
-        }
+        this.club.setViewer(camera.position);
+        this.rig = new ShowRig(scene, camera.position);
+        this.effects = new DropEffects(scene, camera.position);
+        if (options.reducedMotion) this.setReducedMotion(true);
 
         // Dim, so the room reads as dark; the key light does the work on the dancer.
         const hemisphere = new THREE.HemisphereLight(0xffffff, 0x223344, HEMISPHERE_INTENSITY);
@@ -205,6 +233,30 @@ export class DancingCharacterScene {
     // The club, read-only for the enhanced look.
     get clubSet(): ClubSet {
         return this.club;
+    }
+
+    // The show's own lights, for the enhanced look.
+    get showStage(): ShowStage {
+        return {
+            materials: [...this.rig.materials, ...this.effects.materials],
+            setDetail: (detail) => {
+                this.rig.setDetail(detail);
+                this.effects.setDetail(detail);
+            },
+        };
+    }
+
+    // What the music's intensity asked for in the last frame. Read-only, for DEV telemetry and tests.
+    get show(): Readonly<ShowFrame> {
+        return this.choreography.frame;
+    }
+
+    // The visitor's reduced-motion preference, which may change while the scene runs: softer flashes, slow fades in the
+    // room and, from the next frame on, none of the show's motion.
+    setReducedMotion(reduced: boolean): void {
+        this.showInput.reducedMotion = reduced;
+        this.club.setFlashStrength(reduced ? CLUB_REDUCED_MOTION_FLASH_STRENGTH : 1);
+        this.club.setReducedMotion(reduced);
     }
 
     // The widest the current dance ever gets, in world space at full size (a nominal dancer until a model loads).
@@ -435,9 +487,22 @@ export class DancingCharacterScene {
         this.gateOutput = bass;
         this.gateTempoLocked = tempoLocked;
 
+        // The show: what the music's intensity asks of the lights and the camera. The dancer and the gate never see it.
+        const showInput = this.showInput;
+        showInput.signal = frame.intensity ?? NO_INTENSITY;
+        showInput.intensity = settings.intensity;
+        showInput.strobe = settings.strobe;
+        showInput.downbeatCount = rhythm.downbeatCount;
+        showInput.barLocked = rhythm.barPhase !== undefined;
+        showInput.flashCount = this.club.flashCount;
+        this.choreography.step(showInput, dt);
+        const show = this.choreography.frame;
+
         // The club: floor ripple and lights follow the beat phase, the flashes follow the gated bass. With no mixer (no
         // rig) the dancer is calm, so the club is too.
-        this.club.update(rhythm.beatPhase, bass, this.mixer ? timing.danceWeight : CALM_DANCE_WEIGHT, dt);
+        this.club.update(rhythm.beatPhase, bass, this.mixer ? timing.danceWeight : CALM_DANCE_WEIGHT, dt, show);
+        this.rig.update(show, this.club.beamPhase, this.club.flashLevel);
+        this.effects.update(show);
 
         // 2. Bass.
         const bump = Math.min(Math.max(bass * settings.bassStrength, 0), MAX_BASS_BUMP);
@@ -455,9 +520,10 @@ export class DancingCharacterScene {
                 this.orbitSpeed,
                 dt,
             );
-            this.azimuth += this.orbitSpeed * dt;
+            this.azimuth += this.orbitSpeed * show.orbitGain * dt;
             this.refreshDistance();
-            this.writeCameraPose(stepCameraDolly(bass, settings.bassCameraStrength, this.distance));
+            const dolly = stepCameraDolly(bass, settings.bassCameraStrength, this.distance);
+            this.writeCameraPose(addShowPush(dolly, show.pushFraction, this.zoom, this.distance), show.elevationOffset);
         }
 
         // 4. Colors.
@@ -498,11 +564,13 @@ export class DancingCharacterScene {
             this.applyDancePose();
         }
         Object.assign(this.timingState, createDanceTimingState(), { danceWeight: this.timingState.danceWeight });
+        this.choreography.reset();
     }
 
     resetOrbit(): void {
         this.azimuth = 0;
         this.orbitSpeed = 0;
+        this.choreography.resetCamera();
         this.refreshDistance();
         this.writeCameraPose(0);
     }
@@ -512,6 +580,8 @@ export class DancingCharacterScene {
         this.disposed = true;
         this.disposeCharacter();
         this.club.dispose();
+        this.rig.dispose();
+        this.effects.dispose();
         this.scene.remove(...this.lights);
     }
 
@@ -541,6 +611,8 @@ export class DancingCharacterScene {
 
     private placeFloor(feetY: number): void {
         this.club.setFloorY(feetY);
+        this.rig.setFloorY(feetY);
+        this.effects.setFloorY(feetY);
     }
 
     // Only the fade-in (a smoothstep from nearly nothing to full size) changes the model's size. The bass never scales
@@ -567,13 +639,15 @@ export class DancingCharacterScene {
         this.distanceAspect = this.camera.aspect;
     }
 
-    // `dolly` is how far the bass pulls the camera in, in scene units, on top of the fitted distance.
-    private writeCameraPose(dolly: number): void {
+    // `dolly` is how far the bass and the show pull the camera in, in scene units, on top of the fitted distance, and
+    // `tilt` is added to the camera's elevation in radians.
+    private writeCameraPose(dolly: number, tilt = 0): void {
         const distance = this.distance - dolly;
-        const horizontal = Math.cos(CAMERA_ELEVATION) * distance;
+        const elevation = CAMERA_ELEVATION + tilt;
+        const horizontal = Math.cos(elevation) * distance;
         this.camera.position.set(
             Math.sin(this.azimuth) * horizontal,
-            Math.sin(CAMERA_ELEVATION) * distance,
+            Math.sin(elevation) * distance,
             Math.cos(this.azimuth) * horizontal,
         );
         this.camera.lookAt(this.lookTarget);

@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
+import { STROBE_KEY } from '../../app/features/visualizers/dancing-character/strobePreference';
 import { summarizeTelemetry } from '../../app/features/audio/devTelemetrySummary';
 import { formatCsv, parseCsv } from './csv';
 import { VISUALIZATIONS } from '../../app/features/landing/visualizations';
@@ -225,6 +226,11 @@ async function applyToggles(page: Page, toggles: readonly string[]): Promise<voi
     }
     for (const label of toggles) {
         const box = page.getByLabel(label, { exact: true });
+        // The panel can take a moment to render under a heavy scene, so give the control time before calling it missing.
+        await box
+            .first()
+            .waitFor({ state: 'attached', timeout: 5000 })
+            .catch(() => undefined);
         if (!(await box.count())) throw new UserError(`No setting labeled "${label}" on this visualizer.`);
         // Only the first panel section starts open; a checkbox in a closed one cannot be clicked until it is opened.
         const section = box.first().locator('xpath=ancestor::details[1]');
@@ -545,6 +551,8 @@ async function main(): Promise<void> {
             args: ['--autoplay-policy=no-user-gesture-required'],
         });
         const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+        // Answered, so the dancer's strobe question never covers the page.
+        await page.addInitScript((key) => localStorage.setItem(key, 'false'), STROBE_KEY);
         await page.goto(`${origin}/${viz}`);
         // The context is new, so its storage starts empty and the engine's saved setting dies with it: nothing of the
         // developer's own browser profile is touched. The hook exists once the recorder has attached.

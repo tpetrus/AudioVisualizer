@@ -43,6 +43,7 @@ export class FakeRenderer {
     readonly setSize = vi.fn((_width: number, _height: number, _updateStyle?: boolean) => {});
     readonly setPixelRatio = vi.fn((_ratio: number) => {});
     readonly render = vi.fn((_scene: unknown, _camera: unknown) => {});
+    readonly compile = vi.fn((_scene: unknown, _camera: unknown) => {});
     readonly dispose = vi.fn(() => {});
     readonly forceContextLoss = vi.fn(() => {});
 
