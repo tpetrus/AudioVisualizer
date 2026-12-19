@@ -142,7 +142,7 @@ function setup(
         shade: heights,
         bassLit: new Float32Array(CAPACITY),
         snareLit: new Float32Array(CAPACITY),
-        bassHit: { age: 1e3, size: 0 },
+        bassHit: { age: 1e3, size: 0, lit: true },
         heat,
         layoutVersion: 1,
         setMaterialOverride: vi.fn(),
@@ -259,7 +259,7 @@ describe('createPinWallEnhanced', () => {
                 shade: new Float32Array(2),
                 bassLit: new Float32Array(2),
                 snareLit: new Float32Array(2),
-                bassHit: { age: 1e3, size: 0 },
+                bassHit: { age: 1e3, size: 0, lit: true },
                 heat: new Float32Array(2),
                 layoutVersion: 0,
                 setMaterialOverride,
@@ -324,6 +324,15 @@ describe('createPinWallEnhanced', () => {
             look.dispose();
             look.addTargets(targets, wall.grid, COUNT, 0.016);
             expect(Math.max(...targets)).toBeCloseTo(0.2);
+        });
+
+        it('starts no ring for a hit the flash cap refused', () => {
+            const scene = setup();
+            scene.wall.bassHit.lit = false;
+            kick(scene, 1);
+            const targets = new Float32Array(COUNT);
+            scene.look.addTargets(targets, scene.wall.grid, COUNT, 0.016);
+            expect(Math.max(...targets)).toBe(0);
         });
 
         it('lifts less under reduced motion', () => {

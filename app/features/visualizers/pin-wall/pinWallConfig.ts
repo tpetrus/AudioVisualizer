@@ -51,5 +51,5 @@ export const BACKING_COLOR = 0x2a2b2d;
 export const BACKING_METALNESS = 0.35;
 export const BACKING_ROUGHNESS = 0.5;
 
-// Under prefers-reduced-motion the zones' ripples, the tip flash and the enhanced ripples are scaled by this (D12).
+// Under prefers-reduced-motion the zones' ripples, the hits and the enhanced ripples are scaled by this (D12).
 export const REDUCED_MOTION_DAMPING = 0.35;

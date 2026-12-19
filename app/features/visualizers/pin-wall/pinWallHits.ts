@@ -1,5 +1,5 @@
 import { FlashCap } from '~/features/visualizers/hub-signals/flashCap';
-import { MAX_FLASHES_PER_SECOND, SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import { MAX_FLASHES_PER_SECOND, SIGNAL_MAX_DT, SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 
 // The wall's two hits. The bass bursts from the apex: the center is thrown out and a ring runs to the rim. The snare
 // answers from the other end: the rim snaps out in teeth and a thin ring runs inward. Everything that answers a hit (the
@@ -150,7 +150,7 @@ function smoothstep(lo: number, hi: number, value: number): number {
 const closing = (dt: number, seconds: number): number => 1 - Math.exp(-dt / seconds);
 
 // Whether a hit may light up. The bass may always ask; the snare leaves the last slot to the bass. At most three flashes
-// in any second, whatever the tempo.
+// in any second, whatever the tempo; a kick and a clap struck together are one.
 function mayLight(hits: PinWallHits, reserve: number): boolean {
     if (hits.time - hits.lastLit <= pinWallHitsConfig.sharedFlashSeconds) return true;
     const now = hits.time * pinWallHitsConfig.flashClock;
@@ -185,13 +185,15 @@ const bell = (distance: number, width: number): number => Math.exp(-0.5 * (dista
 // One frame: finds the hits in `input`, then moves both on and rewrites their profiles. Allocation-free.
 export function stepPinWallHits(hits: PinWallHits, input: Readonly<PinWallHitInput>, dtSeconds: number): void {
     const c = pinWallHitsConfig;
-    const dt = dtSeconds > 0 ? dtSeconds : 0;
+    const dt = dtSeconds > 0 ? Math.min(SIGNAL_MAX_DT, dtSeconds) : 0;
     const { bass, snare } = hits;
     hits.time += dt;
     bass.age = Math.min(SIGNAL_NEVER, bass.age + dt);
     snare.age = Math.min(SIGNAL_NEVER, snare.age + dt);
 
     const level = Math.max(0, finite(input.gateInput));
+    // Mounted mid-song, the bass already playing is no hit.
+    if (hits.kickCount < 0) hits.floor = level;
     hits.peak = Math.max(level, c.peakFloor, hits.peak * Math.exp(-dt / c.peakSeconds));
     hits.floor += (level - hits.floor) * closing(dt, level > hits.floor ? c.floorRiseSeconds : c.floorFallSeconds);
     const rise = clamp01((level - hits.floor) / hits.peak);
@@ -207,7 +209,9 @@ export function stepPinWallHits(hits: PinWallHits, input: Readonly<PinWallHitInp
     } else if (bass.age <= c.sizeSeconds && size > bass.size) {
         bass.size = size;
     }
-    if (rose) hits.armed = false;
+    // The presence takes a few frames to catch up when the bass comes back, so a rise it does not back yet stays armed:
+    // otherwise a drop would miss its first hit.
+    if (rose && weight > c.presenceStart) hits.armed = false;
 
     const struck = hits.snareCount >= 0 && input.snareCount > hits.snareCount;
     hits.snareCount = input.snareCount;

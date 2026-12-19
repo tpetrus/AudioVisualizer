@@ -314,7 +314,9 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
             if (disposed) return;
             latest.glow = settings.glow;
             latest.ripples = settings.ripples;
-            stepRipplePool(ripples, dt, wall.bassHit.age, wall.bassHit.size);
+            // A ring raises what it passes and so brightens it: only a hit the flash cap let light up starts one.
+            const { age, size, lit } = wall.bassHit;
+            stepRipplePool(ripples, dt, age, lit ? size : 0);
 
             // The geometry is replaced on a tier change, which leaves the attribute behind, and a relayout may change the
             // capacity, which leaves it the wrong size. A relayout that keeps both keeps the attribute: update rewrites

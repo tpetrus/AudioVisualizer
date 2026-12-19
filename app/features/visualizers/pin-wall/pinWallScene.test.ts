@@ -368,6 +368,7 @@ describe('PinWall', () => {
             const thrown = [false, true].map((reducedMotion) => {
                 const wall = make({ tier: 'low', reducedMotion });
                 let most = 0;
+                wall.update(labTestSignals({}), 1 / 60, settings(), driven());
                 for (let i = 0; i < 20; i++) {
                     wall.update(labTestSignals({}), 1 / 60, settings(), driven(), undefined, [], low(i));
                     most = Math.max(most, meanShown(wall));

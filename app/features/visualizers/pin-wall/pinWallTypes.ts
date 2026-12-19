@@ -126,7 +126,7 @@ export interface PinWallLike {
     readonly bassLit: Readonly<Float32Array>;
     readonly snareLit: Readonly<Float32Array>;
     // The newest bass hit, so the look's rings start with it.
-    readonly bassHit: Readonly<{ age: number; size: number }>;
+    readonly bassHit: Readonly<{ age: number; size: number; lit: boolean }>;
     readonly heat: Float32Array;
     // Bumped whenever relayout changes the pin set, so the look can refresh anything sized or placed per pin.
     readonly layoutVersion: number;

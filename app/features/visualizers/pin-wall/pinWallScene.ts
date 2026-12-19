@@ -225,7 +225,7 @@ export class PinWall implements PinWallLike {
         this.root.add(this.mesh, this.backing, key, rim, ambient);
     }
 
-    get bassHit(): Readonly<{ age: number; size: number }> {
+    get bassHit(): Readonly<{ age: number; size: number; lit: boolean }> {
         return this.hits.bass;
     }
 

@@ -64,8 +64,7 @@ describe('finding a bass hit', () => {
             input.kickStrength = 0.2;
             input.kickCount = Math.floor(t / 0.5);
         });
-        // Only the bass coming in.
-        expect(weak.landed.bass).toHaveLength(1);
+        expect(weak.landed.bass).toHaveLength(0);
     });
 
     it('counts a rise and the kick reported just after it once', () => {
@@ -92,6 +91,19 @@ describe('finding a bass hit', () => {
             input.snareStrength = 1;
         });
         expect(old.landed).toEqual({ bass: [], snare: [], lit: [] });
+    });
+
+    it('catches the first hit of a drop, when the presence lags the bass by a few frames', () => {
+        const { landed } = play(3, (t, input) => {
+            input.gateInput = kicks(t, 0.5);
+            input.presence = Math.max(0, Math.min(1, (t - 0.5) / 0.08));
+        });
+        expect(landed.bass).toHaveLength(5);
+        expect(landed.bass[0] - 0.5).toBeLessThan(0.07);
+    });
+
+    it('takes bass that is already playing when it starts for no hit', () => {
+        expect(play(2, (_t, input) => (input.gateInput = 0.3)).landed.bass).toHaveLength(0);
     });
 
     it('sizes a hit by how far the low end rises', () => {
@@ -197,14 +209,19 @@ describe('the light', () => {
         },
     );
 
-    it('spends one flash on a kick and a clap together', () => {
-        const { landed } = play(6, (t, input) => {
-            input.gateInput = kicks(t, 0.4);
-            input.snareCount = Math.max(0, Math.floor((t - 0.53) / 0.4) + 1);
+    it.each([0.02, 0.05, 0.12])('keeps to three flashes a second with a clap %s s after every kick', (late) => {
+        const { landed } = play(12, (t, input) => {
+            input.gateInput = kicks(t, 0.36);
+            input.snareCount = Math.max(0, Math.floor((t - 0.5 - late) / 0.36) + 1);
             input.snareStrength = 1;
         });
-        const lit = landed.snare.filter((t) => landed.lit.includes(t));
-        expect(lit.length).toBeGreaterThan(landed.snare.length / 2);
+        // Lights this close together are one flash.
+        const flashes: number[] = [];
+        for (const t of landed.lit) if (t - (flashes.at(-1) ?? -1) > 0.075) flashes.push(t);
+        expect(flashes.length).toBeGreaterThan(20);
+        for (const t of flashes) expect(flashes.filter((x) => x >= t && x < t + 1).length).toBeLessThanOrEqual(3);
+        // Struck nearly together, the clap lights up with its kick.
+        if (late < 0.07) expect(landed.snare.filter((t) => landed.lit.includes(t)).length).toBeGreaterThan(15);
     });
 });
 

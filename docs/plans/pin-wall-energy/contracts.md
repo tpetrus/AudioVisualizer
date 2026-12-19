@@ -57,7 +57,7 @@ shading (`lift`) dimmed the wall on the hit and lit it on the return, and heat t
 - **The bass bursts from the apex, the snare snaps the rim in teeth and runs inward.** Both are thrown out within about
   0.07 s and eased back once, with no second movement between beats. A bass hit also stamps the current sculpture out
   (`SHAPE_STAMP`) in every part of a set, not only at a peak.
-- **The hits share one flash cap, three a second; a snare leaves the last slot to the bass.** A hit the cap refuses still
+- **The hits share one flash cap, three a second (a kick and a clap within 0.07 s are one flash); a snare leaves the last slot to the bass.** A hit the cap refuses still
   moves the pins, unlit. Height shading and heat follow `shade`, the height without the hits, so an unlit hit cannot
   brighten the wall at any tempo.
 - **Every other motion a hit starts ends inside its beat:** the zones' ripples and the enhanced rings run faster.

@@ -69,7 +69,7 @@ export const shockwaveConfig = {
 } as const;
 
 // Writes the shockwave's profile along the square radius at `age` seconds and returns whether any of it is still on the
-// wall. The scene reads it by interpolation, as it does the zones' and the bass ripple's.
+// wall. The scene reads it by interpolation, as it does the zones' and the hits'.
 export function writeShockwave(profile: Float32Array, age: number, strength: number): boolean {
     const { speed, width, troughDepth, troughLag, lead } = shockwaveConfig;
     const front = age * speed - lead;
