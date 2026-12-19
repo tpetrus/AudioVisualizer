@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
+import { STROBE_KEY } from '../../app/features/visualizers/dancing-character/strobePreference';
 import { VISUALIZATIONS } from '../../app/features/landing/visualizations';
 import { parseBeatSidecar } from '../../app/features/rhythm/eval/sidecar';
 import { listAudioFiles } from '../debug-visualizer/args';
@@ -372,6 +373,8 @@ async function main(): Promise<void> {
         browser = await chromium.launch({ headless: false, args: ['--autoplay-policy=no-user-gesture-required'] });
         const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
         await page.addInitScript(installTapRecorder, KEY_NAMES);
+        // Answered, so the dancer's strobe question never covers the page.
+        await page.addInitScript((key) => localStorage.setItem(key, 'false'), STROBE_KEY);
         await page.goto(`${origin}/${viz}`);
         console.log('Loading the track...');
         await page.getByLabel('Audio file').setInputFiles(trackPath);

@@ -6,6 +6,8 @@ import { animates } from './motion';
 export interface DialogProps {
     title: ReactNode;
     onClose: () => void;
+    // Id of the text a screen reader reads after the title, for a dialog whose message must not be missed (a warning).
+    describedBy?: string;
     closable?: boolean;
     children: ReactNode;
     className?: string;
@@ -36,7 +38,7 @@ export function useDialogClose(fallback: () => void): () => void {
 }
 
 // Mounted means open, so callers render it conditionally and there is no open prop.
-export function Dialog({ title, onClose, closable = true, children, className }: DialogProps) {
+export function Dialog({ title, onClose, describedBy, closable = true, children, className }: DialogProps) {
     const titleId = useId();
     const dialogRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
@@ -155,6 +157,7 @@ export function Dialog({ title, onClose, closable = true, children, className }:
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
+                aria-describedby={describedBy}
                 tabIndex={-1}
                 onKeyDown={trapTab}
                 style={{ height }}

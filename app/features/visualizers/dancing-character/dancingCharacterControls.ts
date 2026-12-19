@@ -54,7 +54,7 @@ export const dancingCharacterControls = [
         step: 0.05,
         default: 1,
     },
-    // Opt-in on every visit: nothing here is remembered.
+    // Off until the visitor asks for it; their choice is the one setting this page remembers (strobePreference.ts).
     { section: 'Show', key: 'strobe', label: 'Strobe', type: 'checkbox', default: false, hint: STROBE_WARNING },
     { section: 'Camera', key: 'autoOrbit', label: 'Orbit around the dancer', type: 'checkbox', default: true },
     {

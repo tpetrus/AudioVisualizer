@@ -343,6 +343,14 @@ ordinary flash goes through the club's one limiter (3 a second), every other lig
 also when it is switched on mid-scene, takes away everything that moves on the next frame. A new light source has to join the
 luminance model in the first spec.
 
+The strobe is asked about once: `StrobePrompt.tsx` shows a photosensitivity warning on the first visit to the page, with
+"Keep strobe off" focused. `strobePreference.ts` keeps the answer in `localStorage` under `audioVisualizer.strobe` (`'true'`
+or `'false'`; absent means never answered, and anything but `'true'` reads as off). Escape, the close button and the
+backdrop store off, while leaving the page without an answer asks again next time. The Strobe checkbox and Reset all write
+the same key. It is not asked under reduced motion or when storage cannot be written, and it waits while the audio source
+dialog of `RequireAudio` is open (`useAudioDialogOpen`). The E2E fixtures (`e2e/promptSeen.ts`) and the dev capture tools
+store `'false'` first, so it never covers their pages.
+
 ### How a visualizer consumes it
 Through the audio hub: `useAudioHub()` in the page, `hub.update()` in `update()`, then `hub.snapshot.beat` and its
 counters (`useCubesScene.ts`, downbeat accent). Reading the tracker directly (`useRhythm()`, `rhythm.updatePhase()`,

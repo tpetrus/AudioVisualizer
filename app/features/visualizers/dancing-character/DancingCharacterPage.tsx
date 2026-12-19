@@ -1,12 +1,15 @@
 import { LoadingOrb } from '~/components/LoadingOrb/LoadingOrb';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { CharacterAttribution } from './CharacterAttribution';
 import { DEFAULT_CHARACTER_ID, findCharacter } from './characterRegistry';
 import { controlsForMotionPreference, dancingCharacterControls } from './dancingCharacterControls';
+import { StrobePrompt } from './StrobePrompt';
+import { getStrobePreference, setStrobePreference, shouldAskAboutStrobe } from './strobePreference';
 import { useDancingCharacterScene, type DancingCharacterLoadStatus } from './useDancingCharacterScene';
 import { FullscreenLayer } from '~/features/fullscreen/FullscreenLayer';
 import { useFullscreen } from '~/hooks/useFullscreen';
 import { ControlPanel } from '~/components/ControlPanel/ControlPanel';
+import type { ControlValue } from '~/components/ControlPanel/controls';
 import { useControlValues } from '~/components/ControlPanel/useControlValues';
 import {
     EnhancedGraphicsToggle,
@@ -14,6 +17,7 @@ import {
 } from '~/components/EnhancedGraphicsToggle/EnhancedGraphicsToggle';
 import { isSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { SlowFrameNotice } from '~/features/settings/SlowFrameNotice';
+import { useAudioDialogOpen } from '~/features/audio/audioDialogOpenContext';
 import { useAnalyser } from '~/features/audio/useAudioState';
 import { SECTION_LEVELS_ANALYSER } from '~/features/visualizers/shared/sectionLevels';
 import { useRhythm } from '~/features/rhythm/rhythmTrackerContext';
@@ -28,7 +32,12 @@ export function DancingCharacterPage() {
     const rhythm = useRhythm();
     // The control table is chosen once on mount (reduced motion gets calmer defaults); useControlValues needs it stable.
     const [controls] = useState(() => controlsForMotionPreference());
-    const { values, valuesRef, setValue, resetAll } = useControlValues(controls);
+    const { values, valuesRef, setValue, resetAll } = useControlValues(controls, () => ({
+        strobe: getStrobePreference(),
+    }));
+    // Asked once, over the first visit. Not under reduced motion, which keeps the strobe off whatever the answer.
+    const [askStrobe, setAskStrobe] = useState(() => controls === dancingCharacterControls && shouldAskAboutStrobe());
+    const audioDialogOpen = useAudioDialogOpen();
     // Locked by default: the picture can't be dragged, rotated or zoomed until the lock button is clicked.
     const [cameraLocked, setCameraLocked] = useState(true);
     // True once the view has been moved away from its starting position (shows the reset-view button).
@@ -62,6 +71,21 @@ export function DancingCharacterPage() {
             if (message !== null) setValue('character', DEFAULT_CHARACTER_ID);
         },
     });
+
+    // The checkbox and the prompt write the same remembered choice.
+    const changeControl = useCallback(
+        (key: string, value: ControlValue) => {
+            if (key === 'strobe') setStrobePreference(value === true);
+            setValue(key, value);
+        },
+        [setValue],
+    );
+
+    // Resetting turns a strobe that was on off for good, but is no answer from someone who was never asked.
+    const resetControls = useCallback(() => {
+        if (getStrobePreference()) setStrobePreference(false);
+        resetAll();
+    }, [resetAll]);
 
     // Every character is credited, the default too: it is CC BY, so its credit must show wherever it does.
     const selected = findCharacter(values.character);
@@ -110,8 +134,8 @@ export function DancingCharacterPage() {
             <ControlPanel
                 definitions={controls}
                 values={values}
-                onChange={setValue}
-                onResetAll={resetAll}
+                onChange={changeControl}
+                onResetAll={resetControls}
                 cameraLocked={cameraLocked}
                 onCameraLockedChange={setCameraLocked}
                 viewChanged={viewChanged}
@@ -120,6 +144,14 @@ export function DancingCharacterPage() {
                 onToggleFullscreen={() => fullscreen.toggle()}
                 header={<EnhancedGraphicsToggle status={enhancedStatus} />}
             />
+            {askStrobe && !audioDialogOpen && (
+                <StrobePrompt
+                    onAnswer={(on) => {
+                        changeControl('strobe', on);
+                        setAskStrobe(false);
+                    }}
+                />
+            )}
         </>
     );
 }

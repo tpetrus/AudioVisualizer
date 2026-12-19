@@ -31,8 +31,8 @@ const ALLOWED_PROBLEMS: readonly AllowedProblem[] = [];
 const WEBGL_CONTEXT_WARNING = 'Too many active WebGL contexts';
 
 interface Fixtures {
-    // Whether the first-visit enhanced graphics prompt is pre-answered (default). Only the prompt's own spec sets it to
-    // false, with `test.use({ seedPromptSeen: false })`.
+    // Whether the first-visit prompts (enhanced graphics, the dancer's strobe) are pre-answered (default). Only the
+    // prompts' own specs set it to false, with `test.use({ seedPromptSeen: false })`.
     seedPromptSeen: boolean;
     // Every uncaught exception, console error and WebGL-context warning seen during the test. A fixture so that
     // the check cannot be forgotten: it fails the test on teardown if anything was recorded.
@@ -56,7 +56,7 @@ export const test = base.extend<Fixtures>({
         { scope: 'worker' },
     ],
     seedPromptSeen: [true, { option: true }],
-    // Overrides the built-in page so every test starts with the prompt already answered, before its first navigation.
+    // Overrides the built-in page so every test starts with the prompts already answered, before its first navigation.
     page: async ({ page, seedPromptSeen }, use) => {
         if (seedPromptSeen) {
             await seedPromptSeenInit(page);
