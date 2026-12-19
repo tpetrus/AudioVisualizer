@@ -4,15 +4,20 @@ import { SECTION_PHASE, type SectionPhase } from '~/features/rhythm/sectionEnerg
 import { createRhythmState } from '~/features/rhythm/types';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { dancingCharacterControls } from './dancingCharacterControls';
-import { CLUB_MAX_FLASHES_PER_SECOND, FLASH_JUMP_THRESHOLD } from './dancingCharacterConfig';
+import {
+    CLUB_MAX_FLASHES_PER_SECOND,
+    FLASH_JUMP_THRESHOLD,
+    STROBE_MAX_FLASHES_PER_SECOND,
+} from './dancingCharacterConfig';
 import { ClubSet } from './dancingCharacterClub';
 import { DropEffects } from './dancingCharacterDropEffects';
 import { ShowRig } from './dancingCharacterShowRig';
 import { DancingCharacterScene } from './dancingCharacterScene';
 
-// Photosensitivity, the whole show at once: with the strobe off nothing may brighten the picture by more than
+// Photosensitivity, the whole show at once, with frame hitches and restarts thrown in: with the strobe off nothing may brighten the picture by more than
 // FLASH_JUMP_THRESHOLD in a frame more than three times in any second, whatever the music and the settings do. The
-// picture is a unit model: every light source as a 0..1 share of its own full brightness.
+// picture is a unit model: every light source as a 0..1 share of its own full brightness, and the confetti, which gives no
+// light, as the share of the picture it covers.
 
 // A small seeded generator (mulberry32), so a failure can be run again.
 function createRandom(seed: number): () => number {
@@ -53,7 +58,10 @@ function sources(scene: THREE.Scene, parts: Parts): number[] {
         for (let i = 0; i < pieces.count; i++) {
             if (Math.hypot(matrices[i * 16], matrices[i * 16 + 1], matrices[i * 16 + 2]) > 0) confetti++;
         }
-        confetti /= pieces.count;
+        // What every piece together could cover if each faced the camera: the picture is about 25 square meters at the
+        // dancer's distance.
+        const { width, height } = (pieces.geometry as THREE.PlaneGeometry).parameters;
+        confetti *= (width * height) / 25;
     }
     return [
         meanLuma(tiles),
@@ -76,13 +84,17 @@ function mostPerSecond(times: number[]): number {
     return most;
 }
 
-describe('flashes with the strobe off', () => {
+describe('flashes of the whole show', () => {
     it.each([
-        [30, 1],
-        [60, 2],
-        [144, 3],
-    ])('stay at three a second at %i fps through random drops, bass and settings', (fps, seed) => {
-        const random = createRandom(seed);
+        [30, false],
+        [60, false],
+        [144, false],
+        [10, true],
+        [30, true],
+        [60, true],
+        [144, true],
+    ])('keep to their limit at %i fps (strobe: %s) through random drops, bass and settings', (fps, strobe) => {
+        const random = createRandom(fps);
         const scene = new THREE.Scene();
         const dancing = new DancingCharacterScene(
             scene,
@@ -91,7 +103,7 @@ describe('flashes with the strobe off', () => {
         );
         dancing.showStage.setDetail('enhanced');
         const parts = dancing as unknown as Parts;
-        const settings = { ...defaultValues(dancingCharacterControls), intensity: 1.5, bassStrength: 1 };
+        const settings = { ...defaultValues(dancingCharacterControls), intensity: 1.5, bassStrength: 1, strobe };
         const rhythm = createRhythmState();
         const signal = {
             level: 1,
@@ -100,12 +112,15 @@ describe('flashes with the strobe off', () => {
             dropCount: 0,
             dropAge: Infinity,
         };
-        const dt = 1 / fps;
+        let time = 0;
         const jumps: number[] = [];
         let last = sources(scene, parts);
         let brightest = 0;
         for (let i = 0; i < 40 * fps; i++) {
-            const time = i * dt;
+            // Now and then a frame comes late, up to the longest step the scene takes.
+            const dt = random() < 0.02 ? 0.1 : 1 / fps;
+            time += dt;
+            if (random() < dt / 8) dancing.restartDance();
             signal.dropAge += dt;
             if (random() < dt / 3) {
                 signal.dropCount++;
@@ -137,7 +152,11 @@ describe('flashes with the strobe off', () => {
         }
         // The show was on, or the count would say nothing.
         expect(brightest).toBeGreaterThan(0.5);
-        expect(mostPerSecond(jumps)).toBeLessThanOrEqual(CLUB_MAX_FLASHES_PER_SECOND);
+        // So did the flashes: a detector that sees none would pass any limit.
+        expect(jumps.length).toBeGreaterThan(10);
+        const limit = strobe ? STROBE_MAX_FLASHES_PER_SECOND : CLUB_MAX_FLASHES_PER_SECOND;
+        expect(mostPerSecond(jumps)).toBeLessThanOrEqual(limit);
+        if (strobe) expect(mostPerSecond(jumps)).toBeGreaterThan(CLUB_MAX_FLASHES_PER_SECOND);
         dancing.dispose();
     });
 });

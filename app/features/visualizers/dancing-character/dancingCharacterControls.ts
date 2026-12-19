@@ -10,7 +10,8 @@ const danceOptions = [
     ...DANCES.map((dance) => ({ value: dance.id, label: dance.label })),
 ];
 
-// The strobe's warning, always shown under its checkbox, and what it says to a visitor who asked for reduced motion.
+// The strobe's warning, always shown under its checkbox, and what is added for a visitor who asked for reduced motion (the
+// warning stays, because that preference can be switched off while the page is open).
 export const STROBE_WARNING =
     'Flashes up to 8 times a second at drops and peaks. May trigger seizures in people with photosensitive epilepsy.';
 export const STROBE_REDUCED_MOTION_HINT = 'Stays off while reduced motion is on.';
@@ -130,7 +131,7 @@ export const dancingCharacterReducedMotionControls = dancingCharacterControls.ma
         case 'intensity':
             return { ...control, default: 0.3 };
         case 'strobe':
-            return { ...control, hint: STROBE_REDUCED_MOTION_HINT };
+            return { ...control, hint: `${STROBE_WARNING} ${STROBE_REDUCED_MOTION_HINT}` };
         case 'orbitSpeed':
             return { ...control, default: 0.5 };
         case 'bassStrength':

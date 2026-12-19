@@ -98,7 +98,9 @@ describe('show controls', () => {
         expect(find(dancingCharacterControls, 'strobe').hint).toBe(STROBE_WARNING);
         expect(STROBE_WARNING).toContain('photosensitive epilepsy');
         expect(STROBE_WARNING).toContain(`${STROBE_MAX_FLASHES_PER_SECOND} times a second`);
-        expect(find(dancingCharacterReducedMotionControls, 'strobe').hint).toBe(STROBE_REDUCED_MOTION_HINT);
+        expect(find(dancingCharacterReducedMotionControls, 'strobe').hint).toBe(
+            `${STROBE_WARNING} ${STROBE_REDUCED_MOTION_HINT}`,
+        );
     });
 });
 

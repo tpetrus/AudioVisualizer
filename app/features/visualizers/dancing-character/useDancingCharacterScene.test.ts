@@ -831,18 +831,39 @@ describe('useDancingCharacterScene', () => {
             const levelsAnalyser = loudNode();
             const { renderer, bass } = mountScene({ analyser: loudNode(), levelsAnalyser });
             const fake = bass as FakeBassSource;
-            fake.set({ presence: 1 });
+            fake.set({ presence: 1, kickOnset: 1 });
             let t = play(renderer, 0, 6);
             expect(signal().level).toBeGreaterThan(0.3);
             expect(levelsAnalyser.getByteFrequencyData).toHaveBeenCalled();
 
-            fake.set({ presence: 0 });
+            fake.set({ presence: 0, kickOnset: 0 });
             t = play(renderer, t, 4);
             expect(signal().dropCount).toBe(0);
             fake.set({ presence: 1, kickOnset: 1 });
             play(renderer, t, 0.02);
             expect(signal().dropCount).toBe(1);
             expect(signal().dropAge).toBeLessThan(0.05);
+        });
+
+        it('forgets a bass cut and a running drop over a gap such as a hidden tab', () => {
+            const { renderer, bass } = mountScene({ analyser: loudNode(), levelsAnalyser: loudNode() });
+            const fake = bass as FakeBassSource;
+            fake.set({ presence: 1, kickOnset: 1 });
+            let t = play(renderer, 0, 6);
+            fake.set({ presence: 0, kickOnset: 0 });
+            t = play(renderer, t, 4);
+            fake.set({ presence: 1, kickOnset: 1 });
+            renderer.renderFrame(t + 60_000);
+            expect(signal().dropCount).toBe(0);
+
+            t = play(renderer, t + 60_020, 6);
+            fake.set({ presence: 0, kickOnset: 0 });
+            t = play(renderer, t, 4);
+            fake.set({ presence: 1, kickOnset: 1 });
+            t = play(renderer, t, 1);
+            expect(signal().dropAge).toBeLessThan(2);
+            renderer.renderFrame(t + 60_000);
+            expect(signal().dropAge).toBe(Infinity);
         });
 
         it('starts afresh for a new source and eases to rest without one', () => {

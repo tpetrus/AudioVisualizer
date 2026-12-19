@@ -432,6 +432,9 @@ export const DROP_BACK_PRESENCE = 0.3;
 export const DROP_CUT_SECONDS = 2;
 export const DROP_BUILD_CUT_SECONDS = 1;
 export const DROP_BUILD_MIN = 0.5;
+// A source that has not had any bass yet is in its intro, where the first kick is only the start of the song. After this
+// much of it (at least six bars) the kick is an arrival that deserves its moment.
+export const DROP_INTRO_SECONDS = 12;
 // Bass that shows up for less than this in the middle of a cut does not end it.
 export const DROP_CUT_TOLERANCE_SECONDS = 0.15;
 // An armed detector waits this long for the kick once the bass is back (a bassline often leads by a bar).

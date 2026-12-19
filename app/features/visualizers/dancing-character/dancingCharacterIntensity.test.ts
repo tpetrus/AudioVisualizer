@@ -58,6 +58,7 @@ describe('drops', () => {
         expect(drops).toHaveLength(1);
         // The kick itself is the first frame of the second the bass comes back in.
         expect(drops[0] - (8 + seconds)).toBeLessThan(0.25);
+        expect(drops[0] - (8 + seconds)).toBeGreaterThanOrEqual(0);
         expect(signal.dropAge).toBeCloseTo(10, 0);
     });
 
@@ -72,6 +73,11 @@ describe('drops', () => {
         const { drops } = play('G'.repeat(10) + 'S'.repeat(seconds) + 'G'.repeat(6));
         expect(drops).toHaveLength(1);
         expect(drops[0] - (10 + seconds)).toBeLessThan(0.25);
+        expect(drops[0] - (10 + seconds)).toBeGreaterThanOrEqual(0);
+    });
+
+    it('counts the arrival at the end of a long intro', () => {
+        expect(play('C'.repeat(20) + 'GGGG').drops).toHaveLength(1);
     });
 
     it('waits for the kick when the bass comes back first', () => {
@@ -96,6 +102,7 @@ describe('drops', () => {
         ['a one second cut', 'G'.repeat(8) + 'C' + 'GGGG'],
         ['a peak reached gradually', 'g'.repeat(12) + 'G'.repeat(12)],
         ['the first kick of a new source', 'S'.repeat(10) + 'GGGG'],
+        ['the first kick after an audible intro without bass', 'H'.repeat(6) + 'GGGG'],
         ['a break in the first seconds of a source', 'G' + 'CC' + 'GG'],
     ])('counts none for %s', (_name, song) => {
         expect(play(song).drops).toEqual([]);

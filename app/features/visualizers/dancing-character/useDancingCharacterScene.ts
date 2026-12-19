@@ -25,6 +25,9 @@ import type { EnhancedLook } from './enhanced/dancingCharacterEnhanced';
 // 'loading' until the model arrives; then 'ready' or 'modelFailed' (nothing to show).
 export type DancingCharacterLoadStatus = 'loading' | 'ready' | 'modelFailed';
 
+// A frame this late means the page was hidden or stalled, not slow.
+const FRAME_GAP_MS = 1000;
+
 interface DancingCharacterSceneOptions {
     // Only used to notice a new source; the bass itself comes from the bass source.
     analyser: AnalyserNode | undefined;
@@ -448,6 +451,8 @@ export function useDancingCharacterScene(
                     frame.bass = source ? bump.step(gateLevel, frame.dt) : 0;
                     // The kick and the presence are the bass source's own, not the gated bass: a drop is heard even while the
                     // gate is still closed after a break.
+                    // After a gap (a hidden tab) whatever was running or about to happen is long over.
+                    if (delta > FRAME_GAP_MS) intensity.reset();
                     intensityInput.levels = levelReader.read(source ? levelsAnalyserRef.current : undefined);
                     intensityInput.presence = source ? bassFrame.presence : 0;
                     intensityInput.kickOnset = source ? bassFrame.kickOnset : 0;

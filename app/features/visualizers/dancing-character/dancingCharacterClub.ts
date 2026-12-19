@@ -243,7 +243,6 @@ export class ClubSet {
     private strobeLevel = 0;
     // Seconds a drop's burst has waited for the limiter's next free slot, Infinity when none waits.
     private burstWait = Infinity;
-    private strobeLit = false;
     private sweepPhase = 0;
     // The camera's position, which the caller owns; undefined until it is given.
     private viewer: Readonly<THREE.Vector3> | undefined;
@@ -511,15 +510,15 @@ export class ClubSet {
     private stepFlash(bassValue: number, show: Readonly<ShowFrame>, dt: number): void {
         this.burstWait = show.burst > 0 ? 0 : this.burstWait + dt;
         const burst = this.burstWait <= CLUB_MIN_FLASH_INTERVAL_SECONDS + dt ? 1 : 0;
-        // A running strobe has the flash budget to itself, and each of its flashes restarts the limiter's gap.
+        // A running strobe has the flash budget to itself, and every lit frame restarts the limiter's gap
+        // (not only the first: at a very low frame rate two flashes can follow each other without a dark frame between).
         const lit = show.strobe > 0;
         const trigger = show.strobeActive ? 0 : Math.max(bassValue, burst);
         if (stepFlashLimiter(this.limiter, trigger, dt)) {
             this.flashes++;
             this.burstWait = Infinity;
         }
-        if (lit && !this.strobeLit) this.limiter.sinceLast = 0;
-        this.strobeLit = lit;
+        if (lit) this.limiter.sinceLast = 0;
         this.strobeLevel = show.strobe;
     }
 

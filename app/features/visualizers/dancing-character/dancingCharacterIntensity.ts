@@ -17,6 +17,7 @@ import {
     DROP_CUT_SECONDS,
     DROP_CUT_PRESENCE,
     DROP_CUT_TOLERANCE_SECONDS,
+    DROP_INTRO_SECONDS,
     DROP_LOCKOUT_SECONDS,
     DROP_MIN_GAP_SECONDS,
     INTENSITY_BUILD_FALL_SECONDS,
@@ -94,6 +95,8 @@ class IntensitySignalImpl implements IntensitySignal {
     // How long the bass has been cut, and how long it has been back since. A long enough cut arms the detector.
     private cut = 0;
     private back = 0;
+    // Whether this source has had a kick with bass yet.
+    private metBass = false;
     // Seconds left for the bass to confirm a kick, and seconds since the last drop.
     private confirm = 0;
     private sinceDrop = Infinity;
@@ -110,6 +113,7 @@ class IntensitySignalImpl implements IntensitySignal {
         this.heard = 0;
         this.silent = 0;
         this.disarm();
+        this.metBass = false;
         this.sinceDrop = Infinity;
         // The level is left to ease to rest, so nothing it drives jumps when a source goes away.
     }
@@ -172,7 +176,8 @@ class IntensitySignalImpl implements IntensitySignal {
     // and the presence, which are timed to the audio, and not the spectrum, whose smoothing would answer late. Kicks that
     // merely pause leave the bass present, so they never arm it.
     private dropped(presence: number, kick: boolean, dt: number): boolean {
-        const needed = this.build >= DROP_BUILD_MIN ? DROP_BUILD_CUT_SECONDS : DROP_CUT_SECONDS;
+        let needed = this.build >= DROP_BUILD_MIN ? DROP_BUILD_CUT_SECONDS : DROP_CUT_SECONDS;
+        if (!this.metBass) needed = DROP_INTRO_SECONDS;
         const armed = this.cut >= needed;
         if (presence < DROP_CUT_PRESENCE) {
             this.cut += dt;
@@ -186,6 +191,7 @@ class IntensitySignalImpl implements IntensitySignal {
         if (this.confirm > 0 && presence >= DROP_BACK_PRESENCE) {
             // The kick and the bass are both here, so this cut is over whether or not it counted.
             this.disarm();
+            this.metBass = true;
             return armed && this.heard >= DROP_LOCKOUT_SECONDS && this.sinceDrop >= DROP_MIN_GAP_SECONDS;
         }
         // The bass alone: a short wobble ends a cut that is still too short, while a long cut waits for its kick.
