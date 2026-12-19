@@ -23,12 +23,11 @@ export const pinWallEnhancedConfig = {
         // How bright a fully raised pin's tip is at Glow 1, in linear light, on top of its lit color. Most of the wall is raised
         // at once, so a gain near 1 floods the bloom; this keeps only the brightest tips over the threshold.
         tipGain: 0.45,
-        // Extra tip brightness on the shared flash, so a flash lights the raised pins rather than the whole scene.
-        flashGain: 0.3,
-        // Extra tip brightness that breathes with the beat, strongest on the beat and gone by its middle.
-        beatGain: 0.15,
+        // Extra tip brightness where a bass or snare hit lights a pin, so a hit glows along its own ring and pattern. Small:
+        // the lit pins already carry the hit in their color, and more washes the whole frame out on every kick.
+        hitGain: 0.12,
         // The share of all of it a calm part gets, and what a big moment adds at its brightest. Small: the moment already
-        // raises and heats the pins, and the flash may land on the same frame.
+        // raises and heats the pins, and a hit may land on the same frame.
         calmShare: 0.4,
         momentGain: 0.1,
         // Light a hot pin gives off by itself, at full heat. The enhanced metal is mostly reflective, so without it the
@@ -59,18 +58,18 @@ export const pinWallEnhancedConfig = {
     },
     ripples: {
         // The ring's speed in square radius per second (PinGrid.u, 0 at the apex and 1 at the rim): it reaches the rim
-        // in about 0.8 s.
-        speed: 1.25,
+        // in 0.4 s, inside the beat that started it.
+        speed: 2.5,
         // The ring's Gaussian standard deviation in u, about two pin rows at the full tier's density.
         width: 0.05,
         // How long a ring lives, a little over the time it needs to reach the rim.
-        lifetime: 0.95,
+        lifetime: 0.48,
         // How much a ring lifts a pin at its crest, as a share of full height.
         amplitude: 0.3,
         // How many rings can be alive at once; the oldest is reused. Four covers kicks up to about 170 BPM.
         poolSize: 4,
     },
-    // Ripples and the glow pulse are scaled by this under prefers-reduced-motion (D12).
+    // Ripples are scaled by this under prefers-reduced-motion (D12).
     reducedMotionFactor: REDUCED_MOTION_DAMPING,
     environment: {
         // How much the room reflection adds to the metal. Low: RoomEnvironment is a bright white room, and at more than this

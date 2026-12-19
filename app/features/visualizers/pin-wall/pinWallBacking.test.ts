@@ -4,57 +4,27 @@ import { BACKING_OFFSET, DEPTH_MAX } from './pinWallConfig';
 import { PinWall } from './pinWallScene';
 import { createBackingMaterial, createPinWallCore, pinWallCoreConfig, stepCore } from './pinWallBacking';
 
-const DT = 1 / 60;
-
 describe('stepCore', () => {
-    const settle = (intensity: number, push = 0, swellScale = 1) => {
+    const at = (intensity: number, swell = 0, momentSwell = 0) => {
         const core = createPinWallCore();
-        for (let i = 0; i < 120; i++) stepCore(core, intensity, 0, push, DT, swellScale);
+        stepCore(core, intensity, momentSwell, swell);
         return core;
     };
 
     it('is dark in a calm part and heats and spreads outward with the intensity', () => {
-        expect(settle(0, 1).glow).toBe(0);
-        const half = settle(0.5);
-        const peak = settle(1);
+        expect(at(0, 1).glow).toBe(0);
+        const half = at(0.5);
+        const peak = at(1);
         expect(half.glow).toBeGreaterThan(0.2);
         expect(peak.glow).toBeGreaterThan(half.glow);
         expect(peak.spread).toBeGreaterThan(half.spread);
-        expect(settle(0).spread).toBeCloseTo(pinWallCoreConfig.spreadCalm, 6);
+        expect(at(0).spread).toBeCloseTo(pinWallCoreConfig.spreadCalm, 6);
     });
 
-    it('swells with a bass hit, less under reduced motion, and never past 1', () => {
-        const swell = (scale: number) => {
-            const core = settle(1, 0, scale);
-            const before = core.glow;
-            for (let i = 0; i < 6; i++) stepCore(core, 1, 0, 1, DT, scale);
-            return core.glow - before;
-        };
-        expect(swell(1)).toBeGreaterThan(0.15);
-        expect(swell(0.35)).toBeCloseTo(swell(1) * 0.35, 6);
-        const core = settle(1);
-        for (let i = 0; i < 30; i++) stepCore(core, 1, 1, 1, DT);
-        expect(core.glow).toBeLessThanOrEqual(1);
-    });
-
-    it('starts at most three swells in any second, however fast the hits come', () => {
-        const core = settle(1);
-        const starts: number[] = [];
-        for (let k = 0; k < 600; k++) {
-            // Hits eight times a second.
-            stepCore(core, 1, 0, (k * DT * 8) % 1 < 0.4 ? 1 : 0, DT);
-            if (core.age === 0) starts.push(k);
-        }
-        expect(starts.length).toBeGreaterThan(15);
-        for (const from of starts)
-            expect(starts.filter((k) => k >= from && k < from + 60).length).toBeLessThanOrEqual(3);
-    });
-
-    it('holds still for a frame without time', () => {
-        const core = settle(1, 1);
-        const before = { ...core };
-        stepCore(core, 1, 0, 0, NaN);
-        expect(core.swell).toBe(before.swell);
+    it('swells with the light of a bass hit and never past 1', () => {
+        expect(at(1, 1).glow - at(1).glow).toBeCloseTo(pinWallCoreConfig.swellShare, 6);
+        expect(at(1, 1).spread).toBeGreaterThan(at(1).spread);
+        expect(at(1, 1, 1).glow).toBeLessThanOrEqual(1);
     });
 });
 

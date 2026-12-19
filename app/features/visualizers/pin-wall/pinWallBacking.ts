@@ -15,12 +15,6 @@ export const pinWallCoreConfig = {
     // deep swing here would flash the whole screen; the pins do the moving.
     swellShare: 0.3,
     momentGain: 0.2,
-    // A swell rises fast and falls slowly, and one starts at most three times a second whatever the tempo.
-    swellStart: 0.3,
-    swellRiseSeconds: 0.05,
-    swellHoldSeconds: 0.12,
-    swellFallSeconds: 0.3,
-    swellSpacingSeconds: 0.34,
 } as const;
 
 export interface PinWallCore {
@@ -28,35 +22,18 @@ export interface PinWallCore {
     glow: number;
     // How far out it reaches, in square radius.
     spread: number;
-    // 0..1: the bass swell now, and the seconds since the last one started.
-    swell: number;
-    age: number;
 }
 
 export function createPinWallCore(): PinWallCore {
-    return { glow: 0, spread: pinWallCoreConfig.spreadCalm, swell: 0, age: Infinity };
+    return { glow: 0, spread: pinWallCoreConfig.spreadCalm };
 }
 
 const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) : 0);
 
-// One frame of the core, in place. `intensity` and `momentSwell` are the drive's (slow already), `push` is the bass
-// ripple's, and `swellScale` damps the swell under reduced motion.
-export function stepCore(
-    core: PinWallCore,
-    intensity: number,
-    momentSwell: number,
-    push: number,
-    dt: number,
-    swellScale = 1,
-): void {
+// One frame of the core, in place. `intensity` and `momentSwell` are the drive's (slow already); `swell`, 0..1, is the light
+// of the bass hit, so the core swells with the pins and under the same flash cap.
+export function stepCore(core: PinWallCore, intensity: number, momentSwell: number, swell: number): void {
     const c = pinWallCoreConfig;
-    const step = dt > 0 ? dt : 0;
-    core.age += step;
-    if (push > c.swellStart && core.age >= c.swellSpacingSeconds) core.age = 0;
-    const target = core.age < c.swellHoldSeconds ? clamp01(push) : 0;
-    const tau = target > core.swell ? c.swellRiseSeconds : c.swellFallSeconds;
-    core.swell += (target - core.swell) * (1 - Math.exp(-step / tau));
-    const swell = core.swell * swellScale;
     const hot = clamp01(intensity);
     core.glow = clamp01(hot * (1 - c.swellShare + c.swellShare * swell) + c.momentGain * momentSwell * hot);
     core.spread = c.spreadCalm + (c.spreadPeak - c.spreadCalm) * hot + c.spreadSwell * swell * hot;

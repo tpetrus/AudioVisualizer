@@ -10,6 +10,7 @@ import {
     createPinWallDriveState,
     stepPinWallDrive,
 } from '~/features/visualizers/pin-wall/pinWallDrive';
+import { createPinWallHitInput } from '~/features/visualizers/pin-wall/pinWallHits';
 import { PinWall } from '~/features/visualizers/pin-wall/pinWallScene';
 import type { PinWallDriveFrame } from '~/features/visualizers/pin-wall/pinWallTypes';
 
@@ -76,8 +77,6 @@ export interface RunOptions {
     // within a few seconds, so a spec that looks at a late part starts them shortly before it. `shown` and `heat` read
     // NaN until then.
     wallFrom?: number;
-    // Fire the capped flash on every kick, as the hub signals do at most three times a second.
-    flash?: boolean;
     onTick?: (k: number, frame: PinWallDriveFrame, wall: PinWall | undefined) => void;
 }
 
@@ -110,8 +109,10 @@ export function play(seconds: number, at: (t: number) => MusicTick | undefined, 
         frame,
         wall,
     };
-    let flashAge = Infinity;
+    const hits = createPinWallHitInput();
+    let kickAge = Infinity;
     let wasKick = false;
+    let wasSnare = false;
     let age = frame.momentAge;
     for (let k = 0; k < Math.round(seconds / TICK); k++) {
         const tick = at(k * TICK);
@@ -139,14 +140,19 @@ export function play(seconds: number, at: (t: number) => MusicTick | undefined, 
             signals.beatPhase = ((k * TICK * input.bpm) / 60) % 1;
             signals.barPhase = ((k * TICK * input.bpm) / 240) % 1;
             signals.time = k * TICK;
+            // The hub's onsets, and the low end each kick leaves behind: what the hits are found in.
             const kick = tick !== undefined && tick.onsets[0] >= 0.4;
-            // The cap: three flashes in any one second, so a kick inside a third of a second of the last gets none.
-            flashAge += TICK;
-            if (options.flash && kick && !wasKick && flashAge > 0.32) flashAge = 0;
+            const snare = tick !== undefined && tick.onsets[1] >= 0.4;
+            kickAge = kick && !wasKick ? 0 : kickAge + TICK;
+            if (kick && !wasKick) hits.kickCount++;
+            if (snare && !wasSnare) hits.snareCount++;
             wasKick = kick;
-            signals.flash = Math.exp(-flashAge / 0.08);
+            wasSnare = snare;
+            hits.kickStrength = hits.snareStrength = 1;
+            hits.presence = input.bassPresence;
+            hits.gateInput = 0.35 * Math.exp(-kickAge / 0.1);
             const steps = k * TICK >= (options.wallFrom ?? 0);
-            if (steps) wall.update(signals, TICK, settings, frame, undefined, bands, kick ? 1 : 0);
+            if (steps) wall.update(signals, TICK, settings, frame, undefined, bands, hits);
             const count = wall.layout.count;
             out.shown.push(steps ? mean(wall.shown, 0, count) : NaN);
             out.heat.push(steps ? mean(wall.heat, 0, count) : NaN);

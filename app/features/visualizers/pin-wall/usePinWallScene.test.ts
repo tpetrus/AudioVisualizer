@@ -288,7 +288,8 @@ describe('usePinWallScene', () => {
                 'lowZone',
                 'midZone',
                 'highZone',
-                'tipFlash',
+                'bassOut',
+                'snareOut',
                 'count',
                 'enhancedLoadMs',
                 'intensity',
@@ -320,21 +321,27 @@ describe('usePinWallScene', () => {
         vi.unstubAllEnvs();
     });
 
-    it('turns a bass rise with the bass present into a pulse the wall ripples with, and none for mids alone', () => {
+    it('feeds the wall its bass, kicks and snares, and throws nothing for mids alone', () => {
         const update = vi.spyOn(PinWall.prototype, 'update');
-        const pulses = (presence: number) => {
+        const play = (presence: number) => {
             update.mockClear();
-            const { renderer, bass } = mount();
+            const { renderer, bass, hub } = mount();
+            const { onsets } = hub.snapshot;
             let time = 0;
             bass.set({ gateInput: 0.02, presence });
             for (let i = 0; i < 90; i++) renderer.renderFrame((time += 16));
             bass.set({ gateInput: 0.08, presence });
+            Object.assign(onsets.snare, { count: onsets.snare.count + 1, strength: 0.9 });
             for (let i = 0; i < 6; i++) renderer.renderFrame((time += 16));
             expect(bass.read).toHaveBeenCalled();
-            return Math.max(...update.mock.calls.map((call) => call[6] ?? 0));
+            const wall = update.mock.contexts.at(-1) as PinWall;
+            return { bass: wall.hits.bass.out, snare: wall.hits.snare.out, input: update.mock.calls.at(-1)![6] };
         };
-        expect(pulses(0.5)).toBeGreaterThan(0.3);
-        expect(pulses(0)).toBe(0);
+        const loud = play(0.5);
+        expect(loud.bass).toBeGreaterThan(0.3);
+        expect(loud.snare).toBeGreaterThan(0.3);
+        expect(loud.input).toMatchObject({ gateInput: 0.08, presence: 0.5, snareStrength: 0.9 });
+        expect(play(0).bass).toBe(0);
     });
 
     describe('the drive', () => {
@@ -356,7 +363,7 @@ describe('usePinWallScene', () => {
             const drive = driveOf(update);
             expect(drive.intensity).toBeGreaterThan(0.3);
             expect(drive.pace).toBeGreaterThan(0);
-            expect(looks[0].update.mock.calls.at(-1)![3]).toBe(drive);
+            expect(looks[0].update.mock.calls.at(-1)![2]).toBe(drive);
         });
 
         it('drifts the camera with the music, pointer and wheel or not, and fits it to the wall (AC4)', () => {
@@ -514,7 +521,6 @@ describe('usePinWallScene', () => {
             expect(addTargets.mock.calls[0][4]).toBe(looks[0]);
             expect(looks[0].update).toHaveBeenLastCalledWith(
                 expect.any(Number),
-                expect.anything(),
                 {
                     glow: 0.5,
                     ripples: 0.9,
@@ -707,10 +713,11 @@ describe('usePinWallScene', () => {
             expect(standard.onSlowFrames).not.toHaveBeenCalled();
         });
 
-        it('passes reduced motion to the look and damps the tip flash', async () => {
+        it('passes reduced motion to the look and dims the light of the hits', async () => {
             vi.stubGlobal('matchMedia', () => ({ matches: true }));
             const update = vi.spyOn(PinWall.prototype, 'update');
-            const { renderer, hub } = mount({}, true);
+            const scene = mount({}, true);
+            const { renderer, hub } = scene;
             await settle();
             expect(looks[0].context).toMatchObject({ reducedMotion: true });
 
@@ -719,7 +726,11 @@ describe('usePinWallScene', () => {
             renderer.renderFrame(16);
             const wall = looks[0].context.wall as PinWall;
             expect(update).toHaveBeenCalled();
-            expect(wall.frame.tipFlash).toBeLessThanOrEqual(0.35 * 1.4);
+            scene.bass.set({ gateInput: 0.3, presence: 1 });
+            for (let i = 2; i < 8; i++) renderer.renderFrame(16 * i);
+            expect(wall.hits.bass.light).toBeGreaterThan(0.5);
+            expect(Math.max(...wall.bassLit)).toBeLessThanOrEqual(0.35);
+            expect(Math.max(...wall.bassLit)).toBeGreaterThan(0.05);
         });
 
         describe('load timeout', () => {

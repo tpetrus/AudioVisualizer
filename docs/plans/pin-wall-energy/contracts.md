@@ -42,3 +42,22 @@ always blue. On fredagain2's drop the bass push swung its whole range each beat 
   heats and spreads with the intensity and swells with the bass, at most three times a second. This replaces the
   silver plates of `docs/plans/pin-wall/contracts.md`.
 - **The fill light goes from neutral steel to deep red with the intensity.** It was a fixed blue.
+
+## Amended after the owner's second look (2026-12-19)
+
+The owner saw snares well and bass hardly, then suspected the bass was there but syncopated. Measured against the kicks
+tapped for fredagain2, it was: the pins were furthest out 150 ms after a kick (165 to 200 ms live) and snapped back at
+330 ms, while the wall was darkest at 100 ms and brightest at 250 ms, half a beat late. Taking the common height off the
+shading (`lift`) dimmed the wall on the hit and lit it on the return, and heat trailed behind that.
+
+- **C6 hits:** `pinWallHits.ts` is the only source of bass and snare hits. Pins, light, core and the enhanced look all read
+  it, so they land on one frame. It replaces the bass ripple (`pinWallBass.ts`), `lift`, the tip flash and the beat pulse.
+- **A bass hit is a rise of the low end or a hub kick; a snare is a hub snare that stands out.** The old pulse
+  missed most labeled kicks of the house corpus mix.
+- **The bass bursts from the apex, the snare snaps the rim in teeth and runs inward.** Both are thrown out within about
+  0.07 s and eased back once, with no second movement between beats. A bass hit also stamps the current sculpture out
+  (`SHAPE_STAMP`) in every part of a set, not only at a peak.
+- **The hits share one flash cap, three a second; a snare leaves the last slot to the bass.** A hit the cap refuses still
+  moves the pins, unlit. Height shading and heat follow `shade`, the height without the hits, so an unlit hit cannot
+  brighten the wall at any tempo.
+- **Every other motion a hit starts ends inside its beat:** the zones' ripples and the enhanced rings run faster.

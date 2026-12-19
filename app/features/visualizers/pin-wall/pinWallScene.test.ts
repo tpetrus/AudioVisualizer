@@ -3,17 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
 import { calmTick, fixtureTrack, loudTick, mean, meanBetween, play, risesOver, TICK } from '~/test/pinWallSet';
 import { pinWallBudgetFor } from './pinWallBudget';
-import {
-    DEPTH_DEFAULT,
-    DEPTH_MAX,
-    REACH,
-    REDUCED_MOTION_DAMPING,
-    STIFFNESS_DEFAULT,
-    STIFFNESS_MIN,
-} from './pinWallConfig';
+import { DEPTH_DEFAULT, DEPTH_MAX, REACH, STIFFNESS_DEFAULT, STIFFNESS_MIN } from './pinWallConfig';
 import { createPinWallDriveFrame } from './pinWallDrive';
 import { PinWall } from './pinWallScene';
-import { KEY_CALM, KEY_PEAK, TIP_BEAT_GAIN, TIP_FLASH_GAIN } from './pinWallSignals';
+import { createPinWallHitInput } from './pinWallHits';
+import { KEY_CALM, KEY_PEAK } from './pinWallSignals';
 import type { PinWallDriveFrame, PinWallSettings } from './pinWallTypes';
 
 const settings = (overrides: Partial<PinWallSettings> = {}): PinWallSettings => ({
@@ -41,6 +35,9 @@ function make(options: { tier?: 'full' | 'low'; aspect?: number; reducedMotion?:
 }
 
 const matricesOf = (wall: PinWall) => wall.mesh.instanceMatrix.array as Float32Array;
+
+// The hit input `frame` frames after a kick: the low end it leaves behind.
+const low = (frame: number) => ({ ...createPinWallHitInput(), presence: 1, gateInput: 0.3 * Math.exp(-frame / 6) });
 
 describe('PinWall', () => {
     it('builds one instanced mesh at the full tier capacity with the lab look', () => {
@@ -183,7 +180,7 @@ describe('PinWall', () => {
         expect(wall.layoutVersion).toBe(2);
     });
 
-    it('flashes the tips, not the key light, and damps the flash and the ripples under reduced motion', () => {
+    it('keeps the key light steady through a flash and damps the ripples under reduced motion', () => {
         const signals = labTestSignals({ flash: 1, beatPhase: 0.5 });
         const normal = make();
         const calm = make({ reducedMotion: true });
@@ -195,9 +192,6 @@ describe('PinWall', () => {
             calm.update(signals, 1 / 60, settings(), rest, undefined, i < 20 ? quiet : loud);
         }
 
-        const flash = TIP_FLASH_GAIN + TIP_BEAT_GAIN * 0.125;
-        expect(normal.frame.tipFlash).toBeCloseTo(flash, 6);
-        expect(calm.frame.tipFlash).toBeCloseTo(flash * REDUCED_MOTION_DAMPING, 6);
         expect(normal.lights.key.intensity).toBe(KEY_CALM);
         expect(calm.lights.key.intensity).toBe(KEY_CALM);
         // Partway down the funnel, where the highs' ripple has arrived by now.
@@ -312,11 +306,11 @@ describe('PinWall', () => {
             return [sums[0] / counts[0], sums[1] / counts[1]];
         };
         const still = reachOut();
-        // One short pulse, then quiet.
+        // One kick, then quiet.
         const peak = [0, 0];
         const when = [-1, -1];
         for (let frame = 0; frame < 50; frame++) {
-            wall.update(quiet, 1 / 60, settings(), full, undefined, undefined, frame < 3 ? 1 : 0);
+            wall.update(quiet, 1 / 60, settings(), full, undefined, undefined, low(frame));
             const out = reachOut();
             for (const band of [0, 1]) {
                 if (out[band] - still[band] > peak[band]) {
@@ -330,7 +324,7 @@ describe('PinWall', () => {
         expect(peak[1]).toBeGreaterThan(3);
         expect(when[1]).toBeGreaterThanOrEqual(when[0]);
         expect(when[1]).toBeLessThanOrEqual(when[0] + 6);
-        for (const band of [0, 1]) expect(reachOut()[band]).toBeLessThan(still[band] + 0.1);
+        for (const band of [0, 1]) expect(reachOut()[band]).toBeLessThan(still[band] + 0.15 * peak[band]);
     });
 
     describe('the drive', () => {
@@ -350,7 +344,7 @@ describe('PinWall', () => {
             const peak = meanShown(settled(driven()));
             expect(calm).toBeGreaterThan(0);
             // Without a bass hit; the bass's own share is on top.
-            expect(peak / calm).toBeGreaterThan(1.8);
+            expect(peak / calm).toBeGreaterThan(1.5);
         });
 
         it('throws a shape out with the bass: it sinks between hits and stands in full without any', () => {
@@ -363,11 +357,11 @@ describe('PinWall', () => {
             const held = spread(wall);
             const beat: number[] = [];
             for (let i = 0; i < 150; i++) {
-                wall.update(labTestSignals({}), 1 / 60, settings(), shape, undefined, [], i % 30 < 6 ? 1 : 0);
+                wall.update(labTestSignals({}), 1 / 60, settings(), shape, undefined, [], low(i % 30));
                 if (i >= 120) beat.push(spread(wall));
             }
-            expect(Math.max(...beat)).toBeGreaterThan(Math.min(...beat) * 1.8);
-            expect(held).toBeGreaterThan(Math.min(...beat) * 1.8);
+            expect(Math.max(...beat)).toBeGreaterThan(Math.min(...beat) * 1.5);
+            expect(held).toBeGreaterThan(Math.min(...beat) * 1.5);
         });
 
         it('shortens the bass travel under reduced motion', () => {
@@ -375,7 +369,7 @@ describe('PinWall', () => {
                 const wall = make({ tier: 'low', reducedMotion });
                 let most = 0;
                 for (let i = 0; i < 20; i++) {
-                    wall.update(labTestSignals({}), 1 / 60, settings(), driven(), undefined, [], i < 6 ? 1 : 0);
+                    wall.update(labTestSignals({}), 1 / 60, settings(), driven(), undefined, [], low(i));
                     most = Math.max(most, meanShown(wall));
                 }
                 return most;
@@ -524,6 +518,34 @@ describe('PinWall', () => {
             expect(warmth(loud.wall!)).toBeGreaterThan(0.4);
         });
 
+        it('lands its movement and its light together on the kick, with nothing on the offbeat', () => {
+            const shown: number[] = [];
+            const luma: number[] = [];
+            const beat = 30;
+            play(30, (t) => ({ ...loudTick(t, 120), onsets: [(t * 2) % 1 < 0.08 ? 1 : 0, 0, 0] }), {
+                wall: true,
+                wallFrom: 20,
+                bpm: 120,
+                onTick: (k, _frame, wall) => {
+                    if (k < 25 / TICK) return;
+                    const at = k % beat;
+                    const colors = wall!.mesh.instanceColor!.array.subarray(0, wall!.layout.count * 3);
+                    shown[at] = (shown[at] ?? 0) + mean(wall!.shown, 0, wall!.layout.count);
+                    luma[at] = (luma[at] ?? 0) + mean(colors);
+                },
+            });
+            // Averaged over the beat: one rise each, at its top within 0.12 s of the kick and downhill from there on.
+            for (const series of [shown, luma]) {
+                const top = series.indexOf(Math.max(...series));
+                expect(top * TICK).toBeLessThanOrEqual(0.12);
+                const swing = series[top] - Math.min(...series);
+                for (let k = top + 2; k < beat; k++) {
+                    expect(series[k] - series[k - 1]).toBeLessThan(0.03 * swing);
+                }
+                expect(series[beat / 2]).toBeLessThan(series[top] - 0.4 * swing);
+            }
+        });
+
         it.each([128, 180, 200])(
             'swings the mean brightness of the pins and the core at most 3 times a second at %s BPM (AC11)',
             (bpm) => {
@@ -532,7 +554,6 @@ describe('PinWall', () => {
                     wall: true,
                     wallFrom: 20,
                     bpm,
-                    flash: true,
                     onTick: (k, _frame, wall) => {
                         if (k < 25 / TICK) return;
                         const colors = wall!.mesh.instanceColor!.array;

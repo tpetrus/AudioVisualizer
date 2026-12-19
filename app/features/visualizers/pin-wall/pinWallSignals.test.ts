@@ -7,8 +7,6 @@ import {
     KEY_CALM,
     KEY_ELEVATION,
     KEY_PEAK,
-    TIP_BEAT_GAIN,
-    TIP_FLASH_GAIN,
     createPinWallFrame,
     mapSignalsToFrame,
 } from './pinWallSignals';
@@ -54,13 +52,6 @@ describe('mapSignalsToFrame', () => {
         expect(Math.max(...swept)).toBeCloseTo(KEY_AZIMUTH_SWEEP, 2);
         expect(Math.min(...swept)).toBeCloseTo(-KEY_AZIMUTH_SWEEP, 2);
     });
-    it('fades the beat pulse out by 180 BPM, where it would light the wall more than three times a second', () => {
-        expect(map({ tempo: 128 }).tipFlash).toBeCloseTo(TIP_BEAT_GAIN, 6);
-        expect(map({ tempo: 172 }).tipFlash).toBeGreaterThan(0);
-        expect(map({ tempo: 172 }).tipFlash).toBeLessThan(TIP_BEAT_GAIN);
-        expect(map({ tempo: 180 }).tipFlash).toBe(0);
-        expect(map({ tempo: 200, flash: 1 }).tipFlash).toBe(TIP_FLASH_GAIN);
-    });
     it('lead drives the contour and its hue', () => {
         const lead = map({ lead: 0.8, leadHue: 0.3, time: 1 });
         expect(lead.contour).toBe(0.8);
@@ -77,13 +68,8 @@ describe('mapSignalsToFrame', () => {
         expect(done.pattern).toBe(1);
         expect(done.amount).toBe(1);
     });
-    it('puts the flash and a beat pulse on the tips, never on the key light', () => {
-        const offBeat = map({ beatPhase: 0.5 });
-        expect(offBeat.tipFlash).toBeCloseTo(TIP_BEAT_GAIN * 0.125, 6);
-        expect(map({ beatPhase: 0 }).tipFlash).toBeCloseTo(TIP_BEAT_GAIN, 6);
-        const flash = map({ flash: 1, beatPhase: 0.5 });
-        expect(flash.tipFlash).toBeCloseTo(TIP_FLASH_GAIN + TIP_BEAT_GAIN * 0.125, 6);
-        expect(flash.keyIntensity).toBe(KEY_CALM);
+    it('keeps every flash and beat off the key light', () => {
+        expect(map({ flash: 1, beatPhase: 0 }).keyIntensity).toBe(KEY_CALM);
     });
     it('writes into the object it is given', () => {
         const frame = createPinWallFrame();

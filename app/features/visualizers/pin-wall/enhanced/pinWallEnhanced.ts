@@ -4,11 +4,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import type { PinGrid } from '../pinWallField';
 import { BACKING_OFFSET } from '../pinWallConfig';
-import { beatSecondsFor } from '../pinWallSection';
-import { beatPulseScale } from '../pinWallSignals';
 import type {
     PinWallDriveFrame,
     PinWallEnhancedApi,
@@ -313,16 +310,11 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
             }
         },
 
-        update(
-            dt: number,
-            signals: Readonly<HubSignals>,
-            settings: Readonly<PinWallEnhancedSettings>,
-            drive: Readonly<PinWallDriveFrame>,
-        ): void {
+        update(dt: number, settings: Readonly<PinWallEnhancedSettings>, drive: Readonly<PinWallDriveFrame>): void {
             if (disposed) return;
             latest.glow = settings.glow;
             latest.ripples = settings.ripples;
-            stepRipplePool(ripples, dt, signals.kickAge, signals.kickStrength);
+            stepRipplePool(ripples, dt, wall.bassHit.age, wall.bassHit.size);
 
             // The geometry is replaced on a tier change, which leaves the attribute behind, and a relayout may change the
             // capacity, which leaves it the wrong size. A relayout that keeps both keeps the attribute: update rewrites
@@ -343,21 +335,20 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
             const { intensity, momentSwell } = drive;
 
             const glow = clamp01(settings.glow);
-            // The beat's pulse is strongest on the beat and falls off by the cube of the phase's distance from it.
-            const beat = 1 - signals.beatPhase;
-            const beatGain = config.glow.beatGain * beatPulseScale(beatSecondsFor(signals.tempo));
-            const pulse = (config.glow.flashGain * signals.flash + beatGain * beat * beat * beat) * motionScale;
             const attribute = glowAttribute;
             if (attribute) {
                 const values = attribute.array as Float32Array;
-                const { shown, heat, lift } = wall;
+                const { shade, heat, bassLit, snareLit } = wall;
+                const hitGain = glow * config.glow.hitGain;
                 const heatGain = glow * config.glow.heatGain;
                 const count = wall.layout.count;
                 const level = config.glow.calmShare + (1 - config.glow.calmShare) * intensity;
-                const gain = glow * (level * (config.glow.tipGain + pulse) + config.glow.momentGain * momentSwell);
+                const gain = glow * (level * config.glow.tipGain + config.glow.momentGain * momentSwell);
                 for (let i = 0; i < count; i++) {
                     values[i] =
-                        gain * clamp01(shown[i] - lift) ** config.glow.heightPower + heatGain * heat[i] * heat[i];
+                        gain * clamp01(shade[i]) ** config.glow.heightPower +
+                        heatGain * heat[i] * heat[i] +
+                        hitGain * (bassLit[i] + snareLit[i]);
                 }
                 attribute.needsUpdate = true;
             }

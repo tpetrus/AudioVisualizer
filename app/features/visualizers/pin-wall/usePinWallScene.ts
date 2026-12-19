@@ -13,7 +13,7 @@ import { useThreeScene } from '~/hooks/useThreeScene';
 import { isSoftwareRenderer } from '~/lib/three/renderBudget';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
 import { loadPinWallEnhanced } from './enhanced/loadPinWallEnhanced';
-import { createPinWallBassBump, shapeBassPulse } from './pinWallBass';
+import { createPinWallHitInput } from './pinWallHits';
 import { resolvePinWallTier } from './pinWallBudget';
 import { cameraPose, createPinWallPose } from './pinWallCamera';
 import { BACKGROUND_COLOR, CAMERA_DISTANCE, CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR } from './pinWallConfig';
@@ -149,10 +149,9 @@ export function usePinWallScene(
         camera.lookAt(0, 0, 0);
 
         const reader = new HubSignalReader();
-        // The bass pulse, found as bass ink finds its swell (pinWallBass.ts).
+        // What the wall's bass and snare hits are found in.
         const bassFrame = createBassFrame();
-        const bassBump = createPinWallBassBump(bassFrame);
-        let bassPulse = 0;
+        const hitInput = createPinWallHitInput();
 
         // The drive that conducts everything: how intense the music is, the shared pace and the big moments.
         const levelReader = new PinWallLevelReader();
@@ -285,11 +284,11 @@ export function usePinWallScene(
                     'lowZone',
                     'midZone',
                     'highZone',
-                    'tipFlash',
+                    'bassLight',
                     'count',
                     'enhancedLoadMs',
-                    'bassPulse',
-                    'bassPush',
+                    'snareOut',
+                    'bassOut',
                     'intensity',
                     'phase',
                     'pace',
@@ -315,11 +314,11 @@ export function usePinWallScene(
                     out[1] = wall.zones.drives[0];
                     out[2] = wall.zones.drives[1];
                     out[3] = wall.zones.drives[2];
-                    out[4] = wall.frame.tipFlash;
+                    out[4] = wall.hits.bass.light;
                     out[5] = count;
                     out[6] = loadMs;
-                    out[7] = bassPulse;
-                    out[8] = wall.bass.push;
+                    out[7] = wall.hits.snare.out;
+                    out[8] = wall.hits.bass.out;
                     out[9] = drive.intensity;
                     out[10] = drive.phase ?? -1;
                     out[11] = drive.pace;
@@ -342,7 +341,13 @@ export function usePinWallScene(
                 reader.read(hub.snapshot, layersReader.layers, dt);
                 // Every bass field describes the render time (the sync offset included); read once, after the hub update.
                 bassSource.read(bassFrame);
-                bassPulse = shapeBassPulse(bassBump.step(bassFrame.gateInput, dt), bassFrame.presence);
+                const { kick, snare } = hub.snapshot.onsets;
+                hitInput.gateInput = bassFrame.gateInput;
+                hitInput.presence = bassFrame.presence;
+                hitInput.kickCount = kick.count;
+                hitInput.kickStrength = kick.strength;
+                hitInput.snareCount = snare.count;
+                hitInput.snareStrength = snare.strength;
                 const values = valuesRef.current;
                 settings.depth = values.depth;
                 settings.relief = values.relief;
@@ -392,7 +397,7 @@ export function usePinWallScene(
                 camera.lookAt(pose.targetX, pose.targetY, pose.targetZ);
 
                 try {
-                    wall.update(reader.signals, dt, settings, drive, look, hub.snapshot.bands, bassPulse);
+                    wall.update(reader.signals, dt, settings, drive, look, hub.snapshot.bands, hitInput);
                 } catch (error) {
                     // Only the look's addTargets can throw in here; without it the step is plain arithmetic. The pins
                     // skip this one frame's step and carry on from the next.
@@ -403,7 +408,7 @@ export function usePinWallScene(
                     fxSettings.glow = values.glow;
                     fxSettings.ripples = values.ripples;
                     try {
-                        look.update(dt, reader.signals, fxSettings, drive);
+                        look.update(dt, fxSettings, drive);
                     } catch (error) {
                         failEnhanced(error);
                     }

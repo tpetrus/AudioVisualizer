@@ -3,7 +3,7 @@ import type { PinWallDriveFrame } from './pinWallTypes';
 import { beatSecondsFor, sectionState, type SectionState } from './pinWallSection';
 
 // The key light's strength in a calm part and at full intensity. It follows the slow, slew-limited intensity only; the
-// flash never raises it, it lights the raised pins' tips instead (tipFlash).
+// hits never raise it, they light the pins they throw out instead (pinWallHits.ts).
 export const KEY_CALM = 1.7;
 export const KEY_PEAK = 2.9;
 export const RIM_BASE = 1.4;
@@ -25,15 +25,6 @@ const KEY_ELEVATION_PER_PACE = 0.19;
 const WAVE_TURNS_PER_PACE = 1.2;
 const CROSS_WAVE_TURNS_PER_PACE = 2.2;
 const ALONG_TURNS_PER_PACE = 2.2;
-// The tip flash: the shared flash, plus a pulse on every beat that is strongest on the beat and gone by its middle
-// (the cube of the distance from it). This is the pulse the seam lines used to carry.
-export const TIP_FLASH_GAIN = 1;
-export const TIP_BEAT_GAIN = 0.35;
-// The beat pulse fades out as beats come closer together than this many seconds (about 165 to 180 BPM): beyond that it
-// would light the wall more than three times a second, outside the shared flash's cap.
-export const TIP_BEAT_FULL_SECONDS = 0.365;
-export const TIP_BEAT_NONE_SECONDS = 0.335;
-
 const TWO_PI = Math.PI * 2;
 
 export interface PinWallFrame extends SectionState {
@@ -44,8 +35,6 @@ export interface PinWallFrame extends SectionState {
     wavePhase: Float64Array;
     // In turns: how far the variation along each square ring has drifted, at the drive's pace.
     alongPhase: number;
-    // 0..1+: how brightly the raised pins' tips flash this frame.
-    tipFlash: number;
     // Lead contour: strength, the height level it follows and its hue.
     contour: number;
     contourLevel: number;
@@ -64,7 +53,6 @@ export function createPinWallFrame(): PinWallFrame {
         waveFreq: 1,
         wavePhase: new Float64Array(3),
         alongPhase: 0,
-        tipFlash: 0,
         contour: 0,
         contourLevel: 0.5,
         leadHue: 0,
@@ -74,14 +62,8 @@ export function createPinWallFrame(): PinWallFrame {
     };
 }
 
-// How much of the beat pulse a tempo may have, 0..1 (see TIP_BEAT_FULL_SECONDS).
-export function beatPulseScale(beatSeconds: number): number {
-    const room = (beatSeconds - TIP_BEAT_NONE_SECONDS) / (TIP_BEAT_FULL_SECONDS - TIP_BEAT_NONE_SECONDS);
-    return Math.max(0, Math.min(1, room));
-}
-
 // Wires the hub signals into the wall's own values, in place. The zones (pinWallZones.ts) carry the dominant motion from
-// the band energies; this maps the texture, the tip flash, the lead's color and the key light.
+// the band energies; this maps the texture, the lead's color and the key light.
 export function mapSignalsToFrame(
     signals: Readonly<HubSignals>,
     drive: Readonly<PinWallDriveFrame>,
@@ -97,20 +79,15 @@ export function mapSignalsToFrame(
 
     out.alongPhase = drive.pace * ALONG_TURNS_PER_PACE;
 
-    // Flashes land on the raised tips: the shared flash plus a beat pulse.
-    const beat = 1 - signals.beatPhase;
-    const beatSeconds = beatSecondsFor(signals.tempo);
-    out.tipFlash = TIP_FLASH_GAIN * signals.flash + TIP_BEAT_GAIN * beatPulseScale(beatSeconds) * beat * beat * beat;
-
     // Lead: a contour line in the lead hue that drifts slowly through the heights.
     out.contour = signals.lead;
     out.contourLevel = 0.42 + 0.18 * Math.sin(signals.time * 0.35);
     out.leadHue = signals.leadHue;
 
     // Section change: the pattern and how far it is raised.
-    sectionState(signals.sectionCount, signals.sectionAge, beatSeconds, out);
+    sectionState(signals.sectionCount, signals.sectionAge, beatSecondsFor(signals.tempo), out);
 
-    // The key light brightens with the intensity and sweeps with the pace, both slow. Anything fast stays on the tips.
+    // The key light brightens with the intensity and sweeps with the pace, both slow. Anything fast is a hit's.
     out.keyIntensity = KEY_CALM + (KEY_PEAK - KEY_CALM) * drive.intensity;
     out.keyAzimuth = KEY_AZIMUTH + KEY_AZIMUTH_SWEEP * Math.sin(TWO_PI * KEY_AZIMUTH_PER_PACE * drive.pace);
     out.keyElevation = KEY_ELEVATION + KEY_ELEVATION_SWEEP * Math.sin(TWO_PI * KEY_ELEVATION_PER_PACE * drive.pace);

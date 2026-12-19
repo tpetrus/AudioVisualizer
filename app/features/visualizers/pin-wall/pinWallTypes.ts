@@ -1,6 +1,5 @@
 import type * as THREE from 'three';
 import type { SectionPhase } from '~/features/rhythm/sectionEnergy';
-import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import type { PinGrid } from './pinWallField';
 
 // Frozen contracts C1, C2 and C3 of docs/plans/pin-wall/contracts.md, and the drive frame of
@@ -120,9 +119,14 @@ export interface PinWallLike {
     readonly heights: Float32Array;
     // How far each pin stands out, 0..1 of its reach, and how hot it is, 0..1, as drawn this frame. Same live entries.
     readonly shown: Float32Array;
-    // How far the wall as a whole stands beyond its recent average. Light that follows `shown` takes it off first, so a
-    // bass hit that throws every pin at once does not flash the screen.
-    readonly lift: number;
+    // The height each pin is lit by: `shown` without the hits, plus as much of them as their own capped light lets in. Light
+    // that followed `shown` itself would flash on every hit. Same live entries.
+    readonly shade: Readonly<Float32Array>;
+    // The bass's and the snare's light on each pin this frame, 0..1. Same live entries.
+    readonly bassLit: Readonly<Float32Array>;
+    readonly snareLit: Readonly<Float32Array>;
+    // The newest bass hit, so the look's rings start with it.
+    readonly bassHit: Readonly<{ age: number; size: number }>;
     readonly heat: Float32Array;
     // Bumped whenever relayout changes the pin set, so the look can refresh anything sized or placed per pin.
     readonly layoutVersion: number;
@@ -164,12 +168,7 @@ export interface PinWallEnhancedSettings {
 // dispose puts back everything it changed (pin material, renderer, lights, scene) and frees its composer, render
 // targets, PMREM texture, lights and meshes.
 export interface PinWallEnhancedApi extends PinWallTargetFx {
-    update(
-        dt: number,
-        signals: Readonly<HubSignals>,
-        settings: Readonly<PinWallEnhancedSettings>,
-        drive: Readonly<PinWallDriveFrame>,
-    ): void;
+    update(dt: number, settings: Readonly<PinWallEnhancedSettings>, drive: Readonly<PinWallDriveFrame>): void;
     setTier(tier: PinWallTier): void;
     resize(width: number, height: number): void;
     render(): void;
