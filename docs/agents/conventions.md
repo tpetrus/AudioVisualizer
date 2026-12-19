@@ -93,6 +93,13 @@ helpers inside the folder are not (`spectrum.ts`, `bands.ts`).
 - Browser-only APIs (`window`, `document`, `localStorage`, `navigator`) only inside effects, event handlers, or code that
   only runs after them. `index.html` is prerendered at build time.
 
+## Code shared by features
+- **When a second feature needs code from a first one, move it to shared code** (`visualizers/shared/`,
+  `visualizers/shared/reactions/`, `lib/`, `hooks/`, `components/`) in the same change. Never import from one visualizer's
+  folder into another, never copy it, and leave no re-export behind at the old place. Move only what both will use, with
+  its specs and its tunables; a config that still lists the moved values references the same object.
+- Shared code imports nothing from a visualizer's folder.
+
 ## three.js
 - **Use `useThreeScene`** for every scene; never create a `WebGLRenderer` elsewhere.
 - **Free everything you create.** Classes that create GPU resources (`CubeGrid`, `PencilFlagsMesh`, `TrioColorWaveSheet`)
