@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
+import { AudioDialogOpenContext } from './audioDialogOpenContext';
 import { useAudio } from './audioEngineContext';
 import { useCapturing } from './useAudioState';
 import { AudioSourceDialog } from './components/AudioSourceDialog';
@@ -47,7 +48,11 @@ export function RequireAudio({ children }: Props) {
 
     return (
         <>
-            {status === 'ok' ? children : <FirstCaptureWatcher onCapturing={() => setStatus('ok')} />}
+            {status === 'ok' ? (
+                <AudioDialogOpenContext value={promptOpen}>{children}</AudioDialogOpenContext>
+            ) : (
+                <FirstCaptureWatcher onCapturing={() => setStatus('ok')} />
+            )}
             {promptOpen && (
                 <AudioSourceDialog
                     onClose={() => setPromptOpen(false)}

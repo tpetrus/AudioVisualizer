@@ -128,15 +128,17 @@ function setup(held: string[] = []) {
     scene.add(keyLight);
     const controller = new AbortController();
     const statuses: EnhancedStatus[] = [];
+    const stage = { materials: [new THREE.MeshBasicMaterial()], setDetail: vi.fn() };
     const look = createEnhancedLook({
         renderer,
         scene,
         club,
+        stage,
         keyLight,
         signal: controller.signal,
         onStatus: (status) => statuses.push(status),
     });
-    return { fetchMock, deferreds, renderer, scene, club, keyLight, controller, statuses, look };
+    return { fetchMock, deferreds, renderer, scene, club, stage, keyLight, controller, statuses, look };
 }
 
 // Lets every pending promise chain run.
@@ -308,6 +310,18 @@ describe('boiler room', () => {
         const { club, look } = setup();
         expect(club.room.detail).toBe('standard');
         look.dispose();
+    });
+});
+
+describe("the show's lights", () => {
+    it('get denser and keep their colors, and go back on dispose', () => {
+        const { look, stage } = setup();
+        expect(stage.setDetail).not.toHaveBeenCalled();
+        look.apply();
+        expect(stage.setDetail).toHaveBeenLastCalledWith('enhanced');
+        expect(stage.materials[0].toneMapped).toBe(false);
+        look.dispose();
+        expect(stage.setDetail).toHaveBeenLastCalledWith('standard');
     });
 });
 

@@ -4,6 +4,8 @@ interface ControlBase {
     section: string;
     // The key of a checkbox this control depends on: shown while it is on, or while it is off with a leading '!'.
     shownWhen?: string;
+    // One short line under the label, such as a warning. It is the control's accessible description too.
+    hint?: string;
 }
 
 export interface RangeControl extends ControlBase {

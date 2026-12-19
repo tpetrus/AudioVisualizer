@@ -7,6 +7,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import sharp, { type OverlayOptions } from 'sharp';
 import { VISUALIZATIONS } from '../../app/features/landing/visualizations';
 import { ENHANCED_GRAPHICS_KEY } from '../../app/features/settings/enhancedGraphicsStore';
+import { STROBE_KEY } from '../../app/features/visualizers/dancing-character/strobePreference';
 import { startDevServer, type DevServer } from '../dev-server';
 import { frameFileName, frameTimes, HELP, parseArgs, type CaptureArgs } from './args';
 import { CARD_RECIPES, type CardRecipe } from './recipes';
@@ -127,6 +128,8 @@ async function captureVisualizer(
             ENHANCED_GRAPHICS_KEY,
             String(startEnhanced),
         ] as const);
+        // Answered, so the strobe question never covers a capture.
+        await context.addInitScript((key) => localStorage.setItem(key, 'false'), STROBE_KEY);
         const page = await context.newPage();
         await page.goto(`${origin}/${viz}`);
         await page.getByRole('dialog', { name: 'Audio source' }).getByLabel('Audio file').setInputFiles(trackPath);

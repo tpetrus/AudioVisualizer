@@ -18,6 +18,14 @@ describe('useControlValues', () => {
         expect(result.current.valuesRef.current).toBe(result.current.values);
     });
 
+    it('starts with the remembered values it is given, and resets to the defaults', () => {
+        const { result } = renderHook(() => useControlValues(definitions, () => ({ on: false })));
+        expect(result.current.values).toEqual({ gain: 5, on: false, tint: '#ff0000' });
+
+        act(() => result.current.resetAll());
+        expect(result.current.values).toEqual({ gain: 5, on: true, tint: '#ff0000' });
+    });
+
     it('setValue changes one key and leaves the rest', () => {
         const { result } = renderHook(() => useControlValues(definitions));
 

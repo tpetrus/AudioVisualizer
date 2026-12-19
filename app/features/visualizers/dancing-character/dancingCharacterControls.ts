@@ -1,6 +1,6 @@
 import type { ControlDefinition, ControlValues } from '~/components/ControlPanel/controls';
 import { CHARACTER_REGISTRY, DEFAULT_CHARACTER_ID } from './characterRegistry';
-import { AUTO_DANCE, CALM_DANCE_ID, DANCES } from './dancingCharacterConfig';
+import { AUTO_DANCE, CALM_DANCE_ID, DANCES, SHOW_MAX_INTENSITY } from './dancingCharacterConfig';
 
 const characterOptions = CHARACTER_REGISTRY.map((entry) => ({ value: entry.id, label: entry.title }));
 
@@ -10,7 +10,13 @@ const danceOptions = [
     ...DANCES.map((dance) => ({ value: dance.id, label: dance.label })),
 ];
 
-// Ordered dance, camera, bass, colors, so the panel reads from what moves the most to what only changes the look.
+// The strobe's warning, always shown under its checkbox, and what is added for a visitor who asked for reduced motion (the
+// warning stays, because that preference can be switched off while the page is open).
+export const STROBE_WARNING =
+    'Flashes up to 8 times a second at drops and peaks. May trigger seizures in people with photosensitive epilepsy.';
+export const STROBE_REDUCED_MOTION_HINT = 'Stays off while reduced motion is on.';
+
+// Ordered dance, show, camera, bass, colors, so the panel reads from what moves the most to what only changes the look.
 export const dancingCharacterControls = [
     // Which figure dances. Not remembered: every visit starts with the default.
     {
@@ -36,6 +42,20 @@ export const dancingCharacterControls = [
         step: 0.5,
         default: 1,
     },
+    // How strongly the lights and the camera follow the music's intensity: 0 turns it off, and above 1 the beams only
+    // move faster (SHOW_MAX_INTENSITY), never brighter.
+    {
+        section: 'Show',
+        key: 'intensity',
+        label: 'Intensity',
+        type: 'range',
+        min: 0,
+        max: SHOW_MAX_INTENSITY,
+        step: 0.05,
+        default: 1,
+    },
+    // Off until the visitor asks for it; their choice is the one setting this page remembers (strobePreference.ts).
+    { section: 'Show', key: 'strobe', label: 'Strobe', type: 'checkbox', default: false, hint: STROBE_WARNING },
     { section: 'Camera', key: 'autoOrbit', label: 'Orbit around the dancer', type: 'checkbox', default: true },
     {
         section: 'Camera',
@@ -107,6 +127,11 @@ export const dancingCharacterReducedMotionControls = dancingCharacterControls.ma
         // Reduced motion starts on the calm dance and does not rotate; the visitor may still choose another.
         case 'dance':
             return { ...control, default: CALM_DANCE_ID as string };
+        // Only slow dimming is left of the show, and less of it. The strobe never runs.
+        case 'intensity':
+            return { ...control, default: 0.3 };
+        case 'strobe':
+            return { ...control, hint: `${STROBE_WARNING} ${STROBE_REDUCED_MOTION_HINT}` };
         case 'orbitSpeed':
             return { ...control, default: 0.5 };
         case 'bassStrength':
@@ -118,7 +143,7 @@ export const dancingCharacterReducedMotionControls = dancingCharacterControls.ma
         default:
             return control;
     }
-    // Only defaults change, never keys or types, so the values have the same shape as the main table's. The cast keeps
+    // Only defaults and the strobe's hint change, never keys or types, so the values have the same shape as the main table's. The cast keeps
     // the literal types `ControlValues` reads the keys from.
 }) as unknown as typeof dancingCharacterControls;
 

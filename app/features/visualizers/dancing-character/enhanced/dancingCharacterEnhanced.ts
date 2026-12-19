@@ -4,6 +4,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { disposeScene } from '~/lib/three/disposeScene';
 import type { DancingCharacterClub } from '../dancingCharacterClub';
+import type { ShowStage } from '../dancingCharacterScene';
 import { CLUB_FLOOR_HALF } from '../dancingCharacterConfig';
 import { ENHANCED_ASSET_URLS } from './enhancedAssetUrls';
 import {
@@ -47,6 +48,8 @@ export interface EnhancedLookContext {
     scene: THREE.Scene;
     // Exposes its tile, seam, cone and frame materials read-only (`club.materials`) and the floor height.
     club: DancingCharacterClub;
+    // The show's own lights (extra beams, jets, confetti), which get denser and keep their colors.
+    stage: ShowStage;
     keyLight: THREE.DirectionalLight;
     // The useThreeScene teardown signal: loads stop on it and whatever still resolves afterwards is disposed.
     signal: AbortSignal;
@@ -117,7 +120,7 @@ function closeBitmap(texture: THREE.Texture | null): void {
 }
 
 export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
-    const { renderer, scene, club, keyLight, signal, onStatus } = ctx;
+    const { renderer, scene, club, stage, keyLight, signal, onStatus } = ctx;
     const materials = club.materials;
 
     let disposed = false;
@@ -391,11 +394,18 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
             // would push the draws per frame past the plan's bound (docs/plans/dancer-boiler-room/contracts.md, Q1).
             club.room.setDetail('enhanced');
             club.room.setGlow('halo');
+            stage.setDetail('enhanced');
 
             // The self-lit materials keep their exact colors: tone mapping would desaturate the rainbow floor, the
             // beams and the room's LED tubes (and their halo). The lit frame and the character are tone mapped.
             const roomMaterials = club.room.materials;
-            const selfLit = [materials.tile, materials.seam, ...materials.cones, roomMaterials.tube];
+            const selfLit: THREE.Material[] = [
+                materials.tile,
+                materials.seam,
+                ...materials.cones,
+                roomMaterials.tube,
+                ...stage.materials,
+            ];
             if (roomMaterials.halo) selfLit.push(roomMaterials.halo);
             for (const material of selfLit) {
                 material.toneMapped = false;
@@ -436,6 +446,7 @@ export function createEnhancedLook(ctx: EnhancedLookContext): EnhancedLook {
             // tiles, seams and cones, the tube material keeps the toneMapped flag the look set.
             club.room.setDetail('standard');
             club.room.setGlow('none');
+            stage.setDetail('standard');
 
             if (catcher) {
                 scene.remove(catcher);

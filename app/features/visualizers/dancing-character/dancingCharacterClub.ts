@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import {
+    distanceToBeam,
+    nearCameraFade,
+    sweepOpening,
+    writeBeamPose,
+    type BeamPose,
+} from './dancingCharacterFormations';
+import { REST_SHOW_FRAME, type ShowFrame } from './dancingCharacterShowFrame';
+import {
     CLUB_BACKGROUND,
     CLUB_CONE_BASE_OPACITY,
     CLUB_CONE_FADE_END,
@@ -7,10 +15,11 @@ import {
     CLUB_CONE_FLASH_OPACITY,
     CLUB_CONE_HEIGHT,
     CLUB_CONE_HEIGHT_SEGMENTS,
+    CLUB_CONE_NEAR_FULL,
+    CLUB_CONE_NEAR_NONE,
     CLUB_CONE_RADIUS,
     CLUB_CONE_RING_RADIUS,
     CLUB_CONE_SOURCE_HEIGHT,
-    CLUB_CONE_SWEEP_ANGLE,
     CLUB_CONE_TILT,
     CLUB_FLASH_BASS_THRESHOLD,
     CLUB_FLASH_DECAY_SECONDS,
@@ -48,6 +57,12 @@ import {
     CLUB_TILE_SATURATION,
     ROOM_FOG_FAR,
     ROOM_FOG_NEAR,
+    SHOCKWAVE_GAIN,
+    SHOCKWAVE_SECONDS,
+    SHOCKWAVE_TRAVEL,
+    SHOCKWAVE_WIDTH,
+    SHOW_PATTERN_WIND,
+    STROBE_FLOOR_LIFT,
 } from './dancingCharacterConfig';
 import { paletteColor, type ClubPalette } from './dancingCharacterPalette';
 import { BoilerRoom } from './dancingCharacterRoom';
@@ -97,6 +112,15 @@ export function rippleEnvelope(beatPhase: number): number {
 export function rippleAt(radius: number, beatPhase: number): number {
     const offset = (radius - beatPhase * CLUB_RIPPLE_TRAVEL) / CLUB_RIPPLE_WIDTH;
     return Math.exp(-offset * offset) * rippleEnvelope(beatPhase);
+}
+
+// How strongly the drop's shockwave lights a tile (0..1) at a normalized distance from the center, `age` seconds after
+// the drop: one ring that runs outward and fades in and out, so it never pops. 0 when no drop is playing.
+export function shockwaveAt(radius: number, age: number): number {
+    if (!(age >= 0 && age < SHOCKWAVE_SECONDS)) return 0;
+    const t = age / SHOCKWAVE_SECONDS;
+    const offset = (radius - t * SHOCKWAVE_TRAVEL) / SHOCKWAVE_WIDTH;
+    return Math.exp(-offset * offset) * smoothstep(0, 0.15, t) * (1 - smoothstep(0.6, 1, t));
 }
 
 // Where a tile is in the floor's color pattern, 0..1 around the color wheel (the caller wraps it). `u` and `v` are the
@@ -214,7 +238,16 @@ export class ClubSet {
     private lastBeat = 0;
     private readonly limiter = createFlashLimiter();
     private flashStrength = 1;
+    // How many flashes the limiter has started, and the strobe's level this frame.
+    private flashes = 0;
+    private strobeLevel = 0;
+    // Seconds a drop's burst has waited for the limiter's next free slot, Infinity when none waits.
+    private burstWait = Infinity;
     private sweepPhase = 0;
+    // The camera's position, which the caller owns; undefined until it is given.
+    private viewer: Readonly<THREE.Vector3> | undefined;
+    private readonly pose: BeamPose = { lean: 0, side: 0 };
+    private readonly beamDirection = new THREE.Vector3();
     private time = 0;
     private disposed = false;
     private readonly materialHandles: ClubMaterials;
@@ -366,7 +399,22 @@ export class ClubSet {
 
     // The current flash brightness (0..1) after the strength setting, which drives the cones, lights and floor lift.
     get flashLevel(): number {
-        return this.limiter.level * this.flashStrength;
+        return Math.max(this.limiter.level * this.flashStrength, this.strobeLevel);
+    }
+
+    // How many flashes the limiter has started; it only grows. The strobe counts them into its own budget.
+    get flashCount(): number {
+        return this.flashes;
+    }
+
+    // The integrated sweep phase in radians, which the extra beams of a peak share.
+    get beamPhase(): number {
+        return this.sweepPhase;
+    }
+
+    // The camera's position, read every frame: a beam that opens wide enough to cross the camera fades out near it.
+    setViewer(position: Readonly<THREE.Vector3>): void {
+        this.viewer = position;
     }
 
     // The y of the dancer's feet; the floor goes just above it and the lights hang above it.
@@ -417,8 +465,10 @@ export class ClubSet {
     }
 
     // Writes the color of pattern `pattern` at tile `i` into `out`.
-    private patternColor(pattern: number, i: number, drift: number, out: THREE.Color): THREE.Color {
-        const place = patternAt(pattern, this.tileU[i], this.tileV[i], this.tileSquare[i], this.tileParity[i], drift);
+    private patternColor(pattern: number, i: number, drift: number, wind: number, out: THREE.Color): THREE.Color {
+        const place =
+            patternAt(pattern, this.tileU[i], this.tileV[i], this.tileSquare[i], this.tileParity[i], drift) +
+            wind * this.tileSquare[i];
         return paletteColor(this.palette, place, out);
     }
 
@@ -455,43 +505,70 @@ export class ClubSet {
         this.reducedMotion = reduced;
     }
 
-    update(beatPhase: number | undefined, bassValue: number, danceWeight: number, dt: number): void {
+    // Steps the one limiter every default flash goes through. The trigger is the bass or a drop's burst; a burst that
+    // lands in the limiter's minimum gap waits for the next free slot, which is at most that gap away.
+    private stepFlash(bassValue: number, show: Readonly<ShowFrame>, dt: number): void {
+        this.burstWait = show.burst > 0 ? 0 : this.burstWait + dt;
+        const burst = this.burstWait <= CLUB_MIN_FLASH_INTERVAL_SECONDS + dt ? 1 : 0;
+        // A running strobe has the flash budget to itself, and every lit frame restarts the limiter's gap
+        // (not only the first: at a very low frame rate two flashes can follow each other without a dark frame between).
+        const lit = show.strobe > 0;
+        const trigger = show.strobeActive ? 0 : Math.max(bassValue, burst);
+        if (stepFlashLimiter(this.limiter, trigger, dt)) {
+            this.flashes++;
+            this.burstWait = Infinity;
+        }
+        if (lit) this.limiter.sinceLast = 0;
+        this.strobeLevel = show.strobe;
+    }
+
+    // `show` is what the music's intensity asks for this frame; at its rest values the club is exactly as without it.
+    update(
+        beatPhase: number | undefined,
+        bassValue: number,
+        danceWeight: number,
+        dt: number,
+        show: Readonly<ShowFrame> = REST_SHOW_FRAME,
+    ): void {
         this.time += dt;
-        stepFlashLimiter(this.limiter, bassValue, dt);
+        this.stepFlash(bassValue, show, dt);
         // One value for everything that flashes, so the floor, beams, lights and room can never add up to more than the
-        // limiter allows.
-        const flash = this.limiter.level * this.flashStrength;
+        // limiter (or the opt-in strobe in its place) allows.
+        const flash = this.flashLevel;
         const activity = Math.min(1, Math.max(0, danceWeight));
         // The ripple needs a known beat; without one the floor only runs its patterns.
         const beat = beatPhase === undefined ? undefined : beatPhase - Math.floor(beatPhase);
         this.stepPattern(beat, dt);
-        const level = CLUB_TILE_CALM_LEVEL + (CLUB_TILE_DANCE_LEVEL - CLUB_TILE_CALM_LEVEL) * activity;
+        const level = (CLUB_TILE_CALM_LEVEL + (CLUB_TILE_DANCE_LEVEL - CLUB_TILE_CALM_LEVEL) * activity) * show.dim;
         const drift = this.time * CLUB_PATTERN_DRIFT;
         const blend = this.patternBlend;
-        const lift = flash * CLUB_FLOOR_FLASH_LIFT;
+        const lift = flash * CLUB_FLOOR_FLASH_LIFT + show.strobe * STROBE_FLOOR_LIFT;
+        const wind = show.converge * SHOW_PATTERN_WIND;
         const color = this.scratch;
         const next = this.scratchNext;
         for (let i = 0; i < this.tiles.count; i++) {
-            this.patternColor(this.pattern, i, drift, color);
-            if (blend < 1) color.lerp(this.patternColor(this.nextPattern, i, drift, next), blend);
+            this.patternColor(this.pattern, i, drift, wind, color);
+            if (blend < 1) color.lerp(this.patternColor(this.nextPattern, i, drift, wind, next), blend);
             const ring = beat === undefined ? 0 : rippleAt(this.tileSquare[i], beat) * activity * CLUB_RIPPLE_GAIN;
-            color.lerp(this.white, Math.min(1, ring + lift)).multiplyScalar(level);
+            const wave = shockwaveAt(this.tileSquare[i], show.dropAge) * SHOCKWAVE_GAIN;
+            color.lerp(this.white, Math.min(1, ring + lift + wave)).multiplyScalar(level);
             this.tiles.setColorAt(i, color);
         }
         if (this.tiles.instanceColor) this.tiles.instanceColor.needsUpdate = true;
 
-        this.sweepPhase += dt * (CLUB_SWEEP_CALM_SPEED + CLUB_SWEEP_DANCE_SPEED * activity);
+        this.sweepPhase += dt * (CLUB_SWEEP_CALM_SPEED + CLUB_SWEEP_DANCE_SPEED * activity) * show.sweepRate;
         const opacity = CLUB_CONE_BASE_OPACITY * (0.5 + 0.5 * activity) + flash * CLUB_CONE_FLASH_OPACITY;
         for (let i = 0; i < this.cones.length; i++) {
             const cone = this.cones[i];
-            cone.rotation.x = CLUB_CONE_TILT + CLUB_CONE_SWEEP_ANGLE * Math.sin(this.sweepPhase + i * 1.7);
-            cone.rotation.z = CLUB_CONE_SWEEP_ANGLE * Math.cos(this.sweepPhase * 0.8 + i * 2.3);
-            cone.material.opacity = opacity;
+            const pose = writeBeamPose(show, i, this.cones.length, this.sweepPhase, this.pose);
+            cone.rotation.x = CLUB_CONE_TILT + pose.lean;
+            cone.rotation.z = pose.side;
+            cone.material.opacity = opacity * this.nearFade(cone, show.sweepAngle);
         }
         // The spill lights take two of the floor's colors, half the wheel apart, so the dancer is lit by the floor.
         for (let i = 0; i < this.spill.length; i++) {
             const light = this.spill[i];
-            light.intensity = CLUB_SPILL_BASE_INTENSITY + flash * CLUB_SPILL_FLASH_INTENSITY;
+            light.intensity = CLUB_SPILL_BASE_INTENSITY * show.dim + flash * CLUB_SPILL_FLASH_INTENSITY;
             if (this.palette.rainbow) {
                 const hue = this.palette.hueOffset + i * 0.5;
                 light.color.setHSL(hue - Math.floor(hue), CLUB_TILE_SATURATION, CLUB_TILE_LIGHTNESS);
@@ -499,7 +576,22 @@ export class ClubSet {
                 light.color.copy(i === 0 ? this.palette.accent : this.palette.floor);
             }
         }
-        this.boilerRoom.update(beatPhase, bassValue, dt, flash, this.reducedMotion, this.palette);
+        this.boilerRoom.update(beatPhase, bassValue, dt, flash, this.reducedMotion, this.palette, show.dim);
+    }
+
+    // 1 for a beam clear of the camera, down to 0 for one that crosses it. At the resting swing every beam is clear of
+    // every orbit, so the fade only comes in as the sweep opens wider.
+    private nearFade(cone: THREE.Mesh, sweepAngle: number): number {
+        const opening = sweepOpening(sweepAngle);
+        if (opening === 0 || !this.viewer) return 1;
+        this.beamDirection.set(0, -1, 0).applyEuler(cone.rotation);
+        const distance = distanceToBeam(
+            this.viewer,
+            cone.position,
+            this.beamDirection,
+            CLUB_CONE_FADE_END * CLUB_CONE_HEIGHT,
+        );
+        return 1 - opening * (1 - nearCameraFade(distance, CLUB_CONE_NEAR_NONE, CLUB_CONE_NEAR_FULL));
     }
 
     dispose(): void {

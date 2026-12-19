@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dancingCharacterControls } from './dancingCharacterControls';
+import { dancingCharacterControls, STROBE_WARNING } from './dancingCharacterControls';
 import { DancingCharacterPage } from './DancingCharacterPage';
+import { STROBE_KEY } from './strobePreference';
 import { useDancingCharacterScene } from './useDancingCharacterScene';
 import { installFakeFullscreen, type FakeFullscreen } from '~/test/fakeFullscreen';
 import type { FullscreenSupport } from '~/features/fullscreen/types';
+import { AudioDialogOpenContext } from '~/features/audio/audioDialogOpenContext';
 import { renderWithProviders } from '~/test/renderWithProviders';
 import { isSlowNoticeDismissed, resetSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { getEnhancedGraphics, setEnhancedGraphics } from '~/features/settings/enhancedGraphicsStore';
@@ -42,6 +45,12 @@ function latestOptions(): SceneOptions {
     return calls[calls.length - 1][1];
 }
 
+// The strobe question is already answered, so it covers no other test; its own describe starts as a first visit.
+beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem(STROBE_KEY, 'false');
+});
+
 describe('DancingCharacterPage', () => {
     beforeEach(() => {
         vi.mocked(useDancingCharacterScene).mockClear();
@@ -69,6 +78,21 @@ describe('DancingCharacterPage', () => {
         expect(screen.getByLabelText('Zoom')).toBeInTheDocument();
         expect(screen.getByLabelText('Orbit around the dancer')).toBeInTheDocument();
         expect(screen.getByLabelText('Skin tint')).toBeInTheDocument();
+    });
+
+    it('offers the Strobe off, with its warning shown and read with it', async () => {
+        const { user } = renderWithProviders(<DancingCharacterPage />);
+        await user.click(screen.getByRole('button', { name: /settings/i }));
+
+        expect(screen.getByLabelText('Intensity')).toHaveValue('1');
+        const strobe = screen.getByRole('checkbox', { name: 'Strobe' });
+        expect(strobe).not.toBeChecked();
+        expect(strobe).toHaveAccessibleDescription(STROBE_WARNING);
+        expect(screen.getByText(STROBE_WARNING)).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText('Intensity'), { target: { value: '0.5' } });
+        await user.click(strobe);
+        expect(latestOptions().valuesRef.current).toMatchObject({ intensity: 0.5, strobe: true });
     });
 
     it('shows no status note until the model fails to load', () => {
@@ -252,7 +276,6 @@ describe('DancingCharacterPage enhanced graphics', () => {
     beforeEach(() => {
         vi.mocked(useDancingCharacterScene).mockClear();
         resetSlowNoticeDismissed();
-        localStorage.clear();
     });
 
     it('puts the graphics toggle in the settings panel and shows the scene status next to it', async () => {
@@ -348,5 +371,98 @@ describe('DancingCharacterPage enhanced graphics', () => {
 
         act(() => latestOptions().onSlowFrames?.());
         expect(screen.getByText(/looks slow/)).toBeInTheDocument();
+    });
+});
+
+describe('DancingCharacterPage strobe question', () => {
+    beforeEach(() => {
+        vi.mocked(useDancingCharacterScene).mockClear();
+        localStorage.clear();
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const prompt = () => screen.queryByRole('dialog', { name: 'Photosensitivity warning' });
+    const strobe = () => latestOptions().valuesRef.current.strobe;
+
+    it('asks on the first visit with the strobe off and the safe answer focused', () => {
+        renderWithProviders(<DancingCharacterPage />);
+
+        expect(prompt()).toHaveAccessibleDescription(/may trigger seizures/i);
+        expect(screen.getByRole('button', { name: 'Keep strobe off' })).toHaveFocus();
+        expect(strobe()).toBe(false);
+        expect(localStorage.getItem(STROBE_KEY)).toBeNull();
+    });
+
+    it('turns the strobe on and remembers it for the next visit', async () => {
+        const { user, unmount } = renderWithProviders(<DancingCharacterPage />);
+        await user.click(screen.getByRole('button', { name: 'Turn on strobe' }));
+
+        await waitFor(() => expect(prompt()).not.toBeInTheDocument());
+        expect(strobe()).toBe(true);
+        expect(localStorage.getItem(STROBE_KEY)).toBe('true');
+
+        unmount();
+        renderWithProviders(<DancingCharacterPage />);
+        expect(prompt()).not.toBeInTheDocument();
+        expect(strobe()).toBe(true);
+    });
+
+    it.each([
+        ['Keep strobe off', (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Keep strobe off' }))],
+        ['Escape', (user: UserEvent) => user.keyboard('{Escape}')],
+        ['the close button', (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Close' }))],
+    ])('keeps the strobe off with %s and does not ask again', async (_name, leave) => {
+        const { user, unmount } = renderWithProviders(<DancingCharacterPage />);
+        await leave(user);
+
+        await waitFor(() => expect(prompt()).not.toBeInTheDocument());
+        expect(strobe()).toBe(false);
+        expect(localStorage.getItem(STROBE_KEY)).toBe('false');
+
+        unmount();
+        renderWithProviders(<DancingCharacterPage />);
+        expect(prompt()).not.toBeInTheDocument();
+    });
+
+    it('waits for the audio source dialog to close', () => {
+        const page = (open: boolean) => (
+            <AudioDialogOpenContext value={open}>
+                <DancingCharacterPage />
+            </AudioDialogOpenContext>
+        );
+        const { rerender } = renderWithProviders(page(true));
+        expect(prompt()).not.toBeInTheDocument();
+
+        rerender(page(false));
+        expect(prompt()).toBeInTheDocument();
+    });
+
+    it('does not ask under reduced motion, and a reset there is no answer', async () => {
+        vi.stubGlobal(
+            'matchMedia',
+            vi.fn((query: string) => ({ matches: query.includes('prefers-reduced-motion') })),
+        );
+        const { user } = renderWithProviders(<DancingCharacterPage />);
+        expect(prompt()).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: /settings/i }));
+        await user.click(screen.getByRole('button', { name: /reset all/i }));
+        expect(localStorage.getItem(STROBE_KEY)).toBeNull();
+    });
+
+    it('remembers the checkbox, and Reset all turns the strobe off for good', async () => {
+        localStorage.setItem(STROBE_KEY, 'false');
+        const { user } = renderWithProviders(<DancingCharacterPage />);
+        await user.click(screen.getByRole('button', { name: /settings/i }));
+
+        await user.click(screen.getByRole('checkbox', { name: 'Strobe' }));
+        expect(localStorage.getItem(STROBE_KEY)).toBe('true');
+
+        await user.click(screen.getByRole('button', { name: /reset all/i }));
+        expect(strobe()).toBe(false);
+        expect(localStorage.getItem(STROBE_KEY)).toBe('false');
     });
 });
