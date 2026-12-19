@@ -90,9 +90,12 @@ export class CubesFxState {
         const emitTau = emitTarget > this.emit ? config.emitAttack : config.emitRelease;
         this.emit += (emitTarget - this.emit) * (1 - Math.exp(-dt / emitTau));
 
+        const kickAge = frame.kickAge;
         // The beat wave: no lock, no wave. The phase holds so the ripple resumes where it stopped.
         const beatPhase = frame.beatPhase;
-        if (beatPhase !== null && Number.isFinite(beatPhase)) {
+        if (kickAge !== undefined) {
+            this.stepKickWave(kickAge, glow, dt);
+        } else if (beatPhase !== null && Number.isFinite(beatPhase)) {
             this.wavePhase = (beatPhase - Math.floor(beatPhase)) * TURN;
             const target = clamp01(config.waveBase + glow * config.waveFlash);
             this.waveAmplitude = Math.min(target, this.waveAmplitude + dt * config.waveRamp);
@@ -103,7 +106,7 @@ export class CubesFxState {
         // The dolly follows the bar; it needs a confident meter and eases in so a late lock does not jump.
         const barPhase = frame.barPhase;
         let dolly = 0;
-        if (frame.barLocked && barPhase !== null && Number.isFinite(barPhase)) {
+        if (kickAge === undefined && frame.barLocked && barPhase !== null && Number.isFinite(barPhase)) {
             this.dollyGain = Math.min(1, this.dollyGain + dt * config.dollyRamp);
             dolly = Math.cos(barPhase * TURN) * this.dollyGain;
         } else {
@@ -132,6 +135,21 @@ export class CubesFxState {
             out.motionDolly = clampSigned(dolly);
             out.motionDrift = clampSigned(drift);
         }
+    }
+
+    // The wave of the newest detected kick: it sets off with the hit and fades, whatever the tracked beat does.
+    private stepKickWave(kickAge: number | null, glow: number, dt: number): void {
+        const config = cubesEnhancedConfig.fx;
+        let target = 0;
+        if (kickAge !== null && Number.isFinite(kickAge)) {
+            const age = Math.max(0, kickAge);
+            this.wavePhase = TURN * Math.min(1, age / config.kickWaveSeconds);
+            target = clamp01(config.waveBase + glow * config.waveFlash) * Math.exp(-age / config.kickWaveDecay);
+        }
+        this.waveAmplitude =
+            target > this.waveAmplitude
+                ? Math.min(target, this.waveAmplitude + dt * config.waveRamp)
+                : Math.max(target, this.waveAmplitude - dt * config.kickWaveFall);
     }
 
     reset(): void {

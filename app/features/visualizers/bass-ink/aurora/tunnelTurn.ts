@@ -1,5 +1,5 @@
 import { AURORA_DRIFT_MAX } from '../../shared/auroraDriftConfig';
-import { hash01 } from '../formations';
+import { hash01 } from '~/features/visualizers/shared/reactions/hash01';
 import { auroraTunnelConfig as config } from './auroraTunnelConfig';
 
 const TAU = Math.PI * 2;

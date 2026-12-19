@@ -2,13 +2,12 @@ import { BassBump, GATE_BASS_BUMP } from '~/features/audio/hub/bassBump';
 import type { BassFrame } from '~/features/audio/hub/bassTypes';
 
 // The bass pulse: every bass hit pushes the whole wall out as a ripple that runs from the apex to the rim, the way the
-// cubes' backdrop lifts on a bass hit. The hit itself is found the way bass ink finds its swell (bassInkBass.ts,
-// createBassInkSwellBump and swellFromBump), not the cubes' way: the cubes' envelope is the gate's, tuned for a loud
+// cubes' backdrop lifts on a bass hit. The hit itself is found the way bass ink finds its swell (shared/reactions/bassSwell.ts,
+// createSwellBump and swellFromBump), not the cubes' way: the cubes' envelope is the gate's, tuned for a loud
 // bass, so a soft bassline hardly clears its margin, and nothing stops a rise from louder non-bass content. This reads
 // the same gate input (BassFrame.gateInput) through a sensitive envelope weighted by the bass's share of the music, so
 // a soft note is already a clear pulse and silence or mids alone leave the wall at rest. The numbers are bass ink's
-// (bassInkSceneConfig.swell); they are repeated here rather than imported so one visualizer does not load another's
-// chunk.
+// (reactionConfig.swell), repeated here from before they were shared.
 
 export const pinWallBassConfig = {
     // The swell envelope: a margin close to 1 and a high gain, so a rise of a couple of percent starts a pulse.

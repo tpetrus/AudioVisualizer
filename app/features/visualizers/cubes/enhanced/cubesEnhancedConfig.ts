@@ -142,6 +142,11 @@ export const cubesEnhancedConfig = {
         waveBase: 0.45,
         waveFlash: 0.4,
         waveRamp: 2,
+        // The wave of a detected kick (kickAge): it crosses in this long, the time the kick's ring takes over the grid,
+        // and dies away with this time constant. It may fall at most this much per second, so it never blinks out.
+        kickWaveSeconds: 0.45,
+        kickWaveDecay: 0.25,
+        kickWaveFall: 6,
         // A bass drop is a rise of the flash over its own slow average (seconds) past this much, above this level.
         shatterSlowTau: 0.18,
         shatterRise: 0.22,

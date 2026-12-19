@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
-import type { DirectorCue } from './bassInkTypes';
+import type { DirectorCue } from '~/features/visualizers/shared/reactions/reactionTypes';
 import { ViewSwing, type ViewAngles } from './viewSwing';
 
 const cue = (count: number, start = 1, seconds = 2): DirectorCue => ({

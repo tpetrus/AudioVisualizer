@@ -1,6 +1,6 @@
-import type { DirectorCue } from './bassInkTypes';
+import type { DirectorCue } from '~/features/visualizers/shared/reactions/reactionTypes';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
-import { hash01 } from './formations';
+import { hash01 } from '~/features/visualizers/shared/reactions/hash01';
 
 // Offsets, in radians, added to the cloud's tilt and to its accumulated drift.
 export interface ViewAngles {

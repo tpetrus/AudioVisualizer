@@ -38,6 +38,9 @@ export interface CubesFxFrame {
     beatPhase: number | null; // hub beat phase while hub.snapshot.beat.locked, else null
     barPhase: number | null; // hub bar phase while hub.snapshot.beat.barLocked, else null
     barLocked: boolean;
+    // Seconds since the newest kick ring, or null without a recent one. Undefined follows the beat and bar above; when it
+    // is given they are ignored: the wave runs from the kick and the camera does not move with the bar.
+    kickAge?: number | null;
     dt: number; // seconds; CubesFxState clamps it to 0..0.1
 }
 
@@ -46,7 +49,7 @@ export interface CubesFxUniforms {
     time: number; // seconds of accumulated dt
     bloomStrength: number; // 0..1 drive; the look scales it by settings.glow and its configured maximum
     bassFlash: number; // 0..1; capped by the reduced-motion damper
-    waveAmplitude: number; // 0..1; 0 while beatPhase is null
+    waveAmplitude: number; // 0..1; 0 while beatPhase is null; falls away after each kick with kickAge
     wavePhase: number; // radians; holds its value while beatPhase is null
     shatter: number; // 0..1, a bass-drop impulse that decays; capped by the reduced-motion damper
     particleEmit: number; // 0..1, follows bass and band energy

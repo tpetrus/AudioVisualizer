@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
-import { followLevel } from './energyEnvelope';
+import { followLevel } from '~/features/visualizers/shared/reactions/energyEnvelope';
 
 const TWO_PI = Math.PI * 2;
 

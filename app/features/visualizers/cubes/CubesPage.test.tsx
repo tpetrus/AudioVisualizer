@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { audioHub } from '~/features/audio/hub/audioHub';
 import { audioHubLayers } from '~/features/audio/hub/layers/layerReader';
+import { REACTION_ANALYSER } from '~/features/visualizers/shared/reactions/reactionAnalyser';
 import { CUBES_ANALYSER } from './cubesAnalyser';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,6 +56,15 @@ describe('CubesPage', () => {
         expect(latestOptions().analyser).not.toBe(analyser);
         const defaults = Object.fromEntries(cubesEnhancedControls.map((control) => [control.key, control.default]));
         expect(latestOptions().valuesRef.current).toEqual(defaults);
+    });
+
+    it('also hands it the spectrum the shared reactions were tuned on, and the rhythm tracker', () => {
+        const { engine, tracker } = renderWithProviders(<CubesPage />);
+        act(() => engine.setAnalyser(asWebAudio<AnalyserNode>({})));
+
+        expect(latestOptions().reactionAnalyser).toMatchObject(REACTION_ANALYSER);
+        expect(latestOptions().reactionAnalyser).not.toBe(latestOptions().analyser);
+        expect(latestOptions().rhythm).toBe(tracker);
     });
 
     it('starts with the camera locked and passes lock changes to the scene', async () => {
