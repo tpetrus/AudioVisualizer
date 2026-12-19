@@ -89,7 +89,7 @@ uniform vec2 uExtent;
 `;
 
 // The plate's markings, all from the plate's own flat position, so they need no texture. A pin runs back along its
-// wedge's normal and meets the plate a little inward of where it stands, so its socket is looked up there; distances are
+// wedge's normal and meets the plate a little outward of where it stands, so the pin of a socket is looked up further in; distances are
 // measured in the plate's plane, which keeps the sockets round on the tilted wedges. Every line fades to its average
 // before it gets finer than the pixels, so the deep end of the funnel does not shimmer.
 const FRAGMENT_MARKS = /* glsl */ `
@@ -103,12 +103,18 @@ float socketFade = 1.0 - smoothstep(0.12, 0.4, socketPx);
 float gap = 1.0 - smoothstep(${(PIN_RADIUS_RATIO + 0.04).toFixed(3)}, ${(PIN_RADIUS_RATIO + 0.1).toFixed(3)}, socket);
 float lip = smoothstep(${(PIN_RADIUS_RATIO + 0.06).toFixed(3)}, ${(PIN_RADIUS_RATIO + 0.11).toFixed(3)}, socket)
     * (1.0 - smoothstep(${(PIN_RADIUS_RATIO + 0.14).toFixed(3)}, ${(PIN_RADIUS_RATIO + 0.24).toFixed(3)}, socket));
-// No pin stands on a seam between two wedges, so no socket is cut there either.
+// The lattice point of this socket only holds a pin when it lies on this plate's own wedge and off its seams, by the
+// rule the layout picks its pins with.
+vec2 pinAt = floor(socketAt / uPitch + 0.5) * uPitch;
+bool upright = abs(vPlate.y) * uExtent.x >= abs(vPlate.x) * uExtent.y;
+float pinInside = upright
+    ? pinAt.y * sign(vPlate.y) * uExtent.x - abs(pinAt.x) * uExtent.y
+    : pinAt.x * sign(vPlate.x) * uExtent.y - abs(pinAt.y) * uExtent.x;
+float hasPin = step(${PIN_RADIUS_RATIO.toFixed(3)} * uPitch, pinInside / length(uExtent));
 float seamAt = min(abs(vPlate.x * uExtent.y - vPlate.y * uExtent.x), abs(vPlate.x * uExtent.y + vPlate.y * uExtent.x))
     / length(uExtent);
-float offSeam = smoothstep(0.3, 0.8, seamAt / uPitch);
-gap = mix(0.25, gap, socketFade) * offSeam;
-lip *= socketFade * offSeam;
+gap = mix(0.25, gap, socketFade) * hasPin;
+lip *= socketFade * hasPin;
 float plateU = max(abs(vPlate.x) / uExtent.x, abs(vPlate.y) / uExtent.y);
 float panel = plateU * 9.0;
 float panelPx = fwidth(panel);

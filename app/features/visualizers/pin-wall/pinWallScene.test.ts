@@ -524,29 +524,33 @@ describe('PinWall', () => {
             expect(warmth(loud.wall!)).toBeGreaterThan(0.4);
         });
 
-        it.each([128, 180, 200])('swings the mean pin brightness at most 3 times a second at %s BPM (AC11)', (bpm) => {
-            const luma: number[] = [];
-            play(35, (t) => (t < 10 ? calmTick(t) : loudTick(t, bpm)), {
-                wall: true,
-                wallFrom: 20,
-                bpm,
-                flash: true,
-                onTick: (k, _frame, wall) => {
-                    if (k < 25 / TICK) return;
-                    const colors = wall!.mesh.instanceColor!.array;
-                    const count = wall!.layout.count;
-                    let sum = 0;
-                    for (let i = 0; i < count; i++) {
-                        sum += 0.2126 * colors[i * 3] + 0.7152 * colors[i * 3 + 1] + 0.0722 * colors[i * 3 + 2];
-                    }
-                    luma.push(sum / count);
-                },
-            });
-            expect(luma).toHaveLength(600);
-            const rises = risesOver(luma, 0.1);
-            for (const from of rises) {
-                expect(rises.filter((k) => k >= from && k < from + 1 / TICK).length).toBeLessThanOrEqual(3);
-            }
-        });
+        it.each([128, 180, 200])(
+            'swings the mean brightness of the pins and the core at most 3 times a second at %s BPM (AC11)',
+            (bpm) => {
+                const luma: number[] = [];
+                play(35, (t) => (t < 10 ? calmTick(t) : loudTick(t, bpm)), {
+                    wall: true,
+                    wallFrom: 20,
+                    bpm,
+                    flash: true,
+                    onTick: (k, _frame, wall) => {
+                        if (k < 25 / TICK) return;
+                        const colors = wall!.mesh.instanceColor!.array;
+                        const count = wall!.layout.count;
+                        let sum = 0;
+                        for (let i = 0; i < count; i++) {
+                            sum += 0.2126 * colors[i * 3] + 0.7152 * colors[i * 3 + 1] + 0.0722 * colors[i * 3 + 2];
+                        }
+                        // The plates' glow shows between the pins: about a third of the view at a third of its strength.
+                        luma.push(sum / count + 0.1 * wall!.core.glow);
+                    },
+                });
+                expect(luma).toHaveLength(600);
+                const rises = risesOver(luma, 0.1);
+                for (const from of rises) {
+                    expect(rises.filter((k) => k >= from && k < from + 1 / TICK).length).toBeLessThanOrEqual(3);
+                }
+            },
+        );
     });
 });

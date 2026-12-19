@@ -353,7 +353,8 @@ export class PinWall implements PinWallLike {
         }
         stepHeat(this.heat, shown, count, drive.intensity, drive.momentSwell, dt);
         const meanShown = count > 0 ? total / count : 0;
-        this.averageShown += (meanShown - this.averageShown) * (1 - Math.exp(-Math.max(0, dt) / LIFT_AVERAGE_SECONDS));
+        this.averageShown +=
+            (meanShown - this.averageShown) * (1 - Math.exp(-(dt > 0 ? dt : 0) / LIFT_AVERAGE_SECONDS));
         this.lift = meanShown - this.averageShown;
         fillPinColors(this.colors, shown, this.heat, grid, frame, this.lift);
         this.mesh.instanceMatrix.needsUpdate = true;
