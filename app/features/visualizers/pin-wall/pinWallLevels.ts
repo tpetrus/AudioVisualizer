@@ -52,7 +52,7 @@ export class PinWallLevelReader {
         if (this.spectrum.length !== analyser.frequencyBinCount) {
             this.spectrum = new Uint8Array(analyser.frequencyBinCount);
         }
-        analyser.getByteFrequencyData(this.spectrum as Uint8Array<ArrayBuffer>);
+        analyser.getByteFrequencyData(this.spectrum);
         const binHz = analyser.context.sampleRate / analyser.fftSize;
         readBandLevels(this.spectrum, binHz, PIN_WALL_BAND_EDGES, this.state, this.bands);
         this.levels.bass = bassLevelOf(this.spectrum, binHz);

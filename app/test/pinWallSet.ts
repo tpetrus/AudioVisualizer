@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs';
-import { decodeFixture, type FeatureFixture, type TrackFeatures } from '../../../../scripts/phase-check/features';
+import { decodeFixture, type FeatureFixture, type TrackFeatures } from '../../scripts/phase-check/features';
 import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
 import { createHubSignals } from '~/features/visualizers/hub-signals/hubSignals';
 import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
-import { DEPTH_DEFAULT, STIFFNESS_DEFAULT } from './pinWallConfig';
+import { DEPTH_DEFAULT, STIFFNESS_DEFAULT } from '~/features/visualizers/pin-wall/pinWallConfig';
 import {
     createPinWallDriveFrame,
     createPinWallDriveInput,
     createPinWallDriveState,
     stepPinWallDrive,
-} from './pinWallDrive';
-import { PinWall } from './pinWallScene';
-import type { PinWallDriveFrame } from './pinWallTypes';
+} from '~/features/visualizers/pin-wall/pinWallDrive';
+import { PinWall } from '~/features/visualizers/pin-wall/pinWallScene';
+import type { PinWallDriveFrame } from '~/features/visualizers/pin-wall/pinWallTypes';
 
 // Shared by the pin wall's specs: one moment of music, and a run of it through the drive and, when asked, the wall.
 
@@ -72,6 +72,8 @@ export interface RunOptions {
     bpm?: number;
     stiffness?: number;
     wall?: boolean;
+    // Fire the capped flash on every kick, as the hub signals do at most three times a second.
+    flash?: boolean;
     onTick?: (k: number, frame: PinWallDriveFrame, wall: PinWall | undefined) => void;
 }
 
@@ -103,7 +105,9 @@ export function play(seconds: number, at: (t: number) => MusicTick | undefined, 
         frame,
         wall,
     };
-    let age = Infinity;
+    let flashAge = Infinity;
+    let wasKick = false;
+    let age = frame.momentAge;
     for (let k = 0; k < Math.round(seconds / TICK); k++) {
         const tick = at(k * TICK);
         input.levels = tick;
@@ -130,7 +134,13 @@ export function play(seconds: number, at: (t: number) => MusicTick | undefined, 
             signals.beatPhase = ((k * TICK * input.bpm) / 60) % 1;
             signals.barPhase = ((k * TICK * input.bpm) / 240) % 1;
             signals.time = k * TICK;
-            wall.update(signals, TICK, settings, frame, undefined, bands, tick && tick.onsets[0] >= 0.4 ? 1 : 0);
+            const kick = tick !== undefined && tick.onsets[0] >= 0.4;
+            // The cap: three flashes in any one second, so a kick inside a third of a second of the last gets none.
+            flashAge += TICK;
+            if (options.flash && kick && !wasKick && flashAge > 0.32) flashAge = 0;
+            wasKick = kick;
+            signals.flash = Math.exp(-flashAge / 0.08);
+            wall.update(signals, TICK, settings, frame, undefined, bands, kick ? 1 : 0);
             const count = wall.layout.count;
             out.shown.push(mean(wall.shown, 0, count));
             out.heat.push(mean(wall.heat, 0, count));
@@ -153,7 +163,7 @@ export function meanBetween(values: readonly number[], from: number, to: number)
 
 // One committed reference track (its levels and onsets only, no audio), as a source for `play`.
 export function fixtureTrack(name: 'fredagain1' | 'fredagain2') {
-    const url = new URL(`../../rhythm/__fixtures__/sectionFeatures/${name}.json`, import.meta.url);
+    const url = new URL(`../features/rhythm/__fixtures__/sectionFeatures/${name}.json`, import.meta.url);
     const fixture = JSON.parse(readFileSync(url, 'utf8')) as FeatureFixture;
     const f: TrackFeatures = decodeFixture(fixture);
     return {
@@ -171,4 +181,29 @@ export function fixtureTrack(name: 'fredagain1' | 'fredagain2') {
             };
         },
     };
+}
+
+// Where a series rises by at least `share` of its crest from the trough before it: one index per swing.
+export function risesOver(values: readonly number[], share: number): number[] {
+    const found: number[] = [];
+    let low = values[0];
+    let high = values[0];
+    let rising = false;
+    values.forEach((value, k) => {
+        if (rising) {
+            high = Math.max(high, value);
+            if (high - value >= share * high) {
+                rising = false;
+                low = value;
+            }
+        } else {
+            low = Math.min(low, value);
+            if (value - low >= share * value) {
+                rising = true;
+                high = value;
+                found.push(k);
+            }
+        }
+    });
+    return found;
 }

@@ -1,16 +1,33 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
+import { calmTick, fixtureTrack, loudTick, mean, meanBetween, play, risesOver, TICK } from '~/test/pinWallSet';
 import { pinWallBudgetFor } from './pinWallBudget';
-import { DEPTH_DEFAULT, DEPTH_MAX, REACH, REDUCED_MOTION_DAMPING, STIFFNESS_DEFAULT } from './pinWallConfig';
-import { BASS_SHARE, PinWall } from './pinWallScene';
-import { KEY_BASE, TIP_BEAT_GAIN, TIP_FLASH_GAIN } from './pinWallSignals';
-import type { PinWallSettings } from './pinWallTypes';
+import {
+    DEPTH_DEFAULT,
+    DEPTH_MAX,
+    REACH,
+    REDUCED_MOTION_DAMPING,
+    STIFFNESS_DEFAULT,
+    STIFFNESS_MIN,
+} from './pinWallConfig';
+import { createPinWallDriveFrame } from './pinWallDrive';
+import { PinWall } from './pinWallScene';
+import { KEY_CALM, KEY_PEAK, TIP_BEAT_GAIN, TIP_FLASH_GAIN } from './pinWallSignals';
+import type { PinWallDriveFrame, PinWallSettings } from './pinWallTypes';
 
 const settings = (overrides: Partial<PinWallSettings> = {}): PinWallSettings => ({
     depth: DEPTH_DEFAULT,
     relief: 1,
     stiffness: STIFFNESS_DEFAULT,
+    ...overrides,
+});
+
+// The drive with no music, and at full intensity in a steady peak.
+const rest = createPinWallDriveFrame();
+const driven = (overrides: Partial<PinWallDriveFrame> = {}): PinWallDriveFrame => ({
+    ...createPinWallDriveFrame(),
+    intensity: 1,
     ...overrides,
 });
 
@@ -60,7 +77,7 @@ describe('PinWall', () => {
         const before = matricesOf(wall).slice();
         const count = wall.layout.count;
 
-        wall.update(labTestSignals({ bass: 1, sub: 1 }), 1 / 60, settings());
+        wall.update(labTestSignals({ bass: 1, sub: 1 }), 1 / 60, settings(), rest);
 
         const after = matricesOf(wall);
         for (let i = 0; i < count; i++) {
@@ -70,8 +87,7 @@ describe('PinWall', () => {
         let moved = 0;
         for (let i = 0; i < count; i++) {
             if (wall.heights[i] > 0) moved++;
-            // With no bass pulse the zones' heights fill their share of the reach.
-            const extension = (1 - BASS_SHARE) * wall.heights[i] * REACH * wall.layout.seam[i];
+            const extension = wall.shown[i] * REACH * wall.layout.seam[i];
             expect(after[i * 16 + 14]).toBeCloseTo(
                 wall.layout.base[i * 3 + 2] + wall.layout.normal[i * 3 + 2] * extension,
                 4,
@@ -85,19 +101,19 @@ describe('PinWall', () => {
     it('relief scales the reach', () => {
         const a = make();
         const b = make();
-        a.update(labTestSignals({ bass: 1 }), 1 / 30, settings({ relief: 1 }));
-        b.update(labTestSignals({ bass: 1 }), 1 / 30, settings({ relief: 0.5 }));
+        a.update(labTestSignals({ bass: 1 }), 1 / 30, settings({ relief: 1 }), rest);
+        b.update(labTestSignals({ bass: 1 }), 1 / 30, settings({ relief: 0.5 }), rest);
         const i = a.layout.count - 1;
-        const rest = a.layout.base[i * 3 + 2];
-        const full = matricesOf(a)[i * 16 + 14] - rest;
-        const half = matricesOf(b)[i * 16 + 14] - rest;
+        const still = a.layout.base[i * 3 + 2];
+        const full = matricesOf(a)[i * 16 + 14] - still;
+        const half = matricesOf(b)[i * 16 + 14] - still;
         expect(Math.abs(half)).toBeCloseTo(Math.abs(full) / 2, 3);
     });
 
     it('a depth change keeps the count and flat positions and leaves the heights continuous', () => {
         const wall = make();
         const s = settings();
-        for (let i = 0; i < 20; i++) wall.update(labTestSignals({ bass: 1 }), 1 / 60, s);
+        for (let i = 0; i < 20; i++) wall.update(labTestSignals({ bass: 1 }), 1 / 60, s, rest);
         const count = wall.layout.count;
         const flatX = wall.layout.flatX.slice(0, count);
         const heights = wall.heights.slice(0, count);
@@ -105,7 +121,7 @@ describe('PinWall', () => {
         const positions = wall.backing.geometry.getAttribute('position').array.slice();
 
         // The default is the deepest, so go halfway up.
-        wall.update(labTestSignals({ bass: 1 }), 0, settings({ depth: DEPTH_MAX / 2 }));
+        wall.update(labTestSignals({ bass: 1 }), 0, settings({ depth: DEPTH_MAX / 2 }), rest);
 
         expect(wall.layout.count).toBe(count);
         expect(wall.layout.depth).toBe(DEPTH_MAX / 2);
@@ -121,11 +137,11 @@ describe('PinWall', () => {
         const positions = wall.backing.geometry.getAttribute('position') as THREE.BufferAttribute;
         const version = positions.version;
 
-        wall.update(labTestSignals({}), 1 / 60, settings());
-        wall.update(labTestSignals({}), 1 / 60, settings());
+        wall.update(labTestSignals({}), 1 / 60, settings(), rest);
+        wall.update(labTestSignals({}), 1 / 60, settings(), rest);
         expect(positions.version).toBe(version);
 
-        wall.update(labTestSignals({}), 1 / 60, settings({ depth: 7 }));
+        wall.update(labTestSignals({}), 1 / 60, settings({ depth: 7 }), rest);
         expect(positions.version).toBeGreaterThan(version);
     });
 
@@ -133,7 +149,7 @@ describe('PinWall', () => {
         const wall = make({ aspect: 16 / 9 });
         const mesh = wall.mesh;
         const s = settings();
-        for (let i = 0; i < 30; i++) wall.update(labTestSignals({ bass: 1 }), 1 / 60, s);
+        for (let i = 0; i < 30; i++) wall.update(labTestSignals({ bass: 1 }), 1 / 60, s, rest);
         const centerBefore = wall.heights.slice(0, wall.layout.count).reduce((a, b) => a + b, 0) / wall.layout.count;
         const oldGrid = wall.grid;
 
@@ -175,15 +191,15 @@ describe('PinWall', () => {
         const quiet = [0, 0, 0, 0, 0, 0];
         const loud = [0, 0, 0, 0, 0, 1];
         for (let i = 0; i < 45; i++) {
-            normal.update(signals, 1 / 60, settings(), undefined, i < 20 ? quiet : loud);
-            calm.update(signals, 1 / 60, settings(), undefined, i < 20 ? quiet : loud);
+            normal.update(signals, 1 / 60, settings(), rest, undefined, i < 20 ? quiet : loud);
+            calm.update(signals, 1 / 60, settings(), rest, undefined, i < 20 ? quiet : loud);
         }
 
         const flash = TIP_FLASH_GAIN + TIP_BEAT_GAIN * 0.125;
         expect(normal.frame.tipFlash).toBeCloseTo(flash, 6);
         expect(calm.frame.tipFlash).toBeCloseTo(flash * REDUCED_MOTION_DAMPING, 6);
-        expect(normal.lights.key.intensity).toBe(KEY_BASE);
-        expect(calm.lights.key.intensity).toBe(KEY_BASE);
+        expect(normal.lights.key.intensity).toBe(KEY_CALM);
+        expect(calm.lights.key.intensity).toBe(KEY_CALM);
         // Partway down the funnel, where the highs' ripple has arrived by now.
         const middle = Math.round(((normal.zones.profile.length - 1) * 3) / 5);
         expect(normal.zones.profile[middle]).toBeGreaterThan(calm.zones.profile[middle]);
@@ -195,8 +211,8 @@ describe('PinWall', () => {
             const wall = make();
             const signals = labTestSignals({});
             // Start quiet, then hold the band, so it rises over its slow average.
-            for (let i = 0; i < 60; i++) wall.update(signals, 1 / 60, settings(), undefined, [0, 0, 0, 0, 0, 0]);
-            for (let i = 0; i < 12; i++) wall.update(signals, 1 / 60, settings(), undefined, bands);
+            for (let i = 0; i < 60; i++) wall.update(signals, 1 / 60, settings(), rest, undefined, [0, 0, 0, 0, 0, 0]);
+            for (let i = 0; i < 12; i++) wall.update(signals, 1 / 60, settings(), rest, undefined, bands);
             const sums = [0, 0, 0];
             const counts = [0, 0, 0];
             for (let i = 0; i < wall.layout.count; i++) {
@@ -230,7 +246,7 @@ describe('PinWall', () => {
             }),
         };
 
-        wall.update(labTestSignals({}), 1 / 60, settings(), fx);
+        wall.update(labTestSignals({}), 1 / 60, settings(), rest, fx);
 
         expect(fx.addTargets).toHaveBeenCalledWith(expect.any(Float32Array), wall.grid, wall.layout.count, 1 / 60);
         expect(heightsAtCall).toBe(0);
@@ -272,8 +288,9 @@ describe('PinWall', () => {
 
     it('runs a bass pulse over every pin from the apex to the rim', () => {
         const wall = make();
+        const full = driven();
         const quiet = labTestSignals({});
-        for (let i = 0; i < 30; i++) wall.update(quiet, 1 / 60, settings());
+        for (let i = 0; i < 30; i++) wall.update(quiet, 1 / 60, settings(), full);
         // How far the pins of an inner ring and of the rim stand out of their resting tips, on average. (Right at the
         // apex the seams leave the pins little reach at full Depth, so the inner ring starts a little out.)
         const reachOut = () => {
@@ -294,16 +311,16 @@ describe('PinWall', () => {
             }
             return [sums[0] / counts[0], sums[1] / counts[1]];
         };
-        const rest = reachOut();
+        const still = reachOut();
         // One short pulse, then quiet: the crest reaches the inner ring first, then the rim.
         const peak = [0, 0];
         const when = [-1, -1];
         for (let frame = 0; frame < 50; frame++) {
-            wall.update(quiet, 1 / 60, settings(), undefined, undefined, frame < 3 ? 1 : 0);
+            wall.update(quiet, 1 / 60, settings(), full, undefined, undefined, frame < 3 ? 1 : 0);
             const out = reachOut();
             for (const band of [0, 1]) {
-                if (out[band] - rest[band] > peak[band]) {
-                    peak[band] = out[band] - rest[band];
+                if (out[band] - still[band] > peak[band]) {
+                    peak[band] = out[band] - still[band];
                     when[band] = frame;
                 }
             }
@@ -311,5 +328,174 @@ describe('PinWall', () => {
         expect(peak[0]).toBeGreaterThan(0.4);
         expect(peak[1]).toBeGreaterThan(0.8);
         expect(when[1]).toBeGreaterThan(when[0] + 10);
+    });
+
+    describe('the drive', () => {
+        // A wall held by one drive frame until everything has settled, over the same bands.
+        const settled = (drive: PinWallDriveFrame, stiffness = STIFFNESS_DEFAULT) => {
+            const wall = make({ tier: 'low' });
+            const bands = [0.8, 0.8, 0.8, 0.7, 0.7, 0.6];
+            for (let i = 0; i < 240; i++) {
+                wall.update(labTestSignals({}), 1 / 60, settings({ stiffness }), drive, undefined, bands);
+            }
+            return wall;
+        };
+        const meanShown = (wall: PinWall) => mean(wall.shown, 0, wall.layout.count);
+
+        it('gives a calm part a third of the travel and a peak all of it', () => {
+            const calm = meanShown(settled(rest));
+            const peak = meanShown(settled(driven()));
+            expect(calm).toBeGreaterThan(0);
+            expect(peak / calm).toBeGreaterThan(2.5);
+        });
+
+        it('presses a shape out in full at any Stiffness, and quiets the music under it', () => {
+            const shape = driven({ shapeWeight: 1, shapeIndex: 3 });
+            const spread = [STIFFNESS_MIN, STIFFNESS_DEFAULT].map((stiffness) => {
+                const wall = settled(shape, stiffness);
+                const shown = wall.shown.slice(0, wall.layout.count);
+                return Math.max(...shown) - Math.min(...shown);
+            });
+            expect(spread[0]).toBeGreaterThan(0.6);
+            expect(spread[0]).toBeCloseTo(spread[1], 1);
+            // Never past the end of the reach, whatever is stacked on it.
+            const all = settled(driven({ shapeWeight: 1, momentAge: 0.6, momentStrength: 1 }));
+            expect(Math.max(...all.shown)).toBeLessThan(1);
+            expect(Math.min(...all.shown)).toBeGreaterThanOrEqual(0);
+        });
+
+        it('adds a shape without a height jump while its weight ramps (AC6)', () => {
+            const wall = settled(driven());
+            let last = wall.shown.slice();
+            let largest = 0;
+            for (let i = 1; i <= 72; i++) {
+                const drive = driven({ shapeWeight: i / 72, pace: i * 0.004 });
+                wall.update(labTestSignals({}), 1 / 60, settings(), drive, undefined, [0.8, 0.8, 0.8, 0.7, 0.7, 0.6]);
+                for (let p = 0; p < wall.layout.count; p++) {
+                    largest = Math.max(largest, Math.abs(wall.shown[p] - last[p]));
+                }
+                last = wall.shown.slice();
+            }
+            // A spring at the default stiffness covers more than this of a full step in one frame.
+            expect(largest).toBeLessThan(0.08);
+        });
+
+        it('sends the shockwave from the apex to the rim', () => {
+            const ringAt = (age: number) => {
+                const quiet = make({ tier: 'low' });
+                quiet.update(labTestSignals({}), 1 / 60, settings(), driven({ momentAge: age, momentStrength: 1 }));
+                let best = 0;
+                for (let i = 0; i < quiet.layout.count; i++) if (quiet.shown[i] > quiet.shown[best]) best = i;
+                return quiet.grid.u[best];
+            };
+            expect(ringAt(0.35)).toBeLessThan(0.35);
+            expect(ringAt(0.9)).toBeGreaterThan(0.8);
+        });
+
+        it('carries the heat and the shown heights over a relayout', () => {
+            const wall = settled(driven());
+            const before = [meanShown(wall), mean(wall.heat, 0, wall.layout.count)];
+            wall.relayout(21 / 9, 'full');
+            // The wider wall has more of some rings than the old one, so the means move a little.
+            expect(meanShown(wall) / before[0]).toBeGreaterThan(0.6);
+            expect(mean(wall.heat, 0, wall.layout.count) / before[1]).toBeGreaterThan(0.6);
+        });
+
+        it('sweeps and brightens the key light slowly, always raking and at one distance (AC3)', () => {
+            const wall = make({ tier: 'low' });
+            const direction = wall.lights.key.position.clone().normalize();
+            let turned = 0;
+            for (let i = 0; i < 1200; i++) {
+                // Faster than the pace ever runs, with the intensity on its way up.
+                const drive = driven({ pace: i * 0.005, intensity: Math.min(1, i / 72) });
+                const before = wall.lights.key.intensity;
+                wall.update(labTestSignals({ flash: 1 }), 1 / 60, settings(), drive);
+                const { position, intensity } = wall.lights.key;
+                expect(Math.abs(intensity - before)).toBeLessThan((KEY_PEAK - KEY_CALM) / 60);
+                expect(position.length()).toBeCloseTo(60, 6);
+                const now = position.clone().normalize();
+                expect(now.angleTo(direction)).toBeLessThan(0.02);
+                expect(Math.asin(now.z)).toBeLessThan(Math.PI / 5);
+                expect(Math.asin(now.z)).toBeGreaterThan(0.2);
+                turned += now.angleTo(direction);
+                direction.copy(now);
+            }
+            expect(turned).toBeGreaterThan(3);
+            expect(wall.lights.key.intensity).toBeCloseTo(KEY_PEAK, 6);
+        });
+    });
+
+    describe('a whole set', () => {
+        it('stands at least twice as far out in the peak as in the calm part of the reference tracks (AC1)', () => {
+            for (const [name, calm, peak] of [
+                ['fredagain1', [46, 52], [61, 82]],
+                ['fredagain2', [57, 64], [45, 52]],
+            ] as const) {
+                const track = fixtureTrack(name);
+                const { shown } = play(peak[1] > calm[1] ? peak[1] : calm[1], track.at, { wall: true });
+                expect(
+                    meanBetween(shown, peak[0], peak[1]) / meanBetween(shown, calm[0], calm[1]),
+                    name,
+                ).toBeGreaterThanOrEqual(2);
+            }
+        });
+
+        it.each([STIFFNESS_MIN, STIFFNESS_DEFAULT])(
+            'still shows every hit in a steady loud section at Stiffness %s (AC2)',
+            (stiffness) => {
+                const { shown } = play(30, (t) => (t < 10 ? calmTick(t) : loudTick(t)), { wall: true, stiffness });
+                const loud = shown.slice(Math.round(20 / TICK));
+                const beat = Math.round(60 / 128 / TICK);
+                for (let k = 0; k + beat <= loud.length; k += beat) {
+                    const one = loud.slice(k, k + beat);
+                    expect(Math.max(...one) - Math.min(...one)).toBeGreaterThan(0.03);
+                    expect(Math.max(...one)).toBeLessThan(0.95);
+                }
+            },
+        );
+
+        it('spreads from steel to hot color as the intensity rises (AC3)', () => {
+            // How much redder than blue the raised half of the pins is, and the mean heat.
+            const warmth = (wall: PinWall) => {
+                const colors = wall.mesh.instanceColor!.array;
+                let sum = 0;
+                let count = 0;
+                for (let i = 0; i < wall.layout.count; i++) {
+                    if (wall.shown[i] < 0.35) continue;
+                    sum += (colors[i * 3] - colors[i * 3 + 2]) / Math.max(colors[i * 3], colors[i * 3 + 2]);
+                    count++;
+                }
+                return count > 0 ? sum / count : 0;
+            };
+            const calm = play(20, calmTick, { wall: true });
+            const loud = play(30, (t) => (t < 10 ? calmTick(t) : loudTick(t)), { wall: true });
+            expect(calm.heat.at(-1)).toBeLessThan(0.05);
+            expect(loud.heat.at(-1)).toBeGreaterThan(0.2);
+            expect(warmth(loud.wall!)).toBeGreaterThan(0.4);
+        });
+
+        it('swings the mean pin brightness at most 3 times a second under kicks at 180 BPM (AC11)', () => {
+            const luma: number[] = [];
+            play(35, (t) => (t < 10 ? calmTick(t) : loudTick(t, 180)), {
+                wall: true,
+                bpm: 180,
+                flash: true,
+                onTick: (k, _frame, wall) => {
+                    if (k < 25 / TICK) return;
+                    const colors = wall!.mesh.instanceColor!.array;
+                    const count = wall!.layout.count;
+                    let sum = 0;
+                    for (let i = 0; i < count; i++) {
+                        sum += 0.2126 * colors[i * 3] + 0.7152 * colors[i * 3 + 1] + 0.0722 * colors[i * 3 + 2];
+                    }
+                    luma.push(sum / count);
+                },
+            });
+            expect(luma).toHaveLength(600);
+            const rises = risesOver(luma, 0.1);
+            for (const from of rises) {
+                expect(rises.filter((k) => k >= from && k < from + 1 / TICK).length).toBeLessThanOrEqual(3);
+            }
+        });
     });
 });

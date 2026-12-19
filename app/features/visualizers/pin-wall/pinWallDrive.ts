@@ -61,7 +61,7 @@ export const pinWallDriveConfig = {
 // The drop detector, bass ink's set director rules (bassInkConfig.director) on the absolute bass level. The fast
 // follower is quicker than bass ink's 0.4 s, so the first kick after a cut already counts.
 export const pinWallDropConfig = {
-    fastSeconds: 0.2,
+    fastSeconds: 0.15,
     slowSeconds: 8,
     silenceFloor: 0.005,
     cutRatio: 0.7,
@@ -76,8 +76,9 @@ export const pinWallDropConfig = {
     // every drop and nothing else in the breakdowns.
     returnShare: 0.88,
     kickLevel: 0.4,
-    // A kick onset decays within a few frames, so one seen this recently still counts while the follower catches up.
-    kickHoldSeconds: 0.25,
+    // A kick onset decays within a few frames, so one seen this recently still counts while the follower catches up;
+    // shorter, and the first kick expires just before it does and the moment waits a whole beat for the second.
+    kickHoldSeconds: 0.35,
 } as const;
 
 export const pinWallMomentConfig = {
