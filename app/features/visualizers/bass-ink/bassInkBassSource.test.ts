@@ -6,7 +6,7 @@ import type { TimingSettings } from '~/features/audio/timingModel';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import type { BandLevels } from '~/features/visualizers/shared/bandLevels';
-import { BASS_INK_BASS_PRESENCE, createBassInkBump } from './bassInkBass';
+import { BASS_PRESENCE, createGateBump } from '~/features/visualizers/shared/reactions/bassSwell';
 import { stepFocusedBands } from './inkFocused';
 
 const DT = 1 / 60;
@@ -43,7 +43,7 @@ describe('bass ink on BassSource', () => {
         const { hub, layers, tracker, reader } = setup();
         const frame = createBassFrame();
         const before = new BassBump(GATE_BASS_BUMP);
-        const after = createBassInkBump(frame, false);
+        const after = createGateBump(frame, false);
         const bandsBefore: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
         const bandsAfter: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
         let peak = 0;
@@ -84,10 +84,10 @@ describe('bass ink on BassSource', () => {
     });
 
     it('weights the swell by the presence when on, and shows nothing for a bass that is not there', () => {
-        expect(BASS_INK_BASS_PRESENCE).toBe(true);
+        expect(BASS_PRESENCE).toBe(true);
         const frame = createBassFrame();
-        const weighted = createBassInkBump(frame);
-        const plain = createBassInkBump(frame, false);
+        const weighted = createGateBump(frame);
+        const plain = createGateBump(frame, false);
         let weightedPeak = 0;
         let plainPeak = 0;
         for (const pulse of levels()) {

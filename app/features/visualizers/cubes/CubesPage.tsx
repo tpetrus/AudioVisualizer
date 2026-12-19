@@ -8,6 +8,8 @@ import { useFullscreen } from '~/hooks/useFullscreen';
 import { ControlPanel } from '~/components/ControlPanel/ControlPanel';
 import { CUBES_ANALYSER } from './cubesAnalyser';
 import { useAnalyser } from '~/features/audio/useAudioState';
+import { useRhythm } from '~/features/rhythm/rhythmTrackerContext';
+import { REACTION_ANALYSER } from '~/features/visualizers/shared/reactions/reactionAnalyser';
 import { useBassSource } from '~/features/audio/hub/useBassSource';
 import { useAudioHub } from '~/features/audio/hub/useAudioHub';
 import { useAudioHubLayers } from '~/features/audio/hub/layers/useAudioHubLayers';
@@ -25,6 +27,9 @@ export function CubesPage() {
     const fullscreenRef = useRef<HTMLDivElement>(null);
     const fullscreen = useFullscreen(fullscreenRef);
     const analyser = useAnalyser(CUBES_ANALYSER);
+    // The spectrum the focused reactions listen to, with the settings they were tuned on (the columns need another).
+    const reactionAnalyser = useAnalyser(REACTION_ANALYSER);
+    const rhythm = useRhythm();
     const hub = useAudioHub();
     const layersReader = useAudioHubLayers();
     const bassSource = useBassSource('cubes');
@@ -42,6 +47,8 @@ export function CubesPage() {
 
     const { resetView } = useCubesScene(containerRef, {
         analyser,
+        reactionAnalyser,
+        rhythm,
         hub,
         layersReader,
         bassSource,

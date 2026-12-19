@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createRhythmState } from '~/features/rhythm/types';
 import { bassInkConfig } from './bassInkConfig';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
-import type { DirectorCue } from './bassInkTypes';
+import type { DirectorCue } from '~/features/visualizers/shared/reactions/reactionTypes';
 import { BrightnessGovernor } from './brightnessGovernor';
 import { BrightnessMix } from './brightnessMix';
 import { KickRing } from './kickRing';
-import { SetDirector } from './setDirector';
+import { SetDirector } from '~/features/visualizers/shared/reactions/setDirector';
 
 const DT = 1 / 60;
 const config = bassInkConfig.brightness;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { trioColorWaveControls } from '~/features/visualizers/trio-color-wave/trioColorWaveControls';
+import { reactionConfig } from '~/features/visualizers/shared/reactions/reactionConfig';
+import { bassInkConfig } from './bassInkConfig';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 
 // CPU mirrors of the shader's brightness terms (inkShaders.ts), from the same constants: the shader cannot run in a
@@ -95,5 +97,17 @@ describe('bassInkSceneConfig formation brightness', () => {
         expect(knee).toBeGreaterThan(bassInkSceneConfig.post.bloomThreshold);
         expect(knee).toBeLessThan(1);
         expect(max).toBeGreaterThan(1);
+    });
+});
+
+describe('the shared reaction settings', () => {
+    it('are the same objects in the bass-ink configs, not copies that could drift', () => {
+        for (const key of ['energy', 'director', 'sectionPhase', 'bounce', 'corePulse'] as const) {
+            expect(bassInkConfig[key]).toBe(reactionConfig[key]);
+        }
+        expect(bassInkSceneConfig.swell).toBe(reactionConfig.swell);
+        expect(bassInkSceneConfig.orbit.bandEdges).toBe(reactionConfig.bands.edges);
+        expect(bassInkSceneConfig.orbit.columns).toBe(reactionConfig.bands.columns);
+        expect(bassInkConfig.chroma).toMatchObject(reactionConfig.pitch);
     });
 });

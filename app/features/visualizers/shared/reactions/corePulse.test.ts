@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bassInkConfig } from './bassInkConfig';
-import { createCorePulse } from './bassInkCorePulse';
+import { reactionConfig } from './reactionConfig';
+import { createCorePulse } from './corePulse';
 
-const c = bassInkConfig.corePulse;
+const c = reactionConfig.corePulse;
 const LOUD = 0.2;
 
 // Steps for `seconds` at `fps` with fixed inputs; returns the last output.
@@ -176,7 +176,7 @@ describe('createCorePulse', () => {
     });
 
     it('drops an attack in flight when the gate closes and handles a zero dt', () => {
-        const p = createCorePulse(bassInkConfig.corePulse);
+        const p = createCorePulse(reactionConfig.corePulse);
         run(p, 0.1, 60, 0, 0, LOUD);
         p.step(0.01, 0.9, 0, LOUD, 0, false);
         run(p, c.gateHoldSeconds + 0.1, 60, 0.9, 0, 0);

@@ -11,11 +11,10 @@ import {
     HUB_BAND_COUNT,
 } from '../../app/features/rhythm/rhythmConfig';
 import { FEATURE_MESSAGE_VERSION, type FeatureBatch, type RhythmState } from '../../app/features/rhythm/types';
-import { BASS_INK_ANALYSER } from '../../app/features/visualizers/bass-ink/bassInkAnalyser';
-import { bassInkConfig } from '../../app/features/visualizers/bass-ink/bassInkConfig';
-import { bassInkSceneConfig } from '../../app/features/visualizers/bass-ink/bassInkSceneConfig';
-import { bassBinCount, bassLevel, EnergyTracker } from '../../app/features/visualizers/bass-ink/energyEnvelope';
-import { SetDirector } from '../../app/features/visualizers/bass-ink/setDirector';
+import { bassBinCount, bassLevel, EnergyTracker } from '../../app/features/visualizers/shared/reactions/energyEnvelope';
+import { REACTION_ANALYSER } from '../../app/features/visualizers/shared/reactions/reactionAnalyser';
+import { reactionConfig } from '../../app/features/visualizers/shared/reactions/reactionConfig';
+import { SetDirector } from '../../app/features/visualizers/shared/reactions/setDirector';
 import {
     createBandLevelState,
     readBandLevels,
@@ -61,7 +60,7 @@ const BLACKMAN_ALPHA = 0.16;
 // The analyser's smoothed byte spectrum from audio samples. Allocates once, at construction.
 export class AnalyserBytes {
     readonly bytes: Uint8Array;
-    private readonly size = BASS_INK_ANALYSER.fftSize;
+    private readonly size = REACTION_ANALYSER.fftSize;
     private readonly fft: Fft;
     private readonly window: Float32Array;
     private readonly re: Float32Array;
@@ -94,8 +93,8 @@ export class AnalyserBytes {
             im[n] = 0;
         }
         this.fft.forward(re, im);
-        const tau = BASS_INK_ANALYSER.smoothingTimeConstant;
-        const { minDecibels, maxDecibels } = BASS_INK_ANALYSER;
+        const tau = REACTION_ANALYSER.smoothingTimeConstant;
+        const { minDecibels, maxDecibels } = REACTION_ANALYSER;
         const range = maxDecibels - minDecibels;
         for (let bin = 0; bin < size / 2; bin++) {
             const magnitude = Math.hypot(re[bin], im[bin]) / size;
@@ -123,9 +122,9 @@ export function replayTicks(
     const analyzer = new RhythmAnalyzer(extractor.frameRate);
     const state = analyzer.state;
     const analyser = new AnalyserBytes();
-    const binHz = sampleRate / BASS_INK_ANALYSER.fftSize;
-    const bassBins = bassBinCount(sampleRate, BASS_INK_ANALYSER.fftSize, bassInkConfig.energy.bassCutoffHz);
-    const bandState = createBandLevelState(bassInkSceneConfig.orbit.columns);
+    const binHz = sampleRate / REACTION_ANALYSER.fftSize;
+    const bassBins = bassBinCount(sampleRate, REACTION_ANALYSER.fftSize, reactionConfig.energy.bassCutoffHz);
+    const bandState = createBandLevelState(reactionConfig.bands.columns);
     const bands: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
     // The hub carries the bass presence; its gate-input reader is not read here.
     const hub = new AudioHub({ gateBass: { level: () => 0, dispose: () => {} } });
@@ -165,7 +164,7 @@ export function replayTicks(
         analyzer.updatePhase(time);
         hub.update(time);
         analyser.read(audio, Math.floor(time * sampleRate));
-        readBandLevels(analyser.bytes, binHz, bassInkSceneConfig.orbit.bandEdges, bandState, bands);
+        readBandLevels(analyser.bytes, binHz, reactionConfig.bands.edges, bandState, bands);
         tick.index = index;
         tick.time = time;
         tick.dt = index === 0 ? 0 : dt;
