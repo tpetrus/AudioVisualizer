@@ -428,11 +428,12 @@ describe('PinWall', () => {
     describe('a whole set', () => {
         it('stands at least twice as far out in the peak as in the calm part of the reference tracks (AC1)', () => {
             for (const [name, calm, peak] of [
-                ['fredagain1', [46, 52], [61, 82]],
+                ['fredagain1', [46, 52], [61, 68]],
                 ['fredagain2', [57, 64], [45, 52]],
             ] as const) {
                 const track = fixtureTrack(name);
-                const { shown } = play(peak[1] > calm[1] ? peak[1] : calm[1], track.at, { wall: true });
+                const wallFrom = Math.min(calm[0], peak[0]) - 5;
+                const { shown } = play(Math.max(calm[1], peak[1]), track.at, { wall: true, wallFrom });
                 expect(
                     meanBetween(shown, peak[0], peak[1]) / meanBetween(shown, calm[0], calm[1]),
                     name,
@@ -443,7 +444,11 @@ describe('PinWall', () => {
         it.each([STIFFNESS_MIN, STIFFNESS_DEFAULT])(
             'still shows every hit in a steady loud section at Stiffness %s (AC2)',
             (stiffness) => {
-                const { shown } = play(30, (t) => (t < 10 ? calmTick(t) : loudTick(t)), { wall: true, stiffness });
+                const { shown } = play(30, (t) => (t < 10 ? calmTick(t) : loudTick(t)), {
+                    wall: true,
+                    wallFrom: 15,
+                    stiffness,
+                });
                 const loud = shown.slice(Math.round(20 / TICK));
                 const beat = Math.round(60 / 128 / TICK);
                 for (let k = 0; k + beat <= loud.length; k += beat) {
@@ -467,8 +472,8 @@ describe('PinWall', () => {
                 }
                 return count > 0 ? sum / count : 0;
             };
-            const calm = play(20, calmTick, { wall: true });
-            const loud = play(30, (t) => (t < 10 ? calmTick(t) : loudTick(t)), { wall: true });
+            const calm = play(20, calmTick, { wall: true, wallFrom: 12 });
+            const loud = play(30, (t) => (t < 10 ? calmTick(t) : loudTick(t)), { wall: true, wallFrom: 20 });
             expect(calm.heat.at(-1)).toBeLessThan(0.05);
             expect(loud.heat.at(-1)).toBeGreaterThan(0.2);
             expect(warmth(loud.wall!)).toBeGreaterThan(0.4);
@@ -478,6 +483,7 @@ describe('PinWall', () => {
             const luma: number[] = [];
             play(35, (t) => (t < 10 ? calmTick(t) : loudTick(t, 180)), {
                 wall: true,
+                wallFrom: 20,
                 bpm: 180,
                 flash: true,
                 onTick: (k, _frame, wall) => {

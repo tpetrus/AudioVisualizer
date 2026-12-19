@@ -72,6 +72,10 @@ export interface RunOptions {
     bpm?: number;
     stiffness?: number;
     wall?: boolean;
+    // Seconds in before the wall steps (0 by default). Moving the pins is nearly all the cost of a run, and they settle
+    // within a few seconds, so a spec that looks at a late part starts them shortly before it. `shown` and `heat` read
+    // NaN until then.
+    wallFrom?: number;
     // Fire the capped flash on every kick, as the hub signals do at most three times a second.
     flash?: boolean;
     onTick?: (k: number, frame: PinWallDriveFrame, wall: PinWall | undefined) => void;
@@ -140,10 +144,11 @@ export function play(seconds: number, at: (t: number) => MusicTick | undefined, 
             if (options.flash && kick && !wasKick && flashAge > 0.32) flashAge = 0;
             wasKick = kick;
             signals.flash = Math.exp(-flashAge / 0.08);
-            wall.update(signals, TICK, settings, frame, undefined, bands, kick ? 1 : 0);
+            const steps = k * TICK >= (options.wallFrom ?? 0);
+            if (steps) wall.update(signals, TICK, settings, frame, undefined, bands, kick ? 1 : 0);
             const count = wall.layout.count;
-            out.shown.push(mean(wall.shown, 0, count));
-            out.heat.push(mean(wall.heat, 0, count));
+            out.shown.push(steps ? mean(wall.shown, 0, count) : NaN);
+            out.heat.push(steps ? mean(wall.heat, 0, count) : NaN);
         }
         options.onTick?.(k, frame, wall);
     }
