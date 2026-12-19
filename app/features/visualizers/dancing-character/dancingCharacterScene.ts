@@ -200,7 +200,7 @@ export class DancingCharacterScene {
         this.club = new ClubSet(scene);
         this.club.setViewer(camera.position);
         this.rig = new ShowRig(scene, camera.position);
-        this.effects = new DropEffects(scene);
+        this.effects = new DropEffects(scene, camera.position);
         if (options.reducedMotion) this.setReducedMotion(true);
 
         // Dim, so the room reads as dark; the key light does the work on the dancer.

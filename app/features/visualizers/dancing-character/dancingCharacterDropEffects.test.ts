@@ -50,9 +50,12 @@ vi.mock('three', async (importOriginal) => {
 
 type Instanced = THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
-function setup(detail: DropEffectsDetail = 'standard') {
+// Far enough that nothing is faded for being close to the camera.
+const FAR = new THREE.Vector3(0, 0, 100);
+
+function setup(detail: DropEffectsDetail = 'standard', viewer: THREE.Vector3 = FAR) {
     const scene = new THREE.Scene();
-    const effects = new DropEffects(scene);
+    const effects = new DropEffects(scene, viewer);
     effects.setDetail(detail);
     const meshes = scene.children as Instanced[];
     const puffs = meshes.find((m) => m.material.blending === THREE.AdditiveBlending)!;
@@ -262,6 +265,31 @@ describe('DropEffects detail', () => {
         expect(puffs.material.fog).toBe(false);
         expect(puffs.frustumCulled).toBe(false);
         expect(confetti.frustumCulled).toBe(false);
+    });
+});
+
+describe('confetti near the camera', () => {
+    it('shrinks away before it can fill the picture, and leaves the pieces farther off alone', () => {
+        const far = setup();
+        far.at(1.5);
+        const piece = new THREE.Vector3().fromArray(far.confetti.instanceMatrix.array, 12);
+        const near = setup('standard', piece);
+        near.at(1.5);
+        const size = (mesh: THREE.InstancedMesh, i: number) =>
+            new THREE.Vector3().fromArray(mesh.instanceMatrix.array, i * 16).length();
+        let untouched = 0;
+        expect(size(far.confetti, 0)).toBeGreaterThan(0.9);
+        for (let i = 0; i < far.confetti.count; i++) {
+            const away = new THREE.Vector3()
+                .fromArray(far.confetti.instanceMatrix.array, i * 16 + 12)
+                .distanceTo(piece);
+            if (away < 1.2) expect(size(near.confetti, i)).toBe(0);
+            else if (away > 2.8) {
+                expect(size(near.confetti, i)).toBe(size(far.confetti, i));
+                untouched++;
+            }
+        }
+        expect(untouched).toBeGreaterThan(0);
     });
 });
 

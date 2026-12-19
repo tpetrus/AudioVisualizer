@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CLUB_FLOOR_HALF, CLUB_FRAME_WIDTH, CLUB_LIGHT_COLORS, ROOM_HEIGHT } from './dancingCharacterConfig';
+import { nearCameraFade } from './dancingCharacterFormations';
 import type { ShowFrame } from './dancingCharacterShowFrame';
 
 export type DropEffectsDetail = 'standard' | 'enhanced';
@@ -78,6 +79,11 @@ const CONFETTI_MAX_HEIGHT = ROOM_HEIGHT - 0.5;
 // Confetti rests this far above the feet so it does not z-fight with the frame's top face.
 const CONFETTI_REST = 0.02;
 
+// A piece this close to the camera is gone and full size from the second distance, in meters: one tumbling past the lens
+// would fill the picture and flicker.
+const CONFETTI_NEAR_NONE = 1.2;
+const CONFETTI_NEAR_FULL = 2.8;
+
 const TAU = Math.PI * 2;
 const SEED = 0x5eed1e5;
 
@@ -110,9 +116,10 @@ export function dropBrightnessAt(age: number): number {
 }
 
 // A soft disc as a triangle fan: full brightness at the center and none at the rim, which with additive blending reads
-// as a puff of smoke. Three of them cross (two upright, one flat) so a puff has body from any side without a billboard.
+// as a puff of smoke. Two upright ones cross, so a puff has body from every side without a billboard. (A flat third one would
+// show as a bright line from the camera's height.)
 function createPuffGeometry(): THREE.BufferGeometry {
-    const fans = 3;
+    const fans = 2;
     const vertices = fans * PUFF_FAN_SEGMENTS * 3;
     const positions = new Float32Array(vertices * 3);
     const colors = new Float32Array(vertices * 3);
@@ -131,8 +138,7 @@ function createPuffGeometry(): THREE.BufferGeometry {
                 const p = Math.cos(a) * 0.5;
                 const q = Math.sin(a) * 0.5;
                 if (fan === 0) return [p, q, 0];
-                if (fan === 1) return [0, q, p];
-                return [p, 0, q];
+                return [0, q, p];
             };
             push(0, 0, 0, 1);
             push(...at(a0), 0);
@@ -150,6 +156,7 @@ function createPuffGeometry(): THREE.BufferGeometry {
 // works. Only the light the jets add is stateful in spirit (it has a rise limit), and that too is a function of the age.
 export class DropEffects {
     private readonly scene: THREE.Scene;
+    private readonly viewer: Readonly<THREE.Vector3>;
     private readonly puffGeometry = createPuffGeometry();
     private readonly puffMaterial = new THREE.MeshBasicMaterial({
         vertexColors: true,
@@ -207,8 +214,10 @@ export class DropEffects {
     private hiddenWritten = true;
     private disposed = false;
 
-    constructor(scene: THREE.Scene) {
+    // `viewer` is the camera's position, owned by the caller and read every update.
+    constructor(scene: THREE.Scene, viewer: Readonly<THREE.Vector3>) {
         this.scene = scene;
+        this.viewer = viewer;
         const random = createRandom(SEED);
 
         this.puffs = new THREE.InstancedMesh(this.puffGeometry, this.puffMaterial, PUFF_COUNT.enhanced);
@@ -380,7 +389,9 @@ export class DropEffects {
                 euler.set(this.tumbleX[i] * spin, this.tumbleY[i] * spin, this.tumbleZ[i] * spin);
                 quaternion.setFromEuler(euler);
                 // Shrinks to nothing over the end of its life, so nothing pops out.
-                const size = smoothstep(0, CONFETTI_SHRINK_SECONDS, remaining);
+                const size =
+                    smoothstep(0, CONFETTI_SHRINK_SECONDS, remaining) *
+                    nearCameraFade(position.distanceTo(this.viewer), CONFETTI_NEAR_NONE, CONFETTI_NEAR_FULL);
                 scale.set(size, size, size);
             }
             matrix.compose(position, quaternion, scale);

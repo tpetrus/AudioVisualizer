@@ -66,6 +66,9 @@ const LASER_FLOOR_MARGIN = 0.1;
 // camera fades instead of washing the picture out.
 const NEAR_NONE = 0.6;
 const NEAR_FULL = 1.6;
+// A laser is thin, so it needs more room: close by it would turn into a thick bar.
+const LASER_NEAR_NONE = 1.5;
+const LASER_NEAR_FULL = 4;
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
@@ -299,7 +302,11 @@ export class ShowRig {
                 matrix.compose(position, quaternion, scale);
                 const index = f * count + j;
                 this.lasers.setMatrixAt(index, matrix);
-                const near = nearCameraFade(distanceToBeam(viewer, position, direction, length), NEAR_NONE, NEAR_FULL);
+                const near = nearCameraFade(
+                    distanceToBeam(viewer, position, direction, length),
+                    LASER_NEAR_NONE,
+                    LASER_NEAR_FULL,
+                );
                 this.lasers.setColorAt(index, color.copy(this.laserColors[f]).multiplyScalar(intensity * near));
             }
         }
