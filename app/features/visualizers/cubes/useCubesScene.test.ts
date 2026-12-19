@@ -7,6 +7,7 @@ import type { EnhancedGraphicsStatus } from '~/components/EnhancedGraphicsToggle
 import { dismissSlowNotice, resetSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
+import { asTracker, FakeRhythmTracker } from '~/test/fakeEngines';
 import { FakeBassSource } from '~/test/fakeBassSource';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
@@ -17,6 +18,7 @@ import { CubeGrid } from './cubeGrid';
 import { cubesEnhancedControls, type CubesEnhancedControlValues } from './cubesControls';
 import type { CubesEnhancedLookOptions } from './enhanced/cubesEnhancedTypes';
 import type { LoadCubesEnhancedResult } from './enhanced/loadCubesEnhanced';
+import frozenUnfocused from './cubesUnfocused.frozen.json';
 import { useCubesScene } from './useCubesScene';
 
 // The enhanced look has its own spec; here only how the hook drives it matters. Each test settles the load itself.
@@ -73,6 +75,7 @@ function createAnalyser() {
 
 interface Props {
     analyser: AnalyserNode | undefined;
+    reactionAnalyser?: AnalyserNode;
     cameraLocked: boolean;
     enhanced?: boolean;
 }
@@ -86,25 +89,44 @@ function createContainer(width: number, height: number): HTMLDivElement {
 
 function mountScene(
     initial: Partial<Props> = {},
-    { width = 800, height = 600, layersHub }: { width?: number; height?: number; layersHub?: FakeAudioHub } = {},
+    {
+        width = 800,
+        height = 600,
+        layersHub,
+        presence = 1,
+        values = {},
+    }: {
+        width?: number;
+        height?: number;
+        layersHub?: FakeAudioHub;
+        presence?: number;
+        values?: Partial<CubesEnhancedControlValues>;
+    } = {},
 ) {
     const resizes = installFakeResizeObserver();
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(layersHub ?? hub);
     const bass = new FakeBassSource();
+    const tracker = new FakeRhythmTracker();
+    const reaction = createAnalyser();
     // A bass that is really there, so the presence weight of the pulse is 1 unless a test lowers it.
-    bass.set({ presence: 1 });
+    bass.set({ presence });
     const containerRef = { current: createContainer(width, height) };
-    const valuesRef: { current: CubesEnhancedControlValues } = { current: defaultValues(cubesEnhancedControls) };
+    const valuesRef: { current: CubesEnhancedControlValues } = {
+        current: { ...defaultValues(cubesEnhancedControls), ...values },
+    };
     const onViewChanged = vi.fn();
     const statuses: (EnhancedGraphicsStatus | undefined)[] = [];
     const onEnhancedStatus = vi.fn((status: EnhancedGraphicsStatus | undefined) => statuses.push(status));
     const onSlowFrames = vi.fn();
 
     const hook = renderHook(
-        ({ analyser, cameraLocked, enhanced = false }: Props) =>
+        ({ analyser, cameraLocked, enhanced = false, ...rest }: Props) =>
             useCubesScene(containerRef, {
                 analyser,
+                // The reactions' source is there unless a test passes its own, or undefined.
+                reactionAnalyser: 'reactionAnalyser' in rest ? rest.reactionAnalyser : reaction.node,
+                rhythm: asTracker(tracker),
                 hub,
                 layersReader: layers,
                 bassSource: bass.reader('cubes'),
@@ -136,6 +158,8 @@ function mountScene(
         hub,
         layers,
         bass,
+        tracker,
+        reaction,
         valuesRef,
         onViewChanged,
         statuses,
@@ -200,7 +224,8 @@ describe('useCubesScene', () => {
             // Read at the tracker's render time: the scene passes no time of its own.
             expect(hub.update).toHaveBeenCalledWith();
             expect(renderer.render).toHaveBeenCalledTimes(3);
-            expect(cubeZ(gridMesh(), CORNER_CUBE)).toBe(0);
+            // Nothing but the start of the slow breath.
+            expect(cubeZ(gridMesh(), CORNER_CUBE)).toBeCloseTo(0, 2);
         });
 
         it('follows the colors and look values the controls currently hold', () => {
@@ -217,8 +242,7 @@ describe('useCubesScene', () => {
     describe('audio', () => {
         it('binds a new analyser: leaves its settings to its owner, reads the spectrum and raises the cubes the spectrum drives', () => {
             const { analyser, node } = createAnalyser();
-            const { frame, gridMesh, valuesRef } = mountScene({ analyser: node });
-            valuesRef.current = { ...valuesRef.current, focused: false };
+            const { frame, gridMesh } = mountScene({ analyser: node }, { values: { focused: false } });
             const calmZ = cubeZ(gridMesh(), 21 * 32 + 16);
 
             // A loud spectrum puts the center column well above its resting height.
@@ -263,7 +287,7 @@ describe('useCubesScene', () => {
     });
 
     describe('focused mode', () => {
-        // The center column (band 0) holds the bassline's mound; the outermost columns are where a kick's ring ends.
+        // The center column (band 0) holds the swell's mound; the outermost columns are where a kick's ring ends.
         const BASS_COLUMN = 21 * 32 + 16;
         const HATS_COLUMN = 0 * 32 + 16;
 
@@ -272,15 +296,19 @@ describe('useCubesScene', () => {
         it('never reads the spectrum or the full-spectrum bands, and the grid follows the layers', () => {
             const updateBandLevels = vi.spyOn(bands, 'updateBandLevels');
             const { analyser, node } = createAnalyser();
-            const { frame, gridMesh, layers, bass } = mountScene({ analyser: node });
+            const { frame, gridMesh, layers, bass } = mountScene(
+                { analyser: node },
+                // Without the bass bump, which lifts the whole backdrop.
+                { presence: 0, values: { bassBump: false } },
+            );
             analyser.setByteFrequencyData(255);
             frame(16);
             const calmBass = cubeZ(gridMesh(), BASS_COLUMN);
             const calmHats = cubeZ(gridMesh(), HATS_COLUMN);
 
-            // The bassline raises the middle only; the hats raise nothing (they only speed up the spin).
+            // The bass swell raises the middle only; the hats raise nothing (they speed up the spin and glint).
             layers.set({ hats: 1 });
-            bass.set({ bassEnv: 1 });
+            bass.set({ gateInput: 0.3, presence: 1 });
             frame(32);
             frame(48);
 
@@ -289,7 +317,7 @@ describe('useCubesScene', () => {
             expect(layers.update).toHaveBeenCalled();
             expect(cubeZ(gridMesh(), BASS_COLUMN)).toBeGreaterThan(calmBass);
             // The loud spectrum moved nothing else: the edge is still at rest.
-            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBe(calmHats);
+            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBeCloseTo(calmHats, 2);
         });
 
         it('passes the hats to the spin of the raised cubes, and only in focused mode', () => {
@@ -337,9 +365,9 @@ describe('useCubesScene', () => {
                 edge.push(cubeZ(gridMesh(), EDGE_HIGH));
             }
             // Still down while the ring crosses the grid, then up when it arrives, about 0.45 s after the kick.
-            expect(Math.max(...edge.slice(0, 10))).toBe(0);
-            expect(Math.max(...edge)).toBeGreaterThan(0);
-            expect(edge.findIndex((z) => z > 0)).toBeGreaterThan(15);
+            expect(Math.max(...edge.slice(0, 10))).toBeLessThan(0.02);
+            expect(Math.max(...edge)).toBeGreaterThan(0.3);
+            expect(edge.findIndex((z) => z > 0.3)).toBeGreaterThan(15);
         });
 
         it('updates its own hub every frame even when the layer reader works on another hub', () => {
@@ -354,15 +382,15 @@ describe('useCubesScene', () => {
         });
 
         it('rests with every column down', () => {
-            const { frame, gridMesh } = mountScene();
+            const { frame, gridMesh } = mountScene({}, { presence: 0 });
 
             frame(16);
             frame(32);
 
             // The middle rows of every column sit half raised at rest (the fill's soft edge); a far row is down.
-            expect(cubeZ(gridMesh(), 21 * 32)).toBe(0);
-            expect(cubeZ(gridMesh(), BASS_COLUMN)).toBe(0.5);
-            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBe(0.5);
+            expect(cubeZ(gridMesh(), 21 * 32)).toBeCloseTo(0, 2);
+            expect(cubeZ(gridMesh(), BASS_COLUMN)).toBeCloseTo(0.5, 2);
+            expect(cubeZ(gridMesh(), HATS_COLUMN)).toBeCloseTo(0.5, 2);
         });
 
         it('reads the full spectrum again with Focused off, and leaves the layers alone', () => {
@@ -402,7 +430,7 @@ describe('useCubesScene', () => {
             const run = (dominant: number) => {
                 const { frame, layers, gridMesh, scene, bass } = mountScene();
                 layers.set({ dominant });
-                bass.set({ bassEnv: 1 });
+                bass.set({ gateInput: 0.3 });
                 for (let i = 1; i <= 30; i++) frame(i * 16);
                 const mesh = gridMesh()!;
                 const color = new Color();
@@ -420,7 +448,7 @@ describe('useCubesScene', () => {
 
         it('reports the mode and the grid mean on the probe', () => {
             const { frame, valuesRef, bass } = mountScene();
-            bass.set({ bassEnv: 1 });
+            bass.set({ gateInput: 0.3 });
             frame(16);
 
             const focused = readProbe(7);
@@ -430,6 +458,223 @@ describe('useCubesScene', () => {
             valuesRef.current = { ...valuesRef.current, focused: false };
             frame(32);
             expect(readProbe(7)[5]).toBe(0);
+        });
+    });
+
+    describe('the focused reactions', () => {
+        // Runs `count` frames of 16 ms and returns the time after them.
+        const play = (frame: (time?: number) => void, from: number, count: number, each?: () => void) => {
+            for (let i = 1; i <= count; i++) {
+                frame(from + i * 16);
+                each?.();
+            }
+            return from + count * 16;
+        };
+        const lightOf = (mesh: InstancedMesh | undefined) => Array.from(mesh!.instanceColor!.array);
+        const heightsOf = (mesh: InstancedMesh | undefined) => Array.from(mesh!.instanceMatrix.array);
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+            vi.unstubAllGlobals();
+        });
+
+        function stubReducedMotion(): void {
+            vi.stubGlobal('matchMedia', () => ({
+                matches: true,
+                addEventListener: () => {},
+                removeEventListener: () => {},
+            }));
+        }
+
+        it('reads the second analyser and the tracker only while Focused is on', () => {
+            const { frame, reaction, tracker, valuesRef } = mountScene({}, { values: { focused: false } });
+            play(frame, 0, 5);
+            expect(reaction.analyser.getByteFrequencyData).not.toHaveBeenCalled();
+            expect(tracker.updatePhase).not.toHaveBeenCalled();
+
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            play(frame, 80, 3);
+            expect(reaction.analyser.getByteFrequencyData).toHaveBeenCalledTimes(3);
+            expect(tracker.updatePhase).toHaveBeenCalledTimes(3);
+        });
+
+        it('pulses the middle on a hat over audible music, and not in silence', () => {
+            const peak = (level: number) => {
+                const { frame, reaction, tracker } = mountScene({}, { presence: 0 });
+                reaction.analyser.setByteFrequencyData(level);
+                const time = play(frame, 0, 60);
+                tracker.state.bandOnsets[2] = 1;
+                let pulse = 0;
+                play(frame, time, 12, () => (pulse = Math.max(pulse, readProbe(14)[9])));
+                return pulse;
+            };
+            expect(peak(150)).toBeGreaterThan(0.4);
+            expect(peak(0)).toBe(0);
+        });
+
+        it('never reacts to the tracked beat, bar or tempo, only to what is heard', () => {
+            const run = (locked: boolean) => {
+                const { frame, hub, bass, tracker, reaction, gridMesh } = mountScene();
+                reaction.analyser.setByteFrequencyData(150);
+                const rows: number[][] = [];
+                for (let i = 1; i <= 90; i++) {
+                    if (locked) {
+                        hub.snapshot.beat.locked = i % 40 > 10;
+                        hub.snapshot.beat.barLocked = true;
+                        hub.snapshot.beat.phase = (i % 25) / 25;
+                        hub.snapshot.beat.barPhase = (i % 100) / 100;
+                        if (i % 25 === 0) hub.snapshot.beat.downbeatCount += 1;
+                        Object.assign(tracker.state, { bpm: 90 + i, beatPhase: 0.3, beatCount: i, barPhase: 0.5 });
+                    }
+                    bass.set({ gateInput: i % 30 < 4 ? 0.4 : 0.05, kickStrength: i % 30 < 4 ? 1 : 0 });
+                    frame(i * 16);
+                    if (i % 10 === 0) rows.push(heightsOf(gridMesh()));
+                }
+                return rows;
+            };
+            expect(run(true)).toEqual(run(false));
+        });
+
+        it('breathes slowly at rest, and holds still under reduced motion', () => {
+            const range = () => {
+                const { frame, gridMesh } = mountScene({}, { presence: 0 });
+                let highest = 0;
+                let biggestStep = 0;
+                let last = 0;
+                play(frame, 0, 250, () => {
+                    const z = cubeZ(gridMesh(), CORNER_CUBE);
+                    biggestStep = Math.max(biggestStep, Math.abs(z - last));
+                    highest = Math.max(highest, (last = z));
+                });
+                return { highest, biggestStep };
+            };
+            const moving = range();
+            expect(moving.highest).toBeCloseTo(0.5, 2);
+            expect(moving.biggestStep).toBeLessThan(0.01);
+            stubReducedMotion();
+            expect(range().highest).toBe(0);
+        });
+
+        it('lets the breath go softly when Focused goes off, down to exactly nothing', () => {
+            const { frame, gridMesh, valuesRef } = mountScene({}, { presence: 0 });
+            const time = play(frame, 0, 125);
+            const z = cubeZ(gridMesh(), CORNER_CUBE);
+            expect(z).toBeGreaterThan(0.45);
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame(time + 16);
+            expect(cubeZ(gridMesh(), CORNER_CUBE)).toBeGreaterThan(z - 0.05);
+            play(frame, time + 16, 45);
+            expect(cubeZ(gridMesh(), CORNER_CUBE)).toBe(0);
+        });
+
+        it('glints the resting cubes with the texture layers and moves nothing by it', () => {
+            const run = (level: number) => {
+                const { frame, layers, gridMesh } = mountScene({}, { presence: 0 });
+                // Not the hats: they also speed up the spin of raised cubes.
+                layers.set({ high: level, mid: level, lead: level });
+                play(frame, 0, 30);
+                return { heights: heightsOf(gridMesh()), light: lightOf(gridMesh()) };
+            };
+            const quiet = run(0);
+            const busy = run(1);
+            expect(busy.heights).toEqual(quiet.heights);
+            const added = busy.light.map((value, i) => value - quiet.light[i]);
+            expect(Math.max(...added)).toBeGreaterThan(0.05);
+            expect(Math.max(...added)).toBeLessThanOrEqual(0.151);
+            stubReducedMotion();
+            expect(run(1).light).toEqual(quiet.light);
+        });
+
+        it('changes the pattern after a song change, keeps it over a resize, and returns to columns with Focused off', () => {
+            const { frame, tracker, reaction, resizes, valuesRef, gridMesh, bass } = mountScene();
+            reaction.analyser.setByteFrequencyData(150);
+            bass.set({ gateInput: 0.2 });
+            let time = play(frame, 0, 600);
+            expect(readProbe(14)[12]).toBe(0);
+            tracker.state.songChangeCount += 1;
+            // The director waits 3 s for a drop to share the change. Halfway through the two-second blend after that the
+            // window changes size.
+            time = play(frame, time, 188 + 62);
+            const level = readProbe(14)[6];
+            resizes.resize(1200, 600);
+            frame((time += 16));
+            expect(readProbe(14)[6]).toBeCloseTo(level, 1);
+            time = play(frame, time, 80);
+            expect(readProbe(14)[12]).not.toBe(0);
+            expect(heightsOf(gridMesh()).every(Number.isFinite)).toBe(true);
+
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame((time += 16));
+            expect(readProbe(14)[12]).not.toBe(0);
+            time = play(frame, time, 45);
+            expect(readProbe(14).slice(8, 13)).toEqual(new Float32Array(5));
+        });
+
+        it('forgets the swell, the pulse and the rings when the source is lost or replaced', () => {
+            const { frame, rerender, reaction, bass } = mountScene();
+            reaction.analyser.setByteFrequencyData(150);
+            bass.set({ gateInput: 0.3, kickStrength: 1 });
+            let time = play(frame, 0, 5);
+            expect(readProbe(14)[8]).toBeGreaterThan(0.2);
+            bass.set({ kickStrength: 0 });
+
+            rerender({ analyser: undefined, reactionAnalyser: undefined, cameraLocked: true });
+            time = play(frame, time, 1);
+            expect(readProbe(14)[8]).toBe(0);
+            expect(readProbe(14)[9]).toBe(0);
+            time = play(frame, time, 40);
+            expect(readProbe(14)[6]).toBe(0);
+
+            const next = createAnalyser();
+            rerender({ analyser: undefined, reactionAnalyser: next.node, cameraLocked: true });
+            play(frame, time, 1);
+            expect(next.analyser.getByteFrequencyData).toHaveBeenCalledTimes(1);
+            expect(readProbe(14)[10]).toBe(0);
+        });
+    });
+
+    describe('with Focused off', () => {
+        // Cubes whose height, spin and color are compared: the center, beside it, near the edges and a corner.
+        const SAMPLED = [21 * 32 + 16, 21 * 32 + 20, 15 * 32 + 17, 8 * 32 + 14, 2 * 32 + 16, CORNER_CUBE];
+
+        // Three seconds of a moving spectrum with kicks, downbeats of a locked bar and a control change.
+        function playUnfocused(): number[][] {
+            const { analyser, node } = createAnalyser();
+            const values = { focused: false, bgPulse: 0.8 };
+            const mounted = mountScene({ analyser: node }, { values });
+            const { frame, gridMesh, scene, hub, bass, layers, valuesRef } = mounted;
+            layers.set({ hats: 1, high: 1, mid: 1, lead: 1, snare: 1 });
+            const rows: number[][] = [];
+            for (let i = 1; i <= 180; i++) {
+                analyser.setByteFrequencyData(Math.round(120 + 110 * Math.sin(i / 9)));
+                bass.set({ gateInput: i % 28 < 4 ? 0.5 : 0.08, bassEnv: 0.9, kickStrength: i % 28 < 4 ? 1 : 0 });
+                hub.snapshot.beat.barLocked = i > 40;
+                if (i % 56 === 0) hub.snapshot.beat.downbeatCount += 1;
+                if (i === 100) valuesRef.current = { ...valuesRef.current, depth: 3, spin: 0.02 };
+                frame(i * 16);
+                if (i % 12 !== 0) continue;
+                const mesh = gridMesh()!;
+                const background = scene.background as Color;
+                const row = [background.r, background.g, background.b];
+                for (const cube of SAMPLED) {
+                    // Translation z, two rotation terms (tilt and spin) and the color.
+                    const m = mesh.instanceMatrix.array;
+                    const c = mesh.instanceColor!.array;
+                    row.push(m[cube * 16 + 14], m[cube * 16], m[cube * 16 + 5]);
+                    row.push(c[cube * 3], c[cube * 3 + 1], c[cube * 3 + 2]);
+                }
+                rows.push(row);
+            }
+            return rows;
+        }
+
+        it('draws exactly what it drew before focused cubes got their own reactions', () => {
+            const rows = playUnfocused();
+            expect(rows).toHaveLength(frozenUnfocused.length);
+            rows.forEach((row, i) => {
+                expect(row).toHaveLength(frozenUnfocused[i].length);
+                row.forEach((value, j) => expect(value).toBeCloseTo(frozenUnfocused[i][j], 6));
+            });
         });
     });
 
@@ -483,13 +728,18 @@ describe('useCubesScene', () => {
     });
 
     describe('downbeat accent', () => {
+        // Focused follows no tracked beat, so the accent belongs to the full-spectrum grid.
+        function mountUnfocused() {
+            return mountScene({}, { values: { focused: false } });
+        }
+
         function downbeat(hub: FakeAudioHub, barLocked: boolean): void {
             hub.snapshot.beat.barLocked = barLocked;
             hub.snapshot.beat.downbeatCount += 1;
         }
 
         it('lifts the resting cubes on a downbeat of a confident meter, then fades', () => {
-            const { hub, frame, gridMesh } = mountScene();
+            const { hub, frame, gridMesh } = mountUnfocused();
 
             downbeat(hub, true);
             frame(16);
@@ -503,7 +753,7 @@ describe('useCubesScene', () => {
         });
 
         it('ignores a downbeat while the bar is not locked', () => {
-            const { hub, frame, gridMesh } = mountScene();
+            const { hub, frame, gridMesh } = mountUnfocused();
 
             downbeat(hub, false);
             frame(16);
@@ -521,10 +771,12 @@ describe('useCubesScene', () => {
                     { current: createContainer(800, 600) },
                     {
                         analyser: undefined,
+                        reactionAnalyser: undefined,
+                        rhythm: asTracker(new FakeRhythmTracker()),
                         hub,
                         layersReader: new FakeAudioHubLayers(hub),
                         bassSource: new FakeBassSource().reader('cubes'),
-                        valuesRef: { current: defaultValues(cubesEnhancedControls) },
+                        valuesRef: { current: { ...defaultValues(cubesEnhancedControls), focused: false } },
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
                         enhanced: false,
@@ -555,10 +807,12 @@ describe('useCubesScene', () => {
                     { current: createContainer(800, 600) },
                     {
                         analyser: undefined,
+                        reactionAnalyser: undefined,
+                        rhythm: asTracker(new FakeRhythmTracker()),
                         hub,
                         layersReader: new FakeAudioHubLayers(hub),
                         bassSource: new FakeBassSource().reader('cubes'),
-                        valuesRef: { current: defaultValues(cubesEnhancedControls) },
+                        valuesRef: { current: { ...defaultValues(cubesEnhancedControls), focused: false } },
                         cameraLocked: true,
                         onViewChanged: vi.fn(),
                         enhanced: false,
@@ -577,7 +831,7 @@ describe('useCubesScene', () => {
         });
 
         it('accents each new downbeat once, not every frame', () => {
-            const { hub, frame, gridMesh } = mountScene();
+            const { hub, frame, gridMesh } = mountUnfocused();
             downbeat(hub, true);
             frame(16);
             frame(32);
@@ -683,6 +937,8 @@ describe('useCubesScene', () => {
                     { current: null },
                     {
                         analyser: undefined,
+                        reactionAnalyser: undefined,
+                        rhythm: asTracker(new FakeRhythmTracker()),
                         hub: new FakeAudioHub(),
                         layersReader: new FakeAudioHubLayers(),
                         bassSource: new FakeBassSource().reader('cubes'),
@@ -715,15 +971,36 @@ describe('useCubesScene', () => {
         });
 
         it('registers the cubes columns and reads rest values before the hub has data', () => {
-            mountScene();
+            mountScene({}, { presence: 0 });
 
             expect(telemetry.register).toHaveBeenCalledWith(
                 'cubes',
-                ['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid'],
+                [
+                    ...['in', 'fast', 'slow', 'ratio', 'out', 'focused', 'grid', 'kicks'],
+                    ...['swell', 'pulse', 'phase', 'tension', 'pattern', 'shown'],
+                ],
                 expect.any(Function),
             );
             // Focused is on by default, and the grid is at rest.
-            expect(Array.from(readProbe(7))).toEqual([0, 0, 0, 1, 0, 1, 0]);
+            const row = Array.from(readProbe(14));
+            expect(row.slice(0, 13)).toEqual([0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+            // The columns' soft middle is half up at rest.
+            expect(row[13]).toBeGreaterThan(0);
+            expect(row[13]).toBeLessThan(0.05);
+        });
+
+        it('counts the kick rings, one per hit, and never goes back when Focused comes on again', () => {
+            const { frame, bass, valuesRef } = mountScene();
+            bass.set({ kickStrength: 1 });
+            frame(16);
+            frame(32);
+            expect(readProbe(8)[7]).toBe(1);
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame(48);
+            valuesRef.current = { ...valuesRef.current, focused: true };
+            bass.set({ kickStrength: 0 });
+            frame(64);
+            expect(readProbe(8)[7]).toBe(1);
         });
 
         it('reads the bass envelope values and ticks with the frame time in seconds', () => {
@@ -980,6 +1257,24 @@ describe('useCubesScene', () => {
             expect(fxFrame.barLocked).toBe(false);
             expect(fxFrame.bassFlash).toBeGreaterThanOrEqual(0);
             expect(fxFrame.bassFlash).toBeLessThanOrEqual(1);
+        });
+
+        it('hands the look the age of the newest kick while focused, and none with Focused off', async () => {
+            const { frame, bass, valuesRef } = mountScene({ enhanced: true });
+            await settle(ok);
+            const age = () => look().update.mock.calls.at(-1)![0].kickAge as number | null | undefined;
+
+            frame(16);
+            expect(age()).toBeNull();
+            bass.set({ kickStrength: 1 });
+            frame(32);
+            expect(age()).toBe(0);
+            frame(48);
+            expect(age()).toBeCloseTo(0.016, 6);
+
+            valuesRef.current = { ...valuesRef.current, focused: false };
+            frame(64);
+            expect(age()).toBeUndefined();
         });
 
         it('reads an undefined phase as null even while locked', async () => {

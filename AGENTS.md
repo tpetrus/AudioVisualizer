@@ -94,6 +94,8 @@ app/
     landing/                     landing page, title banner (a pre-rendered image), visualization cards
     visualizers/<name>/          one folder per visualizer (page, scene hook, controls, config, pure maths, classes)
     visualizers/meshes/          shared mesh classes + GLSL shader strings
+    visualizers/shared/reactions/  how visualizers react to the music (bass swell, high-band pulse, set director) and its
+                                  tunables; imports nothing from a visualizer folder
     visualizers-lab/             DEV-only concept lab at /lab (production redirects to /): prototypes compared on
                                   one audio source; see docs/plans/visualizer-lab/
   components/                    shared, feature-agnostic UI (ControlPanel, PerformanceStats, RhythmStats)
@@ -126,7 +128,8 @@ Full detail and the reasons are in the docs below; these are the ones most often
 5. **No allocation per frame.** Preallocate typed arrays, `Color`s, `Matrix4`s and dummies; update in place.
 6. **Reuse the shared pieces** instead of re-implementing them: `useThreeScene`, `createOrbitView`, `disposeScene`,
    `useLatestRef`, `useControlValues` + `ControlPanel`, `useAudio`/`useAnalyser`, `RequireAudio`, `useRhythm` (beat/bar
-   phase and counters from `tracker.state`).
+   phase and counters from `tracker.state`), `visualizers/shared/reactions/` (bass swell, high-band pulse, set director).
+   When a second feature needs code from a first one, move it to shared code; never import across visualizers or copy it.
 7. **Comments explain why**, in plain sentences, above the code they describe. Keep the existing ones when moving code.
 
 ## Read before working

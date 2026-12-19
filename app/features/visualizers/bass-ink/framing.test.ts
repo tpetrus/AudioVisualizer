@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { FORMATION_COUNT } from './bassInkTypes';
+import { FORMATION_COUNT } from '~/features/visualizers/shared/reactions/reactionTypes';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import { writeFormation } from './formations';
 import { bassInkConfig } from './bassInkConfig';

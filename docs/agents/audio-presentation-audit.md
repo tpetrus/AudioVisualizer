@@ -61,7 +61,7 @@ the hit (p95 80 to 95 ms) in all eight recordings. That misses the target by 2 t
    `beatless`, 0.74 on `drums-128`). That was a bass-ink tuning question, not a hub fault. bass-ink now measures the
    bump against its own running level (`BassSwellShaper` in `bassInkBass.ts`), so a plateau rests at 0 and a rise
    stands out. (Since bass-ink-energy the swell has its own, more sensitive bump and a presence-gated floor:
-   `createBassInkSwellBump` and `swellFromBump` in `bassInkBass.ts`; `BassSwellShaper` no longer exists.) Re-measured the same way on 2026-11-26: mean swell 0.11 on `beatless`, 0.18 on `drums-128` and
+   `createSwellBump` and `swellFromBump` in `shared/reactions/bassSwell.ts`; `BassSwellShaper` no longer exists.) Re-measured the same way on 2026-11-26: mean swell 0.11 on `beatless`, 0.18 on `drums-128` and
    `low-bpm-rnb`, 0.14 on `syncopation-no-kick`; upward crossings of 0.6 per 20 s were 15, 19, 24 and 21. Open: the hub's
    gate bass carries bursts of the same size on tracks without a kick, so `syncopation-no-kick` pulses about as often
    as `drums-128`. Separating them needs a better gate input from the hub, which bass-ink-refine did not change.
@@ -342,6 +342,37 @@ Limits:
 - Switching back to the standard look neither jumps the breath (the clock is set to the focused look's free breath
   and its bounded correction leads it onto the beat) nor steps the punch (it ramps in over 0.5 s).
 - Whether this cures what the user saw is not yet shown: the clean cut above did not reproduce it.
+
+### Focused cubes on bass-ink's reactions (2026-12-18)
+Focused cubes now run the reaction steps of focused bass-ink themselves (`shared/reactions/`, see "Shared reactions" in
+`architecture.md`), instead of a mound that followed the bassline envelope. The mound is bass-ink's swell; hats, claps
+and sweeps pulse the middle; a build narrows the mound and shortens the rings; a drop or song change blends the grid to
+another pattern; the resting cubes breathe and glint. Nothing follows the tracked beat, the downbeat lift included. With
+Focused off the cubes draw exactly what they drew before (`cubesUnfocused.frozen.json`, and `FrozenGrid` in
+`cubeGrid.test.ts`). `cubes.kicks` counts the kick rings; `swell`, `pulse`, `phase`, `tension`, `pattern` and `shown` (the
+mean activation of the cubes, which `grid` cannot see once a pattern shows) are new too.
+
+`debug:viz --headless --seconds 40`, two runs before and two after (one on no-kick-124; the second ones
+ran 34 s, on a machine busy with other work at 47 to 57 fps), scored with `debug:summary --reaction`:
+
+| Track | `kicks` hits before | after | off before | after | `grid` hits before | after | off before | after |
+|---|---|---|---|---|---|---|---|---|
+| imyourgirl | 74, 75 | 74, 71 | 21, 24 | 23, 25 | 60, 63 | 67, 63 | 23, 20 | 1, 4 |
+| drums-128 | 57, 57 | 59, 57 | 0, 0 | 0, 0 | 26, 32 | 58, 49 | 7, 7 | 2, 1 |
+| syncopationbass2 | 57, 57 | 56, 55 | 7, 1 | 7, 3 | 33, 57 | 59, 60 | 5, 4 | 3, 2 |
+| no-kick-124 | 30, 29 | 28 | 31, 30 | 29 | 55, 52 | 52 | 4, 14 | 28 |
+
+- The kick rings are unchanged, as intended: they still come from the same layer.
+- The columns as a whole now answer nearly every beat, because the swell hears a soft bass that the bassline envelope
+  missed (its mean on drums-128 was 0.03).
+- On no-kick-124 more of the columns' moves are off the tapped beats (28 against 4 and 14). Its bass plays off the beat,
+  and the swell follows the bass, as bass-ink does.
+- One imyourgirl run before the change is left out of the table and was repeated: the tracker sent no kick for the whole
+  run (`bass.kicks` stayed 0), so no visualizer could have shown one.
+- Drops: on syncopationbass the tension climbed to 0.7 and the drop at 22.6 s changed the pattern; on summer2000 the drop
+  came at 23.6 s. Both are within a second of the offline scorecard's times.
+- Cost of the grid's update, measured in node on the same machine: 0.35 to 0.54 ms at 56 by 32 cubes with a blend and
+  every glint on, 0.77 to 1.18 ms at 110 by 32 (an ultrawide window).
 
 ## Trio color wave on the hub layers (2026-11-30)
 

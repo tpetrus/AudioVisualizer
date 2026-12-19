@@ -62,8 +62,10 @@ describe('the cubes on BassSource', () => {
             expect(next).toBe(old);
             peak = Math.max(peak, next);
 
-            stepCubesFocused(columnsBefore, layers.layers, RESPONSE, focusedBefore, DT);
-            const input = { bassline: frame.bassEnv, kick: frame.kickStrength, snare: layers.layers.snare };
+            const { kick, snare } = layers.layers;
+            const body = { swell: 0.4, pulse: 0.2, tension: 0 };
+            stepCubesFocused(columnsBefore, { ...body, kick, snare }, RESPONSE, focusedBefore, DT);
+            const input = { ...body, kick: frame.kickStrength, snare };
             stepCubesFocused(columnsAfter, input, RESPONSE, focusedAfter, DT);
             expect(Array.from(columnsAfter)).toEqual(Array.from(columnsBefore));
         });

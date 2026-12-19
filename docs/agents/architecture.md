@@ -225,6 +225,26 @@ spectrum justifies an analyser of the visualizer's own: `useAnalyser(settings)` 
 and the engine's tap (`useAnalyser()`) has fixed settings that may not be changed. Nodes a visualizer taps from an
 analyser itself (`source.connect(myAnalyser)`) are disconnected on rebind and on dispose (`TrioColorWaveSheet`).
 
+### Shared reactions: `app/features/visualizers/shared/reactions/`
+How a visualizer answers the music without following the tracked beat. Pure steps over plain numbers, used by bass-ink and
+by the focused cubes, so both answer the same event on the same frame. Retuning `reactionConfig.ts` changes both, on
+purpose; `reactionsGolden.test.ts` shows every such change in review.
+
+| Module | Gives |
+|---|---|
+| `bassSwell.ts` | the bass swell: a sensitive envelope over `BassFrame.gateInput`, weighted by `BassFrame.presence`, exactly 0 with no bass |
+| `corePulse.ts` | a pulse on high-band hits and sweeps, gated by loudness |
+| `phaseScale.ts` | how big that pulse may get per section phase (`sectionEnergy.ts`), glided |
+| `energyEnvelope.ts` | fast and slow loudness and their ratio, from a bass level of the spectrum |
+| `setDirector.ts` | builds, drops and song changes: tension, and one of `FORMATION_COUNT` formations per transition |
+| `dominantPitch.ts`, `hash01.ts` | the steady pitch class; a deterministic hash for layouts |
+| `reactionAnalyser.ts` | the analyser settings the levels above were tuned on |
+
+The focused cubes compose them in `cubes/cubesFocusedReactions.ts`, whose input type has no beat, bar or tempo field.
+`useCubesScene` takes a second analyser (`REACTION_ANALYSER`) and the tracker for it, and reads both only while Focused is
+on. The result drives the column levels (`cubesFocused.ts`), the grid's four patterns (`cubesPatterns.ts`, one per
+formation; `CubeGrid` blends them by weight) and, from the hub's layers, the glints of the resting cubes (`cubesGlints.ts`).
+
 ## 5. Controls: `app/components/ControlPanel/`
 - `controls.ts`: a discriminated union `RangeControl | CheckboxControl | ColorControl` (`key`, `label`, `section`, `default`,
   optional `shownWhen` = key of a checkbox), the mapped type `ControlValues<T>` (typed values object), and the pure helpers
@@ -331,7 +351,7 @@ folder, never from another visualizer's folder:
 
 ### How a visualizer consumes it
 Through the audio hub: `useAudioHub()` in the page, `hub.update()` in `update()`, then `hub.snapshot.beat` and its
-counters (`useCubesScene.ts`, downbeat accent). Reading the tracker directly (`useRhythm()`, `rhythm.updatePhase()`,
+counters (`useCubesScene.ts`, the downbeat accent of the full-spectrum grid). Reading the tracker directly (`useRhythm()`, `rhythm.updatePhase()`,
 `rhythm.state`) is what the older visualizers do and is still needed for what the hub does not carry (chroma, novelty). Use `useBeatsPerBar()` / `useSongChangeCount()` only for UI that should re-render on those changes. The debug
 overlay `components/RhythmStats/RhythmStats.tsx` (checkbox "Show rhythm stats" in the control panel) polls `state` every
 100 ms like `PerformanceStats`.
@@ -428,7 +448,8 @@ swap their look in place (see "Swap in place (cubes)" and "Trio: no rebuild" bel
   changes and puts them back on `dispose()`, holds its objects (and the grid's mesh) in one scene-root group that its beat
   motion moves instead of the camera, and gives the grid its own material through `CubeGrid.setMaterialOverride`; the
   hook re-calls `attach(grid)` whenever a resize rebuilds the grid. The per-frame inputs are a preallocated `CubesFxFrame`
-  turned into uniforms by the pure `CubesFxState`, which zeroes beat and bar terms while the tracker is unlocked and
+  turned into uniforms by the pure `CubesFxState`, which zeroes beat and bar terms while the tracker is unlocked (with
+  Focused on it gets `kickAge` instead: the wave starts with each detected kick and nothing follows the beat or bar) and
   damps motion and flashes under `prefers-reduced-motion`. The cubes panel passes its own `description` to the toggle and
   shows its Enhanced controls (`cubesEnhancedControls`) only while the preference is on. Contracts:
   `docs/plans/cubes-enhanced-graphics/contracts.md`; e2e: `e2e/cubes-enhanced.spec.ts`.
