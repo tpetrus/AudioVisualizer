@@ -1,4 +1,5 @@
 import type { WebGLRenderTarget } from 'three';
+import type { SpinningVortexTier } from '../spinningVortexBudget';
 
 // What the enhanced look takes each frame. `flash` is the HubSignals flash (already capped at three per second); it is
 // the only fast input. `intensity` is the music's slew-limited 0..1 intensity (contract C5): it moves the bloom slowly,
@@ -23,6 +24,11 @@ export interface SpinningVortexEnhancedLookApi {
     render(): void;
     // The march size in device pixels.
     resize(width: number, height: number): void;
+    // The tier whose effects row (spinningVortexTierEffects, contract C3) the look applies from the next update on. The
+    // host calls it every frame with the effective tier (after any slow-frame step-down); an unchanged tier is a no-op.
+    setTier(tier: SpinningVortexTier): void;
+    // Frees every render target, texture, material, geometry and pass the look owns, the dust included (contract C4).
+    // Safe to call twice.
     dispose(): void;
 }
 
@@ -34,8 +40,9 @@ export interface SpinningVortexEnhancedLoadOptions {
     reducedMotion: boolean;
 }
 
-// What the look is built from. The material, the textures and the environment target are created by the entry point
-// (so a failure along the way can free them in order) and are owned, and disposed, by the look from then on.
+// What the look is built from. The material is created by the entry point (so a failure along the way can free it) and is
+// owned, and disposed, by the look from then on, together with the target, the bloom, the output material and geometry
+// the look makes itself (contract C4).
 export interface SpinningVortexEnhancedLookOptions {
     renderer: import('three').WebGLRenderer;
     host: SpinningVortexMarchHost;
@@ -45,21 +52,6 @@ export interface SpinningVortexEnhancedLookOptions {
     reducedMotion: boolean;
     // The enhanced march material, already compiled; it shares the view's uniforms.
     material: import('three').ShaderMaterial;
-    textures: SpinningVortexTextures;
-    // The PMREM render target behind the material's `envMap`.
-    envTarget: import('three').WebGLRenderTarget;
-}
-
-// Contract C2 (docs/plans/spinning-vortex/enhanced-contracts.md): the three committed stone and ice images, loaded and
-// configured by loadSpinningVortexTextures in the lazy chunk. `dispose` frees all three and is safe to call twice.
-export interface SpinningVortexTextures {
-    // sRGB stone color.
-    stoneAlbedo: import('three').Texture;
-    // Linear: RGB is the tangent-space stone normal (OpenGL convention), A is roughness.
-    stoneNormalRough: import('three').Texture;
-    // Linear: R is the frost mask, G the ice crack detail, B a height used for the stone to ice blend.
-    iceDetail: import('three').Texture;
-    dispose(): void;
 }
 
 // What the view lends the enhanced chunk, so the enhanced march shares the view's uniforms and loop bound. The view

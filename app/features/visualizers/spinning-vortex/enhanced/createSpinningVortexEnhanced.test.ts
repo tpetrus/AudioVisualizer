@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShaderMaterial } from 'three';
-import { TEXTURE_PERIOD } from '../spinningVortexConfig';
 import { ENHANCED_SHADING_MARKER, MARCH_FRAGMENT } from '../spinningVortexShaders';
-import { spinningVortexEnhancedConfig } from './spinningVortexEnhancedConfig';
 
 // The bloom pass needs a GPU only to render; the look is built here for real, apart from it.
 vi.mock('three/addons/postprocessing/UnrealBloomPass.js', () => ({
@@ -15,58 +13,15 @@ vi.mock('three/addons/postprocessing/UnrealBloomPass.js', () => ({
     },
 }));
 
-// PMREM and the room need a GPU too: the fake generator hands out a target of the real PMREM height.
-const pmrem = vi.hoisted(() => ({
-    targets: [] as { texture: object; height: number; dispose: ReturnType<typeof vi.fn> }[],
-    generators: [] as { dispose: ReturnType<typeof vi.fn> }[],
-    rooms: [] as { dispose: ReturnType<typeof vi.fn> }[],
-    throwOnFromScene: false,
-}));
-vi.mock('three', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('three')>()),
-    PMREMGenerator: class {
-        dispose = vi.fn();
-        constructor() {
-            pmrem.generators.push(this);
-        }
-        fromScene(_room: unknown, sigma: number) {
-            if (pmrem.throwOnFromScene) throw new Error('pmrem');
-            expect(sigma).toBe(0.04);
-            const target = { texture: { isEnv: true }, height: 1024, dispose: vi.fn() };
-            pmrem.targets.push(target);
-            return target;
-        }
-    },
-}));
-vi.mock('three/addons/environments/RoomEnvironment.js', () => ({
-    RoomEnvironment: class {
-        dispose = vi.fn();
-        constructor() {
-            pmrem.rooms.push(this);
-        }
-    },
-}));
-
 import { createSpinningVortexEnhanced } from './createSpinningVortexEnhanced';
 import { SpinningVortexEnhancedLook } from './SpinningVortexEnhancedLook';
 
-function fakeTextures() {
-    return {
-        stoneAlbedo: { anisotropy: 4 },
-        stoneNormalRough: { anisotropy: 4 },
-        iceDetail: { anisotropy: 4 },
-        dispose: vi.fn(),
-    };
-}
-
 interface Setup {
-    maxAnisotropy?: number;
     extensions?: string[];
     linked?: boolean;
 }
 
-function setup({ maxAnisotropy = 16, extensions = ['EXT_color_buffer_float'], linked = true }: Setup = {}) {
-    const textures = fakeTextures();
+function setup({ extensions = ['EXT_color_buffer_float'], linked = true }: Setup = {}) {
     const materials: ShaderMaterial[] = [];
     const material = { value: undefined as ShaderMaterial | undefined };
     const glProgram = {};
@@ -74,7 +29,6 @@ function setup({ maxAnisotropy = 16, extensions = ['EXT_color_buffer_float'], li
     const gl = { LINK_STATUS: 0x8b82, getProgramParameter: vi.fn(() => linked) };
     const renderer = {
         extensions: { has: (name: string) => extensions.includes(name) },
-        capabilities: { getMaxAnisotropy: () => maxAnisotropy },
         properties: { get: vi.fn(() => properties) },
         getContext: () => gl,
         getRenderTarget: vi.fn(() => null),
@@ -99,35 +53,24 @@ function setup({ maxAnisotropy = 16, extensions = ['EXT_color_buffer_float'], li
         compileMarchMaterial: vi.fn(() => Promise.resolve()),
         setHdrMaterial: vi.fn(),
     };
-    const loadTextures = vi.fn(() => Promise.resolve(textures));
     const run = (signal: AbortSignal = new AbortController().signal, reducedMotion = false) =>
-        createSpinningVortexEnhanced(
-            signal,
-            { renderer: renderer as never, host: host as never, reducedMotion },
-            { loadTextures: loadTextures as never },
-        );
-    return { textures, materials, renderer, host, loadTextures, run, properties, gl, glProgram };
+        createSpinningVortexEnhanced(signal, { renderer: renderer as never, host: host as never, reducedMotion });
+    return { materials, renderer, host, run, properties, gl, glProgram };
 }
 
 // Every GPU resource a failed or aborted build made must be freed exactly once.
 function expectNothingLeaked(s: ReturnType<typeof setup>) {
-    expect(s.textures.dispose).toHaveBeenCalledTimes(1);
-    for (const target of pmrem.targets) expect(target.dispose).toHaveBeenCalledTimes(1);
     for (const material of s.materials) expect(material.dispose).toHaveBeenCalledTimes(1);
 }
 
 describe('createSpinningVortexEnhanced', () => {
     let warn: ReturnType<typeof vi.spyOn>;
     beforeEach(() => {
-        pmrem.targets.length = 0;
-        pmrem.generators.length = 0;
-        pmrem.rooms.length = 0;
-        pmrem.throwOnFromScene = false;
         warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it('builds the look with the enhanced defines and every contract C3 uniform bound (AC3, AC4)', async () => {
+    it('builds the look with the enhanced define and only the fade uniform: no texture, no environment (AC4)', async () => {
         const s = setup();
 
         const look = await s.run();
@@ -141,57 +84,37 @@ describe('createSpinningVortexEnhanced', () => {
         expect(fragment).not.toContain(ENHANCED_SHADING_MARKER);
         expect(fragment).not.toBe(MARCH_FRAGMENT);
         expect(fragment).toContain('#ifdef ENHANCED_SURFACE');
-        expect(defines).toEqual({
-            ENHANCED_SURFACE: 1,
-            ENVMAP_TYPE_CUBE_UV: 1,
-            CUBEUV_TEXEL_WIDTH: 1 / (3 * Math.max(2 ** 8, 112)),
-            CUBEUV_TEXEL_HEIGHT: 1 / 1024,
-            CUBEUV_MAX_MIP: '8.0',
-        });
-        expect(uniforms.uStoneAlbedo.value).toBe(s.textures.stoneAlbedo);
-        expect(uniforms.uStoneNormalRough.value).toBe(s.textures.stoneNormalRough);
-        expect(uniforms.uIceDetail.value).toBe(s.textures.iceDetail);
-        expect(uniforms.envMap.value).toBe(pmrem.targets[0].texture);
-        expect(uniforms.uEnvIntensity.value).toBe(spinningVortexEnhancedConfig.envIntensity);
-        expect(uniforms.uEnvIntensity.value).toBeGreaterThan(0);
-        expect(uniforms.uSpecular.value).toBe(spinningVortexEnhancedConfig.specular);
-        expect(uniforms.uSpecular.value).toBeGreaterThan(0);
-        expect(uniforms.uTexScale.value).toBe(1 / TEXTURE_PERIOD);
+        expect(fragment).not.toMatch(/sampler2D|textureLod|textureCubeUV|cube_uv_reflection_fragment/);
+        expect(defines).toEqual({ ENHANCED_SURFACE: 1 });
+        expect(Object.keys(uniforms)).toEqual(['uEnhance']);
         expect(uniforms.uEnhance.value).toBe(0);
-        expect(uniforms.uPixelFootprint.value).toBe(0);
         expect(s.host.compileMarchMaterial).toHaveBeenCalledWith(s.materials[0]);
         // The look owns what was built, and the view is told to draw with the material.
         expect(s.host.setHdrMaterial).toHaveBeenCalledWith(s.materials[0]);
         expect(warn).not.toHaveBeenCalled();
-        expect(s.textures.dispose).not.toHaveBeenCalled();
+        expect(s.materials[0].dispose).not.toHaveBeenCalled();
     });
 
-    it('frees the room and the generator right away and keeps only the target', async () => {
+    it('the look it builds owns exactly the material, target, bloom, output material and geometry, and frees them', async () => {
         const s = setup();
+        const look = (await s.run()) as SpinningVortexEnhancedLook;
+        const owned = look as unknown as {
+            target: { dispose(): void };
+            bloom: { dispose(): void };
+            outputMaterial: { dispose(): void };
+            geometry: { dispose(): void };
+        };
+        const spies = [owned.target, owned.bloom, owned.outputMaterial, owned.geometry].map((resource) =>
+            vi.spyOn(resource, 'dispose'),
+        );
 
-        await s.run();
+        look.dispose();
+        look.dispose();
 
-        expect(pmrem.rooms[0].dispose).toHaveBeenCalledTimes(1);
-        expect(pmrem.generators[0].dispose).toHaveBeenCalledTimes(1);
-        expect(pmrem.targets[0].dispose).not.toHaveBeenCalled();
-    });
-
-    it('clamps the anisotropy to what the device allows', async () => {
-        const s = setup({ maxAnisotropy: 2 });
-
-        await s.run();
-
-        expect(s.textures.stoneAlbedo.anisotropy).toBe(2);
-        expect(s.textures.stoneNormalRough.anisotropy).toBe(2);
-        expect(s.textures.iceDetail.anisotropy).toBe(2);
-    });
-
-    it('keeps the anisotropy when the device allows more', async () => {
-        const s = setup({ maxAnisotropy: 16 });
-
-        await s.run();
-
-        expect(s.textures.iceDetail.anisotropy).toBe(4);
+        for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
+        expect(s.materials).toHaveLength(1);
+        expect(s.materials[0].dispose).toHaveBeenCalledTimes(1);
+        expect(s.host.setHdrMaterial).toHaveBeenLastCalledWith(undefined);
     });
 
     it('passes reduced motion on, so the look is faded in from the first frame', async () => {
@@ -208,7 +131,6 @@ describe('createSpinningVortexEnhanced', () => {
 
         expect(await s.run()).toBeNull();
 
-        expect(s.loadTextures).not.toHaveBeenCalled();
         expect(s.host.createMarchMaterial).not.toHaveBeenCalled();
         expect(warn).toHaveBeenCalledTimes(1);
     });
@@ -217,30 +139,6 @@ describe('createSpinningVortexEnhanced', () => {
         const s = setup({ extensions: ['EXT_color_buffer_half_float'] });
 
         expect(await s.run()).not.toBeNull();
-    });
-
-    it('a texture failure resolves null with one warning and nothing built', async () => {
-        const s = setup();
-        s.loadTextures.mockRejectedValueOnce(new Error('404') as never);
-
-        expect(await s.run()).toBeNull();
-
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(s.host.createMarchMaterial).not.toHaveBeenCalled();
-        expect(pmrem.targets).toHaveLength(0);
-    });
-
-    it('a failure while building the environment frees the textures', async () => {
-        const s = setup();
-        pmrem.throwOnFromScene = true;
-
-        expect(await s.run()).toBeNull();
-
-        expect(s.textures.dispose).toHaveBeenCalledTimes(1);
-        // The generator and the room are freed even though the render threw.
-        expect(pmrem.generators[0].dispose).toHaveBeenCalledTimes(1);
-        expect(pmrem.rooms[0].dispose).toHaveBeenCalledTimes(1);
-        expect(warn).toHaveBeenCalledTimes(1);
     });
 
     it('a program that did not link resolves null and frees everything (AC10)', async () => {
@@ -278,7 +176,7 @@ describe('createSpinningVortexEnhanced', () => {
         expectNothingLeaked(s);
     });
 
-    it('a failure to create the material (a missing marker, say) frees the target and the textures', async () => {
+    it('a failure to create the material (a missing marker, say) resolves null with one warning and builds nothing', async () => {
         const s = setup();
         s.host.createMarchMaterial.mockImplementationOnce(() => {
             throw new Error('boom');
@@ -286,8 +184,8 @@ describe('createSpinningVortexEnhanced', () => {
 
         expect(await s.run()).toBeNull();
 
-        expect(s.textures.dispose).toHaveBeenCalledTimes(1);
-        expect(pmrem.targets[0].dispose).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(s.host.compileMarchMaterial).not.toHaveBeenCalled();
     });
 
     it('a look that cannot be constructed frees everything', async () => {
@@ -303,49 +201,15 @@ describe('createSpinningVortexEnhanced', () => {
     });
 
     describe('abort', () => {
-        it('before the textures arrive: null, textures freed, no warning', async () => {
+        it('before anything is built: null, nothing created, no warning', async () => {
             const s = setup();
             const controller = new AbortController();
-            s.loadTextures.mockImplementationOnce((() => {
-                controller.abort();
-                return Promise.resolve(s.textures);
-            }) as never);
+            controller.abort();
 
             expect(await s.run(controller.signal)).toBeNull();
 
-            expect(s.textures.dispose).toHaveBeenCalledTimes(1);
-            expect(s.host.createMarchMaterial).not.toHaveBeenCalled();
-            expect(warn).not.toHaveBeenCalled();
-        });
-
-        it('while the textures resolve: the PMREM environment and the material are never built, nothing leaks', async () => {
-            const s = setup();
-            const controller = new AbortController();
-            s.loadTextures.mockImplementationOnce((() => {
-                controller.abort();
-                return Promise.resolve(s.textures);
-            }) as never);
-
-            expect(await s.run(controller.signal)).toBeNull();
-
-            expect(pmrem.generators).toHaveLength(0);
-            expect(pmrem.rooms).toHaveLength(0);
-            expect(pmrem.targets).toHaveLength(0);
             expect(s.host.createMarchMaterial).not.toHaveBeenCalled();
             expect(s.host.compileMarchMaterial).not.toHaveBeenCalled();
-            expectNothingLeaked(s);
-        });
-
-        it('when the texture load rejects after an abort: null and no warning', async () => {
-            const s = setup();
-            const controller = new AbortController();
-            s.loadTextures.mockImplementationOnce((() => {
-                controller.abort();
-                return Promise.reject(new DOMException('aborted', 'AbortError'));
-            }) as never);
-
-            expect(await s.run(controller.signal)).toBeNull();
-
             expect(warn).not.toHaveBeenCalled();
         });
 

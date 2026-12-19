@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { resolveTier, spinningVortexBudgetFor, spinningVortexTargetSize } from './spinningVortexBudget';
+import { resolveTier, spinningVortexBudgetFor, stepDownTier, spinningVortexTargetSize } from './spinningVortexBudget';
 
 describe('spinningVortexBudgetFor', () => {
     it('marches at half scale with about 96 steps on the full tier', () => {
         expect(spinningVortexBudgetFor('full')).toEqual({ renderScale: 0.5, steps: 96 });
+    });
+
+    it('marches at 0.42 with 72 steps on the medium tier', () => {
+        expect(spinningVortexBudgetFor('medium')).toEqual({ renderScale: 0.42, steps: 72 });
     });
 
     it('marches at a third with about 40 steps on the low tier', () => {
@@ -41,5 +45,19 @@ describe('spinningVortexTargetSize', () => {
         const out = { width: 0, height: 0 };
         spinningVortexTargetSize(0, 1, 1, 0.33, out);
         expect(out).toEqual({ width: 1, height: 1 });
+    });
+});
+
+describe('stepDownTier', () => {
+    it('steps full down to medium and leaves the others', () => {
+        expect(stepDownTier('full')).toBe('medium');
+        expect(stepDownTier('medium')).toBe('medium');
+        expect(stepDownTier('low')).toBe('low');
+    });
+
+    it('is never reached by resolveTier, which does not return medium', () => {
+        for (const quality of ['auto', 'low', 'high', 'x']) {
+            for (const software of [true, false]) expect(resolveTier(quality, software)).not.toBe('medium');
+        }
     });
 });

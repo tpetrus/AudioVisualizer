@@ -18,7 +18,8 @@ export interface SpinningVortexValues {
     kickGlow: number;
     // Scene-wide strobe of the ribs and a small lift of the whole frame. Only `flash` drives them (AC9).
     strobe: number;
-    // 0..1 accents: orange wall fissures, cyan frost glints, stained-glass shafts and their hue.
+    // 0..1 accents: the snare's wave of light down the walls and ribs (still named fissure), cyan frost glints,
+    // stained-glass shafts and their hue.
     fissure: number;
     frost: number;
     lead: number;
@@ -56,7 +57,11 @@ export function mapSpinningVortexSignals(
     out.travel = signals.beatPosition * RIB_SPACING;
     out.wallHeave = 0.9 * signals.sub + 0.5 * signals.bass;
     out.vaultHeave = 0.6 * signals.bass + 0.8 * signals.sub;
-    const barAngle = signals.barPhase * Math.PI * 2;
+    // One swing per bar, counted from the beat position rather than the tracker's bar phase. The bar phase jumps when
+    // the tracker loses its lock, relocks or moves the downbeat, and the twist and sway snapped with it, so the nave's
+    // rotation looked like a loop restarting. The beat position never jumps (it only moves forward, pulled gently toward
+    // the tracker), and the sine is periodic, so the angle needs no wrap.
+    const barAngle = (signals.beatPosition / 4) * Math.PI * 2;
     out.twist = 0.06 * Math.sin(barAngle);
     out.swayX = 0.2 * Math.sin(barAngle);
     out.swayY = 0.1 * Math.cos(barAngle * 2);
