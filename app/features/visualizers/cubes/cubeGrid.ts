@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createPatternFields, levelAt, showsPattern } from './cubesPatterns';
+import { COLUMNS_PATTERN } from './patternBlend';
 
 // How bright a resting cube looks on screen relative to the chosen background-cube color.
 const RESTING_BRIGHTNESS = 0.4;
@@ -22,6 +24,10 @@ export interface CubeLook {
     restingColor: THREE.Color; // resting cubes show a dimmed version of this
     raisedColor: THREE.Color; // color of a fully raised cube
     backdropLift: number; // how far resting cubes rise toward the viewer (bass bump)
+    // How much each pattern shows (cubesPatterns.ts), summing to 1; without them the grid is plain columns.
+    patternWeights?: Float32Array;
+    // Light added to each cube's color, in instance order. Raised cubes take none of it.
+    glints?: Float32Array;
 }
 
 // Covers the view at the grid's depth (plus a margin), whatever the window's shape.
@@ -48,6 +54,8 @@ export class CubeGrid {
     private readonly dummy = new THREE.Object3D();
     private readonly cubeColor = new THREE.Color();
     private readonly dimmedRestingColor = new THREE.Color();
+    private readonly patternFields: (Float32Array | undefined)[];
+    private activationSum = 0;
 
     constructor({ columns, rows }: GridSize) {
         this.columns = columns;
@@ -79,6 +87,7 @@ export class CubeGrid {
         this.mesh.frustumCulled = false;
 
         this.spinAngles = new Float32Array(count);
+        this.patternFields = createPatternFields(columns, rows, GRID_MARGIN / 2);
     }
 
     // How many frequency bands the grid shows (one per column from the center outward).
@@ -86,22 +95,45 @@ export class CubeGrid {
         return Math.ceil(this.columns / 2);
     }
 
-    // Raises, turns and colors every cube from its column's band level.
-    public update(levels: Float32Array, { depth, spin, restingColor, raisedColor, backdropLift }: CubeLook): void {
+    // How far the cubes are raised on average, 0..1, as of the last update. For telemetry.
+    public get meanActivation(): number {
+        return this.activationSum / this.mesh.count;
+    }
+
+    // Raises, turns and colors every cube from its column's band level, or from its place in the patterns shown.
+    public update(
+        levels: Float32Array,
+        { depth, spin, restingColor, raisedColor, backdropLift, patternWeights, glints }: CubeLook,
+    ): void {
+        const patterns = showsPattern(patternWeights) ? patternWeights : undefined;
+        this.activationSum = 0;
         this.dimmedRestingColor.copy(restingColor).multiplyScalar(RESTING_SCALE);
         const centerColumn = (this.columns - 1) / 2;
         const centerRow = (this.rows - 1) / 2;
         const reach = centerRow + 1;
 
         for (let x = 0; x < this.columns; x++) {
-            const level = levels[Math.floor(Math.abs(x - centerColumn))];
+            const columnLevel = levels[Math.floor(Math.abs(x - centerColumn))];
             for (let y = 0; y < this.rows; y++) {
                 // Each column fills outward from its middle like a level meter; the edge of the fill eases in.
                 const distance = Math.abs(y - centerRow);
-                const raw = Math.min(1, Math.max(0, level * reach - distance + 1));
-                const active = raw * raw * (3 - 2 * raw);
-
+                const raw = Math.min(1, Math.max(0, columnLevel * reach - distance + 1));
+                let active = raw * raw * (3 - 2 * raw);
+                let level = columnLevel;
                 const index = x * this.rows + y;
+                if (patterns) {
+                    active *= patterns[COLUMNS_PATTERN];
+                    level *= patterns[COLUMNS_PATTERN];
+                    for (let pattern = 0; pattern < patterns.length; pattern++) {
+                        const field = this.patternFields[pattern];
+                        if (!field || patterns[pattern] === 0) continue;
+                        const height = Math.min(1, Math.max(0, levelAt(levels, field[index])));
+                        active += patterns[pattern] * height * height * (3 - 2 * height);
+                        level += patterns[pattern] * height;
+                    }
+                }
+                this.activationSum += active;
+
                 this.dummy.position.set(x - centerColumn, y - centerRow, active * depth + (1 - active) * backdropLift);
                 this.dummy.scale.setScalar(0.85 + 0.15 * active);
                 // Raised cubes turn to show their top and side, which is what gives them shading.
@@ -117,6 +149,12 @@ export class CubeGrid {
                 this.mesh.setMatrixAt(index, this.dummy.matrix);
 
                 this.cubeColor.copy(this.dimmedRestingColor).lerp(raisedColor, active);
+                if (glints) {
+                    const light = glints[index] * (1 - active);
+                    this.cubeColor.r += light;
+                    this.cubeColor.g += light;
+                    this.cubeColor.b += light;
+                }
                 this.mesh.setColorAt(index, this.cubeColor);
             }
         }
