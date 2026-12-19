@@ -59,13 +59,13 @@ function setup(detail: DropEffectsDetail = 'standard', viewer: THREE.Vector3 = F
     effects.setDetail(detail);
     const meshes = scene.children as Instanced[];
     const puffs = meshes.find((m) => m.material.blending === THREE.AdditiveBlending)!;
-    const confetti = meshes.find((m) => m !== puffs)!;
+    const smoke = meshes.find((m) => m !== puffs)!;
     const show = createShowFrame();
     const at = (age: number) => {
         show.dropAge = age;
         effects.update(show);
     };
-    return { scene, effects, puffs, confetti, at };
+    return { scene, effects, puffs, smoke, at };
 }
 
 function matrices(mesh: THREE.InstancedMesh): number[] {
@@ -82,43 +82,43 @@ function piece(mesh: THREE.InstancedMesh, i: number) {
 
 describe('DropEffects at rest', () => {
     it('adds hidden objects and shows nothing for odd or finished ages', () => {
-        const { scene, effects, puffs, confetti, at } = setup();
+        const { scene, effects, puffs, smoke, at } = setup();
         expect(scene.children).toHaveLength(2);
         expect(puffs.visible).toBe(false);
-        expect(confetti.visible).toBe(false);
+        expect(smoke.visible).toBe(false);
         expect(effects.brightness).toBe(0);
         at(1);
-        expect(confetti.visible).toBe(true);
+        expect(smoke.visible).toBe(true);
         for (const age of [-1, NaN, Infinity, DROP_EFFECTS_SECONDS, DROP_EFFECTS_SECONDS + 3]) {
             at(1);
             at(age);
             expect(puffs.visible).toBe(false);
-            expect(confetti.visible).toBe(false);
+            expect(smoke.visible).toBe(false);
             expect(effects.brightness).toBe(0);
         }
     });
 
     it('stays within the six second ceiling and writes no buffers once hidden', () => {
-        const { puffs, confetti, at } = setup();
+        const { puffs, smoke, at } = setup();
         expect(DROP_EFFECTS_SECONDS).toBeLessThanOrEqual(6);
         at(1);
         at(Infinity);
-        const before = [matrices(puffs), matrices(confetti)];
-        const versions = [puffs.instanceMatrix.version, confetti.instanceMatrix.version];
+        const before = [matrices(puffs), matrices(smoke)];
+        const versions = [puffs.instanceMatrix.version, smoke.instanceMatrix.version];
         at(Infinity);
         at(-1);
         at(NaN);
-        expect([matrices(puffs), matrices(confetti)]).toEqual(before);
-        expect([puffs.instanceMatrix.version, confetti.instanceMatrix.version]).toEqual(versions);
+        expect([matrices(puffs), matrices(smoke)]).toEqual(before);
+        expect([puffs.instanceMatrix.version, smoke.instanceMatrix.version]).toEqual(versions);
     });
 
-    it('marks the jets gone after their time while the confetti plays on', () => {
-        const { puffs, confetti, at } = setup();
+    it('marks the jets gone after their time while the smoke plays on', () => {
+        const { puffs, smoke, at } = setup();
         at(1);
         expect(puffs.visible).toBe(true);
         at(3);
         expect(puffs.visible).toBe(false);
-        expect(confetti.visible).toBe(true);
+        expect(smoke.visible).toBe(true);
     });
 });
 
@@ -131,17 +131,17 @@ describe('DropEffects replay', () => {
         a.at(1.7);
         b.at(1.7);
         expect(matrices(a.puffs)).toEqual(matrices(b.puffs));
-        expect(matrices(a.confetti)).toEqual(matrices(b.confetti));
+        expect(matrices(a.smoke)).toEqual(matrices(b.smoke));
         expect(Array.from(a.puffs.instanceColor!.array)).toEqual(Array.from(b.puffs.instanceColor!.array));
         expect(a.effects.brightness).toBe(b.effects.brightness);
     });
 
     it('differs between ages', () => {
-        const { confetti, at } = setup();
+        const { smoke, at } = setup();
         at(1);
-        const one = matrices(confetti);
+        const one = matrices(smoke);
         at(2);
-        expect(matrices(confetti)).not.toEqual(one);
+        expect(matrices(smoke)).not.toEqual(one);
     });
 });
 
@@ -149,19 +149,19 @@ describe('DropEffects bounds', () => {
     for (const detail of ['standard', 'enhanced'] as const) {
         for (const floorY of [0, -0.8]) {
             it(`keeps every piece inside the room and over the floor (${detail}, floor ${floorY})`, () => {
-                const { effects, puffs, confetti, at } = setup(detail);
+                const { effects, puffs, smoke, at } = setup(detail);
                 effects.setFloorY(floorY);
                 let sawPuff = false;
-                let sawConfetti = false;
+                let sawSmoke = false;
                 for (let age = 0; age < DROP_EFFECTS_SECONDS; age += 0.05) {
                     at(age);
-                    for (const mesh of [puffs, confetti]) {
+                    for (const mesh of [puffs, smoke]) {
                         if (!mesh.visible) continue;
                         for (let i = 0; i < mesh.count; i++) {
                             const position = piece(mesh, i);
                             if (position.size === 0) continue;
                             if (mesh === puffs) sawPuff = true;
-                            else sawConfetti = true;
+                            else sawSmoke = true;
                             expect(Math.abs(position.x)).toBeLessThanOrEqual(6);
                             expect(Math.abs(position.z)).toBeLessThanOrEqual(6);
                             expect(position.y).toBeGreaterThanOrEqual(floorY - 1e-6);
@@ -170,7 +170,7 @@ describe('DropEffects bounds', () => {
                     }
                 }
                 expect(sawPuff).toBe(true);
-                expect(sawConfetti).toBe(true);
+                expect(sawSmoke).toBe(true);
             });
         }
     }
@@ -192,11 +192,11 @@ describe('DropEffects bounds', () => {
         expect(top).toBeLessThan(6);
     });
 
-    it('shrinks all confetti to nothing by the end', () => {
-        const { confetti, at } = setup('enhanced');
+    it('has no smoke left by the end', () => {
+        const { smoke, at } = setup('enhanced');
         at(DROP_EFFECTS_SECONDS - 0.001);
-        for (let i = 0; i < confetti.count; i++) {
-            expect(piece(confetti, i).size).toBe(0);
+        for (let i = 0; i < smoke.count; i++) {
+            expect(piece(smoke, i).size).toBe(0);
         }
     });
 });
@@ -206,6 +206,7 @@ describe('DropEffects brightness', () => {
         it(`rises at most 0.6 per second and is continuous at ${fps} fps`, () => {
             const { effects, at } = setup();
             const dt = 1 / fps;
+            let lastSmoke = 0;
             let last = 0;
             let peak = 0;
             for (let age = 0; age < DROP_EFFECTS_SECONDS + 1; age += dt) {
@@ -215,6 +216,8 @@ describe('DropEffects brightness', () => {
                 expect(Math.abs(level - last)).toBeLessThan(0.02 * (60 / fps) + 1e-9);
                 expect(level).toBeGreaterThanOrEqual(0);
                 expect(level).toBeLessThanOrEqual(1);
+                expect(effects.smokeBrightness - lastSmoke).toBeLessThanOrEqual(0.6 * dt + 1e-9);
+                lastSmoke = effects.smokeBrightness;
                 peak = Math.max(peak, level);
                 last = level;
             }
@@ -238,58 +241,107 @@ describe('DropEffects brightness', () => {
 
 describe('DropEffects detail', () => {
     it('draws more at the enhanced level, also when switched mid-drop', () => {
-        const { effects, puffs, confetti, at } = setup('standard');
-        const standard = [puffs.count, confetti.count];
-        expect(standard).toEqual([40, 220]);
+        const { effects, puffs, smoke, at } = setup('standard');
+        const standard = [puffs.count, smoke.count];
+        expect(standard).toEqual([40, 44]);
         at(1);
         effects.setDetail('enhanced');
         at(1);
         expect(puffs.count).toBe(80);
-        expect(confetti.count).toBe(450);
+        expect(smoke.count).toBe(72);
         const visibleCount = (mesh: THREE.InstancedMesh): number => {
             let n = 0;
             for (let i = 0; i < mesh.count; i++) if (piece(mesh, i).size > 0) n++;
             return n;
         };
-        expect(visibleCount(confetti)).toBeGreaterThan(standard[1] * 0.8);
+        at(2.5);
+        expect(visibleCount(smoke)).toBeGreaterThan(standard[1]);
+        at(1);
         expect(visibleCount(puffs)).toBeGreaterThan(standard[0] * 0.8);
         effects.setDetail('standard');
-        expect(confetti.count).toBe(220);
+        expect(smoke.count).toBe(44);
         expect(puffs.count).toBe(40);
     });
 
     it('exposes the self-lit materials', () => {
-        const { effects, puffs, confetti } = setup();
-        expect(effects.materials).toEqual([puffs.material, confetti.material]);
+        const { effects, puffs, smoke } = setup();
+        expect(effects.materials).toEqual([puffs.material, smoke.material]);
         expect(puffs.material.depthWrite).toBe(false);
         expect(puffs.material.fog).toBe(false);
         expect(puffs.frustumCulled).toBe(false);
-        expect(confetti.frustumCulled).toBe(false);
+        expect(smoke.frustumCulled).toBe(false);
     });
 });
 
-describe('confetti near the camera', () => {
-    it('shrinks away before it can fill the picture, and leaves the pieces farther off alone', () => {
+describe('smoke clouds', () => {
+    // The instance's own brightness, before the fade all the smoke shares.
+    const light = (mesh: Instanced, i: number) => mesh.instanceColor!.array[i * 3];
+
+    it("rolls in from the corners over the floor and stays below the dancer's chest", () => {
+        const { smoke, at } = setup('enhanced');
+        const nearest = (age: number) => {
+            at(age);
+            let best = Infinity;
+            for (let i = 0; i < smoke.count; i++) {
+                const cloud = piece(smoke, i);
+                if (cloud.size === 0) continue;
+                expect(cloud.y).toBe(0);
+                expect(smoke.instanceMatrix.array[i * 16 + 5]).toBeLessThanOrEqual(1.6);
+                best = Math.min(best, Math.hypot(cloud.x, cloud.z));
+            }
+            return best;
+        };
+        expect(nearest(0.3)).toBeGreaterThan(3);
+        expect(nearest(3)).toBeLessThan(1.2);
+    });
+
+    it('fades away before it can fill the picture, and leaves the clouds farther off alone', () => {
         const far = setup();
-        far.at(1.5);
-        const piece = new THREE.Vector3().fromArray(far.confetti.instanceMatrix.array, 12);
-        const near = setup('standard', piece);
-        near.at(1.5);
-        const size = (mesh: THREE.InstancedMesh, i: number) =>
-            new THREE.Vector3().fromArray(mesh.instanceMatrix.array, i * 16).length();
+        far.at(2);
+        const lit = Array.from({ length: far.smoke.count }, (_, i) => i).find((i) => light(far.smoke, i) > 0.05)!;
+        const lens = new THREE.Vector3().fromArray(far.smoke.instanceMatrix.array, lit * 16 + 12);
+        const near = setup('standard', lens);
+        near.at(2);
+        expect(light(near.smoke, lit)).toBe(0);
         let untouched = 0;
-        expect(size(far.confetti, 0)).toBeGreaterThan(0.9);
-        for (let i = 0; i < far.confetti.count; i++) {
-            const away = new THREE.Vector3()
-                .fromArray(far.confetti.instanceMatrix.array, i * 16 + 12)
-                .distanceTo(piece);
-            if (away < 1.2) expect(size(near.confetti, i)).toBe(0);
-            else if (away > 2.8) {
-                expect(size(near.confetti, i)).toBe(size(far.confetti, i));
+        for (let i = 0; i < far.smoke.count; i++) {
+            const away = new THREE.Vector3().fromArray(far.smoke.instanceMatrix.array, i * 16 + 12).distanceTo(lens);
+            if (away > 3 && light(far.smoke, i) > 0) {
+                expect(light(near.smoke, i)).toBe(light(far.smoke, i));
                 untouched++;
             }
         }
         expect(untouched).toBeGreaterThan(0);
+    });
+
+    it('turns every cloud to the camera', () => {
+        const viewer = new THREE.Vector3(3, 2, 7);
+        const { smoke, at } = setup('standard', viewer);
+        at(2);
+        const e = smoke.instanceMatrix.array;
+        for (let i = 0; i < smoke.count; i++) {
+            const cloud = piece(smoke, i);
+            if (cloud.size === 0) continue;
+            const away = Math.hypot(viewer.x - cloud.x, viewer.z - cloud.z);
+            expect(e[i * 16 + 8]).toBeCloseTo((viewer.x - cloud.x) / away, 4);
+            expect(e[i * 16 + 10]).toBeCloseTo((viewer.z - cloud.z) / away, 4);
+        }
+    });
+
+    it('has a picture that is black at every edge and lit in the middle', () => {
+        const { smoke } = setup();
+        const { data, width, height } = (smoke.material.map as THREE.DataTexture).image as {
+            data: Uint8Array;
+            width: number;
+            height: number;
+        };
+        const at = (x: number, y: number) => data[(y * width + x) * 4];
+        for (let k = 0; k < width; k++) {
+            for (const edge of [at(k, 0), at(k, height - 1), at(0, k), at(width - 1, k)]) {
+                expect(edge).toBeLessThanOrEqual(2);
+            }
+        }
+        expect(Math.max(...data.filter((_, i) => i % 4 === 0))).toBeGreaterThan(150);
     });
 });
 
@@ -305,14 +357,15 @@ describe('DropEffects allocation and disposal', () => {
     });
 
     it('disposes everything, removes the children and is idempotent', () => {
-        const { scene, effects, puffs, confetti, at } = setup();
+        const { scene, effects, puffs, smoke, at } = setup();
         const disposed = [
             vi.spyOn(puffs.geometry, 'dispose'),
             vi.spyOn(puffs.material, 'dispose'),
-            vi.spyOn(confetti.geometry, 'dispose'),
-            vi.spyOn(confetti.material, 'dispose'),
+            vi.spyOn(smoke.geometry, 'dispose'),
+            vi.spyOn(smoke.material, 'dispose'),
+            vi.spyOn(smoke.material.map!, 'dispose'),
             vi.spyOn(puffs, 'dispose'),
-            vi.spyOn(confetti, 'dispose'),
+            vi.spyOn(smoke, 'dispose'),
         ];
         effects.dispose();
         effects.dispose();

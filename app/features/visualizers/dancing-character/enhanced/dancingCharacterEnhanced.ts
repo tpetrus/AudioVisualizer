@@ -48,7 +48,7 @@ export interface EnhancedLookContext {
     scene: THREE.Scene;
     // Exposes its tile, seam, cone and frame materials read-only (`club.materials`) and the floor height.
     club: DancingCharacterClub;
-    // The show's own lights (extra beams, jets, confetti), which get denser and keep their colors.
+    // The show's own lights (extra beams, jets, smoke), which get denser and keep their colors.
     stage: ShowStage;
     keyLight: THREE.DirectionalLight;
     // The useThreeScene teardown signal: loads stop on it and whatever still resolves afterwards is disposed.

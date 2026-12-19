@@ -16,8 +16,7 @@ import { DancingCharacterScene } from './dancingCharacterScene';
 
 // Photosensitivity, the whole show at once, with frame hitches and restarts thrown in: with the strobe off nothing may brighten the picture by more than
 // FLASH_JUMP_THRESHOLD in a frame more than three times in any second, whatever the music and the settings do. The
-// picture is a unit model: every light source as a 0..1 share of its own full brightness, and the confetti, which gives no
-// light, as the share of the picture it covers.
+// picture is a unit model: every light source as a 0..1 share of its own full brightness.
 
 // A small seeded generator (mulberry32), so a failure can be run again.
 function createRandom(seed: number): () => number {
@@ -50,26 +49,13 @@ function sources(scene: THREE.Scene, parts: Parts): number[] {
     const meshes = scene.children.filter((child) => (child as THREE.InstancedMesh).isInstancedMesh);
     const tiles = meshes[0] as THREE.InstancedMesh;
     const cones = parts.club.materials.cones;
-    let confetti = 0;
-    const pieces = meshes[meshes.length - 1] as THREE.InstancedMesh;
-    if (pieces.visible) {
-        // A zero-scale piece is not there.
-        const matrices = pieces.instanceMatrix.array;
-        for (let i = 0; i < pieces.count; i++) {
-            if (Math.hypot(matrices[i * 16], matrices[i * 16 + 1], matrices[i * 16 + 2]) > 0) confetti++;
-        }
-        // What every piece together could cover if each faced the camera: the picture is about 25 square meters at the
-        // dancer's distance.
-        const { width, height } = (pieces.geometry as THREE.PlaneGeometry).parameters;
-        confetti *= (width * height) / 25;
-    }
     return [
         meanLuma(tiles),
         parts.club.room.meanLevel,
         cones.reduce((sum, cone) => sum + cone.opacity, 0) / cones.length,
         parts.rig.brightness,
         parts.effects.brightness,
-        confetti,
+        parts.effects.smokeBrightness,
     ];
 }
 

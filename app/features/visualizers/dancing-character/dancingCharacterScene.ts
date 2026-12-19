@@ -92,7 +92,7 @@ export interface DancingCharacterSceneOptions {
     reducedMotion?: boolean;
 }
 
-// The lights that only a show brings (the extra beams, the jets and the confetti), for the enhanced look: it draws more
+// The lights that only a show brings (the extra beams, the jets and the smoke), for the enhanced look: it draws more
 // of them and keeps their colors from being tone mapped.
 export interface ShowStage {
     readonly materials: readonly THREE.Material[];

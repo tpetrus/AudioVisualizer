@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLUB_FLOOR_HALF, CLUB_FRAME_WIDTH, CLUB_LIGHT_COLORS, ROOM_HEIGHT } from './dancingCharacterConfig';
+import { CLUB_FLOOR_HALF, CLUB_FRAME_WIDTH, CLUB_LIGHT_COLORS } from './dancingCharacterConfig';
 import { nearCameraFade } from './dancingCharacterFormations';
 import type { ShowFrame } from './dancingCharacterShowFrame';
 
@@ -7,13 +7,13 @@ export type DropEffectsDetail = 'standard' | 'enhanced';
 
 // ---- Tuning ----
 
-// Every jet and confetti piece is gone this long after the drop. The choreography keeps `dropAge` moving at least this
+// Every jet and all smoke is gone this long after the drop. The choreography keeps `dropAge` moving at least this
 // far, so nothing is cut off.
 export const DROP_EFFECTS_SECONDS = 6;
 
 // The pieces drawn per detail level. The pools are allocated once at the enhanced size and only the drawn count changes,
 // so switching detail never allocates or rebuilds anything.
-const CONFETTI_COUNT = { standard: 220, enhanced: 450 } as const;
+const SMOKE_COUNT = { standard: 44, enhanced: 72 } as const;
 const PUFF_COUNT = { standard: 40, enhanced: 80 } as const;
 
 // Jets: where the four columns stand (just outside the frame at the floor's corners), how long they blow, how long each
@@ -31,60 +31,53 @@ const JET_REACH_MIN = 4;
 const JET_REACH_MAX = 5;
 // Sideways metres per metre of height, away from the center, for the slight outward lean.
 const JET_LEAN = 0.07;
-const PUFF_SIZE_START = 0.3;
-const PUFF_SIZE_GROWTH = 0.7;
+const PUFF_SIZE_START = 0.6;
+const PUFF_SIZE_GROWTH = 1.1;
 // Puffs are taller than wide so the columns read as columns.
 const PUFF_STRETCH = 1.5;
 // Cool white; the additive blend sums overlapping puffs, so each one stays dim.
 const PUFF_COLOR = new THREE.Color(0.7, 0.85, 1);
 const PUFF_INTENSITY = 0.9;
-const PUFF_FAN_SEGMENTS = 8;
 
-// Photosensitivity: the jets are outside the flash limiter, so the light they add may rise by at most this much per
+// Photosensitivity: the jets and the smoke are outside the flash limiter, so the light each adds may rise by at most this much per
 // second. The brightness is a function of the age that climbs at exactly this slope (times a falling factor that never
 // adds), so it holds at any frame rate. Slightly under 0.6 so rounding cannot cross the bound.
 const BRIGHTNESS_RISE_PER_SECOND = 0.55;
 const BRIGHTNESS_FALL_START = JET_BLOW_SECONDS;
 
-// Confetti: a piece lives CONFETTI_LIFE_MIN..MAX seconds after its launch delay (so the last is gone before
-// DROP_EFFECTS_SECONDS) and shrinks to nothing over the last CONFETTI_SHRINK_SECONDS. About two thirds come out of the
-// jets, the rest fall in from above.
-const CONFETTI_LIFE_MIN = 3.2;
-const CONFETTI_LIFE_MAX = 5.2;
-const CONFETTI_DELAY_MAX = 0.5;
-const CONFETTI_SHRINK_SECONDS = 0.5;
-const CONFETTI_FROM_JETS = 0.65;
-const CONFETTI_WIDTH = 0.05;
-const CONFETTI_HEIGHT = 0.08;
-// Air drag: the launch speed fades with this time constant, and a piece settles to a slow flutter-fall at its terminal
-// speed.
-const CONFETTI_DRAG_SECONDS = 0.9;
-const CONFETTI_FALL_MIN = 0.7;
-const CONFETTI_FALL_MAX = 1.3;
-const CONFETTI_LAUNCH_UP_MIN = 4;
-const CONFETTI_LAUNCH_UP_MAX = 7;
-const CONFETTI_LAUNCH_IN_MIN = 1;
-const CONFETTI_LAUNCH_IN_MAX = 3.5;
-const CONFETTI_SPREAD = 1.5;
-const CONFETTI_DROP_HEIGHT_MIN = 5;
-const CONFETTI_DROP_HEIGHT_MAX = 6.5;
-const CONFETTI_DROP_HALF_WIDTH = 2.8;
-const CONFETTI_FLUTTER_AMPLITUDE = 0.25;
-const CONFETTI_FLUTTER_HZ_MIN = 0.8;
-const CONFETTI_FLUTTER_HZ_MAX = 1.8;
-const CONFETTI_TUMBLE_MAX = 9;
-// Hard limits, so no piece can ever leave the room whatever the draws were.
-const CONFETTI_MAX_REACH = 5.9;
-const CONFETTI_MAX_HEIGHT = ROOM_HEIGHT - 0.5;
-// Confetti rests this far above the feet so it does not z-fight with the frame's top face.
-const CONFETTI_REST = 0.02;
+// Smoke machines: one at each corner, beside its jet, pouring low smoke over the floor toward the dancer. A cloud leaves
+// within SMOKE_POUR_SECONDS and lives SMOKE_LIFE_MAX at most, so the last is gone before DROP_EFFECTS_SECONDS.
+const SMOKE_POUR_SECONDS = 2.8;
+const SMOKE_LIFE_MIN = 2.2;
+const SMOKE_LIFE_MAX = 3.1;
+// Heavy, cooled smoke: it shoots out, slows down with this time constant and stays on the floor while it spreads.
+const SMOKE_DRAG_SECONDS = 1.3;
+const SMOKE_REACH_MIN = 2;
+const SMOKE_REACH_MAX = 5.2;
+// How far a cloud may aim away from the center, in radians either way.
+const SMOKE_SPREAD = 0.6;
+const SMOKE_WIDTH_START = 0.6;
+const SMOKE_WIDTH_MIN = 2;
+const SMOKE_WIDTH_MAX = 3.2;
+// Clouds are wider than tall, so they cover the legs and leave the dancer in view.
+const SMOKE_HEIGHT_PER_WIDTH = 0.5;
+// How much of a spotlight's color a cloud takes on; the rest is white.
+const SMOKE_TINT = 0.6;
+const SMOKE_INTENSITY = 0.19;
+// All the smoke together fades in over the first span and out over the second, in seconds after the drop. A smoothstep is
+// steepest in its middle, 1.5 over its length, so this rise stays under BRIGHTNESS_RISE_PER_SECOND.
+const SMOKE_RISE_SECONDS = 1.5 / BRIGHTNESS_RISE_PER_SECOND;
+const SMOKE_FALL_START = 4;
 
-// A piece this close to the camera is gone and full size from the second distance, in meters: one tumbling past the lens
-// would fill the picture and flicker.
-const CONFETTI_NEAR_NONE = 1.2;
-const CONFETTI_NEAR_FULL = 2.8;
+// A cloud this close to the camera is gone and fully there from the second distance, in meters: one drifting past the
+// lens would fill the picture.
+const SMOKE_NEAR_NONE = 1;
+const SMOKE_NEAR_FULL = 3;
 
-const TAU = Math.PI * 2;
+// The picture of one cloud, in pixels each way.
+const SMOKE_TEXTURE_SIZE = 64;
+const SMOKE_TEXTURE_SEED = 0x5a0ce;
+
 const SEED = 0x5eed1e5;
 
 // A small seeded generator (mulberry32), so the pieces are the same every run and nothing calls Math.random.
@@ -115,51 +108,62 @@ export function dropBrightnessAt(age: number): number {
     return BRIGHTNESS_RISE_PER_SECOND * age * (1 - smoothstep(BRIGHTNESS_FALL_START, JET_END_SECONDS, age));
 }
 
-// A soft disc as a triangle fan: full brightness at the center and none at the rim, which with additive blending reads
-// as a puff of smoke. Two upright ones cross, so a puff has body from every side without a billboard. (A flat third one would
-// show as a bright line from the camera's height.)
-function createPuffGeometry(): THREE.BufferGeometry {
-    const fans = 2;
-    const vertices = fans * PUFF_FAN_SEGMENTS * 3;
-    const positions = new Float32Array(vertices * 3);
-    const colors = new Float32Array(vertices * 3);
-    let v = 0;
-    const push = (x: number, y: number, z: number, level: number): void => {
-        positions.set([x, y, z], v * 3);
-        colors.fill(level, v * 3, v * 3 + 3);
-        v++;
-    };
-    for (let fan = 0; fan < fans; fan++) {
-        for (let s = 0; s < PUFF_FAN_SEGMENTS; s++) {
-            const a0 = (s / PUFF_FAN_SEGMENTS) * TAU;
-            const a1 = ((s + 1) / PUFF_FAN_SEGMENTS) * TAU;
-            // Disc point at angle `a` in the plane of this fan, radius 0.5.
-            const at = (a: number): [number, number, number] => {
-                const p = Math.cos(a) * 0.5;
-                const q = Math.sin(a) * 0.5;
-                if (fan === 0) return [p, q, 0];
-                return [0, q, p];
-            };
-            push(0, 0, 0, 1);
-            push(...at(a0), 0);
-            push(...at(a1), 0);
-        }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return geometry;
+// The light the smoke adds, 0..1, at `age` seconds after the drop. Zero outside the effects' time.
+export function smokeBrightnessAt(age: number): number {
+    if (!(age > 0 && age < DROP_EFFECTS_SECONDS)) return 0;
+    return smoothstep(0, SMOKE_RISE_SECONDS, age) * (1 - smoothstep(SMOKE_FALL_START, DROP_EFFECTS_SECONDS, age));
 }
 
-// The jets' CO2 and the confetti of a drop. Both are drawn as a pure function of the seconds since the drop plus
+// One cloud of smoke as a gray picture: lumpy noise inside a mound that fades to black before every edge, the bottom one
+// included, so a cloud standing on the floor shows no line where the two meet.
+function createSmokeTexture(): THREE.DataTexture {
+    const size = SMOKE_TEXTURE_SIZE;
+    const random = createRandom(SMOKE_TEXTURE_SEED);
+    const data = new Uint8Array(size * size * 4);
+    const noise = new Float32Array(size * size);
+    // Three layers of smoothly blended random grids, each twice as fine and half as strong.
+    for (let cells = 4, strength = 0.57; cells <= 16; cells *= 2, strength /= 2) {
+        const grid = Float32Array.from({ length: (cells + 1) * (cells + 1) }, random);
+        for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+                const gx = (x / size) * cells;
+                const gy = (y / size) * cells;
+                const cell = Math.floor(gy) * (cells + 1) + Math.floor(gx);
+                const fx = smoothstep(0, 1, gx % 1);
+                const fy = smoothstep(0, 1, gy % 1);
+                const low = grid[cell] + (grid[cell + 1] - grid[cell]) * fx;
+                const high = grid[cell + cells + 1] + (grid[cell + cells + 2] - grid[cell + cells + 1]) * fx;
+                noise[y * size + x] += strength * (low + (high - low) * fy);
+            }
+        }
+    }
+    for (let i = 0; i < noise.length; i++) {
+        const x = (((i % size) + 0.5) / size) * 2 - 1;
+        const y = (Math.floor(i / size) + 0.5) / size;
+        // Distance from the mound's middle, which sits a little under half height.
+        const away = Math.hypot(x, y < 0.4 ? (y - 0.4) / 0.4 : (y - 0.4) / 0.6);
+        const level = (1 - smoothstep(0.1, 1, away)) * (0.35 + 0.65 * smoothstep(0.2, 0.8, noise[i]));
+        data.fill(Math.round(level * 255), i * 4, i * 4 + 3);
+        data[i * 4 + 3] = 255;
+    }
+    const texture = new THREE.DataTexture(data, size, size);
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+}
+
+// The jets' CO2 and the smoke machines of a drop. Both are drawn as a pure function of the seconds since the drop plus
 // per-piece numbers drawn once from a seeded generator, so the same age always gives the same picture and any frame rate
-// works. Only the light the jets add is stateful in spirit (it has a rise limit), and that too is a function of the age.
+// works. The light each adds has a rise limit, and that too is a function of the age.
 export class DropEffects {
     private readonly scene: THREE.Scene;
     private readonly viewer: Readonly<THREE.Vector3>;
-    private readonly puffGeometry = createPuffGeometry();
+    // One upright picture standing on its origin, shared by the jets and the smoke.
+    private readonly geometry = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+    private readonly texture = createSmokeTexture();
     private readonly puffMaterial = new THREE.MeshBasicMaterial({
-        vertexColors: true,
+        map: this.texture,
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,
@@ -169,37 +173,40 @@ export class DropEffects {
         fog: false,
     });
     private readonly puffs: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-    private readonly confettiGeometry = new THREE.PlaneGeometry(CONFETTI_WIDTH, CONFETTI_HEIGHT);
-    private readonly confettiMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-    private readonly confetti: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    // Screen blending: smoke brightens what is behind it but never past white, and the order of the clouds is irrelevant.
+    private readonly smokeMaterial = new THREE.MeshBasicMaterial({
+        map: this.texture,
+        transparent: true,
+        blending: THREE.CustomBlending,
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.OneMinusSrcColorFactor,
+        depthWrite: false,
+        // Half the pictures are mirrored, which turns their face away.
+        side: THREE.DoubleSide,
+        fog: false,
+    });
+    private readonly smoke: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
     private readonly handles: readonly THREE.MeshBasicMaterial[];
 
-    // Per puff: which corner (sign on x and z), when it starts, how long it lives, how high it goes and a yaw.
+    // Per puff: which corner (sign on x and z), when it starts, how long it lives, how high it goes and whether it is mirrored.
     private readonly puffSignX = new Float32Array(PUFF_COUNT.enhanced);
     private readonly puffSignZ = new Float32Array(PUFF_COUNT.enhanced);
     private readonly puffDelay = new Float32Array(PUFF_COUNT.enhanced);
     private readonly puffLife = new Float32Array(PUFF_COUNT.enhanced);
     private readonly puffReach = new Float32Array(PUFF_COUNT.enhanced);
-    private readonly puffYaw = new Float32Array(PUFF_COUNT.enhanced);
+    private readonly puffMirror = new Float32Array(PUFF_COUNT.enhanced);
     private readonly puffJitterX = new Float32Array(PUFF_COUNT.enhanced);
     private readonly puffJitterZ = new Float32Array(PUFF_COUNT.enhanced);
 
-    // Per confetti piece: start, launch velocity, terminal fall speed, timing, flutter and tumble.
-    private readonly startX = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly startY = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly startZ = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly launchX = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly launchY = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly launchZ = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly fallSpeed = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly delay = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly life = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly flutterHz = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly flutterPhase = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly tumbleX = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly tumbleY = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly tumbleZ = new Float32Array(CONFETTI_COUNT.enhanced);
-    private readonly tumbleOffset = new Float32Array(CONFETTI_COUNT.enhanced);
+    // Per cloud: where it starts and how far it goes in x and z, its timing, its full width (negative: mirrored) and color.
+    private readonly smokeX = new Float32Array(SMOKE_COUNT.enhanced);
+    private readonly smokeZ = new Float32Array(SMOKE_COUNT.enhanced);
+    private readonly smokeTravelX = new Float32Array(SMOKE_COUNT.enhanced);
+    private readonly smokeTravelZ = new Float32Array(SMOKE_COUNT.enhanced);
+    private readonly smokeDelay = new Float32Array(SMOKE_COUNT.enhanced);
+    private readonly smokeLife = new Float32Array(SMOKE_COUNT.enhanced);
+    private readonly smokeWidth = new Float32Array(SMOKE_COUNT.enhanced);
+    private readonly smokeColors: readonly THREE.Color[];
 
     private readonly matrix = new THREE.Matrix4();
     private readonly position = new THREE.Vector3();
@@ -210,6 +217,7 @@ export class DropEffects {
 
     private floorY = 0;
     private level = 0;
+    private smokeLevel = 0;
     // True once the hidden state has been written, so a long rest does no work at all.
     private hiddenWritten = true;
     private disposed = false;
@@ -220,7 +228,7 @@ export class DropEffects {
         this.viewer = viewer;
         const random = createRandom(SEED);
 
-        this.puffs = new THREE.InstancedMesh(this.puffGeometry, this.puffMaterial, PUFF_COUNT.enhanced);
+        this.puffs = new THREE.InstancedMesh(this.geometry, this.puffMaterial, PUFF_COUNT.enhanced);
         // Instances sit around the whole floor and the camera moves; culling by one bounding sphere is not worth a mistake.
         this.puffs.frustumCulled = false;
         this.puffs.count = PUFF_COUNT.standard;
@@ -237,52 +245,37 @@ export class DropEffects {
             this.puffDelay[i] = ((rank + random() * 0.8) / ranks) * JET_BLOW_SECONDS;
             this.puffLife[i] = between(random, PUFF_LIFE_MIN, PUFF_LIFE_MAX);
             this.puffReach[i] = between(random, JET_REACH_MIN, JET_REACH_MAX);
-            this.puffYaw[i] = random() * TAU;
+            this.puffMirror[i] = random() < 0.5 ? -1 : 1;
             this.puffJitterX[i] = (random() - 0.5) * 0.3;
             this.puffJitterZ[i] = (random() - 0.5) * 0.3;
         }
         scene.add(this.puffs);
 
-        this.confetti = new THREE.InstancedMesh(this.confettiGeometry, this.confettiMaterial, CONFETTI_COUNT.enhanced);
-        this.confetti.frustumCulled = false;
-        this.confetti.count = CONFETTI_COUNT.standard;
-        this.confetti.visible = false;
-        const palette = [...CLUB_LIGHT_COLORS.map((c) => new THREE.Color(c)), new THREE.Color(1, 1, 1)];
-        for (let i = 0; i < CONFETTI_COUNT.enhanced; i++) {
-            if (random() < CONFETTI_FROM_JETS) {
-                const column = Math.floor(random() * JET_COLUMNS);
-                const sx = column % 2 === 0 ? -1 : 1;
-                const sz = column < 2 ? -1 : 1;
-                this.startX[i] = sx * JET_OFFSET;
-                this.startY[i] = 0.3;
-                this.startZ[i] = sz * JET_OFFSET;
-                // Up and toward the middle, with some sideways spread, so the confetti covers the floor.
-                const inward = between(random, CONFETTI_LAUNCH_IN_MIN, CONFETTI_LAUNCH_IN_MAX);
-                this.launchX[i] = -sx * inward + (random() - 0.5) * CONFETTI_SPREAD;
-                this.launchZ[i] = -sz * inward + (random() - 0.5) * CONFETTI_SPREAD;
-                this.launchY[i] = between(random, CONFETTI_LAUNCH_UP_MIN, CONFETTI_LAUNCH_UP_MAX);
-            } else {
-                this.startX[i] = (random() * 2 - 1) * CONFETTI_DROP_HALF_WIDTH;
-                this.startZ[i] = (random() * 2 - 1) * CONFETTI_DROP_HALF_WIDTH;
-                this.startY[i] = between(random, CONFETTI_DROP_HEIGHT_MIN, CONFETTI_DROP_HEIGHT_MAX);
-                this.launchX[i] = (random() - 0.5) * CONFETTI_SPREAD;
-                this.launchZ[i] = (random() - 0.5) * CONFETTI_SPREAD;
-                this.launchY[i] = -random();
-            }
-            this.fallSpeed[i] = between(random, CONFETTI_FALL_MIN, CONFETTI_FALL_MAX);
-            this.delay[i] = random() * CONFETTI_DELAY_MAX;
-            this.life[i] = between(random, CONFETTI_LIFE_MIN, CONFETTI_LIFE_MAX);
-            this.flutterHz[i] = between(random, CONFETTI_FLUTTER_HZ_MIN, CONFETTI_FLUTTER_HZ_MAX);
-            this.flutterPhase[i] = random() * TAU;
-            this.tumbleX[i] = (random() * 2 - 1) * CONFETTI_TUMBLE_MAX;
-            this.tumbleY[i] = (random() * 2 - 1) * CONFETTI_TUMBLE_MAX;
-            this.tumbleZ[i] = (random() * 2 - 1) * CONFETTI_TUMBLE_MAX;
-            this.tumbleOffset[i] = random() * TAU;
-            this.confetti.setColorAt(i, palette[Math.floor(random() * palette.length)]);
+        this.smoke = new THREE.InstancedMesh(this.geometry, this.smokeMaterial, SMOKE_COUNT.enhanced);
+        this.smoke.frustumCulled = false;
+        this.smoke.count = SMOKE_COUNT.standard;
+        this.smoke.visible = false;
+        this.smoke.setColorAt(0, this.color.setRGB(0, 0, 0));
+        const smokeColors: THREE.Color[] = [];
+        for (let i = 0; i < SMOKE_COUNT.enhanced; i++) {
+            const column = i % JET_COLUMNS;
+            this.smokeX[i] = (column % 2 === 0 ? -1 : 1) * JET_OFFSET;
+            this.smokeZ[i] = (column < 2 ? -1 : 1) * JET_OFFSET;
+            const angle = Math.atan2(-this.smokeZ[i], -this.smokeX[i]) + (random() * 2 - 1) * SMOKE_SPREAD;
+            const reach = between(random, SMOKE_REACH_MIN, SMOKE_REACH_MAX);
+            this.smokeTravelX[i] = Math.cos(angle) * reach;
+            this.smokeTravelZ[i] = Math.sin(angle) * reach;
+            // Random rather than in order, so the first ones drawn cover the whole pour at either detail level.
+            this.smokeDelay[i] = random() * SMOKE_POUR_SECONDS;
+            this.smokeLife[i] = between(random, SMOKE_LIFE_MIN, SMOKE_LIFE_MAX);
+            const width = between(random, SMOKE_WIDTH_MIN, SMOKE_WIDTH_MAX);
+            this.smokeWidth[i] = random() < 0.5 ? -width : width;
+            smokeColors.push(new THREE.Color(1, 1, 1).lerp(this.color.set(CLUB_LIGHT_COLORS[column]), SMOKE_TINT));
         }
-        scene.add(this.confetti);
+        this.smokeColors = smokeColors;
+        scene.add(this.smoke);
 
-        this.handles = [this.puffMaterial, this.confettiMaterial];
+        this.handles = [this.puffMaterial, this.smokeMaterial];
     }
 
     // The self-lit materials, for the enhanced look to mark as not tone mapped.
@@ -290,9 +283,14 @@ export class DropEffects {
         return this.handles;
     }
 
-    // 0..1: how much light the effects add now. Zero when nothing plays.
+    // 0..1: how much light the jets add now. Zero when nothing plays.
     get brightness(): number {
         return this.level;
+    }
+
+    // 0..1: the same for the smoke.
+    get smokeBrightness(): number {
+        return this.smokeLevel;
     }
 
     // The world y of the dancer's feet.
@@ -302,7 +300,7 @@ export class DropEffects {
 
     setDetail(detail: DropEffectsDetail): void {
         this.puffs.count = PUFF_COUNT[detail];
-        this.confetti.count = CONFETTI_COUNT[detail];
+        this.smoke.count = SMOKE_COUNT[detail];
     }
 
     update(show: Readonly<ShowFrame>): void {
@@ -311,9 +309,10 @@ export class DropEffects {
         if (!(age >= 0 && age < DROP_EFFECTS_SECONDS)) {
             if (!this.hiddenWritten) {
                 this.puffs.visible = false;
-                this.confetti.visible = false;
+                this.smoke.visible = false;
                 this.puffMaterial.opacity = 0;
                 this.level = 0;
+                this.smokeLevel = 0;
                 this.hiddenWritten = true;
             }
             return;
@@ -321,15 +320,17 @@ export class DropEffects {
         this.hiddenWritten = false;
         this.level = dropBrightnessAt(age);
         this.puffMaterial.opacity = this.level;
-        // The jets' time is shorter than the confetti's; their mesh is not drawn once they are gone.
+        // The jets' time is shorter than the smoke's; their mesh is not drawn once they are gone.
         this.puffs.visible = age < JET_END_SECONDS;
-        this.confetti.visible = true;
+        this.smoke.visible = true;
         if (this.puffs.visible) this.updatePuffs(age);
-        this.updateConfetti(age);
+        this.smokeLevel = smokeBrightnessAt(age);
+        this.smokeMaterial.color.setScalar(this.smokeLevel);
+        this.updateSmoke(age);
     }
 
     private updatePuffs(age: number): void {
-        const { matrix, position, scale, quaternion, euler, color } = this;
+        const { matrix, position, scale, quaternion, euler, color, viewer } = this;
         for (let i = 0; i < this.puffs.count; i++) {
             const t = age - this.puffDelay[i];
             const u = t / this.puffLife[i];
@@ -342,13 +343,13 @@ export class DropEffects {
                 // Fast out, then slowing: a column shot out of a nozzle.
                 const height = this.puffReach[i] * (1 - Math.exp(-t / PUFF_RISE_SECONDS));
                 const size = PUFF_SIZE_START + PUFF_SIZE_GROWTH * u;
-                scale.set(size, size * PUFF_STRETCH, size);
+                scale.set(this.puffMirror[i] * size, size * PUFF_STRETCH, 1);
                 position.set(
                     this.puffSignX[i] * (JET_OFFSET + JET_LEAN * height) + this.puffJitterX[i] * u,
-                    this.floorY + height + scale.y * 0.5,
+                    this.floorY + height,
                     this.puffSignZ[i] * (JET_OFFSET + JET_LEAN * height) + this.puffJitterZ[i] * u,
                 );
-                euler.set(0, this.puffYaw[i], 0);
+                euler.set(0, Math.atan2(viewer.x - position.x, viewer.z - position.z), 0);
                 quaternion.setFromEuler(euler);
                 // Quick fade-in, then a fade-out that ends at zero, so a puff never pops in or out.
                 const fade = smoothstep(0, 0.08, u) * (1 - u) * (1 - u);
@@ -362,53 +363,53 @@ export class DropEffects {
         if (this.puffs.instanceColor) this.puffs.instanceColor.needsUpdate = true;
     }
 
-    private updateConfetti(age: number): void {
-        const { matrix, position, scale, quaternion, euler } = this;
-        for (let i = 0; i < this.confetti.count; i++) {
-            const t = age - this.delay[i];
-            const remaining = this.life[i] - t;
-            if (t < 0 || remaining <= 0) {
+    private updateSmoke(age: number): void {
+        const { matrix, position, scale, quaternion, euler, color, viewer } = this;
+        for (let i = 0; i < this.smoke.count; i++) {
+            const t = age - this.smokeDelay[i];
+            const u = t / this.smokeLife[i];
+            if (t < 0 || u >= 1) {
                 scale.set(0, 0, 0);
                 position.set(0, this.floorY, 0);
                 quaternion.identity();
+                color.setRGB(0, 0, 0);
             } else {
-                // Launch speed decays with drag toward a slow terminal fall; both integrate in closed form.
-                const drag = CONFETTI_DRAG_SECONDS;
-                const travel = drag * (1 - Math.exp(-t / drag));
-                const flutter =
-                    CONFETTI_FLUTTER_AMPLITUDE * Math.sin(TAU * this.flutterHz[i] * t + this.flutterPhase[i]);
-                const x = this.startX[i] + this.launchX[i] * travel + flutter;
-                const z = this.startZ[i] + this.launchZ[i] * travel + flutter * 0.7;
-                const y = this.startY[i] - this.fallSpeed[i] * t + (this.launchY[i] + this.fallSpeed[i]) * travel;
+                const travel = 1 - Math.exp(-t / SMOKE_DRAG_SECONDS);
                 position.set(
-                    Math.max(-CONFETTI_MAX_REACH, Math.min(CONFETTI_MAX_REACH, x)),
-                    this.floorY + Math.max(CONFETTI_REST, Math.min(CONFETTI_MAX_HEIGHT, y)),
-                    Math.max(-CONFETTI_MAX_REACH, Math.min(CONFETTI_MAX_REACH, z)),
+                    this.smokeX[i] + this.smokeTravelX[i] * travel,
+                    this.floorY,
+                    this.smokeZ[i] + this.smokeTravelZ[i] * travel,
                 );
-                const spin = t + this.tumbleOffset[i];
-                euler.set(this.tumbleX[i] * spin, this.tumbleY[i] * spin, this.tumbleZ[i] * spin);
+                // Spreads fast while it is shot out, then slowly until it is gone.
+                const full = this.smokeWidth[i];
+                const width = SMOKE_WIDTH_START + (Math.abs(full) - SMOKE_WIDTH_START) * Math.sqrt(u);
+                scale.set(Math.sign(full) * width, width * SMOKE_HEIGHT_PER_WIDTH, 1);
+                // Always upright and turned to the camera, so a cloud never shows its edge.
+                euler.set(0, Math.atan2(viewer.x - position.x, viewer.z - position.z), 0);
                 quaternion.setFromEuler(euler);
-                // Shrinks to nothing over the end of its life, so nothing pops out.
-                const size =
-                    smoothstep(0, CONFETTI_SHRINK_SECONDS, remaining) *
-                    nearCameraFade(position.distanceTo(this.viewer), CONFETTI_NEAR_NONE, CONFETTI_NEAR_FULL);
-                scale.set(size, size, size);
+                const fade =
+                    smoothstep(0, 0.2, u) *
+                    (1 - smoothstep(0.45, 1, u)) *
+                    nearCameraFade(position.distanceTo(viewer), SMOKE_NEAR_NONE, SMOKE_NEAR_FULL);
+                color.copy(this.smokeColors[i]).multiplyScalar(SMOKE_INTENSITY * fade);
             }
             matrix.compose(position, quaternion, scale);
-            this.confetti.setMatrixAt(i, matrix);
+            this.smoke.setMatrixAt(i, matrix);
+            this.smoke.setColorAt(i, color);
         }
-        this.confetti.instanceMatrix.needsUpdate = true;
+        this.smoke.instanceMatrix.needsUpdate = true;
+        if (this.smoke.instanceColor) this.smoke.instanceColor.needsUpdate = true;
     }
 
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
-        this.puffGeometry.dispose();
+        this.geometry.dispose();
+        this.texture.dispose();
         this.puffMaterial.dispose();
         this.puffs.dispose();
-        this.confettiGeometry.dispose();
-        this.confettiMaterial.dispose();
-        this.confetti.dispose();
-        this.scene.remove(this.puffs, this.confetti);
+        this.smokeMaterial.dispose();
+        this.smoke.dispose();
+        this.scene.remove(this.puffs, this.smoke);
     }
 }

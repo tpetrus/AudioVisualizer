@@ -220,7 +220,7 @@ describe('constructor', () => {
         // Hemisphere, key and rim, plus the club's two color-spill lights.
         expect(scene.children.filter((child) => (child as THREE.Light).isLight)).toHaveLength(5);
         // The LED floor (one instanced mesh), the plane under its seams, its frame's four bars and four spotlight cones.
-        // The show's own meshes (extra beams, lasers, jets, confetti) are there too, but hidden.
+        // The show's own meshes (extra beams, lasers, jets, smoke) are there too, but hidden.
         const shown = scene.children.filter((child) => child.visible);
         expect(shown.filter((child) => (child as THREE.Mesh).isMesh)).toHaveLength(10);
         expect(shown.filter((child) => (child as THREE.InstancedMesh).isInstancedMesh)).toHaveLength(1);
@@ -1147,7 +1147,7 @@ describe('the show', () => {
     // The children of the scene that are drawn now.
     const drawn = (scene: THREE.Scene) => scene.children.filter((child) => child.visible).length;
 
-    it('lights the extra beams at a peak and plays the jets and confetti of a drop for six seconds', () => {
+    it('lights the extra beams at a peak and plays the jets and smoke of a drop for six seconds', () => {
         const { scene, dancing } = setup();
         const rest = drawn(scene);
         const intensity = peakSignal();

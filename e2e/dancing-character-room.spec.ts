@@ -6,7 +6,7 @@ const STORAGE_KEY = 'audioVisualizer.enhancedGraphics';
 const BASELINE_STANDARD = 19;
 const BASELINE_ENHANCED = 45;
 const ALLOWED_GROWTH = 1.25;
-// What the show may draw on top at a peak or a drop, one instanced draw each: moving heads, lasers, jets and confetti, and
+// What the show may draw on top at a peak or a drop, one instanced draw each: moving heads, lasers, jets and smoke, and
 // in the enhanced look the heads' cores as well, all of it a second time in the reflective floor.
 const SHOW_DRAWS_STANDARD = 4;
 const SHOW_DRAWS_ENHANCED = 10;
