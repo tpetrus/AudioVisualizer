@@ -25,3 +25,20 @@ geometry; only its "the camera never moves" is replaced by C3 here.
 - **A shape quiets the music under it** by up to 45 percent (`SHAPE_DUCK`), or a loud peak hides its outline.
 - **The frame also carries `momentSwell`**, the light envelope of a moment, so the wall and the enhanced look share one.
 - **With no analyser the wall rests at calm.** There is no hub fallback.
+
+## Amended after the owner's first look (2026-12-19)
+
+The owner liked the patterns and the heat, but the pins barely moved with the bass and the background looked empty and
+always blue. On fredagain2's drop the bass push swung its whole range each beat while the mean pin height moved by 0.11.
+
+- **The bass owns the travel:** half of it in a calm part and 70 percent at a peak (`BASS_SHARE`, `BASS_SHARE_PEAK`), and
+  it throws the whole wall out within 0.07 s instead of running over it as a slow ring (`pinWallBassConfig.speed`).
+- **The bass throws the shapes out:** while it plays they sink to `SHAPE_REST` between hits. Without it they stand still.
+- **The reach is 15 pitches**, not 10.
+- **Brightness does not follow the throw:** `PinWall.lift`, the wall's common height over its recent average, is taken off
+  before anything is lit by height, and the beat pulse fades out between 165 and 180 BPM. Both keep the mean pin
+  brightness within three swings a second (specs at 128, 180 and 200 BPM).
+- **The plates are dark graphite with machined sockets and panel grooves, over a molten core** (`pinWallBacking.ts`) that
+  heats and spreads with the intensity and swells with the bass, at most three times a second. This replaces the
+  silver plates of `docs/plans/pin-wall/contracts.md`.
+- **The fill light goes from neutral steel to deep red with the intensity.** It was a fixed blue.

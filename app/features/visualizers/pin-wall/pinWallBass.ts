@@ -26,11 +26,18 @@ export const pinWallBassConfig = {
     // 1.5 a second on a 128 BPM house track, at rest between them half the time).
     riseAverageSeconds: 0.25,
     riseGain: 2.5,
-    // The ripple: how fast it runs along the square radius (u per second: apex to rim in half a second), the trough that
-    // follows its crest (how much later and how deep), and the history the delays read from.
-    speed: 2,
-    troughDelaySeconds: 0.12,
-    troughDepth: 0.45,
+    // The push follows that rise this fast: a few frames, so the pins are thrown out rather than jumping there.
+    pushAttackSeconds: 0.02,
+    // The ripple: how fast it runs along the square radius (u per second: apex to rim in about 0.07 s, so the
+    // whole wall is thrown out as one and only its edge trails), the shallow trough that follows its crest (how much
+    // later and how deep), and the history the delays read from. Slower, and one ring rises while the next falls, which
+    // reads as shimmer rather than as a hit.
+    speed: 14,
+    troughDelaySeconds: 0.2,
+    troughDepth: 0.15,
+    // How long the wall remembers that the bass is playing: what rises with it (the sculptures) holds still without it.
+    activityRiseSeconds: 0.15,
+    activityFallSeconds: 2.5,
     sampleHz: 120,
     history: 128,
 } as const;
@@ -62,7 +69,9 @@ export interface BassRipple {
     pulse: number;
     average: number;
     push: number;
-    // The pulse's recent values, `history` samples at `sampleHz`; `head` is the newest.
+    // 0..1: whether the bass has been hitting lately.
+    activity: number;
+    // The push's recent values, `history` samples at `sampleHz`; `head` is the newest.
     samples: Float32Array;
     head: number;
     pending: number;
@@ -75,6 +84,7 @@ export function createBassRipple(profileSize: number): BassRipple {
         pulse: 0,
         average: 0,
         push: 0,
+        activity: 0,
         samples: new Float32Array(pinWallBassConfig.history),
         head: 0,
         pending: 0,
@@ -99,10 +109,14 @@ function pulseAt(ripple: BassRipple, delay: number): number {
 export function stepBassRipple(ripple: BassRipple, pulse: number, dt: number): void {
     const { sampleHz, history, speed, troughDelaySeconds, troughDepth, riseAverageSeconds, riseGain } =
         pinWallBassConfig;
+    const { pushAttackSeconds, activityRiseSeconds, activityFallSeconds } = pinWallBassConfig;
     const step = dt > 0 ? dt : 0;
     ripple.pulse = clamp01(pulse);
     ripple.average += (ripple.pulse - ripple.average) * (1 - Math.exp(-step / riseAverageSeconds));
-    ripple.push = clamp01((ripple.pulse - ripple.average) * riseGain);
+    const rise = clamp01((ripple.pulse - ripple.average) * riseGain);
+    ripple.push = rise > ripple.push ? rise + (ripple.push - rise) * Math.exp(-step / pushAttackSeconds) : rise;
+    const tau = ripple.push > ripple.activity ? activityRiseSeconds : activityFallSeconds;
+    ripple.activity += (ripple.push - ripple.activity) * (1 - Math.exp(-step / tau));
     ripple.pending += step;
     let samples = Math.floor(ripple.pending * sampleHz);
     ripple.pending -= samples / sampleHz;

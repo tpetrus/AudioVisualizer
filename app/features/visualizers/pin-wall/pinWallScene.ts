@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { pinWallBudgetFor } from './pinWallBudget';
+import {
+    createBackingMaterial,
+    createPinWallCore,
+    fitBackingUniforms,
+    stepCore,
+    type PinWallBackingMaterial,
+    type PinWallCore,
+} from './pinWallBacking';
 import { fillPinColors, stepHeat } from './pinWallColors';
 import {
-    BACKING_COLOR,
-    BACKING_METALNESS,
-    BACKING_ROUGHNESS,
     BACKING_OFFSET,
     CAMERA_DISTANCE,
     CAMERA_FOV,
@@ -17,7 +22,14 @@ import {
 import { fillHeightField, pinGridFromLayout, remapSprings, softKnee, stepSprings, type PinGrid } from './pinWallField';
 import { backingVertices, buildQuadrants, copyLayout, fitWall, setDepth } from './pinWallLayout';
 import { shapeField, writeShockwave } from './pinWallShapes';
-import { RIM_BASE, createPinWallFrame, mapSignalsToFrame, type PinWallFrame } from './pinWallSignals';
+import {
+    RIM_BASE,
+    RIM_CALM_COLOR,
+    RIM_PEAK_COLOR,
+    createPinWallFrame,
+    mapSignalsToFrame,
+    type PinWallFrame,
+} from './pinWallSignals';
 import { createBassRipple, stepBassRipple, type BassRipple } from './pinWallBass';
 import {
     ZONE_COUNT,
@@ -42,19 +54,25 @@ import type {
 // Stands in for the hub's bands when the caller has none: every zone at rest.
 const SILENT_BANDS: ArrayLike<number> = [];
 
-// The share of each pin's travel the bass ripple owns. The zones' heights are squeezed into the rest, so a bass hit
-// always has room to push the wall out, even where the zones already hold the pins up. It grows with the intensity.
-export const BASS_SHARE = 0.3;
-export const BASS_SHARE_PEAK = 0.4;
+// The share of each pin's travel the bass owns. The zones' heights are squeezed into the rest, so the pins stand low
+// between hits and every hit throws the wall out. It grows with the intensity.
+export const BASS_SHARE = 0.5;
+export const BASS_SHARE_PEAK = 0.7;
 // How much of the music's travel a calm part gets; a peak gets all of it.
 export const CALM_GAIN = 0.3;
 // The sculptures and the shockwave fill this share of whatever headroom the music leaves, and a full shape also quiets
-// the music under it by SHAPE_DUCK, so its outline reads while the hits still show through it.
+// the mids and highs under it by SHAPE_DUCK. The bass throws the sculptures out: while it plays they sink to SHAPE_REST
+// between hits and come out in full on each one, and SHAPE_MOLD of the hit itself goes where the sculpture stands.
+export const SHAPE_REST = 0.35;
+export const SHAPE_MOLD = 0.75;
 export const SHAPE_FILL = 0.8;
 export const SHAPE_DUCK = 0.45;
 export const SHOCK_FILL = 0.85;
 // Turns the shapes rotate or travel per unit of pace.
 const SHAPE_TURNS_PER_PACE = 0.9;
+
+// The average the wall's common height is measured against for its shading, in seconds.
+const LIFT_AVERAGE_SECONDS = 0.8;
 
 // How far the lights sit from the wall's center: beyond the wall's widest half-diagonal (about 45 at 21:9) plus its depth.
 const LIGHT_DISTANCE = 60;
@@ -91,6 +109,11 @@ export class PinWall implements PinWallLike {
     // The three frequency zones and their ripples; `zones.levels` is also read by the dev telemetry probe.
     readonly zones: ZoneState = createZoneState();
     private readonly zoneInputs = new Float32Array(ZONE_COUNT);
+    // The glow behind the plates.
+    readonly core: PinWallCore = createPinWallCore();
+    private readonly backingMaterial: PinWallBackingMaterial = createBackingMaterial();
+    private readonly rimCalm = new THREE.Color(RIM_CALM_COLOR);
+    private readonly rimPeak = new THREE.Color(RIM_PEAK_COLOR);
     // The bass pulse's ripple from the apex to the rim; `bass.pulse` is also read by the dev telemetry probe.
     readonly bass: BassRipple = createBassRipple(ZONE_PROFILE_SIZE);
     layout: PinLayout;
@@ -101,6 +124,9 @@ export class PinWall implements PinWallLike {
     readonly heights: Float32Array;
     readonly shown: Float32Array;
     readonly heat: Float32Array;
+    // How far the wall as a whole stands beyond its recent average, taken off the heights before they are lit.
+    lift = 0;
+    private averageShown = 0;
     // The moment's shockwave along the square radius, rewritten while one is on the wall.
     private readonly shock = new Float32Array(ZONE_PROFILE_SIZE);
     private readonly velocities: Float32Array;
@@ -150,32 +176,25 @@ export class PinWall implements PinWallLike {
         this.colors = this.mesh.instanceColor.array as Float32Array;
         setDepth(this.layout, settings.depth, this.matrices);
 
-        // A dark set of plates behind the pins so the gaps between them read as depth rather than as the background.
+        // A dark set of machined plates behind the pins, lit from behind by the core.
         const backingGeometry = new THREE.BufferGeometry();
         this.backingPositions = new THREE.BufferAttribute(new Float32Array(36), 3);
         this.backingPositions.setUsage(THREE.DynamicDrawUsage);
         backingGeometry.setAttribute('position', this.backingPositions);
-        this.backing = new THREE.Mesh(
-            backingGeometry,
-            new THREE.MeshStandardMaterial({
-                color: BACKING_COLOR,
-                metalness: BACKING_METALNESS,
-                roughness: BACKING_ROUGHNESS,
-            }),
-        );
+        this.backing = new THREE.Mesh(backingGeometry, this.backingMaterial.material);
         // Its vertices are rewritten in place and its bounds are never refreshed.
         this.backing.frustumCulled = false;
         this.writeBacking();
 
-        // A warm key and a cold rim, both raking across the wall so the relief shows, with low ambient. Directional
+        // A warm key and a fill that turns from steel to red with the intensity, both raking across the wall so the relief shows, with low ambient. Directional
         // lights only use the direction from their position to their target, which stays at the origin, so these are
         // the lab's directions (the key's is where its sweep starts). They sit LIGHT_DISTANCE out along them because the enhanced look's shadow camera starts
         // at the key light: that far back, the whole wall is in front of it.
         const key = new THREE.DirectionalLight(0xffc88a);
         this.aimKey(key);
-        const rim = new THREE.DirectionalLight(0x6f9bff, RIM_BASE);
+        const rim = new THREE.DirectionalLight(RIM_CALM_COLOR, RIM_BASE);
         rim.position.set(7, -2, 2.5).setLength(LIGHT_DISTANCE);
-        const ambient = new THREE.AmbientLight(0x2a3340, 0.6);
+        const ambient = new THREE.AmbientLight(0x333436, 0.6);
         this.lights = { key, rim, ambient };
 
         this.root.add(this.mesh, this.backing, key, rim, ambient);
@@ -208,6 +227,7 @@ export class PinWall implements PinWallLike {
         this.backingPositions.needsUpdate = true;
         // The plates shade by their normals, which follow the depth.
         this.backing.geometry.computeVertexNormals();
+        fitBackingUniforms(this.backingMaterial.uniforms, this.layout);
     }
 
     // Re-fits the wall to a new aspect ratio or tier, rebuilds the pin set into the same capacity and carries the
@@ -261,7 +281,7 @@ export class PinWall implements PinWallLike {
         const frame = mapSignalsToFrame(signals, drive, this.frame);
         if (this.reducedMotion) frame.tipFlash *= REDUCED_MOTION_DAMPING;
         stepZones(this.zones, zoneInputs(bands, this.zoneInputs), dt, this.reducedMotion ? REDUCED_MOTION_DAMPING : 1);
-        stepBassRipple(this.bass, this.reducedMotion ? bassPulse * REDUCED_MOTION_DAMPING : bassPulse, dt);
+        stepBassRipple(this.bass, bassPulse, dt);
         if (settings.depth !== this.layout.depth) {
             setDepth(this.layout, settings.depth, this.matrices);
             this.writeBacking();
@@ -282,9 +302,8 @@ export class PinWall implements PinWallLike {
         );
 
         // Only the translation changes: the tip walks out along the wedge's normal, less near the seams.
-        // The bass ripple rides on top, after the springs: it is already a smooth envelope, and it moves the pins
-        // directly, as the cubes' backdrop lift does. The height budget, in order: the music at the intensity's gain,
-        // then the shape and the shockwave in the headroom it leaves, then the soft knee. The last two are smooth
+        // The bass rides on top, after the springs: it is already a smooth envelope, and it moves the pins directly, as
+        // the cubes' backdrop lift does. The height budget, in order: the music at the intensity's gain, then the shape and the shockwave in the headroom it leaves, then the soft knee. The last two are smooth
         // envelopes as well, so neither Stiffness nor the bass share weakens them.
         const { base, normal, seam } = layout;
         const matrices = this.matrices;
@@ -292,20 +311,31 @@ export class PinWall implements PinWallLike {
         const bassProfile = this.bass.profile;
         const u = grid.u;
         const gain = CALM_GAIN + (1 - CALM_GAIN) * drive.intensity;
-        const bassGain = gain * (BASS_SHARE + (BASS_SHARE_PEAK - BASS_SHARE) * drive.intensity);
-        const zoneGain = gain - bassGain;
+        // Reduced motion shortens the bass's travel itself: the ripple lifts even a small pulse to a full push.
+        const bassScale = this.reducedMotion ? REDUCED_MOTION_DAMPING : 1;
+        const bassShare = gain * (BASS_SHARE + (BASS_SHARE_PEAK - BASS_SHARE) * drive.intensity);
+        const bassGain = bassShare * bassScale;
+        const zoneGain = gain - bassShare;
         const { shapeWeight, shapeIndex, shapeBlend } = drive;
         const shapeTurn = drive.pace * SHAPE_TURNS_PER_PACE;
         const shapeFill = SHAPE_FILL * shapeWeight;
         const ducked = 1 - SHAPE_DUCK * shapeWeight;
+        const sunk = this.bass.activity * (1 - SHAPE_REST) * bassScale;
         const { shock, shown } = this;
         const hasShock = writeShockwave(shock, drive.momentAge, SHOCK_FILL * drive.momentStrength);
+        let total = 0;
         for (let i = 0; i < count; i++) {
-            let h = zoneGain * heights[i] + bassGain * sampleProfile(bassProfile, u[i]);
-            h = h > 0 ? (h < 1 ? h : 1) : 0;
+            const bass = sampleProfile(bassProfile, u[i]);
+            let h: number;
             if (shapeWeight > 0) {
-                h *= ducked;
-                h += (1 - h) * shapeFill * shapeField(shapeIndex, shapeBlend, shapeTurn, grid, i);
+                const shape = shapeField(shapeIndex, shapeBlend, shapeTurn, grid, i);
+                const out = 1 - sunk * (1 - (bass > 0 ? bass : 0));
+                h = zoneGain * ducked * heights[i] + bassGain * bass * (1 - SHAPE_MOLD * shapeWeight * (1 - shape));
+                h = h > 0 ? (h < 1 ? h : 1) : 0;
+                h += (1 - h) * shapeFill * shape * out;
+            } else {
+                h = zoneGain * heights[i] + bassGain * bass;
+                h = h > 0 ? (h < 1 ? h : 1) : 0;
             }
             if (hasShock) {
                 // The crest fills the headroom and the trough behind it lowers what stands there.
@@ -313,6 +343,7 @@ export class PinWall implements PinWallLike {
                 h += wave > 0 ? (1 - h) * wave : h * wave;
             }
             shown[i] = softKnee(h);
+            total += shown[i];
             const extension = shown[i] * reach * seam[i];
             const o = i * 16;
             const v = i * 3;
@@ -321,10 +352,18 @@ export class PinWall implements PinWallLike {
             matrices[o + 14] = base[v + 2] + normal[v + 2] * extension;
         }
         stepHeat(this.heat, shown, count, drive.intensity, drive.momentSwell, dt);
-        fillPinColors(this.colors, shown, this.heat, grid, frame);
+        const meanShown = count > 0 ? total / count : 0;
+        this.averageShown += (meanShown - this.averageShown) * (1 - Math.exp(-Math.max(0, dt) / LIFT_AVERAGE_SECONDS));
+        this.lift = meanShown - this.averageShown;
+        fillPinColors(this.colors, shown, this.heat, grid, frame, this.lift);
         this.mesh.instanceMatrix.needsUpdate = true;
         this.mesh.instanceColor!.needsUpdate = true;
         this.aimKey(this.lights.key);
+        this.lights.rim.color.lerpColors(this.rimCalm, this.rimPeak, drive.intensity);
+        const { core, backingMaterial } = this;
+        stepCore(core, drive.intensity, drive.momentSwell, this.bass.push, dt, bassScale);
+        backingMaterial.uniforms.uGlow.value = core.glow;
+        backingMaterial.uniforms.uSpread.value = core.spread;
     }
 
     // Draws the pins with `material` instead of the base one; null restores it. An override stays its owner's to dispose.
@@ -338,7 +377,7 @@ export class PinWall implements PinWallLike {
         this.baseMaterial.dispose();
         this.mesh.dispose();
         this.backing.geometry.dispose();
-        (this.backing.material as THREE.Material).dispose();
+        this.backingMaterial.material.dispose();
         this.root.remove(this.mesh, this.backing, this.lights.key, this.lights.rim, this.lights.ambient);
     }
 }

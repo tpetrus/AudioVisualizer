@@ -7,6 +7,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import type { PinGrid } from '../pinWallField';
 import { BACKING_OFFSET } from '../pinWallConfig';
+import { beatSecondsFor } from '../pinWallSection';
+import { beatPulseScale } from '../pinWallSignals';
 import type {
     PinWallDriveFrame,
     PinWallEnhancedApi,
@@ -343,18 +345,19 @@ export function createPinWallEnhanced(ctx: PinWallEnhancedContext): PinWallEnhan
             const glow = clamp01(settings.glow);
             // The beat's pulse is strongest on the beat and falls off by the cube of the phase's distance from it.
             const beat = 1 - signals.beatPhase;
-            const pulse =
-                (config.glow.flashGain * signals.flash + config.glow.beatGain * beat * beat * beat) * motionScale;
+            const beatGain = config.glow.beatGain * beatPulseScale(beatSecondsFor(signals.tempo));
+            const pulse = (config.glow.flashGain * signals.flash + beatGain * beat * beat * beat) * motionScale;
             const attribute = glowAttribute;
             if (attribute) {
                 const values = attribute.array as Float32Array;
-                const { shown, heat } = wall;
+                const { shown, heat, lift } = wall;
                 const heatGain = glow * config.glow.heatGain;
                 const count = wall.layout.count;
                 const level = config.glow.calmShare + (1 - config.glow.calmShare) * intensity;
                 const gain = glow * (level * (config.glow.tipGain + pulse) + config.glow.momentGain * momentSwell);
                 for (let i = 0; i < count; i++) {
-                    values[i] = gain * shown[i] ** config.glow.heightPower + heatGain * heat[i] * heat[i];
+                    values[i] =
+                        gain * clamp01(shown[i] - lift) ** config.glow.heightPower + heatGain * heat[i] * heat[i];
                 }
                 attribute.needsUpdate = true;
             }

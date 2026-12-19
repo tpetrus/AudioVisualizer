@@ -412,7 +412,8 @@ swap their look in place (see "Swap in place (cubes)" and "Trio: no rebuild" bel
   rhythm state into one frame: an intensity from the shared section energy tracker, the pace bass ink's hyperspeed and
   Spinning Vortex share (`shared/auroraDrift.ts`), and the big moments (a drop or a peak entry, then smaller repeats).
   Pin travel, heat color, key light, camera, sculptures, shockwave and the enhanced look all read that frame; do not give
-  any of them its own follower. The camera moves by itself only (`pinWallCamera.ts`), at a distance solved per pose so the
+  any of them its own follower. The bass throws the whole wall out on each hit, so anything lit by a pin's height must
+  take `PinWall.lift` off first, or every hit flashes the screen. The camera moves by itself only (`pinWallCamera.ts`), at a distance solved per pose so the
   wall's edge never shows. Contracts: `docs/plans/pin-wall-energy/contracts.md`.
 - **Opting in another visualizer:** read `useEnhancedGraphics()` in its scene hook and pass `{ antialias: enhanced }`;
   load its own look with a dynamic `import()` inside `setup` (check `signal.aborted` after every await), report progress

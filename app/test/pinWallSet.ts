@@ -95,6 +95,7 @@ export function play(seconds: number, at: (t: number) => MusicTick | undefined, 
         : undefined;
     const signals = createHubSignals();
     signals.sectionAge = SIGNAL_NEVER;
+    signals.tempo = input.bpm;
     const bands = new Float32Array(HUB_BANDS.length);
     const peaks = new Float32Array(3).fill(0.05);
     const out: Run = {

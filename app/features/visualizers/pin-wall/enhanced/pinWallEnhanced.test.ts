@@ -140,6 +140,7 @@ function setup(
         heights: new Float32Array(CAPACITY),
         // What the look lights: how far the pins stand out and how hot they are.
         shown: heights,
+        lift: 0,
         heat,
         layoutVersion: 1,
         setMaterialOverride: vi.fn(),
@@ -255,6 +256,7 @@ describe('createPinWallEnhanced', () => {
                 grid: createPinGrid(2, 2),
                 heights: new Float32Array(2),
                 shown: new Float32Array(2),
+                lift: 0,
                 heat: new Float32Array(2),
                 layoutVersion: 0,
                 setMaterialOverride,

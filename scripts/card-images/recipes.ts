@@ -40,6 +40,6 @@ export const CARD_RECIPES: Readonly<Record<string, CardRecipe>> = {
     'bass-ink': { track: 'summer2000.wav', seconds: 22 },
     // Deep in the vortex while the snare's orange fissures and the hats' cyan frost are both up.
     'spinning-vortex': { track: 'summer2000.wav', seconds: 26 },
-    // The star pressed out of the hot pins in the first peak, before the breakdown cools the steel.
-    'pin-wall': { track: 'summer2000.wav', seconds: 18 },
+    // The diamond thrown out of the hot pins in the first peak, with the molten core between them.
+    'pin-wall': { track: 'summer2000.wav', seconds: 18.6 },
 };

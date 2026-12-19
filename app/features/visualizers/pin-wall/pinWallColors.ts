@@ -86,19 +86,22 @@ const hot = new Float32Array(3);
 
 // Writes each pin's color (r, g, b) into `colors` from how far it stands out and how hot it is: brushed steel that
 // brightens with height and glows through red and orange as it heats, the lead contour, and the tip flash on the raised
-// pins. Heat is slow (stepHeat), so anything fast here is a local accent or the capped flash.
+// pins. Heat is slow (stepHeat), so anything fast here is a local accent or the capped flash. `lift` is how far the wall
+// as a whole stands out beyond its recent average; it is taken off first, so a bass hit throws the pins without
+// pulsing the brightness of the whole screen, and only the relief between pins is shaded.
 export function fillPinColors(
     colors: Float32Array,
     shown: Readonly<Float32Array>,
     heat: Readonly<Float32Array>,
     grid: PinGrid,
     frame: Readonly<PinWallFrame>,
+    lift = 0,
 ): void {
     hueToRgb(frame.leadHue, leadRgb);
     const hasContour = frame.contour > 0;
     const flash = frame.tipFlash * TIP_FLASH_STRENGTH;
     for (let i = 0; i < grid.count; i++) {
-        const h = shown[i];
+        const h = clamp01(shown[i] - lift);
         const warm = heat[i];
         const base = 0.3 + 0.6 * h;
         let r = base * 0.85;

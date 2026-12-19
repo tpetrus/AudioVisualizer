@@ -86,6 +86,17 @@ describe('fillPinColors', () => {
         expect(hot[1]).toBeGreaterThan(hot[2]);
         expect(colorsFor(() => {}, 0.9, 1)[0]).toBeGreaterThan(hot[0]);
     });
+    it('shades the relief only: a wall thrown out as a whole keeps its brightness', () => {
+        const frame = createPinWallFrame();
+        const paint = (h: number, lift: number) => {
+            const colors = new Float32Array(grid.count * 3);
+            const shown = new Float32Array(grid.count).fill(h);
+            fillPinColors(colors, shown, new Float32Array(grid.count), grid, frame, lift);
+            return colors[0];
+        };
+        expect(paint(0.7, 0.5)).toBeCloseTo(paint(0.2, 0), 6);
+        expect(paint(0.7, 0)).toBeGreaterThan(paint(0.7, 0.5));
+    });
     it('flashes a hot pin in amber and less brightly than a cold one', () => {
         const lift = (heat: number) => {
             const still = colorsFor(() => {}, 0.8, heat);

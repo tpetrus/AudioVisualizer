@@ -120,6 +120,9 @@ export interface PinWallLike {
     readonly heights: Float32Array;
     // How far each pin stands out, 0..1 of its reach, and how hot it is, 0..1, as drawn this frame. Same live entries.
     readonly shown: Float32Array;
+    // How far the wall as a whole stands beyond its recent average. Light that follows `shown` takes it off first, so a
+    // bass hit that throws every pin at once does not flash the screen.
+    readonly lift: number;
     readonly heat: Float32Array;
     // Bumped whenever relayout changes the pin set, so the look can refresh anything sized or placed per pin.
     readonly layoutVersion: number;
