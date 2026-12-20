@@ -6,11 +6,11 @@ const { speed, width, lifetime } = pinWallEnhancedConfig.ripples;
 
 describe('ripple', () => {
     it('peaks at the ring front, which travels out at the configured speed', () => {
-        const t = 0.4;
+        const t = 0.15;
         const front = speed * t;
         expect(ripple(front, t)).toBeGreaterThan(ripple(front - width, t));
         expect(ripple(front, t)).toBeGreaterThan(ripple(front + width, t));
-        const later = 0.8;
+        const later = 0.35;
         expect(ripple(speed * later, later)).toBeGreaterThan(ripple(front, later));
     });
 
@@ -23,7 +23,7 @@ describe('ripple', () => {
 
     it('decays with age and is exactly zero before the kick and from the end of its lifetime', () => {
         expect(ripple(0.5, 0.1)).toBeGreaterThan(0);
-        expect(ripple(speed * 1, 1)).toBeLessThan(ripple(speed * 0.1, 0.1));
+        expect(ripple(speed * 0.3, 0.3)).toBeLessThan(ripple(speed * 0.1, 0.1));
         expect(ripple(1, -0.01)).toBe(0);
         expect(ripple(speed * lifetime, lifetime)).toBe(0);
         expect(ripple(0, lifetime + 1)).toBe(0);

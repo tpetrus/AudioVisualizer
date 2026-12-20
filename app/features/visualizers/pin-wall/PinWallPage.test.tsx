@@ -56,23 +56,25 @@ describe('PinWallPage', () => {
         renderWithProviders(<PinWallPage />);
 
         expect(Object.keys(latestOptions()).sort()).toEqual([
+            'analyser',
             'bassSource',
             'enhanced',
             'hub',
             'layersReader',
             'onEnhancedStatus',
             'onSlowFrames',
+            'rhythm',
             'valuesRef',
         ]);
         expect(screen.queryByRole('button', { name: /camera/i })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Reset view' })).not.toBeInTheDocument();
     });
 
-    it('lists the Stiffness, Depth, Relief and Quality controls in the panel and feeds changes to the scene', async () => {
+    it('lists every standard control in the panel and feeds changes to the scene', async () => {
         const { user } = renderWithProviders(<PinWallPage />);
         await user.click(screen.getByRole('button', { name: /settings/i }));
 
-        for (const label of ['Stiffness', 'Depth', 'Relief', 'Quality']) {
+        for (const label of ['Intensity', 'Stiffness', 'Depth', 'Relief', 'Camera motion', 'Quality']) {
             expect(screen.getByLabelText(label)).toBeInTheDocument();
         }
         await user.selectOptions(screen.getByLabelText('Quality'), 'low');

@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHubSignals } from '~/features/visualizers/hub-signals/hubSignals';
+import { DEPTH_MAX, BACKING_OFFSET, REACH } from '../pinWallConfig';
+import { createPinWallDriveFrame } from '../pinWallDrive';
 import { createPinGrid } from '../pinWallField';
-import type { PinWallEnhancedContext, PinWallEnhancedSettings, PinWallLike } from '../pinWallTypes';
+import { PinWall } from '../pinWallScene';
+import type { PinWallDriveFrame, PinWallEnhancedContext, PinWallEnhancedSettings, PinWallLike } from '../pinWallTypes';
 import { createPinWallEnhanced } from './pinWallEnhanced';
 import { pinWallEnhancedConfig } from './pinWallEnhancedConfig';
 
@@ -85,10 +88,22 @@ type Bloom = InstanceType<typeof rec.Pass> & { strength: number; resolution: { x
 const composers = () => rec.composers as Composer[];
 const blooms = () => rec.blooms as Bloom[];
 
+// No music, and a steady peak at full intensity.
+const rest: PinWallDriveFrame = createPinWallDriveFrame();
+const peak: PinWallDriveFrame = { ...createPinWallDriveFrame(), intensity: 1 };
+
 const COUNT = 6;
 const CAPACITY = 8;
 
-function setup(options: { tier?: 'full' | 'low'; reducedMotion?: boolean } = {}) {
+function setup(
+    options: {
+        tier?: 'full' | 'low';
+        reducedMotion?: boolean;
+        // A real wall and its lights instead of the stand-ins.
+        wall?: PinWallLike;
+        lights?: PinWallEnhancedContext['lights'];
+    } = {},
+) {
     const renderer = {
         shadowMap: { enabled: false, type: THREE.BasicShadowMap as THREE.ShadowMapType },
         render: vi.fn(),
@@ -115,13 +130,20 @@ function setup(options: { tier?: 'full' | 'low'; reducedMotion?: boolean } = {})
         depth: 4,
     };
     const heights = new Float32Array(CAPACITY);
+    const heat = new Float32Array(CAPACITY);
     const wall = {
         mesh,
         backing,
         layout,
         // Three rows so a pin sits at the apex (u = 0), where a fresh kick ring is.
         grid: createPinGrid(3, 3),
-        heights,
+        heights: new Float32Array(CAPACITY),
+        // What the look lights: how high the pins are lit and how hot they are.
+        shade: heights,
+        bassLit: new Float32Array(CAPACITY),
+        snareLit: new Float32Array(CAPACITY),
+        bassHit: { age: 1e3, size: 0, lit: true },
+        heat,
         layoutVersion: 1,
         setMaterialOverride: vi.fn(),
     };
@@ -129,8 +151,8 @@ function setup(options: { tier?: 'full' | 'low'; reducedMotion?: boolean } = {})
         renderer,
         scene,
         camera,
-        wall: wall as unknown as PinWallLike,
-        lights,
+        wall: options.wall ?? (wall as unknown as PinWallLike),
+        lights: options.lights ?? lights,
         tier: options.tier ?? 'full',
         width: 800,
         height: 450,
@@ -149,6 +171,8 @@ function setup(options: { tier?: 'full' | 'low'; reducedMotion?: boolean } = {})
         wall,
         layout,
         heights,
+        heat,
+        apexLight: scene.children.find((child) => child instanceof THREE.PointLight)!,
         sceneEnvironment,
         baseMaterial,
     };
@@ -160,13 +184,12 @@ const settings = (overrides: Partial<PinWallEnhancedSettings> = {}): PinWallEnha
     ...overrides,
 });
 
-function kick(look: ReturnType<typeof setup>['look'], strength = 1, cfg = settings()) {
-    const signals = createHubSignals();
-    look.update(0.016, signals, cfg);
-    signals.kickAge = 0;
-    signals.kickStrength = strength;
-    look.update(0.016, signals, cfg);
-    return signals;
+function kick({ look, wall }: Pick<ReturnType<typeof setup>, 'look' | 'wall'>, size = 1, cfg = settings()) {
+    wall.bassHit.age = 1e3;
+    look.update(0.016, cfg, peak);
+    wall.bassHit.age = 0;
+    wall.bassHit.size = size;
+    look.update(0.016, cfg, peak);
 }
 
 function glowValues(mesh: THREE.InstancedMesh): Float32Array {
@@ -213,7 +236,9 @@ describe('createPinWallEnhanced', () => {
             override.onBeforeCompile(shader as never, null as never);
             expect(shader.vertexShader).toContain('attribute float instanceGlow;');
             expect(shader.vertexShader).toContain('vGlow = instanceGlow;');
-            expect(shader.fragmentShader).toContain('totalEmissiveRadiance += uGlowColor * vGlow;');
+            expect(shader.fragmentShader).toContain(
+                'totalEmissiveRadiance += mix(uGlowColor, min(vColor.rgb, vec3(1.0)),',
+            );
             expect(shader.uniforms.uGlowColor).toBeDefined();
             expect(override.customProgramCacheKey()).toBe('pin-wall-enhanced');
         });
@@ -231,6 +256,11 @@ describe('createPinWallEnhanced', () => {
                 layout: { capacity: 2, count: 2, extent: { halfWidth: 4, halfHeight: 3 }, depth: 1 },
                 grid: createPinGrid(2, 2),
                 heights: new Float32Array(2),
+                shade: new Float32Array(2),
+                bassLit: new Float32Array(2),
+                snareLit: new Float32Array(2),
+                bassHit: { age: 1e3, size: 0, lit: true },
+                heat: new Float32Array(2),
                 layoutVersion: 0,
                 setMaterialOverride,
             };
@@ -268,8 +298,9 @@ describe('createPinWallEnhanced', () => {
 
     describe('ripples', () => {
         it('adds the summed rings to the targets and clamps to 1', () => {
-            const { look, wall } = setup();
-            kick(look, 1);
+            const scene = setup();
+            const { look, wall } = scene;
+            kick(scene, 1);
             const grid = wall.grid;
             const targets = new Float32Array(COUNT).fill(0.2);
             look.addTargets(targets, grid, COUNT, 0.016);
@@ -280,25 +311,35 @@ describe('createPinWallEnhanced', () => {
         });
 
         it('adds nothing before any kick, with ripples at 0, or after dispose', () => {
-            const { look, wall } = setup();
+            const scene = setup();
+            const { look, wall } = scene;
             const targets = new Float32Array(COUNT).fill(0.2);
-            look.update(0.016, createHubSignals(), settings());
+            look.update(0.016, settings(), peak);
             look.addTargets(targets, wall.grid, COUNT, 0.016);
             expect(Array.from(targets)).toEqual(new Array(COUNT).fill(Math.fround(0.2)));
-            kick(look, 1, settings({ ripples: 0 }));
+            kick(scene, 1, settings({ ripples: 0 }));
             look.addTargets(targets, wall.grid, COUNT, 0.016);
             expect(Math.max(...targets)).toBeCloseTo(0.2);
-            kick(look, 1, settings({ ripples: 1 }));
+            kick(scene, 1, settings({ ripples: 1 }));
             look.dispose();
             look.addTargets(targets, wall.grid, COUNT, 0.016);
             expect(Math.max(...targets)).toBeCloseTo(0.2);
         });
 
+        it('starts no ring for a hit the flash cap refused', () => {
+            const scene = setup();
+            scene.wall.bassHit.lit = false;
+            kick(scene, 1);
+            const targets = new Float32Array(COUNT);
+            scene.look.addTargets(targets, scene.wall.grid, COUNT, 0.016);
+            expect(Math.max(...targets)).toBe(0);
+        });
+
         it('lifts less under reduced motion', () => {
             const normal = setup();
             const reduced = setup({ reducedMotion: true });
-            kick(normal.look);
-            kick(reduced.look);
+            kick(normal);
+            kick(reduced);
             const a = new Float32Array(COUNT);
             const b = new Float32Array(COUNT);
             normal.look.addTargets(a, normal.wall.grid, COUNT, 0);
@@ -313,52 +354,108 @@ describe('createPinWallEnhanced', () => {
         it('grows with pin height and with the Glow setting', () => {
             const { look, heights, mesh } = setup();
             heights.set([0, 0.25, 0.5, 1]);
-            const signals = createHubSignals();
-            look.update(0.016, signals, settings({ glow: 1 }));
+            look.update(0.016, settings({ glow: 1 }), peak);
             const full = Float32Array.from(glowValues(mesh));
             expect(full[0]).toBe(0);
             expect(full[1]).toBeGreaterThan(0);
             expect(full[2]).toBeGreaterThan(full[1]);
             expect(full[3]).toBeGreaterThan(full[2]);
-            look.update(0.016, signals, settings({ glow: 0.5 }));
+            look.update(0.016, settings({ glow: 0.5 }), peak);
             expect(glowValues(mesh)[3]).toBeCloseTo(full[3] * 0.5);
-            look.update(0.016, signals, settings({ glow: 0 }));
+            look.update(0.016, settings({ glow: 0 }), peak);
             expect(glowValues(mesh)[3]).toBe(0);
+            // The bloom glides down with it.
+            for (let k = 0; k < 60; k++) look.update(0.016, settings({ glow: 0 }), peak);
             expect(blooms()[0].strength).toBe(0);
         });
 
-        it('sets the bloom strength from Glow and pulses with the flash, less under reduced motion', () => {
-            const normal = setup();
-            const reduced = setup({ reducedMotion: true });
-            for (const s of [normal, reduced]) s.heights.fill(1);
-            const signals = createHubSignals();
-            signals.flash = 1;
-            normal.look.update(0.016, signals, settings());
-            reduced.look.update(0.016, signals, settings());
-            expect(blooms()[0].strength).toBe(pinWallEnhancedConfig.bloom.strengthMax);
-            const rest = createHubSignals();
-            normal.look.update(0.016, rest, settings());
-            const resting = glowValues(normal.mesh)[0];
-            normal.look.update(0.016, signals, settings());
-            const flashed = glowValues(normal.mesh)[0];
-            reduced.look.update(0.016, signals, settings());
-            const damped = glowValues(reduced.mesh)[0];
-            expect(flashed).toBeGreaterThan(resting);
-            expect(damped).toBeLessThan(flashed);
-            expect(damped).toBeGreaterThan(0);
+        it('glows where a hit lights a pin, the bass and the snare alike', () => {
+            const { look, wall, mesh } = setup();
+            wall.bassLit.set([0, 0.5, 0, 0.5]);
+            wall.snareLit.set([0, 0, 0.5, 0.5]);
+            look.update(0.016, settings(), peak);
+            const { hitGain } = pinWallEnhancedConfig.glow;
+            const values = glowValues(mesh);
+            [0, 0.5 * hitGain, 0.5 * hitGain, hitGain].forEach((v, i) => expect(values[i]).toBeCloseTo(v, 6));
+            look.update(0.016, settings({ glow: 0 }), peak);
+            expect(Math.max(...glowValues(mesh))).toBe(0);
         });
 
-        it('clamps heights outside 0..1', () => {
-            const { look, heights, mesh } = setup();
-            heights.set([-1, 5]);
-            look.update(0.016, createHubSignals(), settings());
-            expect(glowValues(mesh)[0]).toBe(0);
-            heights.fill(1);
-            look.update(0.016, createHubSignals(), settings());
-            const one = glowValues(mesh)[1];
-            heights[1] = 5;
-            look.update(0.016, createHubSignals(), settings());
-            expect(glowValues(mesh)[1]).toBe(one);
+        it('gives off light from a hot pin even when it stands low', () => {
+            const { look, heat, mesh } = setup();
+            heat.set([0, 0.5, 1]);
+            look.update(0.016, settings(), rest);
+            const values = glowValues(mesh);
+            expect(values[0]).toBe(0);
+            expect(values[1]).toBeGreaterThan(0);
+            expect(values[2]).toBeCloseTo(pinWallEnhancedConfig.glow.heatGain, 6);
+            look.update(0.016, settings({ glow: 0 }), rest);
+            expect(glowValues(mesh)[2]).toBe(0);
+        });
+    });
+
+    describe('following the drive (AC7, AC11)', () => {
+        const hold = (look: ReturnType<typeof setup>['look'], drive: PinWallDriveFrame, seconds = 3) => {
+            for (let k = 0; k < seconds * 60; k++) look.update(1 / 60, settings(), drive);
+        };
+
+        it('raises the bloom, the tip glow and the apex light with the intensity and again on a moment', () => {
+            const { look, heights, mesh, apexLight } = setup();
+            heights.fill(0.8);
+            const read = () => [blooms()[0].strength, glowValues(mesh)[0], (apexLight as THREE.PointLight).intensity];
+            hold(look, rest);
+            const calm = read();
+            hold(look, { ...rest, intensity: 0.5 });
+            const middle = read();
+            hold(look, peak);
+            const loud = read();
+            hold(look, { ...peak, momentStrength: 1, momentSwell: 1 });
+            const moment = read();
+            expect(calm[2]).toBe(0);
+            for (let i = 0; i < 3; i++) {
+                expect(middle[i]).toBeGreaterThan(calm[i]);
+                expect(loud[i]).toBeGreaterThan(middle[i]);
+                expect(moment[i]).toBeGreaterThan(loud[i]);
+            }
+            expect(loud[0]).toBeCloseTo(pinWallEnhancedConfig.bloom.strengthMax, 6);
+        });
+
+        it('limits how fast the bloom and the apex light move, however the drive jumps', () => {
+            const { look, apexLight } = setup();
+            const light = apexLight as THREE.PointLight;
+            let last = [0, 0];
+            for (let k = 0; k < 240; k++) {
+                const drive = Math.floor(k / 20) % 2 ? rest : { ...peak, momentStrength: 1, momentSwell: 1 };
+                look.update(1 / 60, settings(), drive);
+                const now = [blooms()[0].strength, light.intensity];
+                expect(Math.abs(now[0] - last[0])).toBeLessThanOrEqual(
+                    pinWallEnhancedConfig.bloom.slewPerSecond / 60 + 1e-9,
+                );
+                expect(Math.abs(now[1] - last[1])).toBeLessThanOrEqual(
+                    pinWallEnhancedConfig.apexLight.slewPerSecond / 60 + 1e-9,
+                );
+                last = now;
+            }
+            const before = last;
+            look.update(0, settings(), peak);
+            expect([blooms()[0].strength, light.intensity]).toEqual(before);
+        });
+
+        it('keeps one apex light in front of the funnel from creation to dispose, at any intensity and Depth', () => {
+            const { look, scene, layout, apexLight } = setup();
+            const lights = () => scene.children.filter((child) => child instanceof THREE.PointLight);
+            expect(lights()).toEqual([apexLight]);
+            hold(look, rest, 0.1);
+            expect(lights()).toEqual([apexLight]);
+            for (const depth of [0, 12, DEPTH_MAX]) {
+                layout.depth = depth;
+                hold(look, peak, 0.1);
+                expect(apexLight.position.z).toBeGreaterThan(-depth);
+            }
+            const free = vi.spyOn(apexLight as THREE.PointLight, 'dispose');
+            look.dispose();
+            expect(lights()).toEqual([]);
+            expect(free).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -368,7 +465,7 @@ describe('createPinWallEnhanced', () => {
             const old = mesh.geometry;
             mesh.geometry = new THREE.BoxGeometry(2, 2, 2);
             heights.fill(1);
-            look.update(0.016, createHubSignals(), settings());
+            look.update(0.016, settings(), peak);
             expect(old.getAttribute('instanceGlow')).toBeUndefined();
             expect(glowValues(mesh)[0]).toBeGreaterThan(0);
         });
@@ -378,7 +475,7 @@ describe('createPinWallEnhanced', () => {
             const first = mesh.geometry.getAttribute('instanceGlow');
             wall.layoutVersion = 2;
             heights.fill(1);
-            look.update(0.016, createHubSignals(), settings());
+            look.update(0.016, settings(), peak);
             expect(mesh.geometry.getAttribute('instanceGlow')).toBe(first);
             expect(glowValues(mesh)[0]).toBeGreaterThan(0);
         });
@@ -388,7 +485,7 @@ describe('createPinWallEnhanced', () => {
             const first = mesh.geometry.getAttribute('instanceGlow');
             layout.capacity = 12;
             wall.layoutVersion = 2;
-            look.update(0.016, createHubSignals(), settings());
+            look.update(0.016, settings(), peak);
             const second = mesh.geometry.getAttribute('instanceGlow');
             expect(second).not.toBe(first);
             expect(second.count).toBe(12);
@@ -416,10 +513,49 @@ describe('createPinWallEnhanced', () => {
             const radius = Math.hypot(16, 9) + pinWallEnhancedConfig.shadow.margin;
             expect(lights.key.shadow.camera.right).toBeCloseTo(radius);
             layout.extent = { halfWidth: 8, halfHeight: 4.5 };
-            look.update(0.016, createHubSignals(), settings());
+            look.update(0.016, settings(), peak);
             expect(lights.key.shadow.camera.right).toBeCloseTo(
                 Math.hypot(8, 4.5) + pinWallEnhancedConfig.shadow.margin,
             );
+        });
+
+        it('cover every pin and plate at each end of the key light sweep and every Depth (AC7)', () => {
+            for (const aspect of [9 / 16, 16 / 9, 21 / 9]) {
+                for (const depth of [0, DEPTH_MAX]) {
+                    const wallSettings = { depth, relief: 1, stiffness: 600 };
+                    const wall = new PinWall({ tier: 'low', aspect, settings: wallSettings, reducedMotion: false });
+                    const { look } = setup({ wall, lights: wall.lights });
+                    const shadow = wall.lights.key.shadow;
+                    for (let pace = 0; pace < 12; pace += 0.4) {
+                        wall.update(createHubSignals(), 0.016, wallSettings, { ...peak, pace });
+                        look.update(0.016, settings(), { ...peak, pace });
+                        wall.root.updateMatrixWorld(true);
+                        shadow.updateMatrices(wall.lights.key);
+                        const { halfWidth, halfHeight } = wall.layout.extent;
+                        const points = [new THREE.Vector3(0, 0, -depth - BACKING_OFFSET)];
+                        for (const x of [-halfWidth, halfWidth]) {
+                            for (const y of [-halfHeight, halfHeight]) {
+                                points.push(new THREE.Vector3(x, y, -BACKING_OFFSET), new THREE.Vector3(x, y, 0));
+                            }
+                        }
+                        for (let i = 0; i < wall.layout.count; i += 97) {
+                            points.push(
+                                new THREE.Vector3()
+                                    .fromArray(wall.layout.base, i * 3)
+                                    .addScaledVector(new THREE.Vector3().fromArray(wall.layout.normal, i * 3), REACH),
+                            );
+                        }
+                        for (const point of points) {
+                            point
+                                .applyMatrix4(shadow.camera.matrixWorldInverse)
+                                .applyMatrix4(shadow.camera.projectionMatrix);
+                            expect(Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z))).toBeLessThan(1);
+                        }
+                    }
+                    look.dispose();
+                    wall.dispose();
+                }
+            }
         });
 
         it('follow a tier change on a live look, and put back the saved state when turned off', () => {
@@ -475,7 +611,7 @@ describe('createPinWallEnhanced', () => {
             look.dispose();
             look.resize(10, 10);
             look.render();
-            look.update(0.016, createHubSignals(), settings());
+            look.update(0.016, settings(), peak);
             expect(composers()[0].render).toHaveBeenCalledTimes(1);
             expect(composers()[0].setSize).toHaveBeenLastCalledWith(400, 300);
         });

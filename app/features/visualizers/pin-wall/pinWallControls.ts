@@ -5,6 +5,16 @@ import { DEPTH_DEFAULT, DEPTH_MAX, DEPTH_MIN, STIFFNESS_DEFAULT, STIFFNESS_MAX, 
 export const pinWallControls = [
     {
         section: 'Response',
+        key: 'intensity',
+        label: 'Intensity',
+        type: 'range',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        default: 1,
+    },
+    {
+        section: 'Response',
         key: 'stiffness',
         label: 'Stiffness',
         type: 'range',
@@ -24,6 +34,16 @@ export const pinWallControls = [
         default: DEPTH_DEFAULT,
     },
     { section: 'Look', key: 'relief', label: 'Relief', type: 'range', min: 0.2, max: 1, step: 0.05, default: 1 },
+    {
+        section: 'Look',
+        key: 'cameraMotion',
+        label: 'Camera motion',
+        type: 'range',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        default: 1,
+    },
     {
         section: 'Look',
         key: 'quality',

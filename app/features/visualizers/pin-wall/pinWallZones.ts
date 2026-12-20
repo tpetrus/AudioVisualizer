@@ -39,9 +39,10 @@ export const ZONE_SLOW_SECONDS = 1.2;
 export const DRIVE_LEVEL = 0.3;
 export const DRIVE_SWING = 2.6;
 
-// The ripples: travel speed in u per second (a center hit reaches the rim in about 0.6 s), how much height a rise of 1
+// The ripples: travel speed in u per second (a center hit crosses to
+// the rim in under a quarter second; any slower and it arrives on the offbeat), how much height a rise of 1
 // adds at its source, how fast that fades with distance (e-folding length in u) and how the history is sampled.
-export const RIPPLE_SPEED = 1.6;
+export const RIPPLE_SPEED = 4.5;
 export const RIPPLE_GAIN = 1.1;
 export const RIPPLE_FALLOFF = 0.8;
 export const RIPPLE_SAMPLE_HZ = 120;
