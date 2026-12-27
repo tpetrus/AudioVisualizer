@@ -386,7 +386,9 @@ swap their look in place (see "Swap in place (cubes)" and "Trio: no rebuild" bel
   `Switch` with visible On/Off, a description and a `status` live region) and is shown in two places. The landing page
   renders it between the audio line and the cards; the cubes and dancer pages pass it to `ControlPanel` through the
   `header` slot, so it is the first block whenever the panel is open. `useCapabilityHint` runs one lazy, shared capability
-  probe (it creates and releases a throwaway WebGL context after idle) and only adds a "Recommended" badge while the
+  probe (it creates and releases a throwaway WebGL context in a worker, `capabilityProbe.worker.ts`, because making the
+  context on the main thread was a 250 to 360 ms long task that cost the landing page's Lighthouse total blocking time
+  score; browsers without WebGL 2 in a worker fall back to the main thread after idle) and only adds a "Recommended" badge while the
   preference is off; it never turns the preference on.
 - **First-visit prompt:** `landing/EnhancedGraphicsPrompt.tsx` offers the look once, in a `Dialog`, only when the probe
   passes, no preference is stored, the seen flag `audioVisualizer.enhancedGraphicsPromptSeen` is absent, storage can be
