@@ -60,10 +60,9 @@ export function VisualizationCard({ to, title, image, priority = false }: Visual
 
     return (
         // Hover and keyboard focus fade the card slightly instead of drawing an outline; the focus ring still shows for
-        // keyboard users.
-        // Hover, keyboard focus or a touch starts downloading the visualizer's code (the heavy three.js chunks are not on
-        // the landing page), so it is usually cached by the time the click lands. A user who asked to save data gets no
-        // speculative download. The link looks and focuses exactly as before.
+        // keyboard users. Hover, keyboard focus or a touch also starts downloading the visualizer's code (the heavy
+        // three.js chunks are not on the landing page), so it is usually cached by the time the click lands. A user who
+        // asked to save data gets no speculative download.
         <Link
             to={to}
             prefetch={prefersSavedData() ? 'none' : 'intent'}

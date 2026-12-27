@@ -397,9 +397,11 @@ download, against its own limit. There is no total limit, so a failure names the
   imported statically, with every call guarded by `import.meta.env.DEV`, but nothing of them may survive tree-shaking:
   module-level state that the production build keeps (an array spread, a call) fails the check. Mark such an initializer
   `/* @__PURE__ */` or move it into the guarded function, as `devTelemetry.ts` does.
-- **Lazy loading.** Routes and enhanced looks are already split. Split further only what neither the first frame nor
-  the first interaction needs and what saves at least 3 kB gzip from a page's up-front download, then lower that page's
-  limit in the same PR. A lazy scene part checks `signal.aborted` after each `await`.
+- **Lazy loading.** Routes and enhanced looks are already split. A landing card prefetches its route's JS and CSS on
+  hover, focus or touch (`VisualizationCard.tsx`), unless the browser asks to save data; `e2e/lazyLoading.spec.ts`
+  checks from the graph that `/` loads no three.js or visualizer code and a visualizer loads no other one. Split further
+  only what neither the first frame nor the first interaction needs and what saves at least 3 kB gzip from a page's
+  up-front download, then lower that page's limit in the same PR. A lazy scene part checks `signal.aborted` after each `await`.
 
 ## 8. Enhanced graphics preference: `app/features/settings/`
 An opt-in richer look for the dancing character (reflective floor, image-based lighting and a more detailed boiler room around the floor), the cubes (bloom,

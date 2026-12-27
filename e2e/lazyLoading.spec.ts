@@ -54,7 +54,6 @@ function describeSources(file: string, ids: readonly string[], facade: string | 
             const folder = `app/features/visualizers/${name}/`;
             const inFolder = id.includes(folder);
             if (inFolder || id.endsWith(`app/routes/${kebabToCamel(name)}Page.tsx`)) owner.visualizers.add(name);
-            // `<name>/enhanced/` for code, and `<name>/assets/enhanced/` for textures and models.
             // `<name>/enhanced/` for code, and `<name>/assets/enhanced/` for textures and models. The `load*.ts` stub in
             // the route chunk (`enhanced/loadCubesEnhanced.ts`) is the dynamic import itself, a few hundred bytes every
             // visit carries, so it does not make the chunk an enhanced one.
@@ -143,10 +142,6 @@ test('the landing page loads no three.js, visualizer, audio hub or enhanced code
 
 for (const visualizer of VISUALIZERS_UNDER_TEST) {
     test(`${visualizer.name} in standard mode loads no other visualizer and no enhanced code`, async ({ page }) => {
-        // Spinning Vortex's page pulls in assets/sectionEnergy-*.js, a chunk that also holds bass ink's aurora modules
-        // (app/features/visualizers/bass-ink/aurora/), so opening it downloads another visualizer's code. That is a
-        // real loading issue in the app, not in this spec; remove this line once the chunk is split.
-        test.fail(visualizer.path === '/spinning-vortex', 'requests sectionEnergy-*.js, shared with bass ink aurora');
         const requested = recordAssetRequests(page);
         await startVisualizer(page, visualizer);
         await settle(page);
