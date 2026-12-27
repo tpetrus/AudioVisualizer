@@ -90,7 +90,9 @@ const probes: Probe[] = [];
 const probeListeners = new Set<() => void>();
 let recorder: Recorder | undefined;
 let capacitySeconds = DEFAULT_CAPACITY_SECONDS;
-let columns: string[] = [...BASE_COLUMNS];
+// Marked pure so the production build drops this module whole: a bare `[...BASE_COLUMNS]` here kept the column
+// list in the bundle although nothing reads it there, and `npm run size` fails on any dev-only module that ships.
+let columns: string[] = /* @__PURE__ */ baseColumns();
 let rows = new Float32Array(0);
 let capacityRows = 0;
 let rowCount = 0;
@@ -212,12 +214,16 @@ function detach(): void {
 
 // The column layout changed: start over, since old rows no longer line up.
 function layoutChanged(): void {
-    columns = [...BASE_COLUMNS];
+    columns = baseColumns();
     for (const probe of probes) {
         for (const column of probe.columns) columns.push(`${probe.name}.${column}`);
     }
     if (recorder) allocate();
     probeListeners.forEach((listener) => listener());
+}
+
+function baseColumns(): string[] {
+    return [...BASE_COLUMNS];
 }
 
 function allocate(): void {
