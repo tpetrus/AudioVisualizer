@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dustFragmentShader, dustVertexShader } from '../../meshes/dustShaders';
 import { inkFragmentShader, inkVertexShader } from '../../meshes/inkShaders';
-import { sprayFragmentShader, sprayVertexShader } from '../../meshes/sprayShaders';
+import { sprayFragmentShader, sprayVertexShader } from '../sprayShaders';
 import type { BassInkPost } from '../bassInkPost';
 import { DustField } from '../dustField';
 import { InkCloud } from '../inkCloud';
