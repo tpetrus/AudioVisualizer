@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { checkBundles, formatConsole, writeStepSummary } from './checkBundles';
 import { bundleConfig } from './bundleMap';
 
@@ -8,29 +9,37 @@ import { bundleConfig } from './bundleMap';
 //
 //   npm run size -- [--build-dir build/client] [--json <file>]
 
-function parseArgs(args: string[]): { buildDir: string; json: string | null } {
+const USAGE_ERROR = 2;
+
+function parseArgs(args: string[]): { buildDir: string; json: string | null } | string {
     let buildDir = 'build/client';
     let json: string | null = null;
     for (let index = 0; index < args.length; index++) {
         const arg = args[index];
         const value = args[index + 1];
-        if ((arg === '--build-dir' || arg === '--json') && value === undefined) {
-            console.error(`${arg} needs a value`);
-            process.exit(2);
-        }
+        if ((arg === '--build-dir' || arg === '--json') && value === undefined) return `${arg} needs a value`;
         if (arg === '--build-dir') buildDir = args[++index];
         else if (arg === '--json') json = args[++index];
-        else {
-            console.error(`unknown argument ${arg}\nusage: npm run size -- [--build-dir build/client] [--json <file>]`);
-            process.exit(2);
-        }
+        else return `unknown argument ${arg}\nusage: npm run size -- [--build-dir build/client] [--json <file>]`;
     }
     return { buildDir, json };
 }
 
-const { buildDir, json } = parseArgs(process.argv.slice(2));
-const report = checkBundles(path.resolve(buildDir), bundleConfig);
-process.stdout.write(formatConsole(report));
-writeStepSummary(report, process.env);
-if (json) fs.writeFileSync(json, `${JSON.stringify(report, null, 2)}\n`);
-if (report.problems.length > 0) process.exit(1);
+// Returns the exit code instead of exiting, so a spec can run it.
+export function main(argv: string[], env: NodeJS.ProcessEnv): number {
+    const parsed = parseArgs(argv);
+    if (typeof parsed === 'string') {
+        console.error(parsed);
+        return USAGE_ERROR;
+    }
+    const report = checkBundles(path.resolve(parsed.buildDir), bundleConfig);
+    process.stdout.write(formatConsole(report));
+    writeStepSummary(report, env);
+    if (parsed.json) fs.writeFileSync(parsed.json, `${JSON.stringify(report, null, 2)}\n`);
+    return report.problems.length > 0 ? 1 : 0;
+}
+
+// Run only as the program, not when a spec imports it.
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    process.exitCode = main(process.argv.slice(2), process.env);
+}

@@ -127,6 +127,23 @@ describe('checkBundles', () => {
         expect(report.problems[0].fix).toContain('npm run build');
     });
 
+    it('reports a graph of another version and says to rebuild', () => {
+        const graph = { ...graphOf({}), version: 0 } as unknown as BundleGraph;
+        const report = checkBundles(build(graph, { 'assets/a.js': 'x' }), configOf());
+        expect(messages(report)).toEqual([expect.stringContaining('is version 0')]);
+        expect(report.problems[0].fix).toContain('Rebuild');
+    });
+
+    it('turns an error from the page list into a problem', () => {
+        const dir = build(graphOf({}), {});
+        const throwing = () => {
+            throw new Error('manifest gone');
+        };
+        const report = checkBundles(dir, configOf({}, throwing));
+        expect(messages(report)).toEqual(['cannot list the pages: manifest gone']);
+        expect(report.problems[0].fix).toContain('npm run build');
+    });
+
     it('reports a stale graph when a script is not in it, by content and not by time', () => {
         const dir = build(graphOf({ chunks: [chunk('assets/a.js', [['src/a/one.ts', 1]])] }), {
             'assets/a.js': 'a',

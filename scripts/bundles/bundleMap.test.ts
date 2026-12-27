@@ -61,6 +61,10 @@ describe('ownerOf', () => {
         ['app/features/visualizers/cubes/enhanced/CubesEnhancedLook.ts', 'viz:cubes:enhanced'],
         // The loader beside an enhanced look is standard code: it is what imports the look on demand.
         ['app/features/visualizers/cubes/enhanced/loadCubesEnhanced.ts', 'viz:cubes'],
+        ['app/features/visualizers/pin-wall/enhanced/loadPinWallEnhanced.ts', 'viz:pin-wall'],
+        ['app/features/visualizers/cubes/enhanced/loadModels.ts', 'viz:cubes:enhanced'],
+        ['app/features/audio/devices.ts', 'audio'],
+        ['app/features/audio/deviceStorage.ts', 'audio'],
         [
             'app/features/visualizers/dancing-character/assets/characters/wario/model.glb',
             'viz:dancing-character:assets',
@@ -507,8 +511,8 @@ describe('pagesOf', () => {
         expect(pagesOf(dir).map((page) => page.name)).toEqual(['/section', '/section']);
     });
 
-    it('returns nothing without a manifest', () => {
-        expect(pagesOf(writeBuild(null))).toEqual([]);
+    it('throws without a manifest', () => {
+        expect(() => pagesOf(writeBuild(null))).toThrow(/manifest is missing.*npm run build/);
         expect(readManifest(writeBuild(null))).toBeNull();
         expect(readManifest(path.join(os.tmpdir(), 'bundle-map-no-such-dir'))).toBeNull();
     });
