@@ -14,7 +14,8 @@ function probeOnce(): Promise<boolean> {
 export function useCapabilityHint(enabled: boolean): boolean {
     const [capable, setCapable] = useState(false);
     useEffect(() => {
-        if (!enabled) {
+        // EXPERIMENT (do not merge): no probe, to measure its share of the landing page's blocking time on CI.
+        if (!enabled || enabled) {
             return;
         }
         let active = true;
