@@ -14,7 +14,7 @@ standards below are the ones agreed during that port. Follow them so new code re
 | Unit tests (vitest, node environment by default) | `npm run test` |
 | Unit tests with coverage (fails under 95%) | `npm run test:coverage` |
 | Production build (static SPA → `build/client`) | `npm run build` |
-| Bundle-size budget (reads the existing build) | `npm run size` |
+| Bundle-size budgets: every bundle and every page against its own limit, plus the ownership, import-boundary and dev-only rules (reads the existing build and its `bundle-graph.json`; see "Bundles and loading" in `docs/agents/architecture.md`) | `npm run size` (`-- --json <file>` also writes the report) |
 | End-to-end tests (Playwright; builds must exist, serves via wrangler) | `npm run test:e2e` (first time: `npm run test:e2e:install`) |
 | Only the visual-regression specs (Linux baselines) | `npm run test:e2e:visual` |
 | Smoke tests against production (or `BASE_URL`) | `npm run test:smoke` |
@@ -67,7 +67,7 @@ Before finishing any change: `npm run format:check`, `npm run lint`, `npm run ty
   Cloudflare Workers Builds deploys every push to `main` to production (https://audio-visualizer.mypoke.workers.dev)
   and every PR branch to a preview URL. GitHub Actions only checks; it never deploys.
 - **Tooling:** Node 24 (`.nvmrc`), Prettier, ESLint 9 flat config (`eslint.config.js`), Vitest, Playwright (Chromium),
-  size-limit, Lighthouse CI. `.github/workflows/` here holds thin caller workflows; see below for where the actual
+  the bundle checker in `scripts/bundles/`, Lighthouse CI. `.github/workflows/` here holds thin caller workflows; see below for where the actual
   CI/CD logic lives.
 
 This repo's CI/CD is now built on [`tpetrus/ci-workflows`](https://github.com/tpetrus/ci-workflows): the build,
@@ -186,7 +186,7 @@ not as confirmed, until they're observed on a real PR's checks, and correct this
 
 | Check (calling workflow → job(s) in the shared reusable workflow) | What it gates |
 |---|---|
-| `ci.yml` → `result` (`tpetrus/ci-workflows`'s `node-ci.yml`) | the one required check: format, lint, typecheck, unit tests with the 95% coverage threshold and the build (`quality`, `build`, `max-file-size`) are never optional; the bundle-size budget (`size`, `.size-limit.json`), the Lighthouse budget (`lighthouse`, `lighthouserc.json`), the sharded Playwright suite (`e2e-plan`/`e2e`/`e2e-result`) and an offline link check (`links`) must each pass or be cleanly skipped. One shared build feeds all of them, replacing this repo's former separate `size.yml`, `lighthouse.yml` and `e2e.yml` |
+| `ci.yml` → `result` (`tpetrus/ci-workflows`'s `node-ci.yml`) | the one required check: format, lint, typecheck, unit tests with the 95% coverage threshold and the build (`quality`, `build`, `max-file-size`) are never optional; the bundle-size budgets (`size`, `npm run size` with `scripts/bundles/bundleBudgets.ts`), the Lighthouse budget (`lighthouse`, `lighthouserc.json`), the sharded Playwright suite (`e2e-plan`/`e2e`/`e2e-result`) and an offline link check (`links`) must each pass or be cleanly skipped. One shared build feeds all of them, replacing this repo's former separate `size.yml`, `lighthouse.yml` and `e2e.yml` |
 | `pr-checks.yml` → `pr-title` (`tpetrus/ci-workflows`'s `pr-checks.yml`) | the PR title is a Conventional Commit (see "Versioning and releases") |
 | `pr-checks.yml` → `version` (`tpetrus/ci-workflows`'s `pr-checks.yml`) | `package.json` and `package-lock.json` carry the version the title calls for; docs/ci/test titles change nothing that ships |
 | `security.yml` → `audit`, `dependency-review` (`tpetrus/ci-workflows`'s `security.yml`) | known-vulnerable production dependencies; risky dependencies added by a PR |
@@ -198,8 +198,11 @@ against the live site; it also runs daily. If it fails, roll back from the Cloud
 audio-visualizer → Deployments) or with `npx wrangler rollback`, then fix forward. Never deploy from CI.
 
 When a gate fails:
-- **Budgets** (`.size-limit.json`, `lighthouserc.json`): if the growth or score drop is intended, change the limit in
-  the same PR and say why in the PR description. Don't loosen a limit to get an unrelated change through.
+- **Budgets** (`scripts/bundles/bundleBudgets.ts`, `lighthouserc.json`): `npm run size` names the bundle or page that
+  grew and its largest files. If the growth or score drop is intended, change that one limit (or add a reasoned
+  `exceptions` entry) in the same PR and say why in the PR description. Don't loosen a limit to get an unrelated change
+  through. An unowned module, an import across a bundle boundary or a dev-only module in the build is fixed in the
+  code, never allow-listed: `knownViolations` stays empty.
 - **Visual baselines**: a deliberate UI change (including a new visualizer, which adds a settings-panel screenshot and
   changes the landing page) needs new baselines. Run the "Update visual snapshots" workflow on the PR branch from the
   Actions tab, review the committed images in the PR diff, then push any commit (an empty one is fine) so the checks run

@@ -1,8 +1,8 @@
 import { createGlslang } from 'glslang-wasm';
 import { ShaderChunk } from 'three';
 import { describe, expect, it } from 'vitest';
-import { bassInkSceneConfig } from '../bass-ink/bassInkSceneConfig';
-import { enhancedSprayVertexShader } from '../bass-ink/enhanced/bassInkEnhancedShaders';
+import { bassInkSceneConfig } from './bassInkSceneConfig';
+import { enhancedSprayVertexShader } from './enhanced/bassInkEnhancedShaders';
 import {
     sprayAlpha,
     sprayFragmentShader,
