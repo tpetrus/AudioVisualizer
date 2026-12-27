@@ -511,8 +511,8 @@ describe('pagesOf', () => {
         expect(pagesOf(dir).map((page) => page.name)).toEqual(['/section', '/section']);
     });
 
-    it('returns nothing without a manifest', () => {
-        expect(pagesOf(writeBuild(null))).toEqual([]);
+    it('throws without a manifest', () => {
+        expect(() => pagesOf(writeBuild(null))).toThrow(/manifest is missing.*npm run build/);
         expect(readManifest(writeBuild(null))).toBeNull();
         expect(readManifest(path.join(os.tmpdir(), 'bundle-map-no-such-dir'))).toBeNull();
     });

@@ -104,9 +104,11 @@ export function checkBundles(buildDir: string, config: BundleConfig): Report {
     }
     const graph = JSON.parse(fs.readFileSync(graphPath, 'utf8')) as BundleGraph;
     // A graph written by another version of the plugin may not mean what this checker expects, so stop before using it.
-    if (graph.version !== BUNDLE_GRAPH_VERSION) {
+    const found: unknown = graph.version;
+    const expected: number = BUNDLE_GRAPH_VERSION;
+    if (found !== expected) {
         problems.push({
-            message: `${BUNDLE_GRAPH_FILE} is version ${String(graph.version)}, the checker reads version ${BUNDLE_GRAPH_VERSION}`,
+            message: `${BUNDLE_GRAPH_FILE} is version ${String(found)}, the checker reads version ${expected}`,
             fix: 'Rebuild with `npm run build` so the graph is written by the current bundler plugin.',
         });
         return report;
@@ -326,7 +328,17 @@ export function checkBundles(buildDir: string, config: BundleConfig): Report {
     });
 
     // Pages: everything a route downloads up front, from the files it names plus their static import closure.
-    const pages = config.pagesOf(buildDir, graph);
+    let pages: Page[];
+    try {
+        pages = config.pagesOf(buildDir, graph);
+    } catch (error) {
+        // Without the pages, every page check below would report a misleading stale entry, so stop here.
+        problems.push({
+            message: `cannot list the pages: ${error instanceof Error ? error.message : String(error)}`,
+            fix: 'Rebuild with `npm run build`, or fix pagesOf in scripts/bundles/bundleMap.ts.',
+        });
+        return report;
+    }
     const pageNames = new Set(pages.map((page) => page.name));
     for (const entry of budgets.exceptions) {
         if (entry.page !== undefined && !pageNames.has(entry.page)) {
@@ -428,7 +440,7 @@ export function formatMarkdown(report: Report): string {
     }
     lines.push(
         '',
-        '## Pages (everything downloaded up front)',
+        '## Pages (up-front code: JS and CSS)',
         '',
         '| Page | Size (gzip) | Limit | Used | Limit from |',
         '| --- | ---: | ---: | ---: | --- |',

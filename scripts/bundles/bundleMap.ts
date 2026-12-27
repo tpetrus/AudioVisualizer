@@ -207,7 +207,10 @@ function ancestry(manifest: Manifest, route: ManifestRoute): ManifestRoute[] {
 // page below them, so their files belong to each of those pages.
 export function pagesOf(buildDir: string): Page[] {
     const manifest = readManifest(buildDir);
-    if (!manifest) return [];
+    if (!manifest)
+        throw new Error(
+            `the React Router manifest is missing from ${buildDir}; run \`npm run build\` (it writes the manifest the page list reads)`,
+        );
     const pages: Page[] = [];
     for (const route of Object.values(manifest.routes)) {
         if (!route.path && !route.index) continue;
