@@ -8,9 +8,11 @@ test.use({ seedPromptSeen: false });
 
 // Software WebGL fails the capability probe, so the prompt would never open here. These values are what
 // app/features/settings/capability.ts reads, set to a strong device: a WebGL 2 context with a 16384 texture size and a
-// real-looking renderer, and 8 GB and 8 cores from the navigator.
+// real-looking renderer, and 8 GB and 8 cores from the navigator. The real probe runs in a worker, which this page-level
+// patch cannot reach, so the worker is removed and the probe takes its main-thread fallback, which the patch does cover.
 test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
+        Object.defineProperty(window, 'Worker', { value: undefined, configurable: true });
         const MAX_TEXTURE_SIZE = 0x0d33;
         const UNMASKED_RENDERER_WEBGL = 0x9246;
         // eslint-disable-next-line @typescript-eslint/unbound-method -- called back with the right `this` below
