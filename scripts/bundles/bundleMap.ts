@@ -310,26 +310,39 @@ export function chargeChunk(chunk: GraphChunk, graph: BundleGraph, buildDir: str
     return { bundle: VIZ_SHARED };
 }
 
+// Charges a file that has no source of its own (a stylesheet, a worker) to the bundle of the chunks that reference
+// it. They must agree, or nobody could say which bundle grew.
+function chargeByReferrers(
+    file: string,
+    referenced: (chunk: GraphChunk) => readonly string[],
+    kind: string,
+    graph: BundleGraph,
+    buildDir: string,
+): Charge {
+    const bundles = new Set<string>();
+    for (const chunk of graph.chunks) {
+        if (!referenced(chunk).includes(file)) continue;
+        const charge = chargeChunk(chunk, graph, buildDir);
+        if ('error' in charge) return charge;
+        bundles.add(charge.bundle);
+    }
+    if (bundles.size === 1) return { bundle: [...bundles][0] };
+    return {
+        error:
+            bundles.size === 0
+                ? `no chunk references this ${kind}`
+                : `chunks of ${[...bundles].sort().join(' and ')} share this ${kind}`,
+    };
+}
+
 function chargeAsset(context: FileContext): Charge {
     const { file, asset, graph, buildDir } = context;
-    if (/\.css$/.test(file)) {
-        const bundles = new Set<string>();
-        for (const chunk of graph.chunks) {
-            if (!chunk.css.includes(file)) continue;
-            const charge = chargeChunk(chunk, graph, buildDir);
-            if ('error' in charge) return charge;
-            bundles.add(charge.bundle);
-        }
-        if (bundles.size === 1) return { bundle: [...bundles][0] };
-        return {
-            error:
-                bundles.size === 0
-                    ? 'no chunk lists this stylesheet'
-                    : `chunks of ${[...bundles].sort().join(' and ')} share this stylesheet`,
-        };
-    }
+    if (/\.css$/.test(file)) return chargeByReferrers(file, (chunk) => chunk.css, 'stylesheet', graph, buildDir);
     // The audio worklet is built by a separate build and has no sources in the graph, so it is claimed by its name.
     if (WORKLET_FILE.test(file)) return { bundle: AUDIO };
+    // Any other script asset is a web worker (`new Worker(new URL(..., import.meta.url))`), built on its own like the
+    // worklet: it belongs to whatever loads it, so it is charged with the chunks that reference it, as CSS is.
+    if (/\.js$/.test(file)) return chargeByReferrers(file, (chunk) => chunk.assets, 'worker', graph, buildDir);
     const sources = asset?.sources ?? [];
     if (sources.length === 0) return { error: 'the asset has no source file to find an owner from' };
     const bundles = new Set<string>();

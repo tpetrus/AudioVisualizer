@@ -407,7 +407,7 @@ describe('chargeFile', () => {
         expect(charge('assets/ctx.css', dir)).toEqual({ bundle: 'shell' });
         expect(charge('assets/landing.css', dir)).toEqual({ bundle: 'landing' });
         expect(charge('assets/controls.css', dir)).toEqual({ bundle: 'three' });
-        expect(charge('assets/orphan.css', dir)).toEqual({ error: 'no chunk lists this stylesheet' });
+        expect(charge('assets/orphan.css', dir)).toEqual({ error: 'no chunk references this stylesheet' });
 
         const shared: BundleGraph = {
             ...graph,
@@ -432,6 +432,31 @@ describe('chargeFile', () => {
         expect(chargeFile(context('assets/m.css'))).toEqual({
             error: 'the chunk mixes code of the visualizers bass-ink and cubes',
         });
+    });
+
+    it('charges a worker to the bundle of the chunks that reference it', () => {
+        const dir = writeBuild(manifest);
+        const workers: BundleGraph = {
+            ...graph,
+            chunks: [
+                chunk('assets/a.js', [['app/features/visualizers/cubes/a.ts', 5]], {
+                    assets: ['assets/probe.worker-1.js'],
+                }),
+                chunk('assets/b.js', [['app/features/visualizers/bass-ink/b.ts', 5]], {
+                    assets: ['assets/both.worker-1.js'],
+                }),
+                chunk('assets/c.js', [['app/features/visualizers/cubes/c.ts', 5]], {
+                    assets: ['assets/both.worker-1.js'],
+                }),
+            ],
+            assets: [],
+        };
+        const context = (file: string) => ({ file, asset: { file, sources: [] }, graph: workers, buildDir: dir });
+        expect(chargeFile(context('assets/probe.worker-1.js'))).toEqual({ bundle: 'viz:cubes' });
+        expect(chargeFile(context('assets/both.worker-1.js'))).toEqual({
+            error: 'chunks of viz:bass-ink and viz:cubes share this worker',
+        });
+        expect(chargeFile(context('assets/orphan.worker-1.js'))).toEqual({ error: 'no chunk references this worker' });
     });
 
     it('claims the worklet by name and media by the owner of its sources', () => {
