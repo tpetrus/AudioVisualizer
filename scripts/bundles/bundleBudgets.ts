@@ -1,0 +1,66 @@
+import type { Budgets } from './checkerTypes';
+
+// The size limits of this app's bundles and pages (contract C3 of docs/plans/bundle-budgets). Limits are bytes: the sum
+// of each file's gzip size for JS and CSS, and the raw size of every other file. A limit is the size measured on
+// 2026-12-27 plus about 5% (decision D8), rounded up to 0.25 kB, so real growth fails and a small fix does not.
+// Raise a limit only in the PR that causes the growth, and say why in its description.
+
+// 1 kB = 1000 bytes, as the report prints them.
+const KB = 1000;
+
+export const budgets: Budgets = {
+    bundles: {
+        // Measured 2026-12-27 at 137.66 kB, +5% and 1 kB for the manifest entry of each new visualizer.
+        shell: 145.75 * KB,
+        // Measured 2026-12-27 at 12.72 kB, +5% and 1 kB for a new visualizer's landing card.
+        landing: 14.5 * KB,
+        // Measured 2026-12-27 at 14.43 kB: the rhythm worklet, the audio hub and the bass gate.
+        audio: 15.25 * KB,
+        // Measured 2026-12-27 at 155.49 kB. Includes three.js itself and the shared controls chunk that imports it.
+        three: 163.5 * KB,
+        // Measured 2026-12-27 at 18.24 kB: orbit view, shared reactions, post-processing passes and hub signals.
+        'viz-shared': 19.25 * KB,
+        // Measured 2026-12-27 at 9203.21 kB: the landing card images (PNG originals included) and title banner, and
+        // the Inter font.
+        'site-media': 9663.5 * KB,
+    },
+    // A visualizer folder, its route and its enhanced look get these limits with no edit here. They are the
+    // second-largest of the six visualizers measured on 2026-12-27, +5%, so at most one needs an exception per kind.
+    bundleDefaults: [
+        // Second-largest standard code is bass-ink at 29.94 kB; dancing-character (29.95 kB) fits under it too.
+        { match: 'viz:[^:]+', limit: 31.5 * KB, label: 'visualizer code default' },
+        // Second-largest enhanced look is cubes at 5.71 kB.
+        { match: 'viz:[^:]+:enhanced', limit: 6 * KB, label: 'visualizer enhanced default' },
+        // Models, textures and HDRs by raw size. Only dancing-character is over this; see the exception below.
+        { match: 'viz:[^:]+:assets', limit: 2000 * KB, label: 'visualizer assets default' },
+    ],
+    pages: {
+        // Measured 2026-12-27 at 150.37 kB, +5% and 1 kB. This is what a first visit downloads.
+        '/': 159 * KB,
+        // Measured 2026-12-27 at 146.72 kB. A production redirect stub, so it should stay near the shell.
+        '/lab': 154.25 * KB,
+    },
+    pageDefaults: [
+        // Second-largest visualizer page is dancing-character at 344.73 kB; bass-ink (356.07 kB) fits under it too.
+        { match: '/[^/]+', limit: 362 * KB, label: 'visualizer page default' },
+    ],
+    exceptions: [
+        {
+            bundle: 'viz:spinning-vortex:enhanced',
+            // Measured 2026-12-27 at 6.58 kB, +5%.
+            limit: 7 * KB,
+            reason: 'Its enhanced look replaces the scene output with a full-screen pass of its own (a 200-line fragment shader and its render-target and bloom pipeline) and adds a GPU dust layer, where the other looks tune a scene they already have.',
+        },
+        {
+            bundle: 'viz:dancing-character:assets',
+            // Measured 2026-12-27 at 18719.40 kB, +5%.
+            limit: 19655.5 * KB,
+            reason: 'Four rigged character models (2.1 to 3.1 MB each) and their dance clips, plus the 5.2 MB studio HDR and 2k concrete textures of its enhanced look. They load one at a time on demand, never up front.',
+        },
+    ],
+    // Boundary or dev-only breaks that existed when the check started (decision D21), each removed by the slice in
+    // `removedBy`. None are left; new code cannot add one, so keep this empty.
+    knownViolations: [],
+    // Files at the root of build/client that are not part of any bundle.
+    unbudgeted: ['.assetsignore', '_headers', 'bundle-graph.json', 'favicon.ico', 'index.html'],
+};

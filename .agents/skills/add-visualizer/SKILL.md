@@ -249,8 +249,10 @@ public/visualization-images/<kebab-name>.png   landing thumbnail source, plus it
 - [ ] Audio rebinding handled with `source !== boundAnalyser`; switching source in "Audio settings" keeps the scene.
 - [ ] Named exports (except the route module); `~/` imports outside the folder; comments explain why.
 - [ ] `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run build`,
-      `npm run size` and `npm run test:e2e` pass. If the bundle budget fails because the new scene is legitimately
-      bigger, raise the limit in `.size-limit.json` in the same change and say why.
+      `npm run size` and `npm run test:e2e` pass. The new folder and route get their own bundles and the default
+      limits automatically (`scripts/bundles/`); import nothing from another visualizer, and put code two visualizers
+      share in `visualizers/shared/`. If a limit fails because the new scene is legitimately bigger, add a reasoned
+      `exceptions` entry in `scripts/bundles/bundleBudgets.ts` in the same change and say why.
 - [ ] Visual baselines regenerated on the PR branch and reviewed (step 10).
 - [ ] In `npm run dev`: the card enables after choosing a source, the visualizer reacts, controls work (including
       `shownWhen`), lock/reset view work, resize works, navigating away and back 10 times leaves no console errors or

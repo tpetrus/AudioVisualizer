@@ -1,4 +1,4 @@
-import { bassInkSceneConfig } from '../bass-ink/bassInkSceneConfig';
+import { bassInkSceneConfig } from './bassInkSceneConfig';
 
 // Shaders of the Bass Ink spray: points thrown off the shell on bass hits. Used with a ShaderMaterial, so three.js
 // declares `position` (here the point's origin), the matrices and the precision. All motion is here: the CPU only
