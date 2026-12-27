@@ -5,7 +5,7 @@
       "startServerReadyPattern": "Ready on",
       "startServerReadyTimeout": 60000,
       "url": ["http://localhost:8787/"],
-      "numberOfRuns": 3,
+      "numberOfRuns": 5,
       "settings": {
         "preset": "desktop",
         "chromeFlags": "--no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist"

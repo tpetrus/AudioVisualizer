@@ -364,8 +364,8 @@ overlay `components/RhythmStats/RhythmStats.tsx` (checkbox "Show rhythm stats" i
   Never write `/public/...` in a URL.
 - `public/_headers` caches `/assets/*` (content-hashed by Vite) for a year as `immutable`; HTML and everything else
   revalidate, so a deploy shows up at once. The `@smoke` test in `e2e/deployment.spec.ts` checks both.
-- The landing page `/` loads no three.js and creates no WebGL context, which keeps it fast (Lighthouse gates it at 0.9).
-  Its title is drawn ahead of time by `npm run title-banner` (the scene lives in `scripts/title-banner/`) and shipped as
+- The landing page `/` loads no three.js and creates no WebGL context, which keeps it fast (Lighthouse gates it at 0.9,
+  on the median of five runs: one slow CI runner's total blocking time moved a median of three below it). Its title is drawn ahead of time by `npm run title-banner` (the scene lives in `scripts/title-banner/`) and shipped as
   1x/2x AVIF/WebP/PNG; the card images come from `npm run images`. three.js loads only on the visualizer routes.
 - Cloudflare Workers Builds is connected to the GitHub repo. A push to `main` builds and deploys production; a PR branch
   builds and deploys a preview (`wrangler preview`, which needs the empty `previews` block in `wrangler.jsonc`) and
