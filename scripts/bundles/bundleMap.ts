@@ -52,7 +52,7 @@ function visualizerOwner(rest: string): Owner | null {
     if (MEDIA.test(inside)) return vizOwner(folder, 'assets');
     // The loader file next to the enhanced look is the standard side's lazy import of it, so it ships with the standard
     // code; only the look itself is the separate download.
-    if (/^enhanced\/load[A-Za-z0-9]*\.ts$/.test(inside)) return vizOwner(folder);
+    if (/^enhanced\/load[A-Za-z0-9]+Enhanced\.ts$/.test(inside)) return vizOwner(folder);
     if (inside.startsWith('enhanced/')) return vizOwner(folder, 'enhanced');
     return vizOwner(folder);
 }
@@ -96,7 +96,7 @@ export function ownerOf(id: string): Owner | null {
     if (feature.startsWith('audio/')) {
         const file = feature.slice('audio/'.length);
         if (file.startsWith('hub/')) return HUB;
-        if (/^dev[^/]*\.[^/]+$/.test(file)) return DEV_ONLY;
+        if (/^dev[A-Z][^/]*\.[^/]+$/.test(file)) return DEV_ONLY;
         return AUDIO;
     }
     if (id.startsWith(VISUALIZERS)) return visualizerOwner(id.slice(VISUALIZERS.length));
