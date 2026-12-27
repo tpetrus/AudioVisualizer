@@ -1,4 +1,4 @@
-import { sprayOrbitDeclarations, sprayOrbitFunctions } from '../../meshes/sprayShaders';
+import { sprayOrbitDeclarations, sprayOrbitFunctions } from '../sprayShaders';
 
 // Enhanced variants of the bass-ink shaders. They live only in the lazy chunk and are swapped onto the materials by
 // bassInkEnhanced.ts; the standard strings in meshes/ stay byte-identical. Each variant keeps every uniform and varying

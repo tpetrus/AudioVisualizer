@@ -8,7 +8,7 @@ const LabPage = import.meta.env.DEV
   : null;
 
 // A plain redirect Response rather than react-router's `redirect`: importing that here splits react-router into a new
-// shared chunk and grows the production JS by more than this whole route (measured with size-limit).
+// shared chunk and grows the production JS by more than this whole route (measured with `npm run size`).
 export function clientLoader() {
   if (!import.meta.env.DEV) {
     return new Response(null, { status: 302, headers: { Location: "/" } });

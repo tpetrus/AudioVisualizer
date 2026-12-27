@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import type { PalettePair } from './bassInkTypes';
 import { SprayPool, SprayTrigger, type RestSource } from './sprayPool';
-import { sprayOffset } from '../meshes/sprayShaders';
+import { sprayOffset } from './sprayShaders';
 
 const config = bassInkSceneConfig.spray;
 const palette: PalettePair = { core: new Float32Array([1, 0.5, 0.25]), edge: new Float32Array([0.1, 0.2, 0.3]) };
