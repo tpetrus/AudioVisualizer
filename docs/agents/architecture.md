@@ -373,6 +373,34 @@ overlay `components/RhythmStats/RhythmStats.tsx` (checkbox "Show rhythm stats" i
   each production deploy, the `@smoke` tests against the live site (`smoke.yml`, triggered by Cloudflare's
   "Workers Builds" check run on `main`).
 
+## 7a. Bundles and loading: `scripts/bundles/`
+`npm run size` charges every file of `build/client` to one named bundle and checks each bundle, and each page's up-front
+download, against its own limit. There is no total limit, so a failure names the part of the app that grew.
+
+- **Ownership by source path** (`bundleMap.ts`). `app` (root, layout, the `/lab` redirect stub, components, hooks
+  without three, settings, fullscreen, React and React Router), `landing`, `audio` (audio and rhythm, without the hub and
+  the dev modules), `hub` (`features/audio/hub`), `three`, `viz-shared` (`visualizers/meshes`, `visualizers/shared`,
+  `visualizers/hub-signals`, `lib/three`, `useThreeScene`), `dev-only`, and for every other folder under
+  `features/visualizers/`, automatically, `viz:<name>`, `viz:<name>:enhanced` (its `enhanced/` code) and
+  `viz:<name>:assets` (its models and textures), with its route module. A shipped module nobody owns fails the check.
+- **Charging by the load graph.** The client build writes `build/client/bundle-graph.json` (`bundleGraphPlugin.ts`) from
+  Rolldown's own chunk data. A chunk the root route loads statically is `shell`, one the landing route loads is
+  `landing`, whatever its file name; a chunk holding code of two visualizers fails. Pages sum the static import closure
+  of their route chunks from the React Router manifest, so moving code into a shared chunk cannot hide it.
+- **Limits** (`bundleBudgets.ts`) are gzip bytes for JS and CSS and raw bytes for media, measured plus about 5%. A new
+  visualizer gets default limits with no edit; a heavier one needs an `exceptions` entry with a reason.
+- **Boundaries.** `app`, `landing` and `audio` may import one another, but not three.js, `viz-shared` or a visualizer
+  (and the hub only dynamically). `viz-shared` never imports a visualizer. A visualizer never imports another one, and
+  its enhanced look only through a dynamic import. Code two visualizers need moves to `visualizers/shared/`. Type-only
+  and spec imports are not in the build, so they are free.
+- **Dev-only code never ships.** `features/audio/dev*.ts`, `features/dev-scope` and `features/visualizers-lab` may be
+  imported statically, with every call guarded by `import.meta.env.DEV`, but nothing of them may survive tree-shaking:
+  module-level state that the production build keeps (an array spread, a call) fails the check. Mark such an initializer
+  `/* @__PURE__ */` or move it into the guarded function, as `devTelemetry.ts` does.
+- **Lazy loading.** Routes and enhanced looks are already split. Split further only what neither the first frame nor
+  the first interaction needs and what saves at least 3 kB gzip from a page's up-front download, then lower that page's
+  limit in the same PR. A lazy scene part checks `signal.aborted` after each `await`.
+
 ## 8. Enhanced graphics preference: `app/features/settings/`
 An opt-in richer look for the dancing character (reflective floor, image-based lighting and a more detailed boiler room around the floor), the cubes (bloom,
 backdrop and fog, GPU grid waves and shatter, particles, beat motion) and the trio color wave (bloom, denser bars,
