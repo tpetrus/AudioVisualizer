@@ -159,3 +159,85 @@ describe('probeCapability', () => {
         expect(loseContext).toHaveBeenCalledTimes(1);
     });
 });
+
+class FakeWorker {
+    static instances: FakeWorker[] = [];
+    static behavior: 'reply' | 'error' | 'throw' | 'silent' = 'reply';
+    static reply: unknown = { webgl2: true, maxTextureSize: 32768 };
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    terminate = vi.fn();
+    postMessage = vi.fn(() => {
+        if (FakeWorker.behavior === 'reply') {
+            this.onmessage?.({ data: FakeWorker.reply });
+        } else if (FakeWorker.behavior === 'error') {
+            this.onerror?.();
+        }
+    });
+    constructor() {
+        if (FakeWorker.behavior === 'throw') {
+            throw new Error('no worker');
+        }
+        FakeWorker.instances.push(this);
+    }
+}
+
+class NoGlOffscreen {
+    getContext() {
+        return null;
+    }
+}
+
+describe('probeCapability with a worker', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        FakeWorker.instances = [];
+        FakeWorker.behavior = 'reply';
+        FakeWorker.reply = { webgl2: true, maxTextureSize: 32768 };
+    });
+
+    function stubWorker() {
+        vi.stubGlobal('Worker', FakeWorker);
+        vi.stubGlobal('OffscreenCanvas', NoGlOffscreen);
+    }
+
+    it('uses the worker reply and terminates the worker', async () => {
+        stubWorker();
+        const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+
+        expect(await probeCapability()).toEqual({ webgl2: true, maxTextureSize: 32768 });
+        expect(FakeWorker.instances).toHaveLength(1);
+        expect(FakeWorker.instances[0]?.terminate).toHaveBeenCalledTimes(1);
+        expect(canvas).not.toHaveBeenCalled();
+    });
+
+    it.each(['error', 'throw'] as const)('falls back to the main thread when the worker fails (%s)', async (mode) => {
+        stubWorker();
+        FakeWorker.behavior = mode;
+        stubCanvas(() => fakeGl());
+
+        expect(await probeCapability()).toMatchObject({ webgl2: true, maxTextureSize: 16384 });
+        FakeWorker.instances.forEach((worker) => expect(worker.terminate).toHaveBeenCalledTimes(1));
+    });
+
+    it('falls back to the main thread when the worker has no WebGL 2', async () => {
+        stubWorker();
+        FakeWorker.reply = null;
+        stubCanvas(() => fakeGl());
+
+        expect(await probeCapability()).toMatchObject({ maxTextureSize: 16384 });
+        expect(FakeWorker.instances[0]?.terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves undefined when the worker never answers, and still terminates it', async () => {
+        vi.useFakeTimers();
+        stubWorker();
+        FakeWorker.behavior = 'silent';
+
+        const result = probeCapability();
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(await result).toBeUndefined();
+        expect(FakeWorker.instances[0]?.terminate).toHaveBeenCalledTimes(1);
+    });
+});
