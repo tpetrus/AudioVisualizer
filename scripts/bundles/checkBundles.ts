@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { BUNDLE_GRAPH_FILE, type BundleGraph, type GraphChunk } from './graphTypes';
+import { BUNDLE_GRAPH_FILE, BUNDLE_GRAPH_VERSION, type BundleGraph, type GraphChunk } from './graphTypes';
 import { NEUTRAL, type BundleConfig, type DefaultLimit, type Page } from './checkerTypes';
 
 // The general bundle checker (contracts C3, C4 and C6 of docs/plans/bundle-budgets). It reads a finished build and a
@@ -103,6 +103,14 @@ export function checkBundles(buildDir: string, config: BundleConfig): Report {
         return report;
     }
     const graph = JSON.parse(fs.readFileSync(graphPath, 'utf8')) as BundleGraph;
+    // A graph written by another version of the plugin may not mean what this checker expects, so stop before using it.
+    if (graph.version !== BUNDLE_GRAPH_VERSION) {
+        problems.push({
+            message: `${BUNDLE_GRAPH_FILE} is version ${String(graph.version)}, the checker reads version ${BUNDLE_GRAPH_VERSION}`,
+            fix: 'Rebuild with `npm run build` so the graph is written by the current bundler plugin.',
+        });
+        return report;
+    }
 
     const unbudgeted = new Set(budgets.unbudgeted);
     const files = walk(buildDir).filter((file) => !unbudgeted.has(file));
