@@ -385,14 +385,21 @@ download, against its own limit. There is no total limit, so a failure names the
   `viz:<name>:assets` (its models and textures), with its route module. A shipped module nobody owns fails the check.
 - **Charging by the load graph.** The client build writes `build/client/bundle-graph.json` (`bundleGraphPlugin.ts`) from
   Rolldown's own chunk data. A chunk the root route loads statically is `shell`, one the landing route loads is
-  `landing`, whatever its file name; a chunk holding code of two visualizers fails. Pages sum the static import closure
+  `landing`, whatever its file name; a chunk holding code of two visualizers fails. The rest is charged by its contents:
+  a visualizer's code to that visualizer, audio and hub code to `audio`, other app code loaded later (the audio guard,
+  the `/lab` redirect, the slow-frame notice; also landing code the landing page loads on demand, and hub code the bundler
+  puts in the same chunk) to `app`, and shared visualizer code or `three/addons` to `viz-shared`.
+  `three` is the whole chunk that holds three.js, and the bundler puts the settings panel, the stats readouts and the hub
+  layers in it, so growth in those shows up there. Pages sum the static import closure
   of their route chunks from the React Router manifest, so moving code into a shared chunk cannot hide it.
 - **Limits** (`bundleBudgets.ts`) are gzip bytes for JS and CSS and raw bytes for media, measured plus about 5%. A new
   visualizer gets default limits with no edit; a heavier one needs an `exceptions` entry with a reason.
 - **Boundaries.** `app`, `landing` and `audio` may import one another, but not three.js, `viz-shared` or a visualizer
   (and the hub only dynamically). `viz-shared` never imports a visualizer. A visualizer never imports another one, and
-  its enhanced look only through a dynamic import. Code two visualizers need moves to `visualizers/shared/`. Type-only
-  and spec imports are not in the build, so they are free.
+  its enhanced look only through a dynamic import. Code two visualizers need moves to `visualizers/shared/`. An import
+  through a file that ships no code itself but re-exports (an `index.ts`) or loads others for their side effects counts
+  as an import of every shipped module that file leads to, because the bundler does not say which names are used; import
+  from the module's own file if that is too much. Type-only and spec imports are not in the build, so they are free.
 - **Dev-only code never ships.** `features/audio/dev*.ts`, `features/dev-scope` and `features/visualizers-lab` may be
   imported statically, with every call guarded by `import.meta.env.DEV`, but nothing of them may survive tree-shaking:
   module-level state that the production build keeps (an array spread, a call) fails the check. Mark such an initializer
