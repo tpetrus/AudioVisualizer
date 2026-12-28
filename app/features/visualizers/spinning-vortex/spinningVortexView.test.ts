@@ -107,6 +107,16 @@ describe('SpinningVortexView', () => {
         expect(readout.glintTick).toBe(inside.uniforms.uGlintTick.value);
     });
 
+    it('flies on after a frame with a non-finite time step', () => {
+        const { view } = create();
+        view.update(labTestSignals(), 0.1, LAB);
+        view.update(labTestSignals(), Number.NaN, LAB);
+        const before = view.phaseReadout.ribTravel;
+        expect(Number.isFinite(before)).toBe(true);
+        view.update(labTestSignals(), 0.1, LAB);
+        expect(view.phaseReadout.ribTravel).toBeGreaterThan(before);
+    });
+
     it('never travels backwards on a negative or non-finite rate or time step', () => {
         const { view, inside } = create();
         view.update(labTestSignals(), 0, { ...LAB, travelRate: 5 });

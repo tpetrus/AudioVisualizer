@@ -179,7 +179,8 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         // The distance down the nave in ribs, at the aurora drift's pace. Only its increments are used, and a float64
         // keeps them exact for far longer than any session, so it is never wrapped.
         const rate = Number.isFinite(settings.travelRate) ? Math.max(0, settings.travelRate) : 0;
-        this.travelPosition += rate * Math.max(0, dtSeconds);
+        // A bad time step adds nothing: a NaN would stay in the sum, and advancePhases would then drop every later frame.
+        this.travelPosition += Number.isFinite(dtSeconds) ? rate * Math.max(0, dtSeconds) : 0;
         advancePhases(this.phaseState, dtSeconds, this.travelPosition, settings.speed, this.phases);
         uniforms.uRibTravel.value = this.phases.ribTravel;
         uniforms.uBeamPhase.value = this.phases.beamPhase;
