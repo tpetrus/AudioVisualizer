@@ -287,7 +287,8 @@ void main() {
 // clipped by the hardware and lose luminance, so the color is mixed back toward the gradient color (luminance is
 // linear, so every such mix keeps it) by the largest amount that keeps all channels at or below 1: per channel, room is
 // (1 - base) / (tinted - base), and channels at or below 1 count as 1. bandColor above does the same maths for specs.
-const FRAGMENT_TINT = /*glsl*/ `
+// Exported because the enhanced look tints with this very string, so a flash guard can never hold in one look only.
+export const FRAGMENT_TINT = /*glsl*/ `
     vec3 base = color;
     float lumaBase = dot(color, vec3(0.2126, 0.7152, 0.0722));
     float coreRed = uCore.r / max(uCore.r + uCore.g + uCore.b, 0.0001);
