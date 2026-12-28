@@ -21,6 +21,7 @@ import { bassInkConfig } from './bassInkConfig';
 import { bassInkControls, type BassInkControlValues } from './bassInkControls';
 import { MAX_HUE_CYCLES_PER_SECOND } from './bassInkColor';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
+import { DustField } from './dustField';
 import { writeOrbitPose } from './bassInkOrbit';
 import { ENHANCED_RENDER_SCALES } from './enhanced/bassInkEnhancedConfig';
 import { HUB_BANDS } from '~/features/rhythm/rhythmConfig';
@@ -2030,6 +2031,7 @@ describe('useBassInkScene', () => {
                 ) as Points;
             const phaseOf = () => (dustOf().material as ShaderMaterial).uniforms.uPhase.value as number;
             const oldDust = dustOf();
+            const carryFrom = vi.spyOn(DustField.prototype, 'carryFrom');
             // Pin the phase to a value a restart could not reach by chance.
             const phaseBefore = phaseOf();
             expect(phaseBefore).toBeGreaterThan(0.01);
@@ -2040,7 +2042,10 @@ describe('useBassInkScene', () => {
             expect(dustOf()).not.toBe(oldDust);
             expect(sprayOf(scene)).toBe(spray);
             expect(readProbe()[24]).toBeGreaterThanOrEqual(bursts);
-            // The twinkle goes on from where it was; a reset to 0 would read near 0 here instead.
+            // The twinkle goes on from where it was. The phase alone cannot prove it (a restart may land in the same
+            // range), so the call is checked too.
+            expect(carryFrom).toHaveBeenCalledTimes(1);
+            expect((carryFrom.mock.calls[0][0] as DustField).object).toBe(oldDust);
             const advance = (phaseOf() - phaseBefore + 1) % 1;
             expect(advance).toBeLessThan(0.5);
             expect(advance).toBeGreaterThan(0);

@@ -19,7 +19,8 @@ the contract. In short:
 - `update(now?)` updates the hub first, is a no-op at the same time, and allocates nothing. Gates restart on a source
   change, on `acquire`, on a time step over 250 ms and on a hub time reset.
 - `acquire(tracker?)` binds the layer analyser (fftSize 2048, smoothing 0, float dB to linear power, a new hop only
-  after fftSize / 2 samples of audio time) while at least one consumer holds it; it returns the release.
+  after fftSize / 2 samples of audio time) while at least one consumer holds it; it returns the release. A hop is stamped
+  with the end of its window, so `lead`, `percussive` and `brightness` run about half a window (21 ms at 48 kHz) late.
 - `useAudioHubLayers()` (`useAudioHubLayers.ts`) returns the context's reader (the `audioHubLayers` singleton by
   default) and acquires it for the component's lifetime. Specs use `app/test/fakeAudioHubLayers.ts`.
 - `layerReader.ts` exports `LayerReader` and `audioHubLayers`. It is a stub until task S1 replaces its body.
