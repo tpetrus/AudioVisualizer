@@ -228,7 +228,7 @@ describe('bandColor', () => {
             ]) {
                 bandColor(b, c, e, bass, high, white, out);
                 expect(Math.max(...out)).toBeLessThanOrEqual(1 + 1e-6);
-                const kickScale = 1 - smoothstep(0.7, 0.8, redShare(c));
+                const kickScale = 1 - smoothstep(0.7, 0.8, Math.max(redShare(c), redShare(b)));
                 const raw = [0, 0, 0];
                 for (let k = 0; k < 3; k++) {
                     const withBass = b[k] + (c[k] - b[k]) * bass * kickScale;
@@ -241,7 +241,7 @@ describe('bandColor', () => {
         }
     });
 
-    it('matches the old formula where nothing exceeds 1 and the core is not mostly red', () => {
+    it('matches the old formula where nothing exceeds 1 and neither the core nor the base is mostly red', () => {
         const random = seeded(99);
         const out = [0, 0, 0];
         let compared = 0;
@@ -253,7 +253,7 @@ describe('bandColor', () => {
             const high = random();
             const white = random();
             const old = oldBandColor(b, c, e, bass, high, white);
-            if (Math.max(...old) > 1 || redShare(c) > 0.7) {
+            if (Math.max(...old) > 1 || redShare(c) > 0.7 || redShare(b) > 0.7) {
                 continue;
             }
             bandColor(b, c, e, bass, high, white, out);
@@ -273,6 +273,18 @@ describe('bandColor', () => {
         bandColor(base, red, edge, 0, 0, 0, none);
         bandColor(base, red, edge, 1, 0, 0, full);
         expect(full).toEqual(none);
+    });
+
+    it('gives no kick tint to a point whose gradient color is mostly red, whatever the core', () => {
+        // A red edge with a blue core: the ring would flash the rim away from saturated red and back.
+        const redBase = [0.9, 0.05, 0.05];
+        const blueCore = [0.1, 0.2, 1];
+        const out = [0, 0, 0];
+        bandColor(redBase, blueCore, redBase, 1, 0, 0, out);
+        for (let k = 0; k < 3; k++) expect(out[k]).toBeCloseTo(redBase[k], 12);
+        // The same core still tints a point that is not red.
+        bandColor(base, blueCore, redBase, 1, 0, 0, out);
+        expect(Math.hypot(out[0] - base[0], out[1] - base[1], out[2] - base[2])).toBeGreaterThan(0.01);
     });
 
     it('fades the kick tint in monotonically as the red share falls from 0.8 to 0.7', () => {
@@ -302,7 +314,9 @@ describe('bandColor', () => {
         expect(inkFragmentShader).toContain('smoothstep(0.7, 0.8');
         expect(inkFragmentShader).toContain('vBass * kickScale');
         expect(inkFragmentShader).toContain('vec3 base = color;');
-        expect(inkFragmentShader).toContain('step(vec3(1.0), color)');
+        expect(inkFragmentShader).toContain('max(coreRed, baseRed)');
+        // Strictly above 1, as bandColor compares: a channel at exactly 1 is not capped.
+        expect(inkFragmentShader).toContain('1.0 - step(color, vec3(1.0))');
     });
 });
 
