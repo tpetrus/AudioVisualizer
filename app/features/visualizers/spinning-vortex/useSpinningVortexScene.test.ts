@@ -31,6 +31,7 @@ vi.mock('./spinningVortexView', () => ({
         render = vi.fn();
         renderHdr = vi.fn();
         targetSize = { width: 400, height: 300 };
+        phaseReadout = { ribTravel: 0, beamPhase: 0, timePhase: 0, glintTick: 0 };
         resize = vi.fn();
         dispose = vi.fn();
         constructor(
@@ -72,6 +73,7 @@ interface FakeView {
     render: ReturnType<typeof vi.fn>;
     renderHdr: ReturnType<typeof vi.fn>;
     targetSize: { width: number; height: number };
+    phaseReadout: { ribTravel: number; beamPhase: number; timePhase: number; glintTick: number };
     resize: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
     camera: { aspect: number };
@@ -279,6 +281,30 @@ describe('useSpinningVortexScene', () => {
         const out = new Float32Array(6);
         (telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void)(out);
         expect(Array.from(out).every(Number.isFinite)).toBe(true);
+    });
+
+    it("appends the view's wrapped phases after the existing telemetry columns", () => {
+        const { view } = mount();
+        const [, columns, read] = telemetry.register.mock.calls.at(-1) as [string, string[], (out: number[]) => void];
+        expect(columns).toEqual([
+            'travel',
+            'wallHeave',
+            'kickGlow',
+            'strobe',
+            'mix',
+            'intensity',
+            'enhancedLoadMs',
+            'tier',
+            'ribTravel',
+            'beamPhase',
+            'glintTick',
+        ]);
+
+        Object.assign(view.phaseReadout, { ribTravel: 1.5, beamPhase: 2.5, glintTick: 7 });
+        const out = new Array<number>(columns.length).fill(-1);
+        read(out);
+
+        expect(out.slice(8)).toEqual([1.5, 2.5, 7]);
     });
 
     describe('music intensity', () => {

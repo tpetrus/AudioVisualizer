@@ -233,7 +233,19 @@ export function useSpinningVortexScene(
             const probed = createSpinningVortexValues();
             unregisterProbe = registerTelemetryProbe(
                 'spinning-vortex',
-                ['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix', 'intensity', 'enhancedLoadMs', 'tier'],
+                [
+                    'travel',
+                    'wallHeave',
+                    'kickGlow',
+                    'strobe',
+                    'mix',
+                    'intensity',
+                    'enhancedLoadMs',
+                    'tier',
+                    'ribTravel',
+                    'beamPhase',
+                    'glintTick',
+                ],
                 (out) => {
                     mapSpinningVortexSignals(reader.signals, probed);
                     out[0] = probed.travel;
@@ -245,6 +257,11 @@ export function useSpinningVortexScene(
                     out[6] = loadMs;
                     // 2 full, 1 medium, 0 low, so a recording shows when the slow-frame step-down happened.
                     out[7] = TIER_CODE[probedTier];
+                    // The wrapped phases the shader got, so a recording shows the flight itself and a wrap or a stall.
+                    const phases = view.phaseReadout;
+                    out[8] = phases.ribTravel;
+                    out[9] = phases.beamPhase;
+                    out[10] = phases.glintTick;
                 },
             );
         }

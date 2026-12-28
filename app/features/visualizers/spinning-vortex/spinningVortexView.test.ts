@@ -92,6 +92,19 @@ describe('SpinningVortexView', () => {
         );
     });
 
+    it('reads out the wrapped phases the shader was given, in one object updated in place', () => {
+        const { view, inside } = create();
+        const readout = view.phaseReadout;
+        view.update(labTestSignals(), 0, { ...LAB, travelRate: 3 });
+        view.update(labTestSignals(), 0.5, { ...LAB, travelRate: 3 });
+
+        expect(view.phaseReadout).toBe(readout);
+        expect(readout.ribTravel).toBeGreaterThan(0);
+        expect(readout.ribTravel).toBe(inside.uniforms.uRibTravel.value);
+        expect(readout.beamPhase).toBe(inside.uniforms.uBeamPhase.value);
+        expect(readout.glintTick).toBe(inside.uniforms.uGlintTick.value);
+    });
+
     it('never travels backwards on a negative or non-finite rate or time step', () => {
         const { view, inside } = create();
         view.update(labTestSignals(), 0, { ...LAB, travelRate: 5 });

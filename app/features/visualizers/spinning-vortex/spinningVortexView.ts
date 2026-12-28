@@ -159,6 +159,12 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         this.passScene.add(this.quad);
     }
 
+    // The wrapped phases the shader was last given, for the DEV telemetry probe. It is the view's own object, updated
+    // in place, so reading it allocates nothing.
+    get phaseReadout(): Readonly<PhaseUniforms> {
+        return this.phases;
+    }
+
     update(signals: Readonly<HubSignals>, dtSeconds: number, settings: Readonly<SpinningVortexSettings>): void {
         const { values, uniforms } = this;
         mapSpinningVortexSignals(signals, values);
