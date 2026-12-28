@@ -43,7 +43,8 @@ function wrap(x: number, period: number): number {
 // Adds one frame to the phases and writes the wrapped values to `out`. Speed scales the increments and never the
 // totals, so changing it mid-run does not move the picture. The position is the distance travelled in ribs (the view
 // accumulates it at the aurora drift's pace). The first call only takes it as its baseline, and it never counts
-// backwards.
+// backwards. A frame with a non-finite input is dropped whole, leaving `state` and `out` as they were: one NaN added
+// to an accumulator would stay there for the rest of the session.
 export function advancePhases(
     state: PhaseState,
     dtSeconds: number,
@@ -51,6 +52,8 @@ export function advancePhases(
     speed: number,
     out: PhaseUniforms,
 ): void {
+    if (!Number.isFinite(position) || !Number.isFinite(dtSeconds) || !Number.isFinite(speed)) return;
+
     const previous = state.previousBeatPosition ?? position;
     const travel = Math.max(0, position - previous) * RIB_SPACING * speed;
     const seconds = dtSeconds * speed;
