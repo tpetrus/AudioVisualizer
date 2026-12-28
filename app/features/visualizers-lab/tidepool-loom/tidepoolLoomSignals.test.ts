@@ -102,6 +102,17 @@ describe('mapTidepoolLoomSignals', () => {
         expect(Math.atan2(out.crackBy - out.crackAy, out.crackBx - out.crackAx)).not.toBeCloseTo(firstAngle);
     });
 
+    it('does not crack for a snare that sounded before mounting, and does for the next one', () => {
+        const out = createTidepoolLoomValues();
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.8, snareAge: 0.05 }), DT, out);
+        expect(out.crackFire).toBe(false);
+        expect(out.crackDye).toBe(0);
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.7, snareAge: 0.067 }), DT, out);
+        expect(out.crackFire).toBe(false);
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.8, snareAge: 0.01 }), DT, out);
+        expect(out.crackFire).toBe(true);
+    });
+
     it('ignores a snare onset whose layer is too weak', () => {
         const out = createTidepoolLoomValues();
         mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.01, snareAge: 0.01 }), DT, out);
@@ -201,5 +212,21 @@ describe('hueToRgb', () => {
         expect(rgb).toEqual({ r: 0, g: 0, b: 1 });
         hueToRgb(1, rgb);
         expect(rgb).toEqual({ r: 1, g: 0, b: 0 });
+    });
+
+    it('follows the HSV wheel between the primaries', () => {
+        const rgb = { r: 0, g: 0, b: 0 };
+        for (let i = -20; i <= 100; i++) {
+            const hue = i / 80;
+            // The textbook form at full saturation and value: each channel is 1 - clamp(min(k, 4 - k), 0, 1).
+            const channel = (n: number) => {
+                const k = (n + (hue - Math.floor(hue)) * 6) % 6;
+                return 1 - Math.max(0, Math.min(k, 4 - k, 1));
+            };
+            hueToRgb(hue, rgb);
+            expect(rgb.r).toBeCloseTo(channel(5), 12);
+            expect(rgb.g).toBeCloseTo(channel(3), 12);
+            expect(rgb.b).toBeCloseTo(channel(1), 12);
+        }
     });
 });
