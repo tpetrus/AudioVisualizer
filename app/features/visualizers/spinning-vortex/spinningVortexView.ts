@@ -67,6 +67,8 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     private readonly values = createSpinningVortexValues();
     private readonly size: TargetSize = this.targetSize;
     private readonly target: WebGLRenderTarget;
+    // Whether `target` may hold GPU memory: set by whatever binds it, so renderHdr frees it once and not every frame.
+    private targetInUse = false;
     private readonly uniforms;
     private readonly marchMaterial: ShaderMaterial;
     private readonly blitMaterial: ShaderMaterial;
@@ -237,6 +239,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         const { renderer } = this;
         const previous = renderer.getRenderTarget();
         this.quad.material = this.marchMaterial;
+        this.targetInUse = true;
         renderer.setRenderTarget(this.target);
         renderer.render(this.passScene, this.passCamera);
         // The upscale goes to whatever was bound before, usually the canvas.
@@ -248,6 +251,12 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     // The same march with linear, unclamped output straight into `target`, for the enhanced look's post-processing.
     renderHdr(target: WebGLRenderTarget): void {
         const { renderer } = this;
+        // The basic march target sits idle while the look runs. dispose() only frees its GPU memory: the object, its size
+        // and its texture stay, so three allocates it again the next time render() binds it.
+        if (this.targetInUse) {
+            this.targetInUse = false;
+            this.target.dispose();
+        }
         const material = this.lentHdrMaterial ?? this.builtInHdrMaterial();
         const previous = renderer.getRenderTarget();
         this.quad.material = material;
@@ -285,6 +294,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
             // it, so compiling with the canvas bound would warm a program renderHdr never uses. compileAsync builds
             // its programs synchronously before it returns the promise, so the target only needs to stay bound
             // until the call returns.
+            this.targetInUse = true;
             renderer.setRenderTarget(this.target);
             let compiled: Promise<unknown>;
             try {

@@ -18,6 +18,7 @@ const LAB: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1, intensit
 interface Inside {
     uniforms: Record<string, { value: number | THREE.Vector2 }>;
     marchMaterial: THREE.ShaderMaterial;
+    target: THREE.WebGLRenderTarget;
     hdrMaterial: THREE.ShaderMaterial | undefined;
     quad: THREE.Mesh;
 }
@@ -250,6 +251,43 @@ describe('SpinningVortexView', () => {
             expect(inside.hdrMaterial?.defines).toMatchObject({ HDR_OUTPUT: 1, STEPS: 96 });
             expect(inside.hdrMaterial?.uniforms).toBe(inside.uniforms);
             expect(MARCH_FRAGMENT).toContain('#ifdef HDR_OUTPUT');
+            hdrTarget.dispose();
+        });
+
+        it('frees the idle march target once when the HDR path takes over, and again after each return', () => {
+            const { renderer, view, inside } = create();
+            const free = vi.spyOn(inside.target, 'dispose');
+            const hdrTarget = new THREE.WebGLRenderTarget(4, 4);
+
+            view.render();
+            expect(free).not.toHaveBeenCalled();
+            view.renderHdr(hdrTarget);
+            view.renderHdr(hdrTarget);
+            expect(free).toHaveBeenCalledTimes(1);
+
+            // Toggling back marches into the same target and blits it, with nothing freed.
+            renderer.setRenderTarget.mockClear();
+            view.render();
+            expect(renderer.setRenderTarget.mock.calls[0][0]).toBe(inside.target);
+            expect(free).toHaveBeenCalledTimes(1);
+
+            view.renderHdr(hdrTarget);
+            expect(free).toHaveBeenCalledTimes(2);
+            hdrTarget.dispose();
+        });
+
+        it('also frees a march target that only a compile had bound', async () => {
+            const { renderer, view, inside } = create();
+            Object.assign(renderer, { compileAsync: vi.fn(() => Promise.resolve()) });
+            const free = vi.spyOn(inside.target, 'dispose');
+            const hdrTarget = new THREE.WebGLRenderTarget(4, 4);
+            const material = view.createMarchMaterial(MARCH_FRAGMENT, {}, {});
+
+            await view.compileMarchMaterial(material);
+            view.renderHdr(hdrTarget);
+
+            expect(free).toHaveBeenCalledTimes(1);
+            material.dispose();
             hdrTarget.dispose();
         });
 
