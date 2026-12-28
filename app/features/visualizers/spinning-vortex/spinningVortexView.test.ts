@@ -109,11 +109,12 @@ describe('SpinningVortexView', () => {
 
     it('flies on after a frame with a non-finite time step', () => {
         const { view } = create();
-        view.update(labTestSignals(), 0.1, LAB);
-        view.update(labTestSignals(), Number.NaN, LAB);
+        const moving = { ...LAB, travelRate: 2 };
+        view.update(labTestSignals(), 0.1, moving);
+        view.update(labTestSignals(), Number.NaN, moving);
         const before = view.phaseReadout.ribTravel;
         expect(Number.isFinite(before)).toBe(true);
-        view.update(labTestSignals(), 0.1, LAB);
+        view.update(labTestSignals(), 0.1, moving);
         expect(view.phaseReadout.ribTravel).toBeGreaterThan(before);
     });
 
