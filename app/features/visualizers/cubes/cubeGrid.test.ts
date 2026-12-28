@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { CubeGrid, gridSizeForView, type CubeLook } from './cubeGrid';
+import { PatternBlend } from './patternBlend';
 
 const LOOK: CubeLook = {
     depth: 4,
@@ -326,5 +327,42 @@ describe('patterns and glints', () => {
         const added = (x: number, y: number) => colorOf(lit, x, y).g - colorOf(plain, x, y).g;
         expect(added(0, 0)).toBeCloseTo(0.1, 5);
         expect(added(6, 5)).toBeCloseTo(0, 5);
+    });
+});
+
+describe('a pattern blend restarted midway', () => {
+    it('changes no cube by more than 0.05 of its activation in a 60 fps frame', () => {
+        const size = { columns: 42, rows: 32 };
+        const grid = new CubeGrid(size);
+        const blend = new PatternBlend();
+        // Held levels, so only the blend moves the cubes, uneven so that the patterns differ from each other.
+        const levels = Float32Array.from({ length: grid.bandCount }, (_, i) => 0.5 + 0.5 * Math.cos(i * 0.9));
+        const look = { ...LOOK, backdropLift: 0, patternWeights: blend.weights };
+        const shown = new Float32Array(grid.mesh.count);
+        // With no lift at rest a cube's z is its activation times the depth.
+        const activation = (i: number) => grid.mesh.instanceMatrix.array[i * 16 + 14] / LOOK.depth;
+        // Every new target arrives while the last blend is still moving. 2 s is a transition and 0.6 s the release back to
+        // columns when Focused goes off (cubesFocusedReactions.ts).
+        const restarts = new Map([
+            [0, [1, 2]],
+            [40, [2, 2]],
+            [70, [3, 2]],
+            [100, [0, 0.6]],
+            [115, [1, 2]],
+            [140, [0, 0.6]],
+        ]);
+
+        grid.update(levels, look);
+        let largest = 0;
+        for (let frame = 0; frame < 240; frame++) {
+            const restart = restarts.get(frame);
+            if (restart) blend.to(restart[0], restart[1]);
+            for (let i = 0; i < shown.length; i++) shown[i] = activation(i);
+            blend.step(1 / 60);
+            grid.update(levels, look);
+            for (let i = 0; i < shown.length; i++) largest = Math.max(largest, Math.abs(activation(i) - shown[i]));
+        }
+        expect(largest).toBeGreaterThan(0);
+        expect(largest).toBeLessThanOrEqual(0.05);
     });
 });
