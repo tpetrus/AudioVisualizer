@@ -49,6 +49,8 @@ export interface SpinningVortexViewOptions {
     height: number;
     pixelRatio: number;
     tier: SpinningVortexTier;
+    // The visitor's prefers-reduced-motion, as the scene read it; false when absent.
+    reducedMotion?: boolean;
 }
 
 // Spinning Vortex: a raymarched flight down an endless crystal nave, drawn at reduced scale into a render target and
@@ -61,6 +63,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
 
     private readonly renderer: WebGLRenderer;
     private readonly tanHalfFov: number;
+    private readonly reducedMotion: boolean;
     private readonly values = createSpinningVortexValues();
     private readonly size: TargetSize = this.targetSize;
     private readonly target: WebGLRenderTarget;
@@ -89,6 +92,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     constructor(renderer: WebGLRenderer, options: SpinningVortexViewOptions) {
         this.renderer = renderer;
         this.tier = options.tier;
+        this.reducedMotion = options.reducedMotion ?? false;
         this.canvasWidth = options.width;
         this.canvasHeight = options.height;
         this.pixelRatio = options.pixelRatio;
@@ -193,7 +197,9 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         uniforms.uRibPush.value = values.ribPush;
         // The only fast light besides the strobe, so it always passes the limiter (contract C2).
         uniforms.uKickGlow.value = limitKickGlow(values.kickGlow);
-        uniforms.uStrobe.value = values.strobe;
+        // A flash-driven strobe is what reduced motion asks to be spared, as the enhanced look already drops its bloom
+        // flash. Both looks read this uniform, so zeroing it here covers them.
+        uniforms.uStrobe.value = this.reducedMotion ? 0 : values.strobe;
         uniforms.uFissure.value = values.fissure;
         // The rib band's front runs at a fixed speed from the newest snare, so it needs the onset's age. A bad value
         // parks the band out of sight, the same as no snare yet.

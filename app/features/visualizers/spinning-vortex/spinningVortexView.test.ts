@@ -22,13 +22,14 @@ interface Inside {
     quad: THREE.Mesh;
 }
 
-function create(tier: 'full' | 'low' = 'full', width = 800, height = 600, pixelRatio = 1) {
+function create(tier: 'full' | 'low' = 'full', width = 800, height = 600, pixelRatio = 1, reducedMotion?: boolean) {
     const renderer = createLabTestRenderer();
     const view = new SpinningVortexView(renderer as unknown as THREE.WebGLRenderer, {
         width,
         height,
         pixelRatio,
         tier,
+        reducedMotion,
     });
     return { renderer, view, inside: view as unknown as Inside };
 }
@@ -172,6 +173,18 @@ describe('SpinningVortexView', () => {
         expect(inside.uniforms.uKickGlow.value).toBeGreaterThan(0);
         expect(inside.uniforms.uFissure.value).toBe(0.5);
         expect(inside.uniforms.uMix.value).toBeGreaterThan(0);
+    });
+
+    it('drives the rib strobe from the flash, and holds it at zero under reduced motion', () => {
+        const flash = labTestSignals({ flash: 1 });
+        const moving = create('full', 800, 600, 1, false);
+        const unset = create();
+        const reduced = create('full', 800, 600, 1, true);
+        for (const { view } of [moving, unset, reduced]) view.update(flash, 1 / 60, LAB);
+
+        expect(moving.inside.uniforms.uStrobe.value).toBeGreaterThan(0);
+        expect(unset.inside.uniforms.uStrobe.value).toBe(moving.inside.uniforms.uStrobe.value);
+        expect(reduced.inside.uniforms.uStrobe.value).toBe(0);
     });
 
     it('calms the twist and sway with the music and gives them in full when it is intense', () => {

@@ -97,11 +97,16 @@ export function useSpinningVortexScene(
     useThreeScene(containerRef, ({ renderer, size, signal }) => {
         const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
         const isSoftware = isSoftwareRenderer(renderer);
+        // Read once per scene and shared by the view (the rib strobe) and the enhanced look (its flash and fade), so they
+        // never disagree. Neither has a live switch, so a change applies the next time the page is opened.
+        const reducedMotion =
+            typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const view = new SpinningVortexView(renderer, {
             width: size.width,
             height: size.height,
             pixelRatio,
             tier: resolveTier(valuesRef.current.quality, isSoftware),
+            reducedMotion,
         });
         const reader = new HubSignalReader();
         // Filled in place each frame from the control values.
@@ -143,10 +148,6 @@ export function useSpinningVortexScene(
         let steppedDown = false;
         // The tier the last frame used, for the DEV telemetry probe.
         let probedTier: SpinningVortexTier = 'full';
-        // Read once per look: the look has no live reduced-motion switch, so a change applies on the next toggle.
-        const reducedMotion =
-            typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
         // A new look phase is a new thing to measure, so every status change restarts the monitor's warm-up.
         const reportStatus = (status: EnhancedGraphicsStatus | undefined) => {
             monitor.restartWarmup();

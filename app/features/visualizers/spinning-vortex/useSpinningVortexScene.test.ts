@@ -67,7 +67,7 @@ vi.mock('~/features/audio/devTelemetry', () => ({
 }));
 
 interface FakeView {
-    options: { tier: string; width: number; height: number; pixelRatio: number };
+    options: { tier: string; width: number; height: number; pixelRatio: number; reducedMotion: boolean };
     update: ReturnType<typeof vi.fn>;
     setTier: ReturnType<typeof vi.fn>;
     render: ReturnType<typeof vi.fn>;
@@ -651,6 +651,17 @@ describe('useSpinningVortexScene', () => {
             await settle();
 
             expect(loaderMock.options[0]).toMatchObject({ reducedMotion: true });
+        });
+
+        it.each([true, false])('reads reduced motion (%s) once, for the view and the look alike', async (matches) => {
+            const matchMedia = vi.fn(() => ({ matches }));
+            vi.stubGlobal('matchMedia', matchMedia);
+            const { view } = mount({}, true);
+            await settle();
+
+            expect(view.options.reducedMotion).toBe(matches);
+            expect(loaderMock.options[0]).toMatchObject({ reducedMotion: matches });
+            expect(matchMedia).toHaveBeenCalledTimes(1);
         });
 
         it('tells the page when the enhanced look runs slowly, never in standard mode', async () => {
