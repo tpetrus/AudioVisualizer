@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
 import { createMercuryValues, mapMercurySignals, MERCURY_ENV_BASE } from './mercuryFoundrySignals';
+import { MERCURY_FRAGMENT_EMISSIVE } from './mercuryFoundryShaders';
 
 function map(values: Parameters<typeof labTestSignals>[0]) {
     return mapMercurySignals(labTestSignals(values), createMercuryValues());
@@ -75,5 +76,33 @@ describe('mapMercurySignals', () => {
     it('writes into the object it is given', () => {
         const out = createMercuryValues();
         expect(mapMercurySignals(labTestSignals({ bass: 1 }), out)).toBe(out);
+    });
+});
+
+describe('the light kicks, snares and hats can add', () => {
+    // A tenth of full luminance: the change WCAG starts to count as a flash.
+    const FLASH_THRESHOLD = 0.1;
+    // The number the pattern captures from the shader, so a retune there is what gets checked.
+    const shaderNumber = (pattern: RegExp) => {
+        const match = pattern.exec(MERCURY_FRAGMENT_EMISSIVE);
+        expect(match, String(pattern)).not.toBeNull();
+        return Number(match![1]);
+    };
+
+    it('stays under a flash, averaged over the blob, at full snare and hats', () => {
+        const loud = map({ kickStrength: 1, kickAge: 0, snareStrength: 1, snareAge: 0, hats: 1 });
+        // Each family of seams covers about as much of the sphere as its half width in cells.
+        const seamCover = 2 * shaderNumber(/smoothstep\(0\.0, ([\d.]+), lat\)/);
+        const seams = shaderNumber(/seam \* uSeam \* ([\d.]+)/) * loud.seam * seamCover;
+        // Glints show on the cells past the step, weighted by (1 - cos)^n, which averages 2 / ((n + 1)(n + 2)) over the
+        // disk a sphere shows.
+        const lit = 1 - shaderNumber(/step\(([\d.]+), cell\)/);
+        const n = shaderNumber(/normalize\(vViewPosition\)\)\), ([\d.]+)\)/);
+        const glints = shaderNumber(/uSparkle \* ([\d.]+)/) * loud.sparkle * lit * (2 / ((n + 1) * (n + 2)));
+
+        expect(seams + glints).toBeGreaterThan(0);
+        expect(seams + glints).toBeLessThanOrEqual(FLASH_THRESHOLD);
+        // The kick only moves the surface: it lights nothing, and the scene's brightness stays where it was.
+        expect(loud.envIntensity).toBe(MERCURY_ENV_BASE);
     });
 });

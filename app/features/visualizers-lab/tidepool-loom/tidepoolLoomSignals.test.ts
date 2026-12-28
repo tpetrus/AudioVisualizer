@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
 import { SIGNAL_MAX_DT, SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { MAX_FORCE_ACCEL } from './tidepoolLoomLimits';
+import { DISPLAY_FRAGMENT } from './tidepoolLoomShaders';
 import {
     createTidepoolLoomValues,
     hash01,
@@ -186,6 +187,29 @@ describe('mapTidepoolLoomSignals', () => {
         }
         expect(Math.hypot(v.leadPushX, v.leadPushY)).toBeLessThan(1);
         expect(SIGNAL_MAX_DT).toBeGreaterThan(0);
+    });
+});
+
+describe('the light hats can add', () => {
+    // A tenth of full luminance: the change WCAG starts to count as a flash.
+    const FLASH_THRESHOLD = 0.1;
+
+    // uGlints is the one display uniform the hats drive; the kick and the snare only move and dye the water, and the
+    // whole-frame multiplier follows the flash alone (the spec above).
+    it('stays under a flash, averaged over the frame, at full hats', () => {
+        const sparkle = /sparkle \* ([\d.]+) \* uGlints \* \(([\d.]+) \+ cover\)/.exec(DISPLAY_FRAGMENT);
+        const power = /pow\(hash21\(cell \+ floor\(uTime \* [\d.]+\)\), ([\d.]+)\)/.exec(DISPLAY_FRAGMENT);
+        expect(sparkle).not.toBeNull();
+        expect(power).not.toBeNull();
+        const n = Number(power![1]);
+        // The strongest a cell gets (cover is at most 1). The display clamps at full luminance, so the mean over cells of
+        // min(1, k h^n), for a hash h spread evenly over 0..1, is h0 / (n + 1) + (1 - h0) with h0 where k h^n reaches 1.
+        const k = Number(sparkle![1]) * map({ hats: 1 }).glints * (Number(sparkle![2]) + 1);
+        const h0 = Math.min(1, k ** (-1 / n));
+        const added = (k * h0 ** (n + 1)) / (n + 1) + (1 - h0);
+
+        expect(added).toBeGreaterThan(0);
+        expect(added).toBeLessThanOrEqual(FLASH_THRESHOLD);
     });
 });
 
