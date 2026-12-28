@@ -307,6 +307,10 @@ export function chargeChunk(chunk: GraphChunk, graph: BundleGraph, buildDir: str
     }
     if (shipped(chunk).some((id) => id.startsWith('node_modules/three/build/'))) return { bundle: THREE };
     if (owners.length > 0 && owners.every((owner) => owner === AUDIO || owner === HUB)) return { bundle: AUDIO };
+    // App code loaded after the first page (the audio guard, the /lab redirect, a late notice), with any audio code the
+    // bundler put beside it. Shared visualizer code in the chunk makes it viz-shared instead.
+    if (owners.length > 0 && owners.every((owner) => CORE.has(owner) || owner === HUB)) return { bundle: APP };
+    // What is left is shared visualizer code, or three/addons on their own, which only visualizers load.
     return { bundle: VIZ_SHARED };
 }
 

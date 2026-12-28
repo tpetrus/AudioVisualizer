@@ -337,6 +337,16 @@ const graph: BundleGraph = {
             ['app/features/visualizers/shared/renderBudget.ts', 5],
             ['app/features/audio/hub/x.ts', 5],
         ]),
+        chunk('assets/late-notice.js', [
+            ['app/features/settings/SlowFrameNotice.tsx', 5],
+            ['app/features/audio/RequireAudio.tsx', 5],
+            ['app/features/audio/hub/useAudioHub.ts', 5],
+            ['vite/preload-helper.js', 5],
+        ]),
+        chunk('assets/app-and-shared.js', [
+            ['app/components/Badge.tsx', 5],
+            ['app/lib/three/orbitView.ts', 5],
+        ]),
         chunk('assets/neutral-only.js', [['package.json', 5]]),
         chunk('assets/only-assets.js', [['app/features/visualizers/cubes/assets/a.png', 5]]),
         chunk('assets/lab.js', [['app/routes/labPage.tsx', 5]]),
@@ -392,12 +402,19 @@ describe('chargeFile', () => {
         expect(charge('assets/shared.js', dir)).toEqual({ bundle: 'viz-shared' });
         expect(charge('assets/neutral-only.js', dir)).toEqual({ bundle: 'viz-shared' });
         expect(charge('assets/only-assets.js', dir)).toEqual({ bundle: 'viz:cubes' });
-        expect(charge('assets/layout.js', dir)).toEqual({ bundle: 'viz-shared' });
+    });
+
+    it('charges app code loaded after the first page to app, not to the shared visualizer code', () => {
+        const dir = writeBuild(manifest);
+        expect(charge('assets/layout.js', dir)).toEqual({ bundle: 'app' });
+        expect(charge('assets/lab.js', dir)).toEqual({ bundle: 'app' });
+        expect(charge('assets/late-notice.js', dir)).toEqual({ bundle: 'app' });
+        expect(charge('assets/app-and-shared.js', dir)).toEqual({ bundle: 'viz-shared' });
     });
 
     it('charges a chunk by owners alone when there is no manifest', () => {
         const dir = writeBuild(null);
-        expect(charge('assets/landing.js', dir)).toEqual({ bundle: 'viz-shared' });
+        expect(charge('assets/landing.js', dir)).toEqual({ bundle: 'app' });
         expect(charge('assets/cubes.js', dir)).toEqual({ bundle: 'viz:cubes' });
     });
 

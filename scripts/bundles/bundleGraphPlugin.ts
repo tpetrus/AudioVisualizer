@@ -53,6 +53,51 @@ export type BundleLike = Record<string, ChunkLike | AssetLike>;
 export interface ModuleImports {
     importedIds: readonly string[];
     dynamicallyImportedIds: readonly string[];
+    // Whether importing the module brings in what it imports. Only asked for modules that ship no code of their own.
+    passesOn: () => boolean;
+}
+
+// The parts of the bundler's syntax tree that decide whether a module re-exports.
+interface NameNode {
+    type: string;
+    name?: string;
+}
+
+interface StatementNode {
+    type: string;
+    source?: unknown;
+    specifiers?: readonly { local?: NameNode }[];
+    declaration?: NameNode | null;
+}
+
+export interface ProgramNode {
+    body: readonly StatementNode[];
+}
+
+// Whether importing this module, which ships no code itself, still brings in what it imports: it re-exports something
+// (`export ... from`, or an import that a later export names), or it loads a module for its side effects
+// (`import './x'`). A tree-shaken module that only uses its imports (dev-only code behind import.meta.env.DEV) does
+// neither, and following it would report imports the build does not have. The answer is for the whole module: one that
+// does both has all its imports followed, which can only report too much, never too little.
+export function passesImportsOn(program: ProgramNode): boolean {
+    const imported = new Set<string | undefined>();
+    for (const statement of program.body) {
+        if (statement.type !== 'ImportDeclaration') continue;
+        for (const specifier of statement.specifiers ?? []) imported.add(specifier.local?.name);
+    }
+    return program.body.some((statement) => {
+        if (statement.type === 'ExportAllDeclaration') return true;
+        if (statement.type === 'ImportDeclaration') return (statement.specifiers ?? []).length === 0;
+        if (statement.type === 'ExportNamedDeclaration') {
+            if (statement.source) return true;
+            return (statement.specifiers ?? []).some((specifier) => imported.has(specifier.local?.name));
+        }
+        return (
+            statement.type === 'ExportDefaultDeclaration' &&
+            statement.declaration?.type === 'Identifier' &&
+            imported.has(statement.declaration.name)
+        );
+    });
 }
 
 // Builds the graph from the bundle and the bundler's module info. Pure, so the specs check it without a build.
@@ -96,16 +141,35 @@ export function buildBundleGraph(
     for (const from of shippedRaw) {
         const info = moduleInfo(from);
         if (!info) continue;
-        const add = (to: string, dynamic: boolean) => {
-            if (!shippedRaw.has(to)) return;
-            const edge = { from: normalize(from), to: normalize(to), dynamic };
+        const add = (to: string, dynamic: boolean, via: string[]) => {
+            const edge: GraphEdge = { from: normalize(from), to: normalize(to), dynamic };
+            // React Router wraps each route in a re-export of itself under a query string, which normalizes to one id.
+            if (via.length > 0 && edge.from === edge.to) return;
             const key = `${edge.from}\n${edge.to}\n${dynamic}`;
             if (seen.has(key)) return;
             seen.add(key);
+            if (via.length > 0) edge.via = via.map(normalize);
             edges.push(edge);
         };
-        for (const to of info.importedIds) add(to, false);
-        for (const to of info.dynamicallyImportedIds) add(to, true);
+        // Breadth first, so a direct import is recorded before a longer way to the same module. Only the static imports
+        // of a re-export file are followed: it ships no code, so a dynamic import written in it never runs.
+        const follow = (ids: readonly string[], dynamic: boolean) => {
+            const visited = new Set<string>();
+            const queue = ids.map((id) => ({ id, via: [] as string[] }));
+            for (const { id, via } of queue) {
+                if (visited.has(id)) continue;
+                visited.add(id);
+                if (shippedRaw.has(id)) {
+                    add(id, dynamic, via);
+                    continue;
+                }
+                const passed = moduleInfo(id);
+                if (!passed?.passesOn()) continue;
+                for (const next of passed.importedIds) queue.push({ id: next, via: [...via, id] });
+            }
+        };
+        follow(info.importedIds, false);
+        follow(info.dynamicallyImportedIds, true);
     }
     edges.sort(
         (a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || Number(a.dynamic) - Number(b.dynamic),
@@ -129,7 +193,18 @@ export function bundleGraphPlugin(): Plugin {
             root = path.resolve(config.root);
         },
         generateBundle(_options, bundle) {
-            const graph = buildBundleGraph(bundle, root, (id) => this.getModuleInfo(id));
+            // By now every module is JavaScript. A parse error means that stopped being true, and it must fail the build:
+            // ignoring it would drop the edges and let the boundary check pass on imports it cannot see.
+            const passesOn = (code: string | null) => code !== null && passesImportsOn(this.parse(code) as ProgramNode);
+            const graph = buildBundleGraph(bundle, root, (id) => {
+                const info = this.getModuleInfo(id);
+                if (!info) return null;
+                return {
+                    importedIds: info.importedIds,
+                    dynamicallyImportedIds: info.dynamicallyImportedIds,
+                    passesOn: () => passesOn(info.code),
+                };
+            });
             this.emitFile({
                 type: 'asset',
                 fileName: BUNDLE_GRAPH_FILE,

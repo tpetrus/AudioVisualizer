@@ -307,8 +307,10 @@ export function checkBundles(buildDir: string, config: BundleConfig): Report {
         if (config.mayImport(from, to, edge.dynamic, edge.from, edge.to)) continue;
         if (matchKnown('boundary', edge.from, edge.to)) continue;
         problems.push({
-            message: `forbidden ${edge.dynamic ? 'dynamic ' : ''}import: ${edge.from} (${from}) imports ${edge.to} (${to})`,
-            fix: 'Move the shared code to a place both sides may import, or pass what it needs in. Do not allow-list a new violation.',
+            message: `forbidden ${edge.dynamic ? 'dynamic ' : ''}import: ${edge.from} (${from}) imports ${edge.to} (${to})${edge.via ? ` through ${edge.via.join(' and ')}` : ''}`,
+            fix: edge.via
+                ? 'If the importer does not use that module, import what it needs from its own file instead of the re-export file. Otherwise move the shared code to a place both sides may import, or pass what it needs in.'
+                : 'Move the shared code to a place both sides may import, or pass what it needs in. Do not allow-list a new violation.',
         });
     }
     budgets.knownViolations.forEach((entry, index) => {

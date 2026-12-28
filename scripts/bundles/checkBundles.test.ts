@@ -419,6 +419,26 @@ describe('checkBundles', () => {
         expect(checkBundles(dir, allowed).problems).toEqual([]);
     });
 
+    it('names the re-export files a forbidden import passes through, and how to avoid a false one', () => {
+        const graph = graphOf({
+            chunks: [chunk('assets/a.js', [['src/a/one.ts', 5]]), chunk('assets/b.js', [['src/b/one.ts', 5]])],
+            edges: [
+                {
+                    from: 'src/a/one.ts',
+                    to: 'src/b/one.ts',
+                    dynamic: false,
+                    via: ['src/a/index.ts', 'src/b/index.ts'],
+                },
+            ],
+        });
+        const dir = build(graph, { 'assets/a.js': 'a', 'assets/b.js': 'b' });
+        const report = checkBundles(dir, configOf({ bundles: { a: 100, b: 100 } }));
+        expect(messages(report)).toEqual([
+            'forbidden import: src/a/one.ts (a) imports src/b/one.ts (b) through src/a/index.ts and src/b/index.ts',
+        ]);
+        expect(report.problems[0].fix).toContain('instead of the re-export file');
+    });
+
     it('ignores edges to neutral or same-owner modules', () => {
         const graph = graphOf({
             chunks: [
