@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
     CubesGlints,
     ENHANCED_GLINT_SCALE,
+    ENHANCED_GLINT_SCALES,
     GLINT_GROUPS,
     GLINT_MEAN_MAX,
     GLINT_PEAK,
     type GlintLayers,
 } from './cubesGlints';
+import type { CubeMaterialVariant } from './cubesMaterialVariant';
 import { cubesEnhancedConfig } from './enhanced/cubesEnhancedConfig';
 
 const DT = 1 / 60;
@@ -67,9 +69,19 @@ describe('CubesGlints', () => {
         }
     });
 
-    it('keeps color plus emission inside the caps in the enhanced look', () => {
-        const material = cubesEnhancedConfig.material[cubesEnhancedConfig.cubeMaterial];
-        expect(ENHANCED_GLINT_SCALE * (1 + material.emissiveBase + material.emissiveFlash)).toBeLessThanOrEqual(1);
+    it.each(Object.keys(cubesEnhancedConfig.material) as CubeMaterialVariant[])(
+        'keeps color plus emission of a full glint within the peak with %s cubes',
+        (variant) => {
+            const material = cubesEnhancedConfig.material[variant];
+            // A white material, so the cube's color is the glint itself; the emission adds it again, fully flashed.
+            expect(material.color).toBe(0xffffff);
+            const shown = GLINT_PEAK * ENHANCED_GLINT_SCALES[variant];
+            expect(shown * (1 + material.emissiveBase + material.emissiveFlash)).toBeLessThanOrEqual(GLINT_PEAK);
+        },
+    );
+
+    it('uses the scale of the material the look draws with', () => {
+        expect(ENHANCED_GLINT_SCALE).toBe(ENHANCED_GLINT_SCALES[cubesEnhancedConfig.cubeMaterial]);
     });
 
     it('treats a bad layer or step as nothing', () => {
