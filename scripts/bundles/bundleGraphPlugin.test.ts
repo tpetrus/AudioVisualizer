@@ -1,9 +1,12 @@
-import { parseAst } from 'vite';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { build, parseAst } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
 import {
     buildBundleGraph,
     bundleGraphPlugin,
-    hasReExport,
+    passesImportsOn,
     normalizeModuleId,
     type BundleLike,
     type ModuleImports,
@@ -67,8 +70,8 @@ const bundle: BundleLike = {
     'assets/m.glb': { type: 'asset', fileName: 'assets/m.glb', originalFileNames: ['C:/work/app/app/m.glb'] },
 };
 
-function imports(importedIds: string[], dynamicallyImportedIds: string[] = [], reExports = false): ModuleImports {
-    return { importedIds, dynamicallyImportedIds, reExports: () => reExports };
+function imports(importedIds: string[], dynamicallyImportedIds: string[] = [], passesOn = false): ModuleImports {
+    return { importedIds, dynamicallyImportedIds, passesOn: () => passesOn };
 }
 
 const info: Record<string, ModuleImports> = {
@@ -199,7 +202,7 @@ describe('imports through re-export files', () => {
     });
 });
 
-describe('hasReExport', () => {
+describe('passesImportsOn', () => {
     it.each([
         ["export { a } from './a';", true],
         ["export * from './a';", true],
@@ -209,11 +212,12 @@ describe('hasReExport', () => {
         ["import a from './a'; export default a;", true],
         ["import { a } from './a'; export function use() { return a; }", false],
         ["import { a } from './a'; const b = 1; export { b }; export default b;", false],
-        ["import './a'; export default function f() {}", false],
-        ["export {} from './a';", false],
+        ["import './a';", true],
+        ["export {} from './a';", true],
+        ["import { a } from './a'; export default function f() { return a; }", false],
         ['export const a = 1;', false],
     ])('%s -> %s', (code, expected) => {
-        expect(hasReExport(parseAst(code) as ProgramNode)).toBe(expected);
+        expect(passesImportsOn(parseAst(code) as ProgramNode)).toBe(expected);
     });
 });
 
@@ -226,17 +230,16 @@ describe('bundleGraphPlugin', () => {
 
         (plugin.configResolved as (config: { root: string }) => void)({ root: ROOT });
         const emitFile = vi.fn();
-        // `z.ts` reaches b.ts only through a re-export file; the JSON and code-less modules must not stop the build.
+        // `z.ts` reaches b.ts only through a re-export file; the code-less module is passed over.
         const code: Record<string, { importedIds: string[]; code: string | null }> = {
             'C:/work/app/app/z.ts': {
-                importedIds: ['C:/work/app/app/index.ts', 'C:/work/app/app/d.json', 'C:/work/app/app/none.ts'],
+                importedIds: ['C:/work/app/app/index.ts', 'C:/work/app/app/none.ts'],
                 code: '',
             },
             'C:/work/app/app/index.ts': {
                 importedIds: ['C:/work/app/app/b.ts'],
                 code: "export { b } from './b';",
             },
-            'C:/work/app/app/d.json': { importedIds: ['C:/work/app/app/a.ts'], code: '{ "a": 1 }' },
             'C:/work/app/app/none.ts': { importedIds: ['C:/work/app/app/a.ts'], code: null },
         };
         const getModuleInfo = (id: string) => (id in code ? { ...code[id], dynamicallyImportedIds: [] } : null);
@@ -253,5 +256,37 @@ describe('bundleGraphPlugin', () => {
         expect(written.chunks).toHaveLength(2);
         expect(written.edges).toEqual([{ from: 'app/z.ts', to: 'app/b.ts', dynamic: false, via: ['app/index.ts'] }]);
         expect(emitted.source.endsWith('\n')).toBe(true);
+    });
+
+    // The specs above hand the plugin its module info. This one takes it from the real bundler, so an upgrade that
+    // changes what it reports for a module with no code of its own fails here instead of silently hiding imports.
+    it('follows re-export and side-effect files in a real build', async () => {
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bundle-graph-')));
+        const files = {
+            'entry.ts':
+                "import { b } from './index';\nimport './effects';\nimport { unused } from './dev';\nif (location.hash === '#x') unused();\nconsole.log(b(1));",
+            'index.ts': "export { b } from './b';\nexport type { T } from './b';",
+            'b.ts': 'export type T = number;\nexport function b(x: T) { return document.title + x; }',
+            'effects.ts': "import './c';",
+            'c.ts': "document.title = 'c';",
+            'dev.ts': "import { b } from './b';\nexport function unused() {}\nexport function drop() { b(2); }",
+        };
+        try {
+            for (const [name, source] of Object.entries(files)) fs.writeFileSync(path.join(root, name), source);
+            await build({
+                root,
+                configFile: false,
+                logLevel: 'silent',
+                plugins: [bundleGraphPlugin()],
+                build: { outDir: 'out', rollupOptions: { input: path.join(root, 'entry.ts') } },
+            });
+            const written = JSON.parse(
+                fs.readFileSync(path.join(root, 'out', BUNDLE_GRAPH_FILE), 'utf8'),
+            ) as BundleGraph;
+            expect(written.edges).toContainEqual({ from: 'entry.ts', to: 'b.ts', dynamic: false, via: ['index.ts'] });
+            expect(written.edges).toContainEqual({ from: 'entry.ts', to: 'c.ts', dynamic: false, via: ['effects.ts'] });
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
     });
 });

@@ -53,8 +53,8 @@ export type BundleLike = Record<string, ChunkLike | AssetLike>;
 export interface ModuleImports {
     importedIds: readonly string[];
     dynamicallyImportedIds: readonly string[];
-    // Whether the module re-exports something it imports. Only asked for modules that ship no code of their own.
-    reExports: () => boolean;
+    // Whether importing the module brings in what it imports. Only asked for modules that ship no code of their own.
+    passesOn: () => boolean;
 }
 
 // The parts of the bundler's syntax tree that decide whether a module re-exports.
@@ -74,10 +74,12 @@ export interface ProgramNode {
     body: readonly StatementNode[];
 }
 
-// Whether the module passes on something it imports: `export ... from`, `export *`, or an import that a later export
-// names. A tree-shaken module that only uses its imports (dev-only code behind import.meta.env.DEV) does not, and
-// following it would report imports the build does not have.
-export function hasReExport(program: ProgramNode): boolean {
+// Whether importing this module, which ships no code itself, still brings in what it imports: it re-exports something
+// (`export ... from`, or an import that a later export names), or it loads a module for its side effects
+// (`import './x'`). A tree-shaken module that only uses its imports (dev-only code behind import.meta.env.DEV) does
+// neither, and following it would report imports the build does not have. The answer is for the whole module: one that
+// does both has all its imports followed, which can only report too much, never too little.
+export function passesImportsOn(program: ProgramNode): boolean {
     const imported = new Set<string | undefined>();
     for (const statement of program.body) {
         if (statement.type !== 'ImportDeclaration') continue;
@@ -85,10 +87,10 @@ export function hasReExport(program: ProgramNode): boolean {
     }
     return program.body.some((statement) => {
         if (statement.type === 'ExportAllDeclaration') return true;
+        if (statement.type === 'ImportDeclaration') return (statement.specifiers ?? []).length === 0;
         if (statement.type === 'ExportNamedDeclaration') {
-            const specifiers = statement.specifiers ?? [];
-            if (statement.source) return specifiers.length > 0;
-            return specifiers.some((specifier) => imported.has(specifier.local?.name));
+            if (statement.source) return true;
+            return (statement.specifiers ?? []).some((specifier) => imported.has(specifier.local?.name));
         }
         return (
             statement.type === 'ExportDefaultDeclaration' &&
@@ -162,7 +164,7 @@ export function buildBundleGraph(
                     continue;
                 }
                 const passed = moduleInfo(id);
-                if (!passed?.reExports()) continue;
+                if (!passed?.passesOn()) continue;
                 for (const next of passed.importedIds) queue.push({ id: next, via: [...via, id] });
             }
         };
@@ -191,22 +193,16 @@ export function bundleGraphPlugin(): Plugin {
             root = path.resolve(config.root);
         },
         generateBundle(_options, bundle) {
-            const reExports = (code: string | null): boolean => {
-                if (code === null) return false;
-                try {
-                    return hasReExport(this.parse(code) as ProgramNode);
-                } catch {
-                    // Not JavaScript (JSON, an asset), so it has no exports to pass on.
-                    return false;
-                }
-            };
+            // By now every module is JavaScript. A parse error means that stopped being true, and it must fail the build:
+            // ignoring it would drop the edges and let the boundary check pass on imports it cannot see.
+            const passesOn = (code: string | null) => code !== null && passesImportsOn(this.parse(code) as ProgramNode);
             const graph = buildBundleGraph(bundle, root, (id) => {
                 const info = this.getModuleInfo(id);
                 if (!info) return null;
                 return {
                     importedIds: info.importedIds,
                     dynamicallyImportedIds: info.dynamicallyImportedIds,
-                    reExports: () => reExports(info.code),
+                    passesOn: () => passesOn(info.code),
                 };
             });
             this.emitFile({

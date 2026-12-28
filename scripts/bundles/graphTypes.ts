@@ -38,14 +38,15 @@ export interface GraphAsset {
     sources: string[];
 }
 
-// A static or dynamic import between two shipped modules (both with renderedLength above 0). An import of a re-export
-// file (an `index.ts` barrel) that ships no code of its own is drawn to every shipped module that file leads to, since
-// the bundler does not say which of its names the importer uses. `dynamic` is how `from` itself imports.
+// A static or dynamic import between two shipped modules (both with renderedLength above 0). An import of a file that
+// ships no code of its own, but re-exports (an `index.ts` barrel) or loads others for their side effects, is drawn to
+// every shipped module that file leads to, since the bundler does not say which of its names the importer uses.
+// `dynamic` is how `from` itself imports.
 export interface GraphEdge {
     from: string;
     to: string;
     dynamic: boolean;
-    // The re-export files the import passes through, in order. Absent when `from` imports `to` directly.
+    // The files without code the import passes through, in order. Absent when `from` imports `to` directly.
     via?: string[];
 }
 
