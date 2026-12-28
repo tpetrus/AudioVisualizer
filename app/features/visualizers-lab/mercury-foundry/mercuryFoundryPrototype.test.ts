@@ -115,6 +115,13 @@ describe('mercuryFoundryPrototype', () => {
 });
 
 describe('applyMercuryShader', () => {
+    it('keeps the longitude seams defined at the poles, where atan has two zero arguments', () => {
+        const uniforms = createMercuryUniforms(10);
+        const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <emissivemap_fragment>' };
+        applyMercuryShader(shader, uniforms);
+        expect(shader.fragmentShader).toContain('atan(d.z, d.x + 1e-5)');
+    });
+
     it('shares the uniform objects so later writes reach the program', () => {
         const uniforms = createMercuryUniforms(10);
         const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '', fragmentShader: '' };
