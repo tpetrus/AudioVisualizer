@@ -10,9 +10,20 @@ import {
 import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { applyMercuryShader, createMercuryUniforms, mercuryFoundryPrototype } from './mercuryFoundryPrototype';
 
+// The shared fake PMREM hands out a bare texture; this one hands out a whole target, as three's does.
+const pmremTargets = vi.hoisted(() => [] as { texture: unknown; dispose: ReturnType<typeof vi.fn> }[]);
+
 vi.mock('three', async (importOriginal) => {
     const { trackedThree } = await import('~/test/labThree');
-    return trackedThree(await importOriginal<typeof import('three')>());
+    class TargetPmrem {
+        fromScene() {
+            const target = { texture: { isTexture: true, dispose: vi.fn() }, dispose: vi.fn() };
+            pmremTargets.push(target);
+            return target;
+        }
+        dispose() {}
+    }
+    return { ...trackedThree(await importOriginal<typeof import('three')>()), PMREMGenerator: TargetPmrem };
 });
 
 describe('mercuryFoundryPrototype', () => {
@@ -55,6 +66,19 @@ describe('mercuryFoundryPrototype', () => {
         await teardownLikeHost(instance, scene);
         expect(undisposedGpuObjects()).toEqual([]);
         expect(createdGpuObjectCount()).toBeGreaterThan(0);
+    });
+
+    it('lights the scene with the PMREM target and frees the target itself on dispose', () => {
+        const scene = new THREE.Scene();
+        const instance = mercuryFoundryPrototype.create(labTestContext(scene));
+        const target = pmremTargets.at(-1)!;
+        expect(scene.environment).toBe(target.texture);
+        expect(target.dispose).not.toHaveBeenCalled();
+
+        instance.dispose();
+
+        expect(target.dispose).toHaveBeenCalledTimes(1);
+        expect(scene.environment).toBeNull();
     });
 
     it('swells and punches the blob on a kick', () => {
