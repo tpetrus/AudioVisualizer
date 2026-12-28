@@ -254,7 +254,11 @@ describe('bundleGraphPlugin', () => {
         expect(emitted.fileName).toBe(BUNDLE_GRAPH_FILE);
         const written = JSON.parse(emitted.source) as BundleGraph;
         expect(written.chunks).toHaveLength(2);
-        expect(written.edges).toEqual([{ from: 'app/z.ts', to: 'app/b.ts', dynamic: false, via: ['app/index.ts'] }]);
+        // The plugin resolves its root, and `C:/work/app` is only absolute on Windows, so elsewhere the ids stay long.
+        const idOf = (file: string) => normalizeModuleId(`${ROOT}/app/${file}`, path.resolve(ROOT));
+        expect(written.edges).toEqual([
+            { from: idOf('z.ts'), to: idOf('b.ts'), dynamic: false, via: [idOf('index.ts')] },
+        ]);
         expect(emitted.source.endsWith('\n')).toBe(true);
     });
 
