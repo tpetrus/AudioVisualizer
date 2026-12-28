@@ -1,4 +1,10 @@
 import {
+    ARCH_DIAMOND_BLEND,
+    ARCH_DIAMOND_FLOOR,
+    ARCH_DIAMOND_WIDTH,
+    AXIS_EPSILON,
+    AXIS_OFFSET,
+    BLEND_EPSILON,
     CLEARANCE_RADIUS,
     CLEARANCE_SOFTNESS,
     HELIX_PITCH,
@@ -6,6 +12,11 @@ import {
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
     HELIX_SCALE,
+    NAVE_HEIGHT,
+    NAVE_RADIUS,
+    NAVE_SDF_SCALE,
+    OCT_DIAGONAL,
+    RING_RIB_DEPTH,
     RING_RIB_HALF_WIDTH,
     TWO_PI,
     WINDOW_ARC_OFFSET,
@@ -63,7 +74,7 @@ function ribCell(z: number, inputs: ClearanceInputs): number {
 // The shader's guard for atan, which is undefined at exactly (0, 0), the camera axis: within a millionth of a unit of
 // the axis the angle is taken from a fixed +x direction, and everywhere else it is the plain atan2.
 function guardedAngle(x: number, y: number): number {
-    return Math.atan2(y, x * x + y * y > 1e-12 ? x : 1e-6);
+    return Math.atan2(y, x * x + y * y > AXIS_EPSILON ? x : AXIS_OFFSET);
 }
 
 // The helical ribs' distance in the twisted frame (variant 0's id == 0 branch of the shader, line for line). `len` is
@@ -81,7 +92,7 @@ export function helixDistance(x: number, y: number, z: number, len: number, radi
 
 // The octagonal cross section's distance, as in the shader.
 export function oct(x: number, y: number): number {
-    return Math.max(Math.max(Math.abs(x), Math.abs(y)), (Math.abs(x) + Math.abs(y)) * 0.70710678);
+    return Math.max(Math.max(Math.abs(x), Math.abs(y)), (Math.abs(x) + Math.abs(y)) * OCT_DIAGONAL);
 }
 
 export interface VariantParts {
@@ -98,21 +109,23 @@ export function variantParts(
     id: number,
     inputs: ClearanceInputs,
 ): VariantParts {
-    const radius = 3.2 + inputs.wallHeave;
-    const height = 3 + inputs.vaultHeave;
+    const radius = NAVE_RADIUS + inputs.wallHeave;
+    const height = NAVE_HEIGHT + inputs.vaultHeave;
     let len: number;
     if (id === 2) {
         const octagon = oct(x, (y * radius) / height);
-        const diamond = (Math.abs(x) + (Math.max(y, 0) * radius) / height) * 0.82 + Math.max(-y, 0) * 0.6;
-        len = octagon * (1 - 0.55) + diamond * 0.55;
+        const diamond =
+            (Math.abs(x) + (Math.max(y, 0) * radius) / height) * ARCH_DIAMOND_WIDTH +
+            Math.max(-y, 0) * ARCH_DIAMOND_FLOOR;
+        len = octagon * (1 - ARCH_DIAMOND_BLEND) + diamond * ARCH_DIAMOND_BLEND;
     } else {
         len = oct(x, (y * radius) / height);
     }
-    let wall = (radius - len) * 0.7;
-    const depth = 0.55 + inputs.ribPush;
+    let wall = (radius - len) * NAVE_SDF_SCALE;
+    const depth = RING_RIB_DEPTH + inputs.ribPush;
     const boxX = Math.abs(cz) - RING_RIB_HALF_WIDTH;
     const boxY = Math.abs(len - (radius - 0.5 * depth)) - 0.5 * depth;
-    let rib = (Math.hypot(Math.max(boxX, 0), Math.max(boxY, 0)) + Math.min(Math.max(boxX, boxY), 0)) * 0.7;
+    let rib = (Math.hypot(Math.max(boxX, 0), Math.max(boxY, 0)) + Math.min(Math.max(boxX, boxY), 0)) * NAVE_SDF_SCALE;
     if (id === 0) {
         rib = Math.min(rib, helixDistance(x, y, z, len, radius, inputs.ribTravel));
     } else if (id === 1) {
@@ -124,7 +137,7 @@ export function variantParts(
             WINDOW_ARC_RADIUS - Math.hypot(cz2 - WINDOW_ARC_OFFSET, along),
             WINDOW_ARC_RADIUS - Math.hypot(cz2 + WINDOW_ARC_OFFSET, along),
         );
-        const recess = Math.min(slot, radius + WINDOW_DEPTH - len) * 0.7;
+        const recess = Math.min(slot, radius + WINDOW_DEPTH - len) * NAVE_SDF_SCALE;
         wall = Math.max(wall, recess);
     }
     return { wall, rib };
@@ -154,7 +167,7 @@ export function surfaceRib(
         return 1 - smoothstep(-0.03, 0.03, parts.rib - parts.wall);
     };
     let result = amount(Math.trunc(variantA + 0.5));
-    if (blend > 0.001) {
+    if (blend > BLEND_EPSILON) {
         const other = amount(Math.trunc(variantB + 0.5));
         result = result * (1 - blend) + other * blend;
     }
@@ -177,7 +190,7 @@ export function sceneDistanceUncleared(
     const y = -s * p.x + c * p.y;
     const cz = ribCell(p.z, inputs);
     let d = variantSdf(x, y, p.z, cz, Math.trunc(variantA + 0.5), inputs);
-    if (blend > 0.001) {
+    if (blend > BLEND_EPSILON) {
         const other = variantSdf(x, y, p.z, cz, Math.trunc(variantB + 0.5), inputs);
         d = d * (1 - blend) + other * blend;
     }
