@@ -99,6 +99,13 @@ export class CubesGlints {
         return light;
     }
 
+    // Takes over the levels and twinkle clocks of the glints of another grid size, so a resize neither blinks them out
+    // nor restarts their twinkles.
+    carryFrom(previous: CubesGlints): void {
+        this.levels.set(previous.levels);
+        this.clocks.set(previous.clocks);
+    }
+
     // Puts every glint out at once.
     reset(): void {
         this.levels.fill(0);

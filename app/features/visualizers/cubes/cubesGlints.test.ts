@@ -93,6 +93,24 @@ describe('CubesGlints', () => {
         expect(Math.max(...light)).toBeLessThanOrEqual(GLINT_PEAK);
     });
 
+    it('carries its levels and twinkles over to the glints of another grid size', () => {
+        const old = new CubesGlints(COUNT);
+        const never = new CubesGlints(COUNT);
+        for (let i = 0; i < 100; i++) {
+            old.step(FULL, DT);
+            never.step(FULL, DT);
+        }
+
+        const smaller = new CubesGlints(50);
+        smaller.carryFrom(old);
+        expect(Array.from(smaller.levels)).toEqual(Array.from(old.levels));
+
+        // At the same size the carried glints draw exactly what an uninterrupted grid does.
+        const same = new CubesGlints(COUNT);
+        same.carryFrom(old);
+        expect(Array.from(same.step(FULL, DT)!)).toEqual(Array.from(never.step(FULL, DT)!));
+    });
+
     it('goes dark at once on reset', () => {
         const glints = new CubesGlints(COUNT);
         glints.step(FULL, DT);
