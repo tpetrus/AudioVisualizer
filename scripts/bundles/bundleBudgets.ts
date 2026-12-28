@@ -14,12 +14,16 @@ export const budgets: Budgets = {
         shell: 145.75 * KB,
         // Measured 2026-12-27 at 12.72 kB, +5% and 1 kB for a new visualizer's landing card.
         landing: 14.5 * KB,
+        // Measured 2026-12-27 at 1.61 kB, +5% and 1 kB, because 5% of so little is less than one small component. App
+        // code loaded after the first page: the audio guard, the /lab redirect and the slow-frame notice.
+        app: 2.75 * KB,
         // Measured 2026-12-27 at 14.43 kB: the rhythm worklet, the audio hub and the bass gate.
         audio: 15.25 * KB,
-        // Measured 2026-12-27 at 155.49 kB. Includes three.js itself and the shared controls chunk that imports it.
+        // Measured 2026-12-27 at 155.49 kB: the one chunk that holds three.js, which the bundler also fills with the
+        // settings panel, the stats readouts and the hub layers, so growth in those counts here too.
         three: 163.5 * KB,
-        // Measured 2026-12-27 at 18.24 kB: orbit view, shared reactions, post-processing passes and hub signals.
-        'viz-shared': 19.25 * KB,
+        // Measured 2026-12-27 at 16.62 kB: orbit view, shared reactions, post-processing passes and hub signals.
+        'viz-shared': 17.5 * KB,
         // Measured 2026-12-27 at 9203.21 kB: the landing card images (PNG originals included) and title banner, and
         // the Inter font.
         'site-media': 9663.5 * KB,
