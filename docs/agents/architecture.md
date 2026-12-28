@@ -412,7 +412,7 @@ download, against its own limit. There is no total limit, so a failure names the
   from a page's up-front download, then lower that page's limit in the same PR. A lazy scene part checks
   `signal.aborted` after each `await`.
 - **What the 2026-12-27 audit split and left.** It measured, for every module, what a page stops downloading up front
-  if that module becomes lazy. `RhythmAnalyzer` qualified (7.3 kB on every page): `RhythmTracker` now imports it with
+  if that module becomes lazy. `RhythmAnalyzer` qualified (a 7.5 kB chunk, 7.3 kB off every page): `RhythmTracker` now imports it with
   the first audio source, next to the worklet module it waits for anyway. These stayed static:
   - `AudioSourceDialog` (about 4.6 kB): it is the first interaction on `/` and on a deep link with no saved source, and
     a visitor coming from `/` already has it.

@@ -14,7 +14,7 @@ import {
 
 type AnalyzerClass = typeof RhythmAnalyzer;
 
-// A dynamic import keeps the analysis (about 8 kB gzip) out of the entry chunk: nothing needs it before a source is
+// A dynamic import keeps the analysis (7.5 kB gzip) out of the entry chunk: nothing needs it before a source is
 // chosen, and it then loads alongside the worklet module, which the analysis has to wait for anyway.
 const importAnalyzer = async (): Promise<AnalyzerClass> => (await import('./rhythmAnalyzer')).RhythmAnalyzer;
 

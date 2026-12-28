@@ -36,6 +36,9 @@ interface Owner {
     routeOf: string | null;
 }
 
+// The analyzer and the trackers it runs. The tracker and its provider are in the shell on purpose.
+const RHYTHM_ANALYSIS = /app\/features\/rhythm\/(rhythmAnalyzer|tempo|beatTracker|meter|boundary)\.ts$/;
+
 const kebabToCamel = (name: string) => name.replace(/-([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
 
 const NAMES = VISUALIZERS_UNDER_TEST.map(({ path }) => path.slice(1));
@@ -53,7 +56,7 @@ function describeSources(file: string, ids: readonly string[], facade: string | 
     for (const id of ids) {
         if (id.includes('node_modules/three/')) owner.three = true;
         if (id.includes('app/features/audio/hub/')) owner.audioHub = true;
-        if (id.endsWith('app/features/rhythm/rhythmAnalyzer.ts')) owner.rhythmAnalyzer = true;
+        if (RHYTHM_ANALYSIS.test(id)) owner.rhythmAnalyzer = true;
         for (const name of NAMES) {
             const folder = `app/features/visualizers/${name}/`;
             const inFolder = id.includes(folder);
