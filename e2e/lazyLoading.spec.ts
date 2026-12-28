@@ -30,6 +30,8 @@ interface Owner {
     enhanced: Set<string>;
     three: boolean;
     audioHub: boolean;
+    // The main-thread rhythm analysis, which loads with the first audio source.
+    rhythmAnalyzer: boolean;
     // The visualizer's route module, when the file is its route chunk.
     routeOf: string | null;
 }
@@ -45,11 +47,13 @@ function describeSources(file: string, ids: readonly string[], facade: string | 
         enhanced: new Set(),
         three: false,
         audioHub: false,
+        rhythmAnalyzer: false,
         routeOf: null,
     };
     for (const id of ids) {
         if (id.includes('node_modules/three/')) owner.three = true;
         if (id.includes('app/features/audio/hub/')) owner.audioHub = true;
+        if (id.endsWith('app/features/rhythm/rhythmAnalyzer.ts')) owner.rhythmAnalyzer = true;
         for (const name of NAMES) {
             const folder = `app/features/visualizers/${name}/`;
             const inFolder = id.includes(folder);
@@ -118,6 +122,7 @@ const describeOwner = (owner: Owner) =>
         ...(owner.enhanced.size ? ['enhanced'] : []),
         ...(owner.three ? ['three.js'] : []),
         ...(owner.audioHub ? ['audio hub'] : []),
+        ...(owner.rhythmAnalyzer ? ['rhythm analyzer'] : []),
     ].join(', ')})`;
 
 const nameOf = (visualizer: VisualizerUnderTest) => visualizer.path.slice(1);
@@ -127,7 +132,9 @@ async function settle(page: Page): Promise<void> {
     await page.waitForLoadState('networkidle');
 }
 
-test('the landing page loads no three.js, visualizer, audio hub or enhanced code', async ({ page }) => {
+test('the landing page loads no three.js, visualizer, audio hub, rhythm analyzer or enhanced code', async ({
+    page,
+}) => {
     const requested = recordAssetRequests(page);
     await page.goto('/');
     await expect(page.getByRole('link', { name: VISUALIZERS_UNDER_TEST[0].name })).toBeVisible();
@@ -135,7 +142,12 @@ test('the landing page loads no three.js, visualizer, audio hub or enhanced code
 
     expect(requested.length, 'the landing page requested no build files at all').toBeGreaterThan(0);
     const forbidden = ownersOf(requested).filter(
-        (owner) => owner.three || owner.audioHub || owner.visualizers.size > 0 || owner.enhanced.size > 0,
+        (owner) =>
+            owner.three ||
+            owner.audioHub ||
+            owner.rhythmAnalyzer ||
+            owner.visualizers.size > 0 ||
+            owner.enhanced.size > 0,
     );
     expect(forbidden.map(describeOwner), 'files the landing page must not request').toEqual([]);
 });

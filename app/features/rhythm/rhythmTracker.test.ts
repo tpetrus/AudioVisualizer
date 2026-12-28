@@ -10,6 +10,7 @@ import {
 } from '~/test/fakeWebAudio';
 import { OnsetExtractor, packFrame } from './onsetExtractor';
 import { BATCH_FRAMES, FFT_SIZE, FRAME_STRIDE, RHYTHM_PROCESSOR_NAME } from './rhythmConfig';
+import { RhythmAnalyzer } from './rhythmAnalyzer';
 import { RhythmTracker } from './rhythmTracker';
 import { renderTrack, TEST_SAMPLE_RATE } from './testSignals';
 import type { FeatureListener, FrameBatch } from './types';
@@ -303,7 +304,7 @@ describe('RhythmTracker', () => {
             harness.tracker.start(asEngine(harness.engine));
 
             await vi.waitFor(() =>
-                expect(error).toHaveBeenCalledWith('RhythmTracker could not start the audio worklet', failure),
+                expect(error).toHaveBeenCalledWith('RhythmTracker could not start the analysis', failure),
             );
             expect(harness.web.workletNodes).toHaveLength(0);
 
@@ -344,6 +345,73 @@ describe('RhythmTracker', () => {
             harness.engine.setAnalyser(undefined);
             handler?.(new Event('processorerror'));
             expect(error).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('loading the analyzer', () => {
+        it('loads it only once a source appears, and attaches no node before it is there', async () => {
+            let deliverClass: (loaded: typeof RhythmAnalyzer) => void = () => {};
+            const load = vi.fn(() => new Promise<typeof RhythmAnalyzer>((resolve) => (deliverClass = resolve)));
+            harness.tracker = new RhythmTracker(load);
+            harness.tracker.start(asEngine(harness.engine));
+            expect(load).not.toHaveBeenCalled();
+
+            harness.engine.setAnalyser(asAnalyser(createAnalyser()));
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            expect(load).toHaveBeenCalledTimes(1);
+            expect(harness.tracker.analysis).toBeUndefined();
+            expect(harness.web.workletNodes).toHaveLength(0);
+
+            deliverClass(RhythmAnalyzer);
+            await attachedNode(harness.web);
+            expect(harness.tracker.analysis).toBeInstanceOf(RhythmAnalyzer);
+        });
+
+        it('gives a later source its analyzer at once, without loading again', async () => {
+            const load = vi.fn(() => Promise.resolve(RhythmAnalyzer));
+            harness.tracker = new RhythmTracker(load);
+            harness.engine.setAnalyser(asAnalyser(createAnalyser()));
+            harness.tracker.start(asEngine(harness.engine));
+            await attachedNode(harness.web);
+            const first = harness.tracker.analysis;
+
+            harness.engine.setAnalyser(asAnalyser(createAnalyser()));
+
+            expect(harness.tracker.analysis).toBeInstanceOf(RhythmAnalyzer);
+            expect(harness.tracker.analysis).not.toBe(first);
+            await attachedNode(harness.web, 2);
+            expect(load).toHaveBeenCalledTimes(1);
+        });
+
+        it('creates no analyzer for a capture that stopped while it loaded', async () => {
+            let deliverClass: (loaded: typeof RhythmAnalyzer) => void = () => {};
+            harness.tracker = new RhythmTracker(() => new Promise((resolve) => (deliverClass = resolve)));
+            harness.engine.setAnalyser(asAnalyser(createAnalyser()));
+            harness.tracker.start(asEngine(harness.engine));
+
+            harness.engine.setAnalyser(undefined);
+            deliverClass(RhythmAnalyzer);
+            await new Promise((resolve) => setTimeout(resolve, 10));
+
+            expect(harness.tracker.analysis).toBeUndefined();
+            expect(harness.web.workletNodes).toHaveLength(0);
+        });
+
+        it('logs a failed load and retries it on the next bind', async () => {
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const failure = new Error('network down');
+            const load = vi.fn(() => Promise.resolve(RhythmAnalyzer)).mockRejectedValueOnce(failure);
+            harness.tracker = new RhythmTracker(load);
+            harness.engine.setAnalyser(asAnalyser(createAnalyser()));
+            harness.tracker.start(asEngine(harness.engine));
+            await vi.waitFor(() =>
+                expect(error).toHaveBeenCalledWith('RhythmTracker could not start the analysis', failure),
+            );
+            expect(harness.web.workletNodes).toHaveLength(0);
+
+            harness.engine.setAnalyser(asAnalyser(createAnalyser()));
+            await attachedNode(harness.web);
+            expect(harness.tracker.analysis).toBeInstanceOf(RhythmAnalyzer);
         });
     });
 
