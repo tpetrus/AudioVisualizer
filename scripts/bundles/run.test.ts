@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NEUTRAL } from './checkerTypes';
+import { BUNDLE_GRAPH_VERSION } from './graphTypes';
 import { main } from './run';
 
 // The real config reads this app's routes manifest, so the specs run the CLI against a tiny config of their own.
@@ -58,7 +59,7 @@ function quiet(): void {
 describe('main', () => {
     it('exits 0 for a passing build and 1 for a failing one', () => {
         quiet();
-        expect(main(['--build-dir', buildWith(1)], {})).toBe(0);
+        expect(main(['--build-dir', buildWith(BUNDLE_GRAPH_VERSION)], {})).toBe(0);
         expect(main(['--build-dir', buildWith(0)], {})).toBe(1);
     });
 
@@ -75,7 +76,9 @@ describe('main', () => {
         const json = path.join(out, 'report.json');
         const summary = path.join(out, 'summary.md');
         fs.writeFileSync(summary, 'before\n');
-        expect(main(['--build-dir', buildWith(1), '--json', json], { GITHUB_STEP_SUMMARY: summary })).toBe(0);
+        expect(
+            main(['--build-dir', buildWith(BUNDLE_GRAPH_VERSION), '--json', json], { GITHUB_STEP_SUMMARY: summary }),
+        ).toBe(0);
         expect(JSON.parse(fs.readFileSync(json, 'utf8'))).toEqual(expect.objectContaining({ problems: [] }));
         expect(fs.readFileSync(summary, 'utf8').startsWith('before\n')).toBe(true);
         expect(fs.readFileSync(summary, 'utf8').length).toBeGreaterThan('before\n'.length);

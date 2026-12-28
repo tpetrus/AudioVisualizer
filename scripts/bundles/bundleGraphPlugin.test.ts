@@ -1,5 +1,14 @@
+import { parseAst } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
-import { buildBundleGraph, bundleGraphPlugin, normalizeModuleId, type BundleLike } from './bundleGraphPlugin';
+import {
+    buildBundleGraph,
+    bundleGraphPlugin,
+    hasReExport,
+    normalizeModuleId,
+    type BundleLike,
+    type ModuleImports,
+    type ProgramNode,
+} from './bundleGraphPlugin';
 import { BUNDLE_GRAPH_FILE, BUNDLE_GRAPH_VERSION, type BundleGraph } from './graphTypes';
 
 const ROOT = 'C:/work/app';
@@ -58,13 +67,19 @@ const bundle: BundleLike = {
     'assets/m.glb': { type: 'asset', fileName: 'assets/m.glb', originalFileNames: ['C:/work/app/app/m.glb'] },
 };
 
-const info: Record<string, { importedIds: string[]; dynamicallyImportedIds: string[] }> = {
-    'C:/work/app/app/a.ts': {
-        importedIds: ['C:/work/app/app/z.ts', 'C:/work/app/app/dev.ts', 'C:/work/app/app/z.ts'],
-        dynamicallyImportedIds: ['C:/work/app/app/b.ts'],
-    },
-    'C:/work/app/app/z.ts': { importedIds: ['C:/work/app/app/dev.ts'], dynamicallyImportedIds: [] },
-    'C:/work/app/app/b.ts': { importedIds: ['C:/work/app/app/a.ts'], dynamicallyImportedIds: [] },
+function imports(importedIds: string[], dynamicallyImportedIds: string[] = [], reExports = false): ModuleImports {
+    return { importedIds, dynamicallyImportedIds, reExports: () => reExports };
+}
+
+const info: Record<string, ModuleImports> = {
+    'C:/work/app/app/a.ts': imports(
+        ['C:/work/app/app/z.ts', 'C:/work/app/app/dev.ts', 'C:/work/app/app/z.ts'],
+        ['C:/work/app/app/b.ts'],
+    ),
+    'C:/work/app/app/z.ts': imports(['C:/work/app/app/dev.ts']),
+    'C:/work/app/app/b.ts': imports(['C:/work/app/app/a.ts']),
+    // Tree-shaken away: it imports shipped code but passes none of it on, so nothing depends on b.ts through it.
+    'C:/work/app/app/dev.ts': imports(['C:/work/app/app/b.ts']),
 };
 
 describe('buildBundleGraph', () => {
@@ -101,6 +116,107 @@ describe('buildBundleGraph', () => {
     });
 });
 
+describe('imports through re-export files', () => {
+    // One chunk holding every module with its rendered length.
+    function edgesOf(lengths: Record<string, number>, modules: Record<string, ModuleImports>) {
+        const only: BundleLike = {
+            'assets/one.js': {
+                type: 'chunk',
+                fileName: 'assets/one.js',
+                name: 'one',
+                isEntry: true,
+                isDynamicEntry: false,
+                facadeModuleId: null,
+                modules: Object.fromEntries(
+                    Object.entries(lengths).map(([id, renderedLength]) => [`${ROOT}/${id}`, { renderedLength }]),
+                ),
+                imports: [],
+                dynamicImports: [],
+            },
+        };
+        const inRoot = (ids: readonly string[]) => ids.map((id) => `${ROOT}/${id}`);
+        return buildBundleGraph(only, ROOT, (id) => {
+            const module = modules[id.slice(ROOT.length + 1)];
+            return module
+                ? {
+                      ...module,
+                      importedIds: inRoot(module.importedIds),
+                      dynamicallyImportedIds: inRoot(module.dynamicallyImportedIds),
+                  }
+                : null;
+        }).edges;
+    }
+
+    it('draws the import to what the file leads to, whether or not the bundler lists it in a chunk', () => {
+        const modules = { 'a.ts': imports(['index.ts']), 'index.ts': imports(['b.ts', 'c.ts', 'gone.ts'], [], true) };
+        const expected = [
+            { from: 'a.ts', to: 'b.ts', dynamic: false, via: ['index.ts'] },
+            { from: 'a.ts', to: 'c.ts', dynamic: false, via: ['index.ts'] },
+        ];
+        expect(edgesOf({ 'a.ts': 1, 'index.ts': 0, 'b.ts': 1, 'c.ts': 1, 'gone.ts': 0 }, modules)).toEqual(expected);
+        expect(edgesOf({ 'a.ts': 1, 'b.ts': 1, 'c.ts': 1 }, modules)).toEqual(expected);
+    });
+
+    it('follows a chain of them, survives a cycle and names the whole way', () => {
+        const modules = {
+            'a.ts': imports(['outer.ts']),
+            'outer.ts': imports(['inner.ts'], [], true),
+            'inner.ts': imports(['outer.ts', 'b.ts'], [], true),
+        };
+        expect(edgesOf({ 'a.ts': 1, 'b.ts': 1 }, modules)).toEqual([
+            { from: 'a.ts', to: 'b.ts', dynamic: false, via: ['outer.ts', 'inner.ts'] },
+        ]);
+    });
+
+    it('is dynamic when the importer loads the file on demand, and ignores dynamic imports written in it', () => {
+        const modules = {
+            'a.ts': imports([], ['index.ts']),
+            'index.ts': imports(['b.ts'], ['c.ts'], true),
+        };
+        expect(edgesOf({ 'a.ts': 1, 'b.ts': 1, 'c.ts': 1 }, modules)).toEqual([
+            { from: 'a.ts', to: 'b.ts', dynamic: true, via: ['index.ts'] },
+        ]);
+    });
+
+    it('keeps the direct import when both ways exist, and stops at a file that ships code', () => {
+        const modules = {
+            'a.ts': imports(['index.ts', 'b.ts']),
+            'index.ts': imports(['b.ts'], [], true),
+            'b.ts': imports(['c.ts'], [], true),
+        };
+        expect(edgesOf({ 'a.ts': 1, 'b.ts': 1, 'c.ts': 1 }, modules)).toEqual([
+            { from: 'a.ts', to: 'b.ts', dynamic: false },
+            { from: 'b.ts', to: 'c.ts', dynamic: false },
+        ]);
+    });
+
+    it('draws no edge from a module to itself through a wrapper with the same normalized id', () => {
+        const modules = {
+            'page.tsx': imports(['page.tsx?route']),
+            'page.tsx?route': imports(['page.tsx?main'], [], true),
+        };
+        expect(edgesOf({ 'page.tsx': 1, 'page.tsx?main': 1 }, modules)).toEqual([]);
+    });
+});
+
+describe('hasReExport', () => {
+    it.each([
+        ["export { a } from './a';", true],
+        ["export * from './a';", true],
+        ["export * as a from './a';", true],
+        ["import { a } from './a'; export { a as b };", true],
+        ["import * as a from './a'; export { a };", true],
+        ["import a from './a'; export default a;", true],
+        ["import { a } from './a'; export function use() { return a; }", false],
+        ["import { a } from './a'; const b = 1; export { b }; export default b;", false],
+        ["import './a'; export default function f() {}", false],
+        ["export {} from './a';", false],
+        ['export const a = 1;', false],
+    ])('%s -> %s', (code, expected) => {
+        expect(hasReExport(parseAst(code) as ProgramNode)).toBe(expected);
+    });
+});
+
 describe('bundleGraphPlugin', () => {
     it('applies to the client build only and emits the graph as an asset', () => {
         const plugin = bundleGraphPlugin();
@@ -110,9 +226,22 @@ describe('bundleGraphPlugin', () => {
 
         (plugin.configResolved as (config: { root: string }) => void)({ root: ROOT });
         const emitFile = vi.fn();
-        const getModuleInfo = (id: string) => info[id] ?? null;
+        // `z.ts` reaches b.ts only through a re-export file; the JSON and code-less modules must not stop the build.
+        const code: Record<string, { importedIds: string[]; code: string | null }> = {
+            'C:/work/app/app/z.ts': {
+                importedIds: ['C:/work/app/app/index.ts', 'C:/work/app/app/d.json', 'C:/work/app/app/none.ts'],
+                code: '',
+            },
+            'C:/work/app/app/index.ts': {
+                importedIds: ['C:/work/app/app/b.ts'],
+                code: "export { b } from './b';",
+            },
+            'C:/work/app/app/d.json': { importedIds: ['C:/work/app/app/a.ts'], code: '{ "a": 1 }' },
+            'C:/work/app/app/none.ts': { importedIds: ['C:/work/app/app/a.ts'], code: null },
+        };
+        const getModuleInfo = (id: string) => (id in code ? { ...code[id], dynamicallyImportedIds: [] } : null);
         (plugin.generateBundle as (this: unknown, options: object, bundle: BundleLike) => void).call(
-            { emitFile, getModuleInfo },
+            { emitFile, getModuleInfo, parse: parseAst },
             {},
             bundle,
         );
@@ -122,6 +251,7 @@ describe('bundleGraphPlugin', () => {
         expect(emitted.fileName).toBe(BUNDLE_GRAPH_FILE);
         const written = JSON.parse(emitted.source) as BundleGraph;
         expect(written.chunks).toHaveLength(2);
+        expect(written.edges).toEqual([{ from: 'app/z.ts', to: 'app/b.ts', dynamic: false, via: ['app/index.ts'] }]);
         expect(emitted.source.endsWith('\n')).toBe(true);
     });
 });

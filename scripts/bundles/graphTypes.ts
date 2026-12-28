@@ -3,11 +3,13 @@
 // Every path is repo-relative with forward slashes and no query string, so the file reads the same on every machine.
 
 export const BUNDLE_GRAPH_FILE = 'bundle-graph.json';
-export const BUNDLE_GRAPH_VERSION = 1;
+// Version 2 follows imports through re-export files (`via`). A version 1 graph lacks those edges, so checking one would
+// pass imports it cannot see; the checker refuses it instead.
+export const BUNDLE_GRAPH_VERSION = 2;
 
 // One source module inside a chunk. `renderedLength` is the module's code length after tree-shaking: a module with 0
 // is listed because the bundler resolved it, but none of its code ships, so the ownership, dev-only and boundary
-// checks ignore it.
+// checks ignore it. Imports that pass through one that re-exports are still drawn, see GraphEdge.
 export interface GraphModule {
     id: string;
     renderedLength: number;
@@ -36,11 +38,15 @@ export interface GraphAsset {
     sources: string[];
 }
 
-// A static or dynamic import between two shipped modules (both with renderedLength above 0).
+// A static or dynamic import between two shipped modules (both with renderedLength above 0). An import of a re-export
+// file (an `index.ts` barrel) that ships no code of its own is drawn to every shipped module that file leads to, since
+// the bundler does not say which of its names the importer uses. `dynamic` is how `from` itself imports.
 export interface GraphEdge {
     from: string;
     to: string;
     dynamic: boolean;
+    // The re-export files the import passes through, in order. Absent when `from` imports `to` directly.
+    via?: string[];
 }
 
 export interface BundleGraph {
