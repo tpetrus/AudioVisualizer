@@ -1,4 +1,4 @@
-import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { MAX_FORCE_ACCEL } from './tidepoolLoomLimits';
 import { flushRateFor, paletteMixFor } from './tidepoolLoomPalette';
 import { lissajous, type PathPoint } from './tidepoolLoomPath';
@@ -81,7 +81,8 @@ export interface TidepoolLoomValues {
     paletteMix: number;
     brightness: number;
     flushRate: number;
-    // State carried between frames: the last snare age (an age that drops means a new snare) and a snare counter.
+    // State carried between frames: the last snare age (an age that drops means a new snare; NaN before the first
+    // frame) and a snare counter.
     previousSnareAge: number;
     crackCount: number;
 }
@@ -119,7 +120,8 @@ export function createTidepoolLoomValues(): TidepoolLoomValues {
         paletteMix: 0,
         brightness: 1,
         flushRate: 0,
-        previousSnareAge: SIGNAL_NEVER,
+        // No age is below NaN, so the first frame only learns it: a snare heard before mounting cracks nothing.
+        previousSnareAge: Number.NaN,
         crackCount: 0,
     };
 }
@@ -130,13 +132,17 @@ export function hash01(n: number): number {
     return value - Math.floor(value);
 }
 
+// One channel of the color wheel at `h` sixths of a turn. A function of the module, so no frame builds a closure.
+function hueChannel(h: number, offset: number): number {
+    return Math.min(1, Math.max(0, Math.abs(((h + offset) % 6) - 3) - 1));
+}
+
 // Hue 0..1 to a saturated, bright color (the standard HSV wheel at full saturation and value).
 export function hueToRgb(hue: number, out: Rgb): Rgb {
     const h = (hue - Math.floor(hue)) * 6;
-    const channel = (offset: number) => Math.min(1, Math.max(0, Math.abs(((h + offset) % 6) - 3) - 1));
-    out.r = channel(0);
-    out.g = channel(4);
-    out.b = channel(2);
+    out.r = hueChannel(h, 0);
+    out.g = hueChannel(h, 4);
+    out.b = hueChannel(h, 2);
     return out;
 }
 

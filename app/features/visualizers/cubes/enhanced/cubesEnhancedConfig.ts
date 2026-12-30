@@ -1,9 +1,11 @@
+import { CUBE_MATERIAL } from '../cubesMaterialVariant';
+
 // Tunables of the enhanced cubes look. Every number the look, its state and its shaders use lives here, so a retune
 // (for the measured frame rate, or for the color pipeline) never touches the logic.
 export const cubesEnhancedConfig = {
     // 'glass' keeps the basic look's clear, partly transparent cubes. 'opaqueEmissive' is the measured fallback for a
     // GPU that cannot hold 60 fps with bloom over 1800+ transparent, double-sided instances (plan D10, K1).
-    cubeMaterial: 'glass' as 'glass' | 'opaqueEmissive',
+    cubeMaterial: CUBE_MATERIAL,
 
     // The output pass uses the renderer's own tone mapping; 'none' is what the basic look renders with. Exposure is a
     // multiplier on top of it.

@@ -1,10 +1,25 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { stepCameraDolly } from './dancingCharacterCamera';
+import { addShowPush, stepCameraDolly } from './dancingCharacterCamera';
 import { DOLLY_CLAMP_FRACTION, NOMINAL_CHARACTER_SIZE } from './dancingCharacterConfig';
 import { computeFraming } from './dancingCharacterFraming';
 
 const DEFAULT_STRENGTH = 0.6;
+
+describe('addShowPush', () => {
+    it('adds the push to the dolly and keeps both under the clamp', () => {
+        expect(addShowPush(1, 0.1, 0.5, 10)).toBeCloseTo(2);
+        expect(addShowPush(1, 0.9, 0.5, 10)).toBeCloseTo(DOLLY_CLAMP_FRACTION * 10);
+        expect(addShowPush(1, 0, 0.5, 10)).toBe(1);
+        expect(addShowPush(0, 0.1, 0.5, 0)).toBe(0);
+    });
+
+    it('never brings the camera closer than the framing of the whole body, and never takes the bass back', () => {
+        expect(addShowPush(0, 0.2, 0.9, 10)).toBeCloseTo(1);
+        expect(addShowPush(0, 0.2, 1, 10)).toBe(0);
+        expect(addShowPush(2, 0.2, 1.4, 10)).toBe(2);
+    });
+});
 
 describe('stepCameraDolly', () => {
     it('pulls in at least 12 % of the distance at a full pulse with the default strength', () => {

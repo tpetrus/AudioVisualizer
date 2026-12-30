@@ -79,6 +79,28 @@ export const HELIX_RIB_INSET = 0.45;
 // the same reason). The ribs' sideways distance grows with the angle, and the ellipse scaling and the twist stretch it.
 export const HELIX_SCALE = 0.6;
 
+// The nave's cross section, shared by the shader's variantParts and map and their TypeScript twin
+// (spinningVortexClearance.ts), so the two cannot drift. NAVE_RADIUS and NAVE_HEIGHT are the wall's half width and the
+// vault's height before the music heaves them.
+export const NAVE_RADIUS = 3.2;
+export const NAVE_HEIGHT = 3;
+// The corner cut of the octagon, 1 / sqrt(2) to eight places.
+export const OCT_DIAGONAL = 0.70710678;
+// Variant 2's pointed arches: the diamond's width and floor weights, and how far the section leans from the octagon to
+// the diamond.
+export const ARCH_DIAMOND_WIDTH = 0.82;
+export const ARCH_DIAMOND_FLOOR = 0.6;
+export const ARCH_DIAMOND_BLEND = 0.55;
+// Scales the wall's, ring ribs' and window recesses' distances so their gradient stays where the march can follow it.
+export const NAVE_SDF_SCALE = 0.7;
+// How far a ring rib stands in from the wall before the rib push.
+export const RING_RIB_DEPTH = 0.55;
+// atan is undefined on the camera axis: within this squared distance of it, the angle is taken from a fixed offset.
+export const AXIS_EPSILON = 1e-12;
+export const AXIS_OFFSET = 1e-6;
+// A variant blend at or below this is not worth evaluating the second variant for.
+export const BLEND_EPSILON = 0.001;
+
 // The enhanced look's triplanar texture period along the nave, in world units (contract C3). It divides RIB_SPACING,
 // so the textures land on the same texel when ribTravel wraps and never swim or pop on the beat.
 export const TEXTURE_PERIOD = 1;
