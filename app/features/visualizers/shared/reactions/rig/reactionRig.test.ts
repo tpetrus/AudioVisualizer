@@ -220,13 +220,13 @@ describe('ReactionRig', () => {
             expect(played.swell + played.mid + played.section.level).toBeGreaterThan(0);
             expect(played.kickCount).toBeGreaterThan(0);
             const { cue } = played.shape;
-            const { kickCount, breath } = played;
+            const { kickCount, breath, phaseScale } = played;
             const transitions = cue.transitionCount;
 
             bench.rig.resetSource();
             const rest = createReactionSignals();
             const after = new Map(numbers(bench.rig.signals));
-            const kept = /^(kickCount|breath|shape\.)/;
+            const kept = /^(kickCount|breath|phaseScale|shape\.)/;
             for (const [path, value] of numbers(rest)) {
                 if (!kept.test(path)) expect(after.get(path), path).toBe(value);
             }
@@ -234,6 +234,7 @@ describe('ReactionRig', () => {
             expect(bench.rig.signals.coreGate).toBe(false);
             expect(bench.rig.signals.kickCount).toBe(kickCount);
             expect(bench.rig.signals.breath).toBe(breath);
+            expect(bench.rig.signals.phaseScale).toBe(phaseScale);
             expect(bench.rig.signals.shape.cue).toBe(cue);
             expect(cue.transitionCount).toBe(transitions);
         });
@@ -249,7 +250,7 @@ describe('ReactionRig', () => {
             for (let i = 0; i < 90; i++) {
                 const old = bench.play(1, focused);
                 const next = fresh.play(1, focused);
-                for (const key of ['swell', 'shellSwell', 'glow', 'mid', 'high', 'corePulse', 'phaseScale'] as const) {
+                for (const key of ['swell', 'shellSwell', 'glow', 'mid', 'high', 'corePulse'] as const) {
                     expect(old[key], `${key} at ${i}`).toBeCloseTo(next[key], 9);
                 }
                 expect(Array.from(old.spectrum)).toEqual(Array.from(next.spectrum));

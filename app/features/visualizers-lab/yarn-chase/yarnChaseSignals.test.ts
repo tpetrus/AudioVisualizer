@@ -124,6 +124,8 @@ describeLabReactions('Yarn Chase', {
         cue: { output: 'wind', range: 1, direction: 1 },
     },
     sceneLight: ['glow'],
+    glints: ['glint'],
+    wobbles: ['jitter', 'wiggle', 'headX', 'earLeft', 'earRight', 'whisker'],
 });
 
 describe('YarnChaseMapper', () => {

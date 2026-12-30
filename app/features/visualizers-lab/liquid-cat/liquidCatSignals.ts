@@ -146,7 +146,8 @@ export class LiquidCatMotion {
         values.puddle =
             0.25 * sag + 0.5 * values.melt + THUMP_PUDDLE * this.thump + PULSE_PUDDLE * clamp01(innerPulse(reactions));
 
-        values.ripple = clamp01(fineMotion(reactions)) * params.ripple;
+        // The rings travel fast over the whole body, so reduced motion does without them.
+        values.ripple = frame.reducedMotion ? 0 : clamp01(fineMotion(reactions)) * params.ripple;
         values.ripplePhase = (time * 9) % TAU;
         // Startled while it melts, whatever the pose's mood; otherwise it blinks.
         const resting = pose.eyes * (1 - blinkAt(time));

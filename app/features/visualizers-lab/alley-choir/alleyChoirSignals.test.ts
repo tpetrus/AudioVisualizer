@@ -71,30 +71,35 @@ const VOICES: readonly Moment[] = [
     { reactions: { detail: detail(0.8) } },
 ];
 
+// What each cat shows, named by its place: open0 is the fat tom's mouth, open4 the kitten's.
+const SHOWN = ['open', 'chest', 'tilt', 'swing', 'lean', 'hop', 'stretch', 'flick', 'howl', 'lids', 'look'] as const;
+const everyCat = (part: (typeof SHOWN)[number]) => [0, 1, 2, 3, 4].map((i) => `${part}${i}`);
+
 describeLabReactions('Alley Choir', {
     controls: alleyChoirControls,
     create() {
         const values = createAlleyChoirValues();
         return {
             step: (signals, dt, frame) => void mapAlleyChoirSignals(signals, dt, frame, values),
-            read: () => ({
-                tomOpen: values.cats[0].open,
-                tomHop: values.cats[0].hop,
-                tomHowl: values.cats[0].howl,
-                kittenOpen: values.cats[KITTEN].open,
-                swing: values.cats[0].swing,
-                halo: values.halo,
-            }),
+            read: () => {
+                const shown: Record<string, number> = { halo: values.halo, glint: values.glint };
+                for (const [i, cat] of values.cats.entries()) {
+                    for (const part of SHOWN) shown[`${part}${i}`] = cat[part];
+                }
+                return shown;
+            },
         };
     },
     moves: {
-        swell: { output: 'tomOpen', range: 1.2, direction: 1 },
-        kick: { output: 'tomHop', range: 0.22, direction: 1 },
-        high: { output: 'kittenOpen', range: 1.2, direction: 1 },
-        phase: { output: 'swing', range: 2, direction: 1 },
-        cue: { output: 'tomHowl', range: 1, direction: 1 },
+        swell: { output: 'open0', range: 1.2, direction: 1 },
+        kick: { output: 'hop0', range: 0.22, direction: 1 },
+        high: { output: `open${KITTEN}`, range: 1.2, direction: 1 },
+        phase: { output: 'swing0', range: 2, direction: 1 },
+        cue: { output: 'howl0', range: 1, direction: 1 },
     },
     sceneLight: ['halo'],
+    glints: ['glint'],
+    wobbles: everyCat('flick'),
 });
 
 function expectFinite(values: AlleyChoirValues) {

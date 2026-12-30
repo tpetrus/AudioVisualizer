@@ -28,6 +28,8 @@ describeLabReactions('Mercury Foundry', {
         cue: { output: 'spinY', range: Math.PI * 2, direction: 1 },
     },
     sceneLight: ['envIntensity'],
+    glints: ['sparkle'],
+    wobbles: ['shiver'],
 });
 
 describe('mapMercurySignals', () => {

@@ -228,6 +228,8 @@ describeLabReactions('Liquid Cat', {
         cue: { output: 'melt', range: 1, direction: 1 },
     },
     sceneLight: ['exposure'],
+    glints: ['glint'],
+    wobbles: ['ripple'],
     // Each pose has its own look in the eyes, and the pose a transition left stays.
     keeps: ['eyes'],
 });

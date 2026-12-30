@@ -69,10 +69,17 @@ describeLabReactions('Night Eyes', {
         return {
             step: (signals, dt, frame) => void mapper.map(signals, dt, frame),
             read: () => {
-                const { count, eye, pupil, bob, pace, stare, glint, core, flash } = mapper.values;
-                let ears = 0;
-                for (let slot = 0; slot < count; slot++) ears += Math.abs(eye[slot * 4 + 3]) / count;
-                return { pupil, bob, ears, pace, stare, glint, core, flash };
+                const { count, eye, pose, pupil, bob, pace, stare, glint, core, flash } = mapper.values;
+                let [ears, open, iris, gaze, tilt, rise] = [0, 0, 0, 0, 0, 0];
+                for (let at = 0; at < count * 4; at += 4) {
+                    ears += Math.abs(eye[at + 3]) / count;
+                    open += eye[at] / count;
+                    iris += eye[at + 2] / count;
+                    gaze += pose[at] / count;
+                    tilt += pose[at + 2] / count;
+                    rise += pose[at + 3] / count;
+                }
+                return { pupil, bob, ears, open, iris, gaze, tilt, rise, pace, stare, glint, core, flash };
             },
         };
     },
@@ -84,6 +91,10 @@ describeLabReactions('Night Eyes', {
         cue: { output: 'stare', range: 1, direction: 1 },
     },
     sceneLight: ['flash'],
+    glints: ['glint'],
+    wobbles: ['ears'],
+    // The gaze wanders on a clock of its own, which runs faster in a fuller section and so ends up elsewhere.
+    keeps: ['gaze', 'tilt', 'rise'],
 });
 
 describe('NightEyesMapper crowd', () => {

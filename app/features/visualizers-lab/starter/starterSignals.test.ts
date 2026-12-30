@@ -21,6 +21,8 @@ describeLabReactions('Lab Starter', {
         cue: { output: 'flip', range: Math.PI * 2, direction: 1 },
     },
     sceneLight: ['background'],
+    glints: ['glint'],
+    wobbles: ['beads'],
 });
 
 describe('mapStarterSignals', () => {

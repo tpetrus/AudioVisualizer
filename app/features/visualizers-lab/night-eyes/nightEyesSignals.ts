@@ -25,6 +25,8 @@ const LOOK_AWAY_PER_SECOND = 1.05;
 
 // How fast a kick's head bob dies away, and how far a head dips at a full one, in head units.
 const KICK_DECAY = 6;
+// How quickly the pupils narrow, in seconds.
+const PUPIL_RELEASE = 0.1;
 const BOB_DEPTH = 0.11;
 
 export interface NightEyesValues {
@@ -134,11 +136,14 @@ export class NightEyesMapper {
         const beat = Number.isFinite(signals.beatPosition) ? signals.beatPosition : 0;
         const reach = Math.max(0, Number.isFinite(params.reach) ? params.reach : 1);
         const amount = Math.max(0, Number.isFinite(params.blink) ? params.blink : 1);
-        values.pupil = clamp01(clamp01(bodySwell(frame)) * reach);
+        // The swell ends at once when the source goes away; the pupils narrow instead of snapping shut.
+        values.pupil = followLevel(values.pupil, clamp01(clamp01(bodySwell(frame)) * reach), 0, PUPIL_RELEASE, dt);
         // A kick's level starts at once and ends at once on a source change, so the heads ease into and out of it.
         this.kick = followLevel(this.kick, clamp01(kickLevel(reactions, KICK_DECAY)), 0.02, 0.1, dt);
         // The texture layers flicker; ears that followed them frame by frame would snap.
-        this.fine = followLevel(this.fine, clamp01(fineMotion(reactions)), 0.05, 0.4, dt);
+        // Reduced motion leaves only the few twitches cats have anyway.
+        const fine = frame.reducedMotion ? 0 : clamp01(fineMotion(reactions));
+        this.fine = followLevel(this.fine, fine, 0.05, 0.4, dt);
         values.bob = BOB_DEPTH * this.kick;
         values.pace = clamp01(reactions.phaseScale);
         this.clock += dt * values.pace;

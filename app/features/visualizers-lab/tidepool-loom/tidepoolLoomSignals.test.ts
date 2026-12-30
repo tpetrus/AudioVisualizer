@@ -58,6 +58,8 @@ describeLabReactions('Tidepool Loom', {
         cue: { output: 'paletteMix', range: 1, direction: 1 },
     },
     sceneLight: ['brightness'],
+    glints: ['glints'],
+    wobbles: ['ripple'],
     // Where and which crack was last is only read while one fires, and a scene change leaves the other palette on.
     keeps: ['crackAx', 'crackAy', 'crackBx', 'crackBy', 'crackCount', 'paletteMix'],
 });

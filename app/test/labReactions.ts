@@ -35,6 +35,11 @@ export interface LabReactionSubject {
     moves: Readonly<Record<LabInput, { output: string; range: number; direction: 1 | -1 }>>;
     // The outputs that change the light of the whole scene. Only the flash may move them, always.
     sceneLight: readonly string[];
+    // The outputs that are high-band light, which must rest at intensity 0 while the highs play. The rest of the concept
+    // must not change with the intensity at all: the host has already applied it to the glint and the flash.
+    glints: readonly string[];
+    // The outputs that shake quickly, which reduced motion must hold still however busy the highs and a build are.
+    wobbles: readonly string[];
     // Outputs that need not come back to rest: a distance traveled, or the shape a transition left.
     keeps?: readonly string[];
 }
@@ -49,6 +54,9 @@ export class LabScript {
     readonly signals: HubSignals = createHubSignals();
     readonly reactions: MutableReactionSignals = createReactionSignals();
     readonly frame: MutableFrame;
+    // The intensity the host scales the glint by. Apart from `frame.settings`, so a spec can tell a concept that reads
+    // the setting itself, and so scales twice, from one that uses what the host scaled.
+    hostIntensity = 1;
 
     constructor(focused: boolean, controls?: readonly RangeControl[]) {
         this.frame = {
@@ -70,7 +78,7 @@ export class LabScript {
         signals.barPhase = (signals.beatPosition / 4) % 1;
         if (reactions.kickAge < SIGNAL_NEVER && !reactions.kickFired) reactions.kickAge += DT;
         if (reactions.shape.cue.transitionCount > 0) reactions.shape.transitionAge += DT;
-        frame.glint = reactions.high * frame.settings.intensity;
+        frame.glint = reactions.high * this.hostIntensity;
     }
 
     kick(strength = 1): void {
@@ -96,7 +104,7 @@ export class LabScript {
         const { signals, reactions } = this;
         const { time, beatPosition, sectionCount } = signals;
         Object.assign(signals, createHubSignals(), { time, beatPosition, sectionCount });
-        const { kickCount, bands, detail, spectrum, energy, section, shape } = reactions;
+        const { kickCount, phaseScale, bands, detail, spectrum, energy, section, shape } = reactions;
         const own = { bands, detail, spectrum, energy, section, shape };
         const resting = createReactionSignals();
         Object.assign(bands, resting.bands);
@@ -107,7 +115,7 @@ export class LabScript {
         const cue = shape.cue as { phase: string; tension: number };
         cue.phase = 'groove';
         cue.tension = 0;
-        Object.assign(reactions, resting, own, { kickCount });
+        Object.assign(reactions, resting, own, { kickCount, phaseScale });
     }
 
     // Sets one input from rest to full and nothing else.
@@ -194,7 +202,7 @@ function busy(script: LabScript, i: number): void {
 // The checks by name, each throwing when the concept breaks its rule. Apart from describeLabReactions so that a spec can
 // show they reject a broken concept.
 export function labReactionChecks(subject: LabReactionSubject, focused: boolean): Record<string, () => void> {
-    const { controls, moves, sceneLight, keeps = [] } = subject;
+    const { controls, moves, sceneLight, glints, wobbles, keeps = [] } = subject;
     // Two of the same concept, played the same way until one of them is given something the other is not.
     const pair = () => {
         const make = () => ({ concept: subject.create(), script: new LabScript(focused, controls) });
@@ -240,7 +248,6 @@ export function labReactionChecks(subject: LabReactionSubject, focused: boolean)
         const { driven } = pair();
         const { concept, script } = driven;
         const rest = { ...concept.read() };
-        script.frame.glint = 0;
         for (const [i, outputs] of [
             ...record(concept, script, seconds(3)),
             ...playBusy(driven, seconds(3)),
@@ -274,13 +281,47 @@ export function labReactionChecks(subject: LabReactionSubject, focused: boolean)
         }
     };
 
-    checks['holds what the spectrum drives under reduced motion'] = () => {
+    checks['uses the glint and the flash as the host scaled them'] = () => {
+        // The same glint and flash with another setting: a difference means the concept scaled something itself.
+        const { driven, calm } = pair();
+        driven.script.frame.settings = { focused, intensity: 0.3 };
+        driven.script.signals.flash = calm.script.signals.flash = 0.5;
+        expect(playBusy(driven, seconds(1))).toEqual(playBusy(calm, seconds(1)));
+
+        const highs = (hostIntensity: number) => {
+            const { concept, script } = pair().driven;
+            script.hostIntensity = hostIntensity;
+            const before = { ...concept.read() };
+            const shown = record(concept, script, seconds(1), (i) => {
+                if (i === 0) script.drive('high');
+            });
+            return { before, shown };
+        };
+        const off = highs(0);
+        for (const output of glints) {
+            for (const outputs of off.shown) expect(outputs[output], output).toBeCloseTo(off.before[output], 6);
+            expect(highs(1).shown.at(-1)![output], output).not.toBeCloseTo(off.before[output], 3);
+        }
+    };
+
+    checks['holds the spectrum and the quick shakes under reduced motion'] = () => {
         const { driven, calm } = pair();
         driven.script.frame.reducedMotion = calm.script.frame.reducedMotion = true;
         const shown = record(driven.concept, driven.script, seconds(2), () => {
             driven.script.reactions.spectrum.fill(1);
         });
         expect(shown).toEqual(record(calm.concept, calm.script, seconds(2)));
+
+        const { driven: shaken, calm: still } = pair();
+        shaken.script.frame.reducedMotion = still.script.frame.reducedMotion = true;
+        const highs = record(shaken.concept, shaken.script, seconds(2), () => {
+            shaken.script.reactions.high = 1;
+            (shaken.script.reactions.shape.cue as { tension: number }).tension = 1;
+        });
+        const rest = record(still.concept, still.script, seconds(2));
+        for (const output of wobbles) {
+            for (const [i, outputs] of highs.entries()) expect(outputs[output], output).toBeCloseTo(rest[i][output], 6);
+        }
     };
     return checks;
 }
