@@ -265,7 +265,8 @@ export class ReactionRig {
 
     // Forgets everything learned from the source and puts the signals at rest, for a host whose source went away or was
     // replaced. The director keeps the shape it shows and forgets only the build it was in, so picking a source again does
-    // not force a shape change. The clock, the breath and the kick count go on.
+    // not force a shape change. The clock, the breath and the kick count go on, and the phase scale glides to the new
+    // phase's as always, so nothing swells up as the music goes away.
     resetSource(): void {
         const { out } = this;
         this.boundAnalyser = undefined;
@@ -289,7 +290,6 @@ export class ReactionRig {
         out.kickAge = SIGNAL_NEVER;
         out.corePulse = out.mid = out.high = out.beatPunch = 0;
         out.coreGate = false;
-        out.phaseScale = 1;
         out.detail.fill(0);
     }
 

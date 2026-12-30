@@ -69,6 +69,7 @@ const KITTEN = 4;
 
 const ATTACK_SECONDS = 0.035;
 const RELEASE_SECONDS = 0.22;
+const SHAPED_RELEASE_SECONDS = 0.1;
 const HOP_SECONDS = 0.27;
 const HOP_HEIGHT = 0.22;
 const FLICK_SECONDS = 0.2;
@@ -128,9 +129,13 @@ function voiceLevel(
     index: number,
     dt: number,
 ): number {
-    if (index === 0) return clamp01(bodySwell(frame));
-    if (index === 1) return clamp01(frame.reactions.glow);
-    if (index === KITTEN) return clamp01(fineMotion(frame.reactions));
+    if (index < 2 || index === KITTEN) {
+        let shaped = fineMotion(frame.reactions);
+        if (index === 0) shaped = bodySwell(frame);
+        else if (index === 1) shaped = frame.reactions.glow;
+        // These end at once when the source goes away; the mouths close instead of snapping shut.
+        return followLevel(cat.level, clamp01(shaped), 0, SHAPED_RELEASE_SECONDS, dt);
+    }
     const raw = index === 2 ? signals.snareStrength : signals.lead;
     return followLevel(cat.level, clamp01(raw), ATTACK_SECONDS, RELEASE_SECONDS, dt);
 }
@@ -158,7 +163,8 @@ export function mapAlleyChoirSignals(
     // full-spectrum mode the highs are followed too slowly to fall between one hit and the next.
     const fine = fineMotion(reactions);
     const halfBeat = Math.floor(beat * 2);
-    const newFlick = fine > 0.3 && (out.flickArmed || halfBeat !== out.halfBeat);
+    // A flick is a quick shake, which reduced motion holds still.
+    const newFlick = !frame.reducedMotion && fine > 0.3 && (out.flickArmed || halfBeat !== out.halfBeat);
     out.halfBeat = halfBeat;
     if (fine > 0.3) out.flickArmed = false;
     else if (fine < 0.18) out.flickArmed = true;

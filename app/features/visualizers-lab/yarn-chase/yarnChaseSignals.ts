@@ -49,6 +49,7 @@ const DENT_HEIGHT = 0.6;
 const BAT_WINDOW = 0.11;
 // A kick's strength follows its hit up for a moment, so its wave and swing keep growing this long.
 const KICK_RISE_SECONDS = 0.1;
+const RELEASE_SECONDS = 0.1;
 // How much further the core pulse widens the pupils.
 const PULSE_PUPIL = 0.25;
 // Places along the thread the cat considers when it looks for the piece nearest its paw.
@@ -88,6 +89,7 @@ export class YarnChaseMapper {
         liveliness: 1,
     };
 
+    private bass = 0;
     private tension = 0;
     private bat = 0;
     private batStrength = 0;
@@ -107,8 +109,11 @@ export class YarnChaseMapper {
         const v = this.values;
         const path = v.path;
 
-        const bass = level(bodySwell(frame));
-        const fine = level(fineMotion(reactions));
+        // The swell ends at once when the source goes away; the thread sinks back instead of snapping flat.
+        this.bass = followLevel(this.bass, level(bodySwell(frame)), 0, RELEASE_SECONDS, dt);
+        const bass = this.bass;
+        // The jitter, the ear flicks and the hunting wiggle are quick shakes, which reduced motion holds still.
+        const fine = frame.reducedMotion ? 0 : level(fineMotion(reactions));
         v.liveliness = level(liveliness(reactions));
         this.tension = followLevel(this.tension, level(shape.cue.tension), 0.25, 0.4, dt);
         // A drop can follow a song change while the ball still unravels, which restarts the envelope at 0. The ball then
@@ -133,6 +138,7 @@ export class YarnChaseMapper {
         this.paw(beat, time, dt);
         const pulse = level(innerPulse(reactions));
         this.face(beat, time, dt, wind, fine, 0.22 * bass + PULSE_PUPIL * pulse);
+        if (frame.reducedMotion) v.headX = v.wiggle = 0;
 
         v.glow = level(signals.flash);
         v.glint = level(frame.glint);

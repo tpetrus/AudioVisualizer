@@ -200,7 +200,8 @@ export function mapTidepoolLoomSignals(
     mapLead(signals, dtSeconds, out);
 
     out.lens = LENS_STRENGTH * innerPulse(reactions);
-    out.ripple = RIPPLE_SHIFT * fineMotion(reactions);
+    // The ripple crosses the whole picture quickly, so reduced motion does without it.
+    out.ripple = frame.reducedMotion ? 0 : RIPPLE_SHIFT * fineMotion(reactions);
     out.glints = frame.glint;
     // A drop or a song change is the scene change: the palette flips and the pool flushes.
     const { cue, transitionAge } = reactions.shape;

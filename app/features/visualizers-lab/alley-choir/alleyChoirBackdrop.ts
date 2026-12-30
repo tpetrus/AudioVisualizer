@@ -14,8 +14,9 @@ const DEPTH = 30;
 const SKY_SIZE = 260;
 
 const STAR = 0xfff1d6;
-// How much brighter a full glint makes the stars.
-const STAR_GLINT = 0.5;
+// The stars rest below full brightness, so a glint has room to lift them.
+const STAR_REST = 0.75;
+const STAR_GLINT = 0.75;
 const FAR_ROOF = 0x66417a;
 const NEAR_ROOF = 0x3c2a62;
 const ROOF_EDGE = 0xc98a9a;
@@ -103,6 +104,7 @@ export class AlleyChoirBackdrop {
 
     constructor(scene: THREE.Scene, material: THREE.MeshBasicMaterial, stars: number) {
         this.stars = material.clone();
+        this.setGlint(0);
         const sky = new THREE.Mesh(
             new THREE.PlaneGeometry(SKY_SIZE, SKY_SIZE),
             new THREE.ShaderMaterial({
@@ -166,6 +168,6 @@ export class AlleyChoirBackdrop {
 
     // 0..1, the high-band glint on the stars, which are too small to light the sky.
     setGlint(value: number): void {
-        this.stars.color.setScalar(1 + STAR_GLINT * value);
+        this.stars.color.setScalar(STAR_REST + STAR_GLINT * value);
     }
 }

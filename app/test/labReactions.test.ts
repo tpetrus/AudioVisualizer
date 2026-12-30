@@ -11,7 +11,17 @@ type Break = (signals: Readonly<HubSignals>, frame: Readonly<LabFrame>, values: 
 function concept(broken: Break = () => {}, extra: Partial<LabReactionSubject> = {}): LabReactionSubject {
     return {
         create() {
-            const values: Values = { body: 0, ring: 0, beads: 0, speed: 0, flip: 0, light: 1, extra: 0 };
+            const values: Values = {
+                body: 0,
+                ring: 0,
+                beads: 0,
+                speed: 0,
+                flip: 0,
+                light: 1,
+                glint: 0,
+                shake: 0,
+                extra: 0,
+            };
             return {
                 step(signals, _dt, frame) {
                     const { reactions } = frame;
@@ -21,6 +31,8 @@ function concept(broken: Break = () => {}, extra: Partial<LabReactionSubject> = 
                     values.speed = reactions.phaseScale;
                     values.flip = Math.max(0, 1 - reactions.shape.transitionAge);
                     values.light = 1 + signals.flash;
+                    values.glint = frame.glint;
+                    values.shake = frame.reducedMotion ? 0 : reactions.high;
                     broken(signals, frame, values);
                 },
                 read: () => values,
@@ -34,6 +46,8 @@ function concept(broken: Break = () => {}, extra: Partial<LabReactionSubject> = 
             cue: { output: 'flip', range: 1, direction: 1 },
         },
         sceneLight: ['light'],
+        glints: ['glint'],
+        wobbles: ['shake'],
         ...extra,
     };
 }
@@ -114,6 +128,24 @@ describe.each([true, false])('labReactionChecks (focused %s)', (focused) => {
         const latch: Break = (_s, { reactions }, v) => void (v.extra = Math.max(v.extra, reactions.mid));
         expect(broken(concept(latch), focused)).toEqual(['settles']);
         expect(broken(concept(latch, { keeps: ['extra'] }), focused)).toEqual([]);
+    });
+
+    it('reject the intensity applied a second time, and a glint that ignores it', () => {
+        const twice: Break = (signals, { settings }, v) => void (v.light = 1 + signals.flash * settings.intensity);
+        expect(broken(concept(twice), focused)).toEqual(['uses']);
+        expect(
+            broken(
+                concept((_s, { reactions }, v) => void (v.glint = reactions.high)),
+                focused,
+            ),
+        ).toEqual(['uses']);
+    });
+
+    it('reject a quick shake under reduced motion', () => {
+        const high: Break = (_s, { reactions }, v) => void (v.shake = reactions.high);
+        const build: Break = (_s, { reactions }, v) => void (v.shake = reactions.shape.cue.tension);
+        expect(broken(concept(high), focused)).toEqual(['holds']);
+        expect(broken(concept(build), focused)).toEqual(['holds']);
     });
 
     it('reject motion on the spectrum under reduced motion', () => {
