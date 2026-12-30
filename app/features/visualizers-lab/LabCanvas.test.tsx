@@ -137,6 +137,48 @@ describe('LabCanvas', () => {
         expect(container.querySelector('canvas')).toBeNull();
     });
 
+    it('keeps exactly one live instance through a StrictMode double mount', () => {
+        const instances: LabInstance[] = [];
+        const prototype: LabPrototype = {
+            id: 'fake',
+            label: 'Fake',
+            create: vi.fn(() => {
+                const instance = fakeInstance();
+                instances.push(instance);
+                return instance;
+            }),
+        };
+        const signalsRef = createRef<HubSignals | null>() as { current: HubSignals | null };
+        const disposals = () => instances.map((instance) => vi.mocked(instance.dispose).mock.calls.length);
+
+        // Strict mode has to wrap the root for React to mount the effects twice.
+        const { container, unmount } = render(<LabCanvas prototype={prototype} signalsRef={signalsRef} />, {
+            wrapper,
+            reactStrictMode: true,
+        });
+
+        expect(instances).toHaveLength(2);
+        expect(disposals()).toEqual([1, 0]);
+        expect(container.querySelectorAll('canvas')).toHaveLength(1);
+        const [discarded, live] = instances;
+        const [discardedRenderer, renderer] = FakeRenderer.instances;
+        expect(discardedRenderer.dispose).toHaveBeenCalledTimes(1);
+
+        layers.set({ bassline: 0.6 });
+        renderer.renderFrame(0);
+        expect(discarded.update).not.toHaveBeenCalled();
+        expect(live.update).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(live.update).mock.calls[0][0]).toBe(signalsRef.current);
+        expect(signalsRef.current?.bassline).toBe(0.6);
+
+        unmount();
+
+        expect(disposals()).toEqual([1, 1]);
+        expect(renderer.dispose).toHaveBeenCalledTimes(1);
+        expect(signalsRef.current).toBeNull();
+        expect(container.querySelector('canvas')).toBeNull();
+    });
+
     it('leaves a newer canvas its signals when an older one unmounts', () => {
         const signalsRef = { current: null as HubSignals | null };
         const first = render(<LabCanvas prototype={fakePrototype(fakeInstance())} signalsRef={signalsRef} />, {

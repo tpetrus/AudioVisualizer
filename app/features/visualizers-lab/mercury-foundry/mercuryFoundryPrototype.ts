@@ -64,15 +64,16 @@ export function applyMercuryShader(
 const CAMERA_RADIUS = 4.6;
 const CAMERA_HEIGHT = 1.7;
 
-function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+// Returns the whole target, not only its texture: disposing the texture alone would leave the target's framebuffer behind.
+function createEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
     const room = new RoomEnvironment();
     const pmrem = new THREE.PMREMGenerator(renderer);
     // A small sigma keeps the one-time render cheap.
-    const texture = pmrem.fromScene(room, 0.04).texture;
+    const target = pmrem.fromScene(room, 0.04);
     pmrem.dispose();
     // The room is only needed to render the map; it is not in the lab scene, so it is freed here.
     room.dispose();
-    return texture;
+    return target;
 }
 
 function create(context: LabContext): LabInstance {
@@ -85,7 +86,7 @@ function create(context: LabContext): LabInstance {
     const background = new THREE.Color(0xe6e8ea);
     scene.background = background;
     const environment = createEnvironment(renderer);
-    scene.environment = environment;
+    scene.environment = environment.texture;
 
     const material = new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
@@ -132,8 +133,8 @@ function create(context: LabContext): LabInstance {
             camera.updateProjectionMatrix();
         },
         dispose() {
-            // disposeScene frees the mesh's geometry and material, and scene.environment too; disposing the texture
-            // here as well keeps the instance honest on its own, and a double dispose is harmless.
+            // disposeScene frees the mesh's geometry and material. The environment's target is only known here, so it is
+            // freed here, texture included.
             environment.dispose();
             scene.environment = null;
         },

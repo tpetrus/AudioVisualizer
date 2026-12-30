@@ -67,6 +67,27 @@ describe('CubesPage', () => {
         expect(latestOptions().rhythm).toBe(tracker);
     });
 
+    it('holds the second analyser only while the Focused switch is on', async () => {
+        const { user, engine } = renderWithProviders(<CubesPage />);
+        const tap = asWebAudio<AnalyserNode>({});
+        act(() => engine.setAnalyser(tap));
+        const owned = () => Array.from(engine.ownedEntries, (entry) => entry.settings.fftSize);
+        expect(owned()).toEqual([CUBES_ANALYSER.fftSize, REACTION_ANALYSER.fftSize]);
+        const first = latestOptions().reactionAnalyser;
+        await user.click(screen.getByRole('button', { name: /settings/i }));
+
+        await user.click(screen.getByLabelText('Focused'));
+        expect(owned()).toEqual([CUBES_ANALYSER.fftSize]);
+        // Neither the released node nor the shared tap is left with the scene.
+        expect(latestOptions().reactionAnalyser).toBeUndefined();
+
+        await user.click(screen.getByLabelText('Focused'));
+        expect(owned()).toEqual([CUBES_ANALYSER.fftSize, REACTION_ANALYSER.fftSize]);
+        expect(latestOptions().reactionAnalyser).toMatchObject(REACTION_ANALYSER);
+        expect(latestOptions().reactionAnalyser).not.toBe(first);
+        expect(latestOptions().reactionAnalyser).not.toBe(tap);
+    });
+
     it('starts with the camera locked and passes lock changes to the scene', async () => {
         const { user } = renderWithProviders(<CubesPage />);
         expect(latestOptions().cameraLocked).toBe(true);

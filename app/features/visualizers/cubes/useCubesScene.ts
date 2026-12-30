@@ -178,6 +178,9 @@ export function useCubesScene(
         const reactionBandState = createBandLevelState(reactionConfig.bands.columns);
         const reactionBands: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
         let glints = new CubesGlints(grid.mesh.count);
+        // The source the glints' levels were learned from. The columns' analyser tells it: unlike the reactions' one, it is
+        // there whether Focused is on or not, and it is replaced only with the source.
+        let glintSource: AnalyserNode | undefined;
         // The breath shown now, 0..1. It outlives the switch for a moment, so Focused off does not drop the grid at once.
         let shownBreath = 0;
         const restingColor = new THREE.Color();
@@ -413,6 +416,11 @@ export function useCubesScene(
 
                 const source = analyserRef.current;
                 const seconds = delta / 1000;
+                // Other music starts with the glints dark.
+                if (source !== glintSource) {
+                    glintSource = source;
+                    glints.reset();
+                }
                 if (values.focused && !focusedNow) {
                     resetCubesFocusedState(focusedState);
                     reactions.restart();
@@ -552,7 +560,9 @@ export function useCubesScene(
                         const last = Math.max(1, levels.length - 1);
                         for (let i = 0; i < levels.length; i++) levels[i] = levelAt(previous, i / last);
                     }
+                    const previousGlints = glints;
                     glints = new CubesGlints(grid.mesh.count);
+                    glints.carryFrom(previousGlints);
                     if (boundAnalyser) {
                         bins = bandBinsFor(boundAnalyser);
                     }
