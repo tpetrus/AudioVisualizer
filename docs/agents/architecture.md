@@ -240,6 +240,17 @@ purpose; `reactionsGolden.test.ts` shows every such change in review.
 | `dominantPitch.ts`, `hash01.ts` | the steady pitch class; a deterministic hash for layouts |
 | `reactionAnalyser.ts` | the analyser settings the levels above were tuned on |
 
+`rig/` holds the frame around them. `ReactionRig` (`reactionRig.ts`) reads the bass source, the hub's layers, the spectrum,
+the tracker and the hub in one fixed order, runs the steps above and returns one reused `ReactionSignals`
+(`reactionSignals.ts`): the swell, the kicks, the core pulse, texture, detail, spectrum levels, section and the director's
+cue, for both Focused modes. Two hosts step it:
+- Bass ink (`useBassInkScene.ts`) draws from it and keeps everything visual. It passes in its `SpectrumField`, which is the
+  rig's `SpectrumLevels` plus the texture it draws.
+- The DEV-only lab (`visualizers-lab/LabCanvas.tsx`) hands the signals to every concept, so all of them react as bass ink
+  does. Only the lab calls `resetSource()`, when its source goes away or is replaced. See `lab-concepts.md`.
+
+A change in the rig changes bass ink and every lab concept together. The golden in the bass-ink folder shows it in review.
+
 The focused cubes compose them in `cubes/cubesFocusedReactions.ts`, whose input type has no beat, bar or tempo field.
 `useCubesScene` takes a second analyser (`REACTION_ANALYSER`) and the tracker for it, and reads both only while Focused is
 on. The result drives the column levels (`cubesFocused.ts`), the grid's four patterns (`cubesPatterns.ts`, one per

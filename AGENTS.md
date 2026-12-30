@@ -97,7 +97,7 @@ app/
     visualizers/shared/reactions/  how visualizers react to the music (bass swell, high-band pulse, set director) and its
                                   tunables; imports nothing from a visualizer folder
     visualizers-lab/             DEV-only concept lab at /lab (production redirects to /): prototypes compared on
-                                  one audio source; see docs/plans/visualizer-lab/
+                                  one audio source, on bass ink's reactions; see docs/agents/lab-concepts.md
   components/                    shared, feature-agnostic UI (ControlPanel, PerformanceStats, RhythmStats)
   hooks/                         shared hooks (useThreeScene, useLatestRef)
   test/                          shared test fakes and helpers (not shipped)
@@ -143,6 +143,8 @@ Full detail and the reasons are in the docs below; these are the ones most often
 - `docs/agents/capture-delay.md`: estimating how late captured audio arrives, and what the sync offset is for.
 - `docs/agents/character-sourcing.md`: finding or making a dancing-character character (licenses, AI tools, `convert.py`,
   dances build, registry entry and credits).
+- `docs/agents/lab-concepts.md`: adding or changing a concept in the DEV-only lab (`/lab`): the shared reactions every
+  concept uses, the light and motion rules, the starter to copy, testing and recording.
 - `.agents/skills/add-visualizer/SKILL.md`: step-by-step for adding a new visualizer (the most common task).
 - `.agents/skills/react-router/SKILL.md`: React Router framework-mode reference.
 
