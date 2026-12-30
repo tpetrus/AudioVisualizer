@@ -1,3 +1,4 @@
+import { alleyChoirPrototype } from '../alley-choir/alleyChoirPrototype';
 import { mercuryFoundryPrototype } from '../mercury-foundry/mercuryFoundryPrototype';
 import { nightEyesPrototype } from '../night-eyes/nightEyesPrototype';
 import { tidepoolLoomPrototype } from '../tidepool-loom/tidepoolLoomPrototype';
@@ -8,6 +9,7 @@ export const LAB_PROTOTYPES: readonly LabPrototype[] = [
     tidepoolLoomPrototype,
     mercuryFoundryPrototype,
     nightEyesPrototype,
+    alleyChoirPrototype,
 ];
 
 // The prototype `id` names, or the first one; undefined only while the list is empty.
