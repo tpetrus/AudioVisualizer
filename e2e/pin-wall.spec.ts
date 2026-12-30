@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, expectCanvasRendering, expectSingleCanvas, test } from './fixtures';
-import { startVisualizer, VISUALIZERS_UNDER_TEST } from './visualizers';
+import { openAllSections, openSettings, startVisualizer, VISUALIZERS_UNDER_TEST } from './visualizers';
 
 const pinWall = VISUALIZERS_UNDER_TEST.find(({ path }) => path === '/pin-wall')!;
 
@@ -69,6 +69,12 @@ test.describe('pin wall', () => {
             await page.setViewportSize(viewport);
             await startVisualizer(page, pinWall);
             await expectCanvasRendering(page);
+            // The camera drifts with the click track, so it is held still here: which pins a corner shows must not depend
+            // on when the frame was read. pinWallCamera.test.ts proves the edges stay hidden while it moves.
+            await openSettings(page);
+            await openAllSections(page);
+            await page.locator('#cameraMotion').fill('0');
+            await expect(page.locator('#cameraMotion')).toHaveValue('0');
 
             // The first frames may land before the wall has risen, so poll until every corner is covered.
             await expect
