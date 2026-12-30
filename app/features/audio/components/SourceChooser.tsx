@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { Button, Select } from '~/components/ui';
 import { useAudio } from '../audioEngineContext';
+import { canShareDisplayAudio } from '../displayAudioSupport';
 import { StereoMixHelp } from './StereoMixHelp';
 
 interface SourceChooserProps {
@@ -15,6 +16,7 @@ interface SourceChooserProps {
 // The two ways to get audio in: share a screen/tab, or open an input device.
 export function SourceChooser({ showIntro, onStarted, onBack }: SourceChooserProps) {
     const engine = useAudio();
+    const canShareAudio = canShareDisplayAudio();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -76,11 +78,14 @@ export function SourceChooser({ showIntro, onStarted, onBack }: SourceChooserPro
                 <SourceCard
                     title="Share screen or tab audio"
                     description={
-                        'Nothing to set up. Your browser will ask what to share; enable "Share system audio". ' +
-                        "You'll need to do this again after a page refresh."
+                        canShareAudio
+                            ? 'Nothing to set up. Your browser will ask what to share; enable "Share system audio". ' +
+                              "You'll need to do this again after a page refresh."
+                            : "Firefox can't share audio, only the picture. Use an audio input device instead, or open " +
+                              'this page in Chrome or Edge.'
                     }
                 >
-                    <Button variant="primary" size="lg" disabled={busy} onClick={startScreenCapture}>
+                    <Button variant="primary" size="lg" disabled={busy || !canShareAudio} onClick={startScreenCapture}>
                         Share audio
                     </Button>
                 </SourceCard>
@@ -141,7 +146,7 @@ export function SourceChooser({ showIntro, onStarted, onBack }: SourceChooserPro
                 </div>
             )}
 
-            <StereoMixHelp />
+            <StereoMixHelp canShareAudio={canShareAudio} />
 
             {onBack && (
                 <div className="mt-3 text-right">

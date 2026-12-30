@@ -350,6 +350,28 @@ folder, never from another visualizer's folder:
   DEV switch were retired in S10; the layers' own `kick` and `bassline` remain for the layers' other readers.
   See `docs/agents/bass-isolation-research.md` for what each reader reads today.
 
+### The dancer's intensity show
+`dancing-character` reacts to how intense the music is, in three layers that each have one job:
+`dancingCharacterIntensity.ts` turns section levels, the kick and the bass presence into `{ level, phase, build, dropCount,
+dropAge }` (no look in it); `dancingCharacterShow.ts` is the only writer of the one `ShowFrame`
+(`dancingCharacterShowFrame.ts`); the club, `dancingCharacterShowRig.ts`, `dancingCharacterDropEffects.ts` and the camera
+only read it. At `REST_SHOW_FRAME`, which is also what Intensity 0 gives, the picture is the one recorded in
+`dancingCharacterGolden.json`; never regenerate that file to make a change pass.
+
+Photosensitivity rules, all covered by `dancingCharacterFlashSafety.test.ts` and `dancingCharacterStrobe.test.ts`: every
+ordinary flash goes through the club's one limiter (3 a second), every other light moves at most
+`SHOW_MAX_GAIN_PER_SECOND`, and the opt-in strobe shares one budget of 8 starts a second with the limiter. Reduced motion,
+also when it is switched on mid-scene, takes away everything that moves on the next frame. A new light source has to join the
+luminance model in the first spec.
+
+The strobe is asked about once: `StrobePrompt.tsx` shows a photosensitivity warning on the first visit to the page, with
+"Keep strobe off" focused. `strobePreference.ts` keeps the answer in `localStorage` under `audioVisualizer.strobe` (`'true'`
+or `'false'`; absent means never answered, and anything but `'true'` reads as off). Escape, the close button and the
+backdrop store off, while leaving the page without an answer asks again next time. The Strobe checkbox and Reset all write
+the same key. It is not asked under reduced motion or when storage cannot be written, and it waits while the audio source
+dialog of `RequireAudio` is open (`useAudioDialogOpen`). The E2E fixtures (`e2e/promptSeen.ts`) and the dev capture tools
+store `'false'` first, so it never covers their pages.
+
 ### How a visualizer consumes it
 Through the audio hub: `useAudioHub()` in the page, `hub.update()` in `update()`, then `hub.snapshot.beat` and its
 counters (`useCubesScene.ts`, the downbeat accent of the full-spectrum grid). Reading the tracker directly (`useRhythm()`, `rhythm.updatePhase()`,
@@ -479,6 +501,14 @@ swap their look in place (see "Swap in place (cubes)" and "Trio: no rebuild" bel
   bloom and, on the full tier only, the key light's shadows, and feeds kick ripples into the springs through
   `addTargets`. The basic wall itself reads the hub's band energies directly (`pinWallZones.ts`: bass at the center,
   mids mid-wedge, highs at the rim), since HubSignals has no mid or high band. Contracts: `docs/plans/pin-wall/contracts.md`.
+- **The pin wall has one conductor:** `pinWallDrive.ts` turns the wall's own analyser node (absolute levels) and the
+  rhythm state into one frame: an intensity from the shared section energy tracker, the pace bass ink's hyperspeed and
+  Spinning Vortex share (`shared/auroraDrift.ts`), and the big moments (a drop or a peak entry, then smaller repeats).
+  Pin travel, heat color, key light, camera, sculptures, shockwave and the enhanced look all read that frame; do not give
+  any of them its own follower. Bass and snare hits come from one place too,
+  `pinWallHits.ts`: everything that answers a hit reads it, so it lands on the same frame, and a hit's light goes through
+  its flash cap. Light anything by `PinWall.shade`, never by `shown`, or every hit flashes the screen. The camera moves by itself only (`pinWallCamera.ts`), at a distance solved per pose so the
+  wall's edge never shows. Contracts: `docs/plans/pin-wall-energy/contracts.md`.
 - **Opting in another visualizer:** read `useEnhancedGraphics()` in its scene hook and pass `{ antialias: enhanced }`;
   load its own look with a dynamic `import()` inside `setup` (check `signal.aborted` after every await), report progress
   through a status callback, and render `<EnhancedGraphicsToggle status={...} />` in the `header` slot. Keep its assets as

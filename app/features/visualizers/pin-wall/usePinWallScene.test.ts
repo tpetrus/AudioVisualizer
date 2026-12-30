@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
+import { asTracker, FakeRhythmTracker } from '~/test/fakeEngines';
 import { FakeBassSource } from '~/test/fakeBassSource';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
@@ -79,12 +80,32 @@ const defaults: PinWallSceneValues = {
     depth: DEPTH_DEFAULT,
     relief: 1,
     stiffness: STIFFNESS_DEFAULT,
+    intensity: 1,
+    cameraMotion: 1,
     quality: 'auto',
     glow: 0.6,
     ripples: 0.7,
 };
 
-function mount(overrides: Partial<PinWallSceneValues> = {}, enhanced = false, strict = false) {
+// An analyser whose byte spectrum is `level` (0..255) in every bin.
+function fakeAnalyser(level: number) {
+    const node = {
+        level,
+        fftSize: 2048,
+        frequencyBinCount: 1024,
+        context: { sampleRate: 48_000 },
+        getByteFrequencyData: vi.fn((out: Uint8Array) => out.fill(node.level)),
+    };
+    return node;
+}
+
+function mount(
+    overrides: Partial<PinWallSceneValues> = {},
+    enhanced = false,
+    strict = false,
+    analyser: ReturnType<typeof fakeAnalyser> | undefined = undefined,
+) {
+    const tracker = new FakeRhythmTracker();
     const resizes = installFakeResizeObserver();
     const hub = new FakeAudioHub();
     const layers = new FakeAudioHubLayers(hub);
@@ -97,18 +118,23 @@ function mount(overrides: Partial<PinWallSceneValues> = {}, enhanced = false, st
     const onEnhancedStatus = vi.fn();
     const onSlowFrames = vi.fn();
     const hook = renderHook(
-        ({ on }) =>
+        ({ on, node }) =>
             usePinWallScene(containerRef, {
                 hub,
                 layersReader: layers,
                 bassSource: bass.reader('pin-wall'),
+                analyser: node as unknown as AnalyserNode | undefined,
+                rhythm: asTracker(tracker),
                 valuesRef,
                 enhanced: on,
                 onEnhancedStatus,
                 onSlowFrames,
             }),
         {
-            initialProps: { on: enhanced },
+            initialProps: { on: enhanced, node: analyser } as {
+                on: boolean;
+                node?: ReturnType<typeof fakeAnalyser>;
+            },
             reactStrictMode: strict,
         },
     );
@@ -118,6 +144,7 @@ function mount(overrides: Partial<PinWallSceneValues> = {}, enhanced = false, st
         hub,
         layers,
         bass,
+        tracker,
         valuesRef,
         resizes,
         container,
@@ -227,7 +254,7 @@ describe('usePinWallScene', () => {
         );
     });
 
-    it('ignores the pointer and the wheel: the camera never moves', () => {
+    it('ignores the pointer and the wheel: without music the camera rests', () => {
         const { renderer, container } = mount();
         renderer.renderFrame(0);
         const camera = renderer.render.mock.calls[0][1] as import('three').PerspectiveCamera;
@@ -261,14 +288,21 @@ describe('usePinWallScene', () => {
                 'lowZone',
                 'midZone',
                 'highZone',
-                'tipFlash',
+                'bassOut',
+                'snareOut',
                 'count',
                 'enhancedLoadMs',
+                'intensity',
+                'phase',
+                'pace',
+                'moment',
+                'shapeWeight',
+                'cameraX',
             ]),
             expect.any(Function),
         );
         const read = telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void;
-        const out = new Float32Array(7);
+        const out = new Float32Array(telemetry.register.mock.calls.at(-1)![1].length);
         read(out);
         expect(Array.from(out).every(Number.isFinite)).toBe(true);
         // The pin count.
@@ -287,21 +321,90 @@ describe('usePinWallScene', () => {
         vi.unstubAllEnvs();
     });
 
-    it('turns a bass rise with the bass present into a pulse the wall ripples with, and none for mids alone', () => {
+    it('feeds the wall its bass, kicks and snares, and throws nothing for mids alone', () => {
         const update = vi.spyOn(PinWall.prototype, 'update');
-        const pulses = (presence: number) => {
+        const play = (presence: number) => {
             update.mockClear();
-            const { renderer, bass } = mount();
+            const { renderer, bass, hub } = mount();
+            const { onsets } = hub.snapshot;
             let time = 0;
             bass.set({ gateInput: 0.02, presence });
             for (let i = 0; i < 90; i++) renderer.renderFrame((time += 16));
             bass.set({ gateInput: 0.08, presence });
+            Object.assign(onsets.snare, { count: onsets.snare.count + 1, strength: 0.9 });
             for (let i = 0; i < 6; i++) renderer.renderFrame((time += 16));
             expect(bass.read).toHaveBeenCalled();
-            return Math.max(...update.mock.calls.map((call) => call[5] ?? 0));
+            const wall = update.mock.contexts.at(-1) as PinWall;
+            return { bass: wall.hits.bass.out, snare: wall.hits.snare.out, input: update.mock.calls.at(-1)![6] };
         };
-        expect(pulses(0.5)).toBeGreaterThan(0.3);
-        expect(pulses(0)).toBe(0);
+        const loud = play(0.5);
+        expect(loud.bass).toBeGreaterThan(0.3);
+        expect(loud.snare).toBeGreaterThan(0.3);
+        expect(loud.input).toMatchObject({ gateInput: 0.08, presence: 0.5, snareStrength: 0.9 });
+        expect(play(0).bass).toBe(0);
+    });
+
+    describe('the drive', () => {
+        type Camera = import('three').PerspectiveCamera;
+        // Plays `seconds` of frames at 60 Hz and returns where the camera ended up.
+        const run = (scene: ReturnType<typeof mount>, seconds: number, from = 0) => {
+            for (let k = 0; k < seconds * 60; k++) scene.renderer.renderFrame((from + k / 60) * 1000);
+            return (scene.renderer.render.mock.calls.at(-1)![1] as Camera).position.clone();
+        };
+        const driveOf = (update: { mock: { calls: Parameters<PinWall['update']>[] } }) => update.mock.calls.at(-1)![3];
+
+        it('reads the analyser and the tracker into the frame the wall and the look are handed', async () => {
+            const update = vi.spyOn(PinWall.prototype, 'update');
+            const scene = mount({}, true, false, fakeAnalyser(200));
+            scene.bass.set({ gateInput: 0.1, presence: 0.9 });
+            scene.tracker.state.bandOnsets.fill(1);
+            await settle();
+            for (let k = 0; k < 300; k++) scene.renderer.renderFrame((k / 60) * 1000);
+            const drive = driveOf(update);
+            expect(drive.intensity).toBeGreaterThan(0.3);
+            expect(drive.pace).toBeGreaterThan(0);
+            expect(looks[0].update.mock.calls.at(-1)![2]).toBe(drive);
+        });
+
+        it('drifts the camera with the music, pointer and wheel or not, and fits it to the wall (AC4)', () => {
+            const scene = mount({}, false, false, fakeAnalyser(200));
+            const before = run(scene, 4);
+            expect(Math.hypot(before.x, before.y)).toBeGreaterThan(0.05);
+            const quiet = mount({}, false, false, fakeAnalyser(200));
+            const canvas = quiet.container.querySelector('canvas')!;
+            canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, bubbles: true }));
+            canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: 10, clientY: 10, bubbles: true }));
+            expect(run(quiet, 4)).toEqual(before);
+        });
+
+        it('keeps the camera still at Camera motion 0 and under reduced motion (AC4, AC8)', () => {
+            const still = run(mount({ cameraMotion: 0 }, false, false, fakeAnalyser(200)), 4);
+            expect(still.toArray()).toEqual([0, 0, CAMERA_DISTANCE]);
+            vi.stubGlobal('matchMedia', () => ({ matches: true }));
+            const reduced = run(mount({}, false, false, fakeAnalyser(200)), 4);
+            expect(reduced.toArray()).toEqual([0, 0, CAMERA_DISTANCE]);
+        });
+
+        it('settles when the analyser goes away and starts cold on another one (AC9)', () => {
+            const update = vi.spyOn(PinWall.prototype, 'update');
+            const first = fakeAnalyser(200);
+            const scene = mount({}, false, false, first);
+            run(scene, 5);
+            expect(driveOf(update).phase).toBeDefined();
+
+            scene.rerender({ on: false, node: undefined });
+            run(scene, 5, 5);
+            expect(driveOf(update).phase).toBeUndefined();
+            expect(driveOf(update).intensity).toBe(0);
+
+            const second = fakeAnalyser(180);
+            scene.rerender({ on: false, node: second });
+            const reads = first.getByteFrequencyData.mock.calls.length;
+            run(scene, 1, 10);
+            expect(second.getByteFrequencyData).toHaveBeenCalledTimes(60);
+            expect(first.getByteFrequencyData).toHaveBeenCalledTimes(reads);
+            expect(FakeRenderer.instances.at(-1)).toBe(scene.renderer);
+        });
     });
 
     it('clamps the layout aspect to a sane range and leaves normal aspects alone', () => {
@@ -342,6 +445,8 @@ describe('usePinWallScene', () => {
                     hub,
                     layersReader: layers,
                     bassSource: new FakeBassSource().reader('pin-wall'),
+                    analyser: undefined,
+                    rhythm: asTracker(new FakeRhythmTracker()),
                     valuesRef,
                     enhanced: false,
                 },
@@ -413,11 +518,15 @@ describe('usePinWallScene', () => {
             const addTargets = vi.spyOn(PinWall.prototype, 'update');
             valuesRef.current = { ...valuesRef.current, glow: 0.5 };
             renderer.renderFrame(16);
-            expect(addTargets.mock.calls[0][3]).toBe(looks[0]);
-            expect(looks[0].update).toHaveBeenLastCalledWith(expect.any(Number), expect.anything(), {
-                glow: 0.5,
-                ripples: 0.9,
-            });
+            expect(addTargets.mock.calls[0][4]).toBe(looks[0]);
+            expect(looks[0].update).toHaveBeenLastCalledWith(
+                expect.any(Number),
+                {
+                    glow: 0.5,
+                    ripples: 0.9,
+                },
+                expect.anything(),
+            );
             expect(looks[0].render).toHaveBeenCalledTimes(1);
             expect(renderer.render).toHaveBeenCalledTimes(1);
 
@@ -498,7 +607,7 @@ describe('usePinWallScene', () => {
                 // setTier only runs on a tier change; addTargets only from the wall's step with live ripples.
                 if (method === 'setTier') valuesRef.current = { ...valuesRef.current, quality: 'low' };
                 if (method === 'addTargets')
-                    vi.spyOn(PinWall.prototype, 'update').mockImplementation((_s, _d, _o, fx) => {
+                    vi.spyOn(PinWall.prototype, 'update').mockImplementation((_s, _d, _o, _drive, fx) => {
                         fx?.addTargets(new Float32Array(1), {} as never, 0, 0);
                     });
 
@@ -604,10 +713,11 @@ describe('usePinWallScene', () => {
             expect(standard.onSlowFrames).not.toHaveBeenCalled();
         });
 
-        it('passes reduced motion to the look and damps the tip flash', async () => {
+        it('passes reduced motion to the look and dims the light of the hits', async () => {
             vi.stubGlobal('matchMedia', () => ({ matches: true }));
             const update = vi.spyOn(PinWall.prototype, 'update');
-            const { renderer, hub } = mount({}, true);
+            const scene = mount({}, true);
+            const { renderer, hub } = scene;
             await settle();
             expect(looks[0].context).toMatchObject({ reducedMotion: true });
 
@@ -616,7 +726,11 @@ describe('usePinWallScene', () => {
             renderer.renderFrame(16);
             const wall = looks[0].context.wall as PinWall;
             expect(update).toHaveBeenCalled();
-            expect(wall.frame.tipFlash).toBeLessThanOrEqual(0.35 * 1.4);
+            scene.bass.set({ gateInput: 0.3, presence: 1 });
+            for (let i = 2; i < 8; i++) renderer.renderFrame(16 * i);
+            expect(wall.hits.bass.light).toBeGreaterThan(0.5);
+            expect(Math.max(...wall.bassLit)).toBeLessThanOrEqual(0.35);
+            expect(Math.max(...wall.bassLit)).toBeGreaterThan(0.05);
         });
 
         describe('load timeout', () => {

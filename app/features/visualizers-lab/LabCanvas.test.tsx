@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -138,7 +138,7 @@ describe('LabCanvas', () => {
         expect(vi.mocked(instance.update).mock.calls[0][2]?.params).toEqual({ sag: 0.5 });
     });
 
-    it('starts a shape change when the bass of the captured source drops out and returns', () => {
+    it.each([60, 20])('starts a shape change when the bass drops out and returns, on real time at %d fps', (fps) => {
         engine.setAnalyser(asWebAudio<AnalyserNode>(new FakeAnalyserNode()));
         const instance = fakeInstance();
         render(<LabCanvas prototype={fakePrototype(instance)} />, { wrapper });
@@ -147,16 +147,37 @@ describe('LabCanvas', () => {
         owned.node!.getByteFrequencyData.mockImplementation((out: Uint8Array) => out.fill(level));
         const shape = () => vi.mocked(instance.update).mock.lastCall![2]!.shape;
 
-        for (let frame = 0; frame < 45 * 60; frame++) {
-            const cut = frame >= 24 * 60 && frame < 32 * 60;
+        for (let frame = 0; frame < 45 * fps; frame++) {
+            const cut = frame >= 24 * fps && frame < 32 * fps;
             level = cut ? 25 : 140;
             tracker.state.bandOnsets[0] = cut ? 0 : 1;
-            FakeRenderer.last.renderFrame((frame * 1000) / 60);
-            if (frame === 24 * 60) expect(shape().transitionAge).toBe(SIGNAL_NEVER);
+            FakeRenderer.last.renderFrame((frame * 1000) / fps);
+            if (frame === 24 * fps) expect(shape().transitionAge).toBe(SIGNAL_NEVER);
         }
 
         expect(shape().cue.transitionCount).toBe(1);
-        expect(shape().transitionAge).toBeLessThan(20);
+        // The bass came back at 32 s and the music stopped at 45 s.
+        expect(shape().transitionAge).toBeGreaterThan(11.5);
+        expect(shape().transitionAge).toBeLessThan(13);
+    });
+
+    it('forgets the loudness of the old source when another one is captured', () => {
+        const instance = fakeInstance();
+        render(<LabCanvas prototype={fakePrototype(instance)} />, { wrapper });
+        const [owned] = engine.ownedEntries;
+        const capture = (level: number) => {
+            act(() => engine.setAnalyser(asWebAudio<AnalyserNode>(new FakeAnalyserNode())));
+            owned.node!.getByteFrequencyData.mockImplementation((out: Uint8Array) => out.fill(level));
+        };
+        tracker.state.bandOnsets[0] = 1;
+        capture(200);
+        let frame = 0;
+        for (; frame < 24 * 60; frame++) FakeRenderer.last.renderFrame((frame * 1000) / 60);
+        // Much quieter music: against the old loudness this would read as a breakdown.
+        capture(40);
+        for (; frame < 30 * 60; frame++) FakeRenderer.last.renderFrame((frame * 1000) / 60);
+
+        expect(vi.mocked(instance.update).mock.lastCall![2]!.shape.cue.phase).toBe('groove');
     });
 
     it('lets an instance draw its own frames', () => {

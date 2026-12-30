@@ -465,6 +465,9 @@ accessors named below.
 | `phaseOnsets` | `RhythmTracker.phaseOnsets`: the worklet's running count of low-end phase onsets (`BandOnsets.phaseOnsetCount`), from its latest batch; 0 until one arrives and with a new source. Development builds only: the worklet adds the count to its message there, so a production build records 0 |
 | `sceneBuiltAt` | when this dancer scene was built, in seconds on the recording's `t` clock (see "Dancer marks"); negative when it was built before the track started |
 | `modelParsedAt` | when the latest character model finished loading and parsing, on the same clock; NaN until one has |
+| `showLevel`, `showPhase`, `showDropCount` | the intensity signal (`dancingCharacterIntensity.ts`): its eased level 0..1, the section phase (0 warm-up, 1 build-up, 2 peak, 3 cool-down) and the running count of drops |
+| `showStrobe` | the opt-in strobe's level this frame, 0..1 |
+| `frameLuma`, `luma0` to `luma11` | the mean luminance of the whole picture and of each cell of a 4 by 3 grid (row by row from the bottom left), for counting flashes on a real track. The scene is drawn a second time into a 64 by 36 target for it, only while a recording reads the probe, so frame times of a recording are a little pessimistic (`dancingCharacterFrameLuma.ts`) |
 
 `rawBeatBpm`, `rawTempoBpm`, `heldTempoBpm`, `rivalBpm` and `gridEpoch` are read-only getters of those names on `RhythmAnalyzer`. The three counters are read through its read-only `beat` and `tempo` fields (`beat.phaseShiftCount`, `tempo.octaveHoldCount`, `tempo.barVetoCount`), because a forwarding getter each does not fit the production JS budget.
 `RhythmTracker` exposes the current analyzer through one read-only getter, `analysis`, which is `undefined` before a bind.

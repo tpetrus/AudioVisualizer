@@ -1,5 +1,6 @@
 import { alleyChoirPrototype } from '../alley-choir/alleyChoirPrototype';
 import { mercuryFoundryPrototype } from '../mercury-foundry/mercuryFoundryPrototype';
+import { nightEyesPrototype } from '../night-eyes/nightEyesPrototype';
 import { tidepoolLoomPrototype } from '../tidepool-loom/tidepoolLoomPrototype';
 import type { LabPrototype } from './labTypes';
 
@@ -7,6 +8,7 @@ import type { LabPrototype } from './labTypes';
 export const LAB_PROTOTYPES: readonly LabPrototype[] = [
     tidepoolLoomPrototype,
     mercuryFoundryPrototype,
+    nightEyesPrototype,
     alleyChoirPrototype,
 ];
 
