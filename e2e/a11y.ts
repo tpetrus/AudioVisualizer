@@ -20,6 +20,18 @@ export async function expectNoA11yViolations(
     context: string,
     exclusions: readonly A11yExclusion[] = [],
 ): Promise<void> {
+    // A panel or dialog that is still fading in has half-transparent text, which axe reports as low contrast, so the
+    // page is checked once its entrance animations are over. Endless ones (spinners) are not waited for, and one that is
+    // canceled on the way has nothing left to wait for.
+    await page.evaluate(() =>
+        Promise.allSettled(
+            document
+                .getAnimations()
+                .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+                .map((animation) => animation.finished),
+        ).then(() => undefined),
+    );
+
     const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .exclude('canvas')
