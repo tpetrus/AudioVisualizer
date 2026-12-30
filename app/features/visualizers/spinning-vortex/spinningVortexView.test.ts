@@ -18,17 +18,19 @@ const LAB: SpinningVortexSettings = { speed: 1, brightness: 1, glow: 1, intensit
 interface Inside {
     uniforms: Record<string, { value: number | THREE.Vector2 }>;
     marchMaterial: THREE.ShaderMaterial;
+    target: THREE.WebGLRenderTarget;
     hdrMaterial: THREE.ShaderMaterial | undefined;
     quad: THREE.Mesh;
 }
 
-function create(tier: 'full' | 'low' = 'full', width = 800, height = 600, pixelRatio = 1) {
+function create(tier: 'full' | 'low' = 'full', width = 800, height = 600, pixelRatio = 1, reducedMotion?: boolean) {
     const renderer = createLabTestRenderer();
     const view = new SpinningVortexView(renderer as unknown as THREE.WebGLRenderer, {
         width,
         height,
         pixelRatio,
         tier,
+        reducedMotion,
     });
     return { renderer, view, inside: view as unknown as Inside };
 }
@@ -90,6 +92,30 @@ describe('SpinningVortexView', () => {
             travelBefore + (2 * RIB_SPACING + 0.25 * RIB_SPACING) * 0.05,
             12,
         );
+    });
+
+    it('reads out the wrapped phases the shader was given, in one object updated in place', () => {
+        const { view, inside } = create();
+        const readout = view.phaseReadout;
+        view.update(labTestSignals(), 0, { ...LAB, travelRate: 3 });
+        view.update(labTestSignals(), 0.5, { ...LAB, travelRate: 3 });
+
+        expect(view.phaseReadout).toBe(readout);
+        expect(readout.ribTravel).toBeGreaterThan(0);
+        expect(readout.ribTravel).toBe(inside.uniforms.uRibTravel.value);
+        expect(readout.beamPhase).toBe(inside.uniforms.uBeamPhase.value);
+        expect(readout.glintTick).toBe(inside.uniforms.uGlintTick.value);
+    });
+
+    it('flies on after a frame with a non-finite time step', () => {
+        const { view } = create();
+        const moving = { ...LAB, travelRate: 2 };
+        view.update(labTestSignals(), 0.1, moving);
+        view.update(labTestSignals(), Number.NaN, moving);
+        const before = view.phaseReadout.ribTravel;
+        expect(Number.isFinite(before)).toBe(true);
+        view.update(labTestSignals(), 0.1, moving);
+        expect(view.phaseReadout.ribTravel).toBeGreaterThan(before);
     });
 
     it('never travels backwards on a negative or non-finite rate or time step', () => {
@@ -161,6 +187,18 @@ describe('SpinningVortexView', () => {
         expect(inside.uniforms.uMix.value).toBeGreaterThan(0);
     });
 
+    it('drives the rib strobe from the flash, and holds it at zero under reduced motion', () => {
+        const flash = labTestSignals({ flash: 1 });
+        const moving = create('full', 800, 600, 1, false);
+        const unset = create();
+        const reduced = create('full', 800, 600, 1, true);
+        for (const { view } of [moving, unset, reduced]) view.update(flash, 1 / 60, LAB);
+
+        expect(moving.inside.uniforms.uStrobe.value).toBeGreaterThan(0);
+        expect(unset.inside.uniforms.uStrobe.value).toBe(moving.inside.uniforms.uStrobe.value);
+        expect(reduced.inside.uniforms.uStrobe.value).toBe(0);
+    });
+
     it('calms the twist and sway with the music and gives them in full when it is intense', () => {
         const { view, inside } = create();
         const signals = labTestSignals({ beatPosition: 1 });
@@ -224,6 +262,43 @@ describe('SpinningVortexView', () => {
             expect(inside.hdrMaterial?.defines).toMatchObject({ HDR_OUTPUT: 1, STEPS: 96 });
             expect(inside.hdrMaterial?.uniforms).toBe(inside.uniforms);
             expect(MARCH_FRAGMENT).toContain('#ifdef HDR_OUTPUT');
+            hdrTarget.dispose();
+        });
+
+        it('frees the idle march target once when the HDR path takes over, and again after each return', () => {
+            const { renderer, view, inside } = create();
+            const free = vi.spyOn(inside.target, 'dispose');
+            const hdrTarget = new THREE.WebGLRenderTarget(4, 4);
+
+            view.render();
+            expect(free).not.toHaveBeenCalled();
+            view.renderHdr(hdrTarget);
+            view.renderHdr(hdrTarget);
+            expect(free).toHaveBeenCalledTimes(1);
+
+            // Toggling back marches into the same target and blits it, with nothing freed.
+            renderer.setRenderTarget.mockClear();
+            view.render();
+            expect(renderer.setRenderTarget.mock.calls[0][0]).toBe(inside.target);
+            expect(free).toHaveBeenCalledTimes(1);
+
+            view.renderHdr(hdrTarget);
+            expect(free).toHaveBeenCalledTimes(2);
+            hdrTarget.dispose();
+        });
+
+        it('also frees a march target that only a compile had bound', async () => {
+            const { renderer, view, inside } = create();
+            Object.assign(renderer, { compileAsync: vi.fn(() => Promise.resolve()) });
+            const free = vi.spyOn(inside.target, 'dispose');
+            const hdrTarget = new THREE.WebGLRenderTarget(4, 4);
+            const material = view.createMarchMaterial(MARCH_FRAGMENT, {}, {});
+
+            await view.compileMarchMaterial(material);
+            view.renderHdr(hdrTarget);
+
+            expect(free).toHaveBeenCalledTimes(1);
+            material.dispose();
             hdrTarget.dispose();
         });
 

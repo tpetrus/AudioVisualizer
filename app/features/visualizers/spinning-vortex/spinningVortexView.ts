@@ -49,6 +49,8 @@ export interface SpinningVortexViewOptions {
     height: number;
     pixelRatio: number;
     tier: SpinningVortexTier;
+    // The visitor's prefers-reduced-motion, as the scene read it; false when absent.
+    reducedMotion?: boolean;
 }
 
 // Spinning Vortex: a raymarched flight down an endless crystal nave, drawn at reduced scale into a render target and
@@ -61,9 +63,12 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
 
     private readonly renderer: WebGLRenderer;
     private readonly tanHalfFov: number;
+    private readonly reducedMotion: boolean;
     private readonly values = createSpinningVortexValues();
     private readonly size: TargetSize = this.targetSize;
     private readonly target: WebGLRenderTarget;
+    // Whether `target` may hold GPU memory: set by whatever binds it, so renderHdr frees it once and not every frame.
+    private targetInUse = false;
     private readonly uniforms;
     private readonly marchMaterial: ShaderMaterial;
     private readonly blitMaterial: ShaderMaterial;
@@ -89,6 +94,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     constructor(renderer: WebGLRenderer, options: SpinningVortexViewOptions) {
         this.renderer = renderer;
         this.tier = options.tier;
+        this.reducedMotion = options.reducedMotion ?? false;
         this.canvasWidth = options.width;
         this.canvasHeight = options.height;
         this.pixelRatio = options.pixelRatio;
@@ -159,6 +165,12 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         this.passScene.add(this.quad);
     }
 
+    // The wrapped phases the shader was last given, for the DEV telemetry probe. It is the view's own object, updated
+    // in place, so reading it allocates nothing.
+    get phaseReadout(): Readonly<PhaseUniforms> {
+        return this.phases;
+    }
+
     update(signals: Readonly<HubSignals>, dtSeconds: number, settings: Readonly<SpinningVortexSettings>): void {
         const { values, uniforms } = this;
         mapSpinningVortexSignals(signals, values);
@@ -167,7 +179,8 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         // The distance down the nave in ribs, at the aurora drift's pace. Only its increments are used, and a float64
         // keeps them exact for far longer than any session, so it is never wrapped.
         const rate = Number.isFinite(settings.travelRate) ? Math.max(0, settings.travelRate) : 0;
-        this.travelPosition += rate * Math.max(0, dtSeconds);
+        // A bad time step adds nothing: a NaN would stay in the sum, and advancePhases would then drop every later frame.
+        this.travelPosition += Number.isFinite(dtSeconds) ? rate * Math.max(0, dtSeconds) : 0;
         advancePhases(this.phaseState, dtSeconds, this.travelPosition, settings.speed, this.phases);
         uniforms.uRibTravel.value = this.phases.ribTravel;
         uniforms.uBeamPhase.value = this.phases.beamPhase;
@@ -187,7 +200,9 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         uniforms.uRibPush.value = values.ribPush;
         // The only fast light besides the strobe, so it always passes the limiter (contract C2).
         uniforms.uKickGlow.value = limitKickGlow(values.kickGlow);
-        uniforms.uStrobe.value = values.strobe;
+        // A flash-driven strobe is what reduced motion asks to be spared, as the enhanced look already drops its bloom
+        // flash. Both looks read this uniform, so zeroing it here covers them.
+        uniforms.uStrobe.value = this.reducedMotion ? 0 : values.strobe;
         uniforms.uFissure.value = values.fissure;
         // The rib band's front runs at a fixed speed from the newest snare, so it needs the onset's age. A bad value
         // parks the band out of sight, the same as no snare yet.
@@ -225,6 +240,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
         const { renderer } = this;
         const previous = renderer.getRenderTarget();
         this.quad.material = this.marchMaterial;
+        this.targetInUse = true;
         renderer.setRenderTarget(this.target);
         renderer.render(this.passScene, this.passCamera);
         // The upscale goes to whatever was bound before, usually the canvas.
@@ -236,6 +252,12 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
     // The same march with linear, unclamped output straight into `target`, for the enhanced look's post-processing.
     renderHdr(target: WebGLRenderTarget): void {
         const { renderer } = this;
+        // The basic march target sits idle while the look runs. dispose() only frees its GPU memory: the object, its size
+        // and its texture stay, so three allocates it again the next time render() binds it.
+        if (this.targetInUse) {
+            this.targetInUse = false;
+            this.target.dispose();
+        }
         const material = this.lentHdrMaterial ?? this.builtInHdrMaterial();
         const previous = renderer.getRenderTarget();
         this.quad.material = material;
@@ -273,6 +295,7 @@ export class SpinningVortexView implements SpinningVortexMarchHost {
             // it, so compiling with the canvas bound would warm a program renderHdr never uses. compileAsync builds
             // its programs synchronously before it returns the promise, so the target only needs to stay bound
             // until the call returns.
+            this.targetInUse = true;
             renderer.setRenderTarget(this.target);
             let compiled: Promise<unknown>;
             try {

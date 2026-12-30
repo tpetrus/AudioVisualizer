@@ -156,4 +156,38 @@ describe('advancePhases', () => {
         advancePhases(tiny, -1e-20, 0, 1, out);
         expect(out.timePhase).toBe(0);
     });
+
+    const BAD = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    const CASES = (['dtSeconds', 'position', 'speed'] as const).flatMap((input) =>
+        BAD.map((value) => ({ input, value })),
+    );
+
+    it.each(CASES)('drops a frame whose $input is $value and carries on without a jump', ({ input, value }) => {
+        const state = createPhaseState();
+        const out = fresh();
+        advancePhases(state, 0, 0, 1, out);
+        advancePhases(state, 0.1, 0.5, 1, out);
+        const heldState = { ...state };
+        const heldOut = { ...out };
+
+        const frame = { dtSeconds: 0.1, position: 0.6, speed: 1, [input]: value };
+        advancePhases(state, frame.dtSeconds, frame.position, frame.speed, out);
+        expect(state).toEqual(heldState);
+        expect(out).toEqual(heldOut);
+
+        advancePhases(state, 0.1, 0.75, 1, out);
+        expect(out.ribTravel).toBeCloseTo(mod(0.75 * RIB_SPACING, RIB_SPACING), 12);
+        expect(out.beamPhase).toBeCloseTo(0.75 * RIB_SPACING * BEAM_PHASE_PER_TRAVEL, 12);
+        expect(out.timePhase).toBeCloseTo(0.2 * TIME_PHASE_PER_SECOND, 12);
+        expect(out.glintTick).toBe(Math.floor(0.2 * GLINT_TICKS_PER_SECOND));
+    });
+
+    it('takes the first finite position as its baseline after a non-finite first frame', () => {
+        const state = createPhaseState();
+        const out = fresh();
+        advancePhases(state, 0, Number.NaN, 1, out);
+        expect(out).toEqual(fresh());
+        advancePhases(state, 0, 40, 1, out);
+        expect(out).toEqual({ ribTravel: 0, beamPhase: 0, timePhase: 0, glintTick: 0 });
+    });
 });
