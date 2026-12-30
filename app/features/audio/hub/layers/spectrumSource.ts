@@ -34,6 +34,9 @@ export class AnalyserSpectrumSource implements LayerSpectrumSource {
         if (time >= this.lastHop && time - this.lastHop < this.hopSeconds) {
             return undefined;
         }
+        // The hop is stamped with the end of its window, not the center, so its content is about half a window (21 ms at
+        // 48 kHz) older than the stamp. The layer tuning was measured with this bias, so it stays; moving the stamp means
+        // measuring the delays again.
         this.lastHop = time;
         this.analyser.getFloatFrequencyData(this.decibels);
         const decibels = this.decibels;

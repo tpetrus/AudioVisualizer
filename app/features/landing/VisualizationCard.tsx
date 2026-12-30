@@ -15,6 +15,16 @@ interface VisualizationCardProps {
 // width, and in one column below it. The first row is in view at common sizes, so no card is lazy-loaded.
 const SIZES = '(min-width: 640px) 33vw, 100vw';
 
+// `navigator.connection` is not in the DOM typings (Chromium only), so the one field read here is typed locally.
+interface NavigatorWithConnection {
+    connection?: { saveData?: boolean };
+}
+
+// Whether the user asked the browser to save data. Absent in Firefox and Safari, where it counts as off.
+function prefersSavedData(): boolean {
+    return (navigator as NavigatorWithConnection).connection?.saveData === true;
+}
+
 export function VisualizationCard({ to, title, image, priority = false }: VisualizationCardProps) {
     const thumbnail = (
         <picture>
@@ -50,9 +60,12 @@ export function VisualizationCard({ to, title, image, priority = false }: Visual
 
     return (
         // Hover and keyboard focus fade the card slightly instead of drawing an outline; the focus ring still shows for
-        // keyboard users.
+        // keyboard users. Hover, keyboard focus or a touch also starts downloading the visualizer's code (the heavy
+        // three.js chunks are not on the landing page), so it is usually cached by the time the click lands. A user who
+        // asked to save data gets no speculative download.
         <Link
             to={to}
+            prefetch={prefersSavedData() ? 'none' : 'intent'}
             className={`${styles.card} relative block transition-opacity duration-200 hover:opacity-80 focus-visible:opacity-80 motion-reduce:transition-none`}
         >
             {thumbnail}
