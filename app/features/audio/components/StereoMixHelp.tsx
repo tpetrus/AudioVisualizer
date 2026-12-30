@@ -1,5 +1,10 @@
+interface StereoMixHelpProps {
+    // Whether this browser can share screen or tab audio; if not, the guide doesn't suggest it.
+    canShareAudio: boolean;
+}
+
 // Setup guide for capturing the computer's own output on Windows.
-export function StereoMixHelp() {
+export function StereoMixHelp({ canShareAudio }: StereoMixHelpProps) {
     return (
         <details className="mt-3 rounded-ui bg-surface-2/40 text-text">
             <summary className="px-4 py-2">How do I set up Stereo Mix?</summary>
@@ -57,7 +62,7 @@ export function StereoMixHelp() {
                         properties in the Recording tab, go to <b>Listen</b>, and tick <b>Listen to this device</b> with
                         your speakers selected.
                     </li>
-                    <li>The screen/tab audio option, which needs no setup.</li>
+                    {canShareAudio && <li>The screen/tab audio option, which needs no setup.</li>}
                 </ul>
             </div>
         </details>
