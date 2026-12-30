@@ -1,0 +1,1127 @@
+{
+  "schema_version": 2,
+  "kind": "wf-plan-plan",
+  "run_id": "lab-cat-visualizers-20261230t184334z-b4ff0def",
+  "revision": 1,
+  "status": "final",
+  "lane": "full",
+  "risk": "R2",
+  "created": "2026-12-30T18:43:34.839Z",
+  "updated": "2026-12-30T18:59:42.338Z",
+  "feature": {
+    "slug": "lab-cat-visualizers",
+    "title": "Cat visualizer concepts for the lab",
+    "request": "I want to create some more visualizations in the lab, these ones specifically centered around cats. Come up with 3 or 4 different concepts for me, and then I want to implement POCs in the lab"
+  },
+  "project": {
+    "name": "AudioVisualizer",
+    "is_git": true,
+    "base_revision": "5463275b9e7ecd58ccdc8ca76cf289e6ff56a24e"
+  },
+  "problem": {
+    "statement": "The lab holds only two prototypes, neither with a character or subject. The owner wants cat-themed concepts to compare on real music before deciding whether any deserves promotion to a full visualizer.",
+    "users": [
+      "The app owner, judging concepts in the dev-only lab with their own tracks on a real GPU"
+    ],
+    "evidence": [
+      "app/features/visualizers-lab/core/prototypes.ts registers only tidepool-loom and mercury-foundry",
+      "The context brief found no cat-related code, models or docs in the repository",
+      "docs/plans/visualizer-lab/outcome.md: the owner judges prototypes and promotes them through separate plans"
+    ]
+  },
+  "goals": [
+    "Four playable cat POCs in the lab switcher: Night Eyes, Liquid Cat, Alley Choir and Yarn Chase",
+    "Each reads as cats at a glance and has its own distinct link between music and motion",
+    "Stylish visuals first, with humor coming from how the cats move",
+    "Each POC can be tuned by eye with a few live sliders in the lab",
+    "Each POC is good enough to judge for promotion and cheap enough to delete"
+  ],
+  "non_goals": [
+    "Routes, landing cards, full visualizer settings (saved values, enhanced look), card images or visual baselines for any cat concept",
+    "Sliders for Tidepool Loom or Mercury Foundry",
+    "Downloaded models, textures or other third-party assets",
+    "Realistic fur or anatomy",
+    "Promoting a concept, or changing how Tidepool Loom, Mercury Foundry or any shipped visualizer looks or is wired",
+    "Changes to audio analysis, the rhythm tracker, HubSignals or the SetDirector rules and tuning"
+  ],
+  "success_metrics": [
+    "The owner can pick a promotion order after playing the same tracks through all four",
+    "The owner names each scene as cats, and each main reaction as musical, without being told"
+  ],
+  "constraints": [
+    "Each concept implements LabPrototype and LabInstance (core/labTypes.ts) and is registered in core/prototypes.ts",
+    "The lab stays dev-only: no static production import, and knownViolations stays empty",
+    "Dominant motion comes from sub, bass, beatPhase, barPhase or beatPosition; gated layers are accents and lead never drives the main pulse",
+    "Scene-wide brightness changes only through signals.flash",
+    "No allocation in update(); everything disposeScene does not reach is freed in dispose()",
+    "Lab code, shader strings in .ts files included, counts toward the 95 percent coverage gate",
+    "three.js stays at r186 and no dependency is added",
+    "No imports across visualizer folders; shared code moves to a shared place"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "given": "the dev server at /lab with an audio source",
+      "when": "the owner uses the switcher or opens ?p= with the id of a merged cat POC (night-eyes, alley-choir, yarn-chase or liquid-cat)",
+      "then": "that POC renders in one canvas with no page or console errors, and the two existing prototypes still work"
+    },
+    {
+      "id": "AC2",
+      "given": "Night Eyes is playing",
+      "when": "bass rises, beats pass, and a shape change starts (a drop or a song change, as in bass ink)",
+      "then": "pupils widen with bass, blinks travel through the pairs in time with the beat, and at the shape change every pair turns to the camera, then drifts away again"
+    },
+    {
+      "id": "AC3",
+      "given": "Liquid Cat is playing",
+      "when": "bass rises, beats pass, hats play, and a shape change starts",
+      "then": "the body sags and spreads with bass, jiggles on each beat in proportion to the bass, shows fine ripples on hats, and reforms into another of four poses (loaf, sit, stretch, curl), with ears and tail recognizable in each settled pose"
+    },
+    {
+      "id": "AC4",
+      "given": "Alley Choir is playing",
+      "when": "different parts of the music are active",
+      "then": "each cat's mouth and chest follow its own assigned signal, tails sway once every four beats, ears flick on hats, and a cat whose signal is silent still sways and hums with a small beat-timed mouth movement"
+    },
+    {
+      "id": "AC5",
+      "given": "Yarn Chase is playing",
+      "when": "bass and hats play, a kick lands, a build raises the tension, and a shape change starts",
+      "then": "the thread carries big slow waves from bass and fine jitter from hats, a paw bats it on the kick, the tangle grows with the build tension, the thread winds back into a ball at the shape change, and a cat (eyes, ears and a paw that tracks the thread) stays visible and moving even without kicks"
+    },
+    {
+      "id": "AC6",
+      "given": "any cat POC with music that is steady, silent, has no tempo lock, or gains or loses the lock",
+      "when": "it runs for 30 seconds",
+      "then": "it keeps moving calmly, with no frozen scene, jump or non-finite value"
+    },
+    {
+      "id": "AC7",
+      "given": "any cat POC with kicks faster than three per second",
+      "when": "scene-wide brightness is computed",
+      "then": "it changes only through signals.flash, and kick or snare accents stay local"
+    },
+    {
+      "id": "AC8",
+      "given": "any cat POC",
+      "when": "it is resized, or switched away from and back repeatedly",
+      "then": "the view fits the canvas, every GPU resource it created is released, and no WebGL context warning appears"
+    },
+    {
+      "id": "AC9",
+      "given": "a production build",
+      "when": "the build checks and lab e2e spec run",
+      "then": "no cat POC code or label is in the output, /lab redirects home, and format, lint, typecheck, coverage, build and size all pass"
+    },
+    {
+      "id": "AC10",
+      "given": "a cat POC is merged",
+      "when": "the owner opens its note in docs/plans/lab-cat-visualizers",
+      "then": "it says what to watch for, which signal drives what, the slider defaults, and leaves a place for chosen slider values and the verdict"
+    },
+    {
+      "id": "AC11",
+      "given": "a cat POC is open in the lab",
+      "when": "the owner moves one of its sliders or presses reset",
+      "then": "the scene changes on the next frame without being rebuilt, reset restores the defaults, values survive switching to another prototype and back, and prototypes without sliders show no panel and behave as before"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "Which concepts are built?",
+      "answer": "Night Eyes, Liquid Cat, Alley Choir and Yarn Chase",
+      "decided_by": "user",
+      "rationale": "The user picked all four proposed concepts"
+    },
+    {
+      "id": "D2",
+      "question": "What mood do they share?",
+      "answer": "Stylish, a little funny",
+      "decided_by": "user",
+      "rationale": "Selected in round 1"
+    },
+    {
+      "id": "D3",
+      "question": "How are the cats made?",
+      "answer": "All in code, with shapes and shaders only",
+      "decided_by": "user",
+      "rationale": "Selected in round 1; avoids licenses and rigs"
+    },
+    {
+      "id": "D4",
+      "question": "Where do the POCs plug in?",
+      "answer": "The existing LabPrototype contract and LAB_PROTOTYPES registry, one folder per concept",
+      "decided_by": "repo-fact",
+      "rationale": "core/labTypes.ts and core/prototypes.ts"
+    },
+    {
+      "id": "D5",
+      "question": "What triggers the big moments (eyes turning, yarn winding up, a new Liquid Cat pose)?",
+      "answer": "The same logic as bass ink's shape changes: a SetDirector transition, which starts on a drop or shortly after a song change",
+      "decided_by": "user",
+      "rationale": "Round 3. HubSignals.sectionCount is only a song-change counter, so it could not serve alone"
+    },
+    {
+      "id": "D6",
+      "question": "Is the framing right?",
+      "answer": "Yes, plus live sliders in the lab for each cat POC",
+      "decided_by": "user",
+      "rationale": "Round 2; the lab has no controls today, so this adds a shared piece"
+    },
+    {
+      "id": "D7",
+      "question": "What shapes the yarn thread?",
+      "answer": "Waves driven by bass and hats, not the raw waveform",
+      "decided_by": "user",
+      "rationale": "Round 2; HubSignals stays unchanged"
+    },
+    {
+      "id": "D8",
+      "question": "How is the work delivered?",
+      "answer": "One PR per concept; the shared slider support ships in the first one",
+      "decided_by": "user",
+      "rationale": "Round 2 chose one PR per concept; bundling the slider support with the first concept is the planner's reading"
+    },
+    {
+      "id": "D9",
+      "question": "Are slider values kept?",
+      "answer": "Kept per prototype while the lab page is open; a page reload resets them",
+      "decided_by": "planner-assumption",
+      "rationale": "The owner compares by switching, so tuning must survive a switch; keepers are written into the note and the code defaults"
+    },
+    {
+      "id": "D10",
+      "question": "How much of bass ink's shape-change logic is broken out?",
+      "answer": "The decision logic is already shared (SetDirector and EnergyTracker, used by bass ink and cubes). A small shared ShapeChanges class adds the wiring around them for the lab; bass ink and cubes keep their own wiring",
+      "decided_by": "planner-assumption",
+      "rationale": "The user asked to break it out if it makes sense. Rewiring two shipped visualizers would add regression risk for a few saved lines"
+    }
+  ],
+  "scoring": {
+    "weights": {}
+  },
+  "options": [
+    {
+      "id": "O1",
+      "source": "ideator",
+      "lens": "minimal",
+      "summary": "Draw three cats as 2D SDF shaders on a shared fullscreen quad (Yarn Chase adds a ribbon thread), with optional range sliders built from existing UI pieces.",
+      "approach": [
+        "PR1 sliders: LabStage keyed by prototype id calls useControlValues, so values reset on switch. LabSliders renders SettingRow + ControlInput and Reset, only when controls exist.",
+        "PR1 adds core/cat/ (quad, SDF GLSL, smoothing follower) and Night Eyes: uniform array of eye pairs; bass widens pupils, floor(beatPosition) picks the blinking pair, a sectionAge envelope turns all to camera.",
+        "Liquid Cat: smooth-min of about eight primitives; preallocated loaf/sit/stretch parameters lerp on each 32-beat or sectionCount change. Bass sags, hats ripple the edge; ears and tail stay crisp.",
+        "Alley Choir: one shader, four cats; mouth/chest follow max(sub,bass), kickStrength, snareStrength, lead. barPhase sways everything; hats flick ears.",
+        "Yarn Chase: fixed-size ribbon mesh rewritten in place, blending spiral ball and bass-wave/hats-jitter path. kickAge drives a paw; energy grows the tangle; sectionCount winds it in.",
+        "Each PR registers in core/prototypes.ts, adds a pure signal mapper with spec, extends e2e/lab.spec.ts and adds a concept note in docs/plans/."
+      ],
+      "components": [
+        {
+          "name": "Lab sliders",
+          "responsibility": "Slider state and panel",
+          "location": "app/features/visualizers-lab/LabPage.tsx, LabSliders.tsx"
+        },
+        {
+          "name": "Host",
+          "responsibility": "Pass current values to update",
+          "location": "app/features/visualizers-lab/LabCanvas.tsx"
+        },
+        {
+          "name": "Cat shared",
+          "responsibility": "Quad, SDF, follower",
+          "location": "app/features/visualizers-lab/core/cat/"
+        },
+        {
+          "name": "Concepts",
+          "responsibility": "Prototype, mapper, shader",
+          "location": "app/features/visualizers-lab/{night-eyes,liquid-cat,alley-choir,yarn-chase}/"
+        }
+      ],
+      "contracts": [
+        "LabPrototype.controls?: readonly RangeControl[] (module constant)",
+        "LabInstance.update(signals, dtSeconds, controls?: Readonly<Record<string, ControlValue>>)",
+        "LabCanvasProps.controlsRef?: RefObject<Readonly<Record<string, ControlValue>>>"
+      ],
+      "pros": [
+        "No dependency or assets; existing prototypes unchanged",
+        "No render targets; disposeScene frees meshes",
+        "Each concept deletes as one folder"
+      ],
+      "cons": [
+        "Flat 2D look without depth",
+        "Skips ControlPanel: its home link would overlap the switcher and its audio and stats features are unneeded"
+      ],
+      "risks": [
+        "Silhouettes, especially Liquid Cat poses, may need art iteration to read as cats",
+        "Fullscreen SDF cost at pixel ratio 2; reduce on low tier",
+        "Shader output is untested in node; only mappers and wiring are asserted"
+      ],
+      "effort": "M",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 4,
+        "effort": 3,
+        "ux": 3,
+        "reversibility": 5
+      },
+      "total": 3.75
+    },
+    {
+      "id": "O2",
+      "source": "ideator",
+      "lens": "robust",
+      "summary": "Four self-contained cats, each using the simplest suitable rendering, with pure tested signal mappers and a typed, optional slider contract.",
+      "approach": [
+        "PR1: add LabPrototype.controls and a third update argument. A LabStage keyed by id owns useControlValues (reset on switch), passing valuesRef to LabCanvas. LabControls reuses ControlInput and SettingRow; no panel without controls.",
+        "core/cat: pure catMotion (finite-guarded smoothing, section edge ignoring the first frame, phrase index floor(beatPosition/32), idle sway) and a contain-fit orthographic camera. Every cat: pure signal mapper, no render targets.",
+        "Night Eyes (PR1): instanced quads, SDF eyes and slit pupils; per-pair seed gives blink offset; uniforms for pupil, blink and turn-to-camera envelope.",
+        "Liquid Cat: fullscreen-quad 2D SDF, smooth-unioned primitives, with separately sharpened ears and tail. Loaf/sit/stretch tables tween into a preallocated vec4 array; bass sags, hats ripple. A minimum hold stops double transitions.",
+        "Alley Choir: five flat ShapeGeometry cats sharing geometry; transforms drive mouth, chest, tail, ears. Assign bass, kick, snare, hats, lead; all sway with barPhase. Moon brightens only from flash.",
+        "Yarn Chase: preallocated ribbon; vertex shader mixes bass waves, hat jitter, tangle and ball wind-up. Tangle follows a slow sub/bass envelope (no energy signal exists). Shape paw bats on kickStrength.",
+        "Per PR: register, unit and dispose tests (app/test/labThree.ts), e2e/lab.spec.ts entry, concept note section."
+      ],
+      "components": [
+        {
+          "name": "Slider contract",
+          "responsibility": "Types and pass-through",
+          "location": "app/features/visualizers-lab/core/labTypes.ts, LabCanvas.tsx"
+        },
+        {
+          "name": "LabStage, LabControls",
+          "responsibility": "State, sliders, reset",
+          "location": "app/features/visualizers-lab/"
+        },
+        {
+          "name": "Cat shared",
+          "responsibility": "Pure motion, camera fit",
+          "location": "app/features/visualizers-lab/core/cat/"
+        },
+        {
+          "name": "Four prototypes",
+          "responsibility": "Prototype, signals, shaders/shapes, controls, tests",
+          "location": "app/features/visualizers-lab/{night-eyes,liquid-cat,alley-choir,yarn-chase}/"
+        },
+        {
+          "name": "Notes",
+          "responsibility": "Signal map, verdict",
+          "location": "docs/plans/visualizer-lab/cats.md"
+        }
+      ],
+      "contracts": [
+        "LabPrototype.controls?: readonly RangeControl[] (module constant)",
+        "LabInstance.update(signals, dtSeconds, params: Readonly<Record<string, number>>); existing prototypes ignore params",
+        "LabCanvasProps.paramsRef?: RefObject<Readonly<Record<string, number>>>"
+      ],
+      "pros": [
+        "Sliders apply next frame without rebuilding",
+        "Behaviour testable without WebGL",
+        "Each cat deletes independently",
+        "No allocation, assets or post-processing"
+      ],
+      "cons": [
+        "Three rendering styles, less reuse",
+        "Small second settings UI instead of ControlPanel, whose home link would overlap the lab switcher and which adds audio and stats extras"
+      ],
+      "risks": [
+        "Liquid Cat poses may not read as cats; review stills early",
+        "Shader strings add coverage without proving visuals",
+        "PRs share registry, e2e and notes; merge sequentially"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 3,
+        "risk": 4,
+        "effort": 2,
+        "ux": 4,
+        "reversibility": 5
+      },
+      "total": 3.4
+    },
+    {
+      "id": "O3",
+      "source": "ideator",
+      "lens": "experience",
+      "summary": "Four code-drawn cats, each using the renderer that keeps it most readable, tuned through a small lab-specific slider panel that stays out of the picture.",
+      "approach": [
+        "PR1 adds sliders: optional LabPrototype.controls; update(signals, dt, values). A LabStage keyed by prototype id owns useControlValues (stable empty array when none), so switching resets.",
+        "New LabControls, top right: reuse ControlInput and SettingRow; values shown, one Reset, Hide/Show for clean judging. No controls, no panel.",
+        "Night Eyes: instanced quads, one per pair; SDF draws faint eared head, eyes, slit pupils, lids. Turn-to-camera eases gaze. Gag: one cat blinks late.",
+        "Liquid Cat: one quad, smooth-union 2D SDF; loaf/sit/stretch parameter tables interpolated. Ripples masked off ears and tail; ears settle last.",
+        "Alley Choir: five ShapeGeometry silhouettes on a fence: bass, bassline, snare, hats, lead mouths; bar sway.",
+        "Yarn Chase: one preallocated triangle ribbon, updated in place, serves as thread, tangle and ball; traveling bass waves, hat jitter; silhouette paw.",
+        "Share palette, easing, calm fallback clock (silence, no lock, phrase timer) and camera fit that keeps cats clear of overlays."
+      ],
+      "components": [
+        {
+          "name": "LabStage and LabControls",
+          "responsibility": "Slider state and panel",
+          "location": "app/features/visualizers-lab/{LabStage,LabControls}.tsx"
+        },
+        {
+          "name": "Host",
+          "responsibility": "Passes valuesRef.current each frame, no rebuild",
+          "location": "visualizers-lab/LabCanvas.tsx, LabPage.tsx"
+        },
+        {
+          "name": "Cat shared",
+          "responsibility": "Palette, motion, fit, eye GLSL",
+          "location": "visualizers-lab/cat-shared/"
+        },
+        {
+          "name": "Four prototypes",
+          "responsibility": "Pure signal mapper, scene, 3 sliders each",
+          "location": "visualizers-lab/{night-eyes,liquid-cat,alley-choir,yarn-chase}/; core/prototypes.ts"
+        },
+        {
+          "name": "Concept notes",
+          "responsibility": "Watch-for, signal map, sliders, verdict",
+          "location": "docs/plans/lab-cat-visualizers/<id>.md"
+        }
+      ],
+      "contracts": [
+        "LabPrototype.controls?: readonly RangeControl[]",
+        "LabInstance.update(signals, dtSeconds, values: Readonly<Record<string, ControlValue>>); existing prototypes unchanged",
+        "Sliders: Eyes (pairs via instanceCount, pupil reach, blink); Liquid (sag, ripple, gloss); Choir (mouth, chest, sway); Yarn (wave, jitter, tangle)"
+      ],
+      "pros": [
+        "Distinct looks make comparison meaningful",
+        "Panel avoids ControlPanel's home link colliding with the prototype switcher",
+        "Lowering sliders never rebuilds, so A/B tuning is immediate"
+      ],
+      "cons": [
+        "Second, smaller panel beside ControlPanel",
+        "Four rendering techniques limit reuse"
+      ],
+      "risks": [
+        "Liquid Cat silhouette may read as a blob mid-morph; keep morphs short, holds long",
+        "Choir signals that are gated leave mouths shut; sway and breathing must carry",
+        "CPU ribbon self-overlap may look noisy in the ball"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 4,
+        "risk": 3,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 5
+      },
+      "total": 3.6
+    },
+    {
+      "id": "O4",
+      "source": "lead",
+      "lens": "hybrid",
+      "summary": "O3's distinct look per cat and hideable slider panel, on O2's tested pure motion helpers, with O1's optional update argument so existing prototypes and specs need no edits.",
+      "approach": [
+        "Lab host: optional LabPrototype.controls and an optional third update argument carrying slider values and the shape-change state; slider values are kept per prototype; LabControls reuses ControlInput and SettingRow with Reset and Hide",
+        "Shape changes: a small shared ShapeChanges class wires the existing EnergyTracker and SetDirector, as bass ink does",
+        "Shared cat code stays small: pure motion helpers in core/cat, and a perspective camera fit",
+        "Night Eyes: instanced quads with SDF eyes, with blink and pupil values computed on the CPU",
+        "Alley Choir: flat ShapeGeometry silhouettes moved by transforms",
+        "Yarn Chase: one preallocated ribbon shaped in the vertex shader, plus a silhouette cat with a paw",
+        "Liquid Cat: one quad with a smooth-union 2D SDF, given a glossy look by deriving a normal from the distance field"
+      ],
+      "components": [
+        {
+          "name": "Lab host",
+          "responsibility": "Slider state, panel, shape changes and pass-through",
+          "location": "app/features/visualizers-lab/useLabParams.ts, LabControls.tsx, LabCanvas.tsx, LabPage.tsx"
+        },
+        {
+          "name": "ShapeChanges",
+          "responsibility": "Wiring around EnergyTracker and SetDirector",
+          "location": "app/features/visualizers/shared/reactions/shapeChanges.ts"
+        },
+        {
+          "name": "Cat motion",
+          "responsibility": "Pure easing, transition envelope, idle sway, camera fit",
+          "location": "app/features/visualizers-lab/core/cat/"
+        },
+        {
+          "name": "Four prototypes",
+          "responsibility": "Signal mapper, scene, sliders and specs per concept",
+          "location": "app/features/visualizers-lab/{night-eyes,alley-choir,yarn-chase,liquid-cat}/"
+        }
+      ],
+      "contracts": [
+        "LabPrototype.controls?: readonly RangeControl[]",
+        "LabInstance.update(signals, dtSeconds, frame?)",
+        "LabCanvasProps.paramsRef?",
+        "ShapeChanges.step(bassLevel, rhythm, dtSeconds)"
+      ],
+      "pros": [
+        "Four clearly different looks to compare",
+        "Existing prototypes and their specs stay untouched",
+        "Musical behavior is testable without WebGL",
+        "Each cat deletes as one folder"
+      ],
+      "cons": [
+        "Four rendering techniques, so little drawing code is reused",
+        "A second, smaller settings panel beside ControlPanel"
+      ],
+      "risks": [
+        "Liquid Cat may read as a blob; its poses are reviewed as stills before motion is added"
+      ],
+      "effort": "L",
+      "covers_all_acs": true,
+      "uncovered_acs": [],
+      "confidence": "medium",
+      "scores": {
+        "fit": 5,
+        "risk": 4,
+        "effort": 2,
+        "ux": 5,
+        "reversibility": 5
+      },
+      "total": 4.15
+    }
+  ],
+  "dropped_options": [],
+  "chosen_option": "O4",
+  "decision_rationale": "O4 keeps O3's distinct looks, which make the comparison worthwhile, and O2's pure tested motion code. The optional update argument from O1 avoids editing existing specs, and a perspective camera respects LabInstance, which O2's orthographic camera did not. The extra effort over O1 buys four visibly different concepts instead of four flat shader quads.",
+  "design": {
+    "overview": "Each cat is a LabPrototype in its own folder: a pure signal mapper (HubSignals, dt, slider params and shape-change state in, a preallocated values object out), a scene factory that writes those values to uniforms, attributes and transforms, and a controls constant. The lab host gains two optional inputs for prototypes: slider values and the shape-change state, which comes from the same EnergyTracker and SetDirector bass ink uses. All beat-timed motion reads beatPosition, which never goes backwards, rather than beatPhase or barPhase, which can jump when the tempo lock changes. NIGHT EYES: instanced quads, one per cat, placed by seed at varied depths and sizes; the shader draws a faint eared head, two irises and slit pupils. Pupil size and blink openness per pair are computed on the CPU into a preallocated instance attribute, so the tested numbers are the drawn ones. Pupils follow smoothed max(sub, bass); a blink front crosses the crowd once per beat; a shape change drives a turn-to-camera envelope of about two seconds; one cat always blinks late. LIQUID CAT: one camera-facing quad with a 2D distance field of smooth-joined primitives; loaf, sit, stretch and curl are four parameter tables, matching the four formations SetDirector picks among, and a transition eases to its next formation. Bass sags and widens the base, a jiggle on each beat scales with bass, hats add small ripples masked off the ears and tail, and a normal derived from the field gives the glossy shading. ALLEY CHOIR: five flat silhouettes on a fence before a large moon, big to small, sing sub, bass, snare, lead and hats; mouth and chest follow the signal over a small beat-timed hum, tails sway once every four beats, ears flick on hats, and all hop slightly on a kick. YARN CHASE: a silhouette cat with glowing eyes sits behind one ribbon of fixed segment count, its eyes and idle paw tracking the thread. The ribbon's vertex shader blends a spiral ball with a loose path; bass adds travelling waves, hats add jitter, build tension raises the tangle, a kick swings the paw and dents the thread locally, and a shape change winds the ball up and lets it unravel.",
+    "components": [
+      {
+        "name": "useLabParams",
+        "responsibility": "Slider values kept per prototype id in LabPage state, with setValue, reset and a latest-value ref",
+        "location": "app/features/visualizers-lab/useLabParams.ts"
+      },
+      {
+        "name": "LabControls",
+        "responsibility": "Top-right panel of sliders with current values, Reset and Hide/Show; renders nothing without controls",
+        "location": "app/features/visualizers-lab/LabControls.tsx"
+      },
+      {
+        "name": "LabCanvas change",
+        "responsibility": "Steps ShapeChanges from a REACTION_ANALYSER tap and the rhythm tracker's state, and passes one reused LabFrame as the third update argument",
+        "location": "app/features/visualizers-lab/LabCanvas.tsx"
+      },
+      {
+        "name": "ShapeChanges",
+        "responsibility": "Owns an EnergyTracker, a SetDirector and their clamped clock; exposes the cue and seconds since the latest transition",
+        "location": "app/features/visualizers/shared/reactions/shapeChanges.ts"
+      },
+      {
+        "name": "Cat motion helpers",
+        "responsibility": "Transition envelope, beat jiggle, idle sway, perspective fit distance; reuses followLevel from energyEnvelope.ts",
+        "location": "app/features/visualizers-lab/core/cat/catMotion.ts"
+      },
+      {
+        "name": "Night Eyes",
+        "responsibility": "Concept 1",
+        "location": "app/features/visualizers-lab/night-eyes/"
+      },
+      {
+        "name": "Alley Choir",
+        "responsibility": "Concept 2",
+        "location": "app/features/visualizers-lab/alley-choir/"
+      },
+      {
+        "name": "Yarn Chase",
+        "responsibility": "Concept 3",
+        "location": "app/features/visualizers-lab/yarn-chase/"
+      },
+      {
+        "name": "Liquid Cat",
+        "responsibility": "Concept 4",
+        "location": "app/features/visualizers-lab/liquid-cat/"
+      },
+      {
+        "name": "Concept notes",
+        "responsibility": "What to watch for, signal map, sliders, chosen values, verdict; one file each so PRs do not conflict",
+        "location": "docs/plans/lab-cat-visualizers/"
+      }
+    ],
+    "contracts": [
+      {
+        "id": "C1",
+        "name": "Lab prototype inputs",
+        "kind": "TypeScript interface",
+        "definition": "LabPrototype gains `readonly controls?: readonly RangeControl[]` (a module-level constant). LabInstance.update becomes `update(signals: Readonly<HubSignals>, dtSeconds: number, frame?: Readonly<LabFrame>): void`, where LabFrame is `{ params: Readonly<Record<string, number>>; shape: Readonly<ShapeChangeState> }`, one object reused every frame. LabCanvasProps gains `paramsRef?`. A cat uses its slider defaults and a resting shape state when frame is absent, so existing prototypes and specs need no edits. A slider change never remounts the canvas."
+      },
+      {
+        "id": "C2",
+        "name": "Cat motion helpers",
+        "kind": "TypeScript module",
+        "definition": "Pure functions with no three.js scene access: transitionEnvelope(ageSeconds, attack, hold, release) returning 0..1, and 0 before the first transition; beatJiggle(beatPosition, amount); idleSway(time, seed); fitDistance(width, height, fov, aspect). All return finite values for non-finite input."
+      },
+      {
+        "id": "C3",
+        "name": "ShapeChanges",
+        "kind": "TypeScript class",
+        "definition": "`step(bassLevel: number, rhythm: ReactionRhythm, dtSeconds: number): Readonly<ShapeChangeState>` and `resetSource()`, which resets only the energy, as cubes does. ShapeChangeState is `{ cue: Readonly<DirectorCue>; transitionAge: number }`, with transitionAge at SIGNAL_NEVER before the first transition. It uses the default reactionConfig, so its transitions match bass ink's for the same input."
+      }
+    ],
+    "data": "",
+    "ux": "Prototype ids: night-eyes, liquid-cat, alley-choir, yarn-chase. Three sliders each: Night Eyes (cats, pupil reach, blink amount); Liquid Cat (sag, ripple, gloss); Alley Choir (mouth, chest, sway); Yarn Chase (wave, jitter, tangle). The cat count slider changes the drawn instance count up to a fixed maximum, so nothing is rebuilt. The panel sits top right, clear of the switcher and readout, and can be hidden for clean viewing.",
+    "accessibility": "Sliders use the shared labelled Range and Button. Brightness across the whole scene moves only with signals.flash. In Night Eyes, the lit iris area is compensated as pupils widen and at most a quarter of the pairs may be closed at once, so the crowd never pulses as one light.",
+    "security_privacy": "No new data, network access, assets or dependencies.",
+    "observability": "The existing lab readout shows each signal, which separates a quiet signal from a broken reaction.",
+    "rollout": "Dev-only at every step. Four PRs titled feat(lab), merged in order: sliders with Night Eyes, then Alley Choir, Yarn Chase and Liquid Cat. Rollback is removing the folder, its registry line, its e2e marker and its note. Work starts from origin/main in a separate worktree with its own npm ci, because the main checkout has unrelated uncommitted audio changes."
+  },
+  "test_strategy": {
+    "unit": "Pure mappers and motion helpers: response direction and bounds, frame-rate independence, silence, steady bass, lock gained and lost, a barPhase jump, long beatPosition and shape changes. ShapeChanges: a bass cut and return starts a transition, a song change starts one, steady music starts none, and it matches a directly wired EnergyTracker and SetDirector on the same input. Night Eyes asserts closed-pair share and total lit area on the instance attribute it draws. Fast kicks must not change any scene-wide brightness value.",
+    "integration": "Per prototype with app/test/labThree.ts: create, run frames, resize, tear down, and expect no undisposed GPU objects, including on the low tier. LabPage and LabControls in jsdom: a slider reaches the next update without a remount, reset restores defaults, values survive a switch and return, and no panel appears without controls.",
+    "e2e": "Add each label to LAB_MARKERS in e2e/lab.spec.ts so the production build is checked. The suite runs against the production build, so it cannot render the POCs.",
+    "manual": "Merge gate for every PR, run by whoever builds the slice in npm run dev on a real GPU and confirmed by the owner. Play a steady four-on-the-floor track, a track with a breakdown and drop, and a quiet one; check each acceptance reaction, including one drop; move every slider; resize to a narrow window; switch prototypes ten times. Attach a screenshot of the cat and a note of a clean console (no shader errors or WebGL context warnings) to the PR. For Night Eyes, also check for flashing at the maximum cat count and a fast tempo.",
+    "non_functional": "No allocation in update(). Watch the frame rate in the browser's performance tools at pixel ratio 2; the low tier uses fewer cats, segments and shader steps."
+  },
+  "risks": [
+    {
+      "id": "K1",
+      "description": "A silhouette does not read as a cat, above all Liquid Cat between poses",
+      "likelihood": "medium",
+      "impact": "high",
+      "mitigation": "Get the still poses right before adding motion; keep ears and tail crisp, morphs short and holds long"
+    },
+    {
+      "id": "K2",
+      "description": "Shaders fail to compile or look wrong while unit tests pass, because node tests never run them",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "The manual dev check on a real GPU is required in every PR"
+    },
+    {
+      "id": "K3",
+      "description": "Gated signals leave some choir cats or the paw idle for long stretches",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "The hum, the tracking paw and eyes, sway and thread waves all run on ungated signals"
+    },
+    {
+      "id": "K4",
+      "description": "Many glowing eyes changing together act as a scene-wide flash",
+      "likelihood": "medium",
+      "impact": "high",
+      "mitigation": "Compensate lit area, stagger blinks, compute both on the CPU so tests cover the drawn values, and check by eye at the maximum count"
+    },
+    {
+      "id": "K5",
+      "description": "The four PRs conflict in the registry and e2e marker list",
+      "likelihood": "medium",
+      "impact": "low",
+      "mitigation": "Merge in order; keep one note file per concept"
+    },
+    {
+      "id": "K6",
+      "description": "A steady track with no drop or song change never shows the big moments",
+      "likelihood": "medium",
+      "impact": "medium",
+      "mitigation": "This matches bass ink by the owner's choice; beat and bass motion carry such tracks, and judging uses a track with a breakdown and drop"
+    }
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "Lab host: sliders and shape changes",
+      "objective": "Prototypes can declare range sliders and receive bass ink's shape-change state each frame, with existing prototypes unchanged; ships in PR 1",
+      "depends_on": [],
+      "acceptance_refs": [
+        "AC11"
+      ],
+      "contracts": [
+        "C1",
+        "C3"
+      ],
+      "risk": "R2",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers/shared/reactions/shapeChanges.ts",
+        "app/features/visualizers-lab/core/labTypes.ts",
+        "app/features/visualizers-lab/useLabParams.ts",
+        "app/features/visualizers-lab/LabControls.tsx",
+        "app/features/visualizers-lab/LabCanvas.tsx",
+        "app/features/visualizers-lab/LabPage.tsx"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Night Eyes",
+      "objective": "The first cat POC and the shared motion helpers, playable in the lab with sliders and a concept note; completes PR 1",
+      "depends_on": [
+        "S1"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC2",
+        "AC6",
+        "AC7",
+        "AC8",
+        "AC9",
+        "AC10",
+        "AC11"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers-lab/core/cat/catMotion.ts",
+        "app/features/visualizers-lab/night-eyes/",
+        "app/features/visualizers-lab/core/prototypes.ts",
+        "e2e/lab.spec.ts",
+        "docs/plans/lab-cat-visualizers/night-eyes.md"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Alley Choir",
+      "objective": "Five silhouette singers, playable with sliders and a concept note; PR 2",
+      "depends_on": [
+        "S2"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC4",
+        "AC6",
+        "AC7",
+        "AC8",
+        "AC9",
+        "AC10",
+        "AC11"
+      ],
+      "contracts": [
+        "C1",
+        "C2"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers-lab/alley-choir/",
+        "app/features/visualizers-lab/core/prototypes.ts",
+        "e2e/lab.spec.ts",
+        "docs/plans/lab-cat-visualizers/alley-choir.md"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Yarn Chase",
+      "objective": "Reactive thread, a watching cat with a paw, and ball wind-up, playable with sliders and a concept note; PR 3",
+      "depends_on": [
+        "S3"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC5",
+        "AC6",
+        "AC7",
+        "AC8",
+        "AC9",
+        "AC10",
+        "AC11"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "M",
+      "draft_paths": [
+        "app/features/visualizers-lab/yarn-chase/",
+        "app/features/visualizers-lab/core/prototypes.ts",
+        "e2e/lab.spec.ts",
+        "docs/plans/lab-cat-visualizers/yarn-chase.md"
+      ]
+    },
+    {
+      "id": "S5",
+      "title": "Liquid Cat",
+      "objective": "Four readable still poses first, then sag, jiggle, ripple and morphs, playable with sliders and a concept note; PR 4",
+      "depends_on": [
+        "S4"
+      ],
+      "acceptance_refs": [
+        "AC1",
+        "AC3",
+        "AC6",
+        "AC7",
+        "AC8",
+        "AC9",
+        "AC10",
+        "AC11"
+      ],
+      "contracts": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "risk": "R1",
+      "size": "L",
+      "draft_paths": [
+        "app/features/visualizers-lab/liquid-cat/",
+        "app/features/visualizers-lab/core/prototypes.ts",
+        "e2e/lab.spec.ts",
+        "docs/plans/lab-cat-visualizers/liquid-cat.md"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "question": "Which cats, if any, are promoted to full visualizers?",
+      "owner": "App owner, after playing all four",
+      "blocking": false
+    },
+    {
+      "id": "Q2",
+      "question": "Should cat motion respect the reduced-motion setting? No lab prototype does today.",
+      "owner": "App owner, at promotion",
+      "blocking": false
+    }
+  ],
+  "critic": {
+    "passes": 1,
+    "verdict": "sound with fixes",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "high",
+        "area": "assumption",
+        "finding": "D5 treats sectionCount as a stand-in for a drop or section change. It is the song-change counter (hubSignalTypes.ts; hubSignals.ts takes snapshot.section.changeCount, which is RhythmState.songChangeCount). rhythmAnalyzer.ts raises it on source or silence resets and on timbre or tempo boundaries, where a chorus can trigger it only as a false alarm. Within one track it may never fire, or fire unpredictably. AC2 (all pairs turn to camera), AC5 (thread winds into a ball) and part of AC3 are headline reactions the owner would rarely or never see, including on the manual test track 'bass-heavy with section changes'. Unit tests that fake sectionCount would still pass.",
+        "suggestion": "Reword AC2, AC3 and AC5 to 'song change' and give the turn-to-camera and wind-up a second trigger that fires within a track (every N downbeats, or a rise in a slow sub/bass envelope). Confirm this with the owner, since D5 was never asked.",
+        "resolution": "Fixed. The user chose bass ink's shape-change logic (D5). ShapeChanges (C3) wires the shared SetDirector, so drops within a track trigger AC2, AC3 and AC5; song changes do too."
+      },
+      {
+        "id": "F2",
+        "severity": "high",
+        "area": "design",
+        "finding": "Liquid Cat has no beat-locked motion. Its drivers are bass level (sag), gated hats (ripples) and a morph every 32 beats (16 s at 120 BPM). sub and bass are lightly smoothed levels that stay up on a steady bassline, so on a steady loud track the cat is likely to sit sagged and nearly still. This works against success metric 2 ('each main reaction as musical') and AC6 ('keeps moving calmly'). AC3 never asks for any reaction to the beat.",
+        "suggestion": "Add a small jiggle or squash driven by beatPosition, scaled by bass, as part of the main motion, and name it in AC3 and the S5 mapper spec.",
+        "resolution": "Fixed. AC3 and the design add a jiggle on each beat scaled by bass."
+      },
+      {
+        "id": "F3",
+        "severity": "medium",
+        "area": "design",
+        "finding": "beatPhase and barPhase are not continuous. hubSignals.ts switches them between fract(beatPosition) and the tracker's values when lock or meter is gained or lost, and a downbeat correction can move barPhase. The Night Eyes blink front (beatPhase) and the tail and body sway of Alley Choir (barPhase) would snap or double-fire, against AC6 'no jump'. C2's follower is a level follower and does not cover wrapping phases.",
+        "suggestion": "Drive sway and the blink front from beatPosition, which never goes backwards, or add a wrapping-phase follower to C2. Test a lock gain, a lock loss and a barPhase jump.",
+        "resolution": "Fixed. Beat-timed motion reads beatPosition only; lock changes and a barPhase jump are tested."
+      },
+      {
+        "id": "F4",
+        "severity": "medium",
+        "area": "assumption",
+        "finding": "C2 phraseIndex = floor(beatPosition / 32) counts from when the reader started (each mount or switch), and hubSignals.ts pulls beatPosition only toward the beat phase, never the bar. Liquid Cat's 'new phrase' morph (AC3) will usually start on an arbitrary beat of an arbitrary bar and look unrelated to the music.",
+        "suggestion": "Count downbeats from barPhase wraps (with the F3 smoothing) and start the morph on the next downbeat after 8 bars. Describe it in AC3 as 'every 8 bars', not a phrase.",
+        "resolution": "Fixed. Phrase counting is gone; poses change on SetDirector transitions."
+      },
+      {
+        "id": "F5",
+        "severity": "medium",
+        "area": "problem",
+        "finding": "Yarn Chase's only stated cat element is a silhouette paw that acts on the gated kickStrength. The rest is thread and ball. K3's mitigation keeps the thread waving but does nothing for the paw, so on parts with no detected kick the scene may not read as cats (goal 2, success metric 2).",
+        "suggestion": "Require in AC5 and S4 a cat cue that is always visible and moving on ungated signals, such as a paw that idles and tracks the thread, or ears or eyes behind the ball.",
+        "resolution": "Fixed. AC5 requires a visible cat whose eyes and paw track the thread without kicks."
+      },
+      {
+        "id": "F6",
+        "severity": "medium",
+        "area": "design",
+        "finding": "Alley Choir gives three of its five singers gated signals (snare, lead, hats), which read 0 on steady parts, and no singer gets the kick. K3 is rated high likelihood, but breathing and sway do not open mouths, so the owner may judge a choir with most mouths shut.",
+        "suggestion": "Give gated singers a small beatPosition-driven hum that their own signal overrides, and state that floor in AC4.",
+        "resolution": "Fixed. AC4 adds a beat-timed hum under each singer's signal, and the design adds a hop on kicks."
+      },
+      {
+        "id": "F7",
+        "severity": "medium",
+        "area": "acceptance",
+        "finding": "K4 (high impact) and the test strategy promise unit assertions on the closed-pair share and total lit area, but the design does not say where per-pair blink openness and iris compensation are computed. With a mapper that writes uniforms over instanced quads, they would naturally live in the shader, which node tests never run (K2). A TypeScript copy of the maths could pass while the rendered crowd pulses.",
+        "suggestion": "State in S2 that per-pair blink openness is computed on the CPU into a preallocated instance attribute, so the tested values are the rendered ones. Add a manual flash check at the maximum cat count and fastest tempo.",
+        "resolution": "Fixed. Blink and pupil values are computed on the CPU into the drawn instance attribute, with a manual flash check."
+      },
+      {
+        "id": "F8",
+        "severity": "medium",
+        "area": "delivery",
+        "finding": "AC1 'no page or console errors', AC8 'no WebGL context warning' and shader compilation have no automated check, because e2e runs on the production build and unit tests use a fake renderer. The manual real-GPU check is 'required in every PR', but the plan does not say who runs it or what evidence a PR must carry, so a broken shader can be merged with all gates green.",
+        "suggestion": "Make the dev /lab check a named merge gate in each slice, with its owner and evidence (a screenshot per cat and a clean console) recorded in the PR.",
+        "resolution": "Fixed. The dev check is a merge gate with an owner, a screenshot and a console note in each PR."
+      },
+      {
+        "id": "F9",
+        "severity": "low",
+        "area": "delivery",
+        "finding": "S2 to S5 each list AC1 and AC10, but AC1 names all four ids and AC10 starts 'given all four POCs are merged'. PRs 1 to 3 cannot satisfy them as written.",
+        "suggestion": "Phrase both per concept ('each merged cat POC'), or trace the four-cat form only to S5.",
+        "resolution": "Fixed. AC1 and AC10 are phrased per merged POC."
+      },
+      {
+        "id": "F10",
+        "severity": "low",
+        "area": "assumption",
+        "finding": "D9 drops slider values on every prototype switch or reload, while the owner compares cats by switching and 'chosen defaults are written into code'. With only Reset and Hide in the panel, tuning has to be noted by hand before each switch.",
+        "suggestion": "Keep values per prototype id in LabPage state for the session, or have the concept notes include a line for the chosen slider values.",
+        "resolution": "Fixed. Values are kept per prototype while the page is open, and notes have a place for chosen values."
+      }
+    ]
+  },
+  "evidence": {
+    "brief_sha256": "3a444079995fba53c6606ddd44252bdd81aa02b0a622f9e2412a18ecc8f9ed14",
+    "cards": {
+      "O1": "ff92180fff5afb13dea97195c5fc3113f5d91338b8da5524aca8fef3ff11e51d",
+      "O2": "e5f2f326cd9ba92a0c410d55307b3eaa132497cc69c480f5427c3c411e403ab5",
+      "O3": "c8cddbf4b0ec4cc45cb2c813de09925e80071786f94b502256cee70f97e53bba"
+    },
+    "critic_sha256": "54c30157b8e261e322641872f03b57fa4f79683f1211cd7101ec108b3abd2311",
+    "critic_basis": {
+      "chosen_option": "O4",
+      "risk": "R2",
+      "contracts_sha256": "52b8e064d9516916",
+      "acs_sha256": "513acc74ab45b4ad"
+    }
+  },
+  "handoff": {
+    "wf_build": {
+      "generated_by": "wf-plan wf_plan.py finalize",
+      "plan_revision": 1,
+      "plan_hash": "12d3a07fe03253db",
+      "base_revision": "5463275b9e7ecd58ccdc8ca76cf289e6ff56a24e",
+      "risk": "R2",
+      "freeze_first": [
+        {
+          "id": "C1",
+          "name": "Lab prototype inputs",
+          "kind": "TypeScript interface",
+          "definition": "LabPrototype gains `readonly controls?: readonly RangeControl[]` (a module-level constant). LabInstance.update becomes `update(signals: Readonly<HubSignals>, dtSeconds: number, frame?: Readonly<LabFrame>): void`, where LabFrame is `{ params: Readonly<Record<string, number>>; shape: Readonly<ShapeChangeState> }`, one object reused every frame. LabCanvasProps gains `paramsRef?`. A cat uses its slider defaults and a resting shape state when frame is absent, so existing prototypes and specs need no edits. A slider change never remounts the canvas."
+        },
+        {
+          "id": "C3",
+          "name": "ShapeChanges",
+          "kind": "TypeScript class",
+          "definition": "`step(bassLevel: number, rhythm: ReactionRhythm, dtSeconds: number): Readonly<ShapeChangeState>` and `resetSource()`, which resets only the energy, as cubes does. ShapeChangeState is `{ cue: Readonly<DirectorCue>; transitionAge: number }`, with transitionAge at SIGNAL_NEVER before the first transition. It uses the default reactionConfig, so its transitions match bass ink's for the same input."
+        },
+        {
+          "id": "C2",
+          "name": "Cat motion helpers",
+          "kind": "TypeScript module",
+          "definition": "Pure functions with no three.js scene access: transitionEnvelope(ageSeconds, attack, hold, release) returning 0..1, and 0 before the first transition; beatJiggle(beatPosition, amount); idleSway(time, seed); fitDistance(width, height, fov, aspect). All return finite values for non-finite input."
+        }
+      ],
+      "draft_dag": [
+        {
+          "id": "S1",
+          "objective": "Lab host: sliders and shape changes: Prototypes can declare range sliders and receive bass ink's shape-change state each frame, with existing prototypes unchanged; ships in PR 1",
+          "dependencies": [],
+          "base_revision": "5463275b9e7ecd58ccdc8ca76cf289e6ff56a24e",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers/shared/reactions/shapeChanges.ts",
+            "app/features/visualizers-lab/core/labTypes.ts",
+            "app/features/visualizers-lab/useLabParams.ts",
+            "app/features/visualizers-lab/LabControls.tsx",
+            "app/features/visualizers-lab/LabCanvas.tsx",
+            "app/features/visualizers-lab/LabPage.tsx"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Lab prototype inputs (TypeScript interface): LabPrototype gains `readonly controls?: readonly RangeControl[]` (a module-level constant). LabInstance.update becomes `update(signals: Readonly<HubSignals>, dtSeconds: number, frame?: Readonly<LabFrame>): void`, where LabFrame is `{ params: Readonly<Record<string, number>>; shape: Readonly<ShapeChangeState> }`, one object reused every frame. LabCanvasProps gains `paramsRef?`. A cat uses its slider defaults and a resting shape state when frame is absent, so existing prototypes and specs need no edits. A slider change never remounts the canvas.",
+            "C3 ShapeChanges (TypeScript class): `step(bassLevel: number, rhythm: ReactionRhythm, dtSeconds: number): Readonly<ShapeChangeState>` and `resetSource()`, which resets only the energy, as cubes does. ShapeChangeState is `{ cue: Readonly<DirectorCue>; transitionAge: number }`, with transitionAge at SIGNAL_NEVER before the first transition. It uses the default reactionConfig, so its transitions match bass ink's for the same input."
+          ],
+          "acceptance": [
+            "AC11: Given a cat POC is open in the lab, when the owner moves one of its sliders or presses reset, then the scene changes on the next frame without being rebuilt, reset restores the defaults, values survive switching to another prototype and back, and prototypes without sliders show no panel and behave as before"
+          ],
+          "verify": [],
+          "risk": "R2",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S2",
+          "objective": "Night Eyes: The first cat POC and the shared motion helpers, playable in the lab with sliders and a concept note; completes PR 1",
+          "dependencies": [
+            "S1"
+          ],
+          "base_revision": "5463275b9e7ecd58ccdc8ca76cf289e6ff56a24e",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers-lab/core/cat/catMotion.ts",
+            "app/features/visualizers-lab/night-eyes/",
+            "app/features/visualizers-lab/core/prototypes.ts",
+            "e2e/lab.spec.ts",
+            "docs/plans/lab-cat-visualizers/night-eyes.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Lab prototype inputs (TypeScript interface): LabPrototype gains `readonly controls?: readonly RangeControl[]` (a module-level constant). LabInstance.update becomes `update(signals: Readonly<HubSignals>, dtSeconds: number, frame?: Readonly<LabFrame>): void`, where LabFrame is `{ params: Readonly<Record<string, number>>; shape: Readonly<ShapeChangeState> }`, one object reused every frame. LabCanvasProps gains `paramsRef?`. A cat uses its slider defaults and a resting shape state when frame is absent, so existing prototypes and specs need no edits. A slider change never remounts the canvas.",
+            "C2 Cat motion helpers (TypeScript module): Pure functions with no three.js scene access: transitionEnvelope(ageSeconds, attack, hold, release) returning 0..1, and 0 before the first transition; beatJiggle(beatPosition, amount); idleSway(time, seed); fitDistance(width, height, fov, aspect). All return finite values for non-finite input.",
+            "C3 ShapeChanges (TypeScript class): `step(bassLevel: number, rhythm: ReactionRhythm, dtSeconds: number): Readonly<ShapeChangeState>` and `resetSource()`, which resets only the energy, as cubes does. ShapeChangeState is `{ cue: Readonly<DirectorCue>; transitionAge: number }`, with transitionAge at SIGNAL_NEVER before the first transition. It uses the default reactionConfig, so its transitions match bass ink's for the same input."
+          ],
+          "acceptance": [
+            "AC1: Given the dev server at /lab with an audio source, when the owner uses the switcher or opens ?p= with the id of a merged cat POC (night-eyes, alley-choir, yarn-chase or liquid-cat), then that POC renders in one canvas with no page or console errors, and the two existing prototypes still work",
+            "AC2: Given Night Eyes is playing, when bass rises, beats pass, and a shape change starts (a drop or a song change, as in bass ink), then pupils widen with bass, blinks travel through the pairs in time with the beat, and at the shape change every pair turns to the camera, then drifts away again",
+            "AC6: Given any cat POC with music that is steady, silent, has no tempo lock, or gains or loses the lock, when it runs for 30 seconds, then it keeps moving calmly, with no frozen scene, jump or non-finite value",
+            "AC7: Given any cat POC with kicks faster than three per second, when scene-wide brightness is computed, then it changes only through signals.flash, and kick or snare accents stay local",
+            "AC8: Given any cat POC, when it is resized, or switched away from and back repeatedly, then the view fits the canvas, every GPU resource it created is released, and no WebGL context warning appears",
+            "AC9: Given a production build, when the build checks and lab e2e spec run, then no cat POC code or label is in the output, /lab redirects home, and format, lint, typecheck, coverage, build and size all pass",
+            "AC10: Given a cat POC is merged, when the owner opens its note in docs/plans/lab-cat-visualizers, then it says what to watch for, which signal drives what, the slider defaults, and leaves a place for chosen slider values and the verdict",
+            "AC11: Given a cat POC is open in the lab, when the owner moves one of its sliders or presses reset, then the scene changes on the next frame without being rebuilt, reset restores the defaults, values survive switching to another prototype and back, and prototypes without sliders show no panel and behave as before"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S3",
+          "objective": "Alley Choir: Five silhouette singers, playable with sliders and a concept note; PR 2",
+          "dependencies": [
+            "S2"
+          ],
+          "base_revision": "5463275b9e7ecd58ccdc8ca76cf289e6ff56a24e",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers-lab/alley-choir/",
+            "app/features/visualizers-lab/core/prototypes.ts",
+            "e2e/lab.spec.ts",
+            "docs/plans/lab-cat-visualizers/alley-choir.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Lab prototype inputs (TypeScript interface): LabPrototype gains `readonly controls?: readonly RangeControl[]` (a module-level constant). LabInstance.update becomes `update(signals: Readonly<HubSignals>, dtSeconds: number, frame?: Readonly<LabFrame>): void`, where LabFrame is `{ params: Readonly<Record<string, number>>; shape: Readonly<ShapeChangeState> }`, one object reused every frame. LabCanvasProps gains `paramsRef?`. A cat uses its slider defaults and a resting shape state when frame is absent, so existing prototypes and specs need no edits. A slider change never remounts the canvas.",
+            "C2 Cat motion helpers (TypeScript module): Pure functions with no three.js scene access: transitionEnvelope(ageSeconds, attack, hold, release) returning 0..1, and 0 before the first transition; beatJiggle(beatPosition, amount); idleSway(time, seed); fitDistance(width, height, fov, aspect). All return finite values for non-finite input."
+          ],
+          "acceptance": [
+            "AC1: Given the dev server at /lab with an audio source, when the owner uses the switcher or opens ?p= with the id of a merged cat POC (night-eyes, alley-choir, yarn-chase or liquid-cat), then that POC renders in one canvas with no page or console errors, and the two existing prototypes still work",
+            "AC4: Given Alley Choir is playing, when different parts of the music are active, then each cat's mouth and chest follow its own assigned signal, tails sway once every four beats, ears flick on hats, and a cat whose signal is silent still sways and hums with a small beat-timed mouth movement",
+            "AC6: Given any cat POC with music that is steady, silent, has no tempo lock, or gains or loses the lock, when it runs for 30 seconds, then it keeps moving calmly, with no frozen scene, jump or non-finite value",
+            "AC7: Given any cat POC with kicks faster than three per second, when scene-wide brightness is computed, then it changes only through signals.flash, and kick or snare accents stay local",
+            "AC8: Given any cat POC, when it is resized, or switched away from and back repeatedly, then the view fits the canvas, every GPU resource it created is released, and no WebGL context warning appears",
+            "AC9: Given a production build, when the build checks and lab e2e spec run, then no cat POC code or label is in the output, /lab redirects home, and format, lint, typecheck, coverage, build and size all pass",
+            "AC10: Given a cat POC is merged, when the owner opens its note in docs/plans/lab-cat-visualizers, then it says what to watch for, which signal drives what, the slider defaults, and leaves a place for chosen slider values and the verdict",
+            "AC11: Given a cat POC is open in the lab, when the owner moves one of its sliders or presses reset, then the scene changes on the next frame without being rebuilt, reset restores the defaults, values survive switching to another prototype and back, and prototypes without sliders show no panel and behave as before"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S4",
+          "objective": "Yarn Chase: Reactive thread, a watching cat with a paw, and ball wind-up, playable with sliders and a concept note; PR 3",
+          "dependencies": [
+            "S3"
+          ],
+          "base_revision": "5463275b9e7ecd58ccdc8ca76cf289e6ff56a24e",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers-lab/yarn-chase/",
+            "app/features/visualizers-lab/core/prototypes.ts",
+            "e2e/lab.spec.ts",
+            "docs/plans/lab-cat-visualizers/yarn-chase.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Lab prototype inputs (TypeScript interface): LabPrototype gains `readonly controls?: readonly RangeControl[]` (a module-level constant). LabInstance.update becomes `update(signals: Readonly<HubSignals>, dtSeconds: number, frame?: Readonly<LabFrame>): void`, where LabFrame is `{ params: Readonly<Record<string, number>>; shape: Readonly<ShapeChangeState> }`, one object reused every frame. LabCanvasProps gains `paramsRef?`. A cat uses its slider defaults and a resting shape state when frame is absent, so existing prototypes and specs need no edits. A slider change never remounts the canvas.",
+            "C2 Cat motion helpers (TypeScript module): Pure functions with no three.js scene access: transitionEnvelope(ageSeconds, attack, hold, release) returning 0..1, and 0 before the first transition; beatJiggle(beatPosition, amount); idleSway(time, seed); fitDistance(width, height, fov, aspect). All return finite values for non-finite input.",
+            "C3 ShapeChanges (TypeScript class): `step(bassLevel: number, rhythm: ReactionRhythm, dtSeconds: number): Readonly<ShapeChangeState>` and `resetSource()`, which resets only the energy, as cubes does. ShapeChangeState is `{ cue: Readonly<DirectorCue>; transitionAge: number }`, with transitionAge at SIGNAL_NEVER before the first transition. It uses the default reactionConfig, so its transitions match bass ink's for the same input."
+          ],
+          "acceptance": [
+            "AC1: Given the dev server at /lab with an audio source, when the owner uses the switcher or opens ?p= with the id of a merged cat POC (night-eyes, alley-choir, yarn-chase or liquid-cat), then that POC renders in one canvas with no page or console errors, and the two existing prototypes still work",
+            "AC5: Given Yarn Chase is playing, when bass and hats play, a kick lands, a build raises the tension, and a shape change starts, then the thread carries big slow waves from bass and fine jitter from hats, a paw bats it on the kick, the tangle grows with the build tension, the thread winds back into a ball at the shape change, and a cat (eyes, ears and a paw that tracks the thread) stays visible and moving even without kicks",
+            "AC6: Given any cat POC with music that is steady, silent, has no tempo lock, or gains or loses the lock, when it runs for 30 seconds, then it keeps moving calmly, with no frozen scene, jump or non-finite value",
+            "AC7: Given any cat POC with kicks faster than three per second, when scene-wide brightness is computed, then it changes only through signals.flash, and kick or snare accents stay local",
+            "AC8: Given any cat POC, when it is resized, or switched away from and back repeatedly, then the view fits the canvas, every GPU resource it created is released, and no WebGL context warning appears",
+            "AC9: Given a production build, when the build checks and lab e2e spec run, then no cat POC code or label is in the output, /lab redirects home, and format, lint, typecheck, coverage, build and size all pass",
+            "AC10: Given a cat POC is merged, when the owner opens its note in docs/plans/lab-cat-visualizers, then it says what to watch for, which signal drives what, the slider defaults, and leaves a place for chosen slider values and the verdict",
+            "AC11: Given a cat POC is open in the lab, when the owner moves one of its sliders or presses reset, then the scene changes on the next frame without being rebuilt, reset restores the defaults, values survive switching to another prototype and back, and prototypes without sliders show no panel and behave as before"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        },
+        {
+          "id": "S5",
+          "objective": "Liquid Cat: Four readable still poses first, then sag, jiggle, ripple and morphs, playable with sliders and a concept note; PR 4",
+          "dependencies": [
+            "S4"
+          ],
+          "base_revision": "5463275b9e7ecd58ccdc8ca76cf289e6ff56a24e",
+          "worker_class": "builder",
+          "owned_paths": [
+            "app/features/visualizers-lab/liquid-cat/",
+            "app/features/visualizers-lab/core/prototypes.ts",
+            "e2e/lab.spec.ts",
+            "docs/plans/lab-cat-visualizers/liquid-cat.md"
+          ],
+          "forbidden_paths": [],
+          "contracts": [
+            "C1 Lab prototype inputs (TypeScript interface): LabPrototype gains `readonly controls?: readonly RangeControl[]` (a module-level constant). LabInstance.update becomes `update(signals: Readonly<HubSignals>, dtSeconds: number, frame?: Readonly<LabFrame>): void`, where LabFrame is `{ params: Readonly<Record<string, number>>; shape: Readonly<ShapeChangeState> }`, one object reused every frame. LabCanvasProps gains `paramsRef?`. A cat uses its slider defaults and a resting shape state when frame is absent, so existing prototypes and specs need no edits. A slider change never remounts the canvas.",
+            "C2 Cat motion helpers (TypeScript module): Pure functions with no three.js scene access: transitionEnvelope(ageSeconds, attack, hold, release) returning 0..1, and 0 before the first transition; beatJiggle(beatPosition, amount); idleSway(time, seed); fitDistance(width, height, fov, aspect). All return finite values for non-finite input.",
+            "C3 ShapeChanges (TypeScript class): `step(bassLevel: number, rhythm: ReactionRhythm, dtSeconds: number): Readonly<ShapeChangeState>` and `resetSource()`, which resets only the energy, as cubes does. ShapeChangeState is `{ cue: Readonly<DirectorCue>; transitionAge: number }`, with transitionAge at SIGNAL_NEVER before the first transition. It uses the default reactionConfig, so its transitions match bass ink's for the same input."
+          ],
+          "acceptance": [
+            "AC1: Given the dev server at /lab with an audio source, when the owner uses the switcher or opens ?p= with the id of a merged cat POC (night-eyes, alley-choir, yarn-chase or liquid-cat), then that POC renders in one canvas with no page or console errors, and the two existing prototypes still work",
+            "AC3: Given Liquid Cat is playing, when bass rises, beats pass, hats play, and a shape change starts, then the body sags and spreads with bass, jiggles on each beat in proportion to the bass, shows fine ripples on hats, and reforms into another of four poses (loaf, sit, stretch, curl), with ears and tail recognizable in each settled pose",
+            "AC6: Given any cat POC with music that is steady, silent, has no tempo lock, or gains or loses the lock, when it runs for 30 seconds, then it keeps moving calmly, with no frozen scene, jump or non-finite value",
+            "AC7: Given any cat POC with kicks faster than three per second, when scene-wide brightness is computed, then it changes only through signals.flash, and kick or snare accents stay local",
+            "AC8: Given any cat POC, when it is resized, or switched away from and back repeatedly, then the view fits the canvas, every GPU resource it created is released, and no WebGL context warning appears",
+            "AC9: Given a production build, when the build checks and lab e2e spec run, then no cat POC code or label is in the output, /lab redirects home, and format, lint, typecheck, coverage, build and size all pass",
+            "AC10: Given a cat POC is merged, when the owner opens its note in docs/plans/lab-cat-visualizers, then it says what to watch for, which signal drives what, the slider defaults, and leaves a place for chosen slider values and the verdict",
+            "AC11: Given a cat POC is open in the lab, when the owner moves one of its sliders or presses reset, then the scene changes on the next frame without being rebuilt, reset restores the defaults, values survive switching to another prototype and back, and prototypes without sliders show no panel and behave as before"
+          ],
+          "verify": [],
+          "risk": "R1",
+          "retry_limit": 1,
+          "escalation": [
+            "contract ambiguity",
+            "needs unowned path",
+            "verification fails twice",
+            "shared interface change",
+            "high-risk issue discovered"
+          ]
+        }
+      ],
+      "notes": [
+        "Run `python3 wf_plan.py verify <plan.json>` first: it proves the plan is final and unchanged since finalize.",
+        "verify[] is intentionally empty: fill it from the repository wf_build command contract, never from this plan.",
+        "owned_paths are planning drafts: re-verify against the current tree before delegating.",
+        "wf-build risk classification is authoritative; this plan's risk is an input."
+      ]
+    }
+  },
+  "run": {
+    "harness": "claude-code",
+    "session_key": "",
+    "question_rounds": 3,
+    "lane_changes": []
+  }
+}

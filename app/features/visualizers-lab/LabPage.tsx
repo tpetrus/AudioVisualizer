@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '~/components/ui';
 import { LabCanvas } from './LabCanvas';
+import { LabControls } from './LabControls';
+import { useLabParams } from './useLabParams';
 import { findPrototype, LAB_PROTOTYPES } from './core/prototypes';
 import type { LabBudget, LabPrototype } from './core/labTypes';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
@@ -24,21 +26,29 @@ export function LabPage({ prototypes = LAB_PROTOTYPES }: LabPageProps) {
     const selected = findPrototype(prototypes, searchParams.get('p'));
     const [budget, setBudget] = useState<LabBudget | undefined>(undefined);
     const signalsRef = useRef<HubSignals | null>(null);
+    const { values, paramsRef, setValue, reset } = useLabParams(selected);
     const unsupported = selected?.needsFloatTargets === true && budget !== undefined && !budget.halfFloat;
 
     return (
         <div data-lab={LAB_DATA_VALUE} className="fixed inset-0 bg-black">
             {selected && (
-                <LabCanvas key={selected.id} prototype={selected} signalsRef={signalsRef} onBudget={setBudget} />
+                <LabCanvas
+                    key={selected.id}
+                    prototype={selected}
+                    signalsRef={signalsRef}
+                    onBudget={setBudget}
+                    paramsRef={paramsRef}
+                />
             )}
-            <div className="absolute left-3 top-3 flex flex-col gap-2">
-                <nav aria-label="Prototypes" className="flex flex-wrap gap-2">
+            {/* The width leaves room for the sliders on the right; under `sm` they sit at the bottom instead. */}
+            <div className="absolute left-3 top-3 flex flex-col gap-2 pr-3 sm:max-w-[calc(100%-20rem)]">
+                {/* On its own dark plate, so the labels stay readable over a bright scene. */}
+                <nav aria-label="Prototypes" className="flex w-fit flex-wrap gap-2 rounded-ui bg-surface-1/80 p-1">
                     {prototypes.map((prototype) => (
                         <Button
                             key={prototype.id}
                             size="sm"
                             variant="ghost"
-                            className="bg-surface-1/80"
                             aria-pressed={prototype.id === selected?.id}
                             onClick={() => setSearchParams({ p: prototype.id }, { replace: true })}
                         >
@@ -48,6 +58,7 @@ export function LabPage({ prototypes = LAB_PROTOTYPES }: LabPageProps) {
                 </nav>
                 <LabReadout signalsRef={signalsRef} />
             </div>
+            <LabControls controls={selected?.controls} values={values} onChange={setValue} onReset={reset} />
             {/* Always rendered, so a screen reader announces the notice when it appears. */}
             <div role="status" className="absolute inset-x-0 bottom-6 text-center text-sm text-text">
                 {unsupported && `${selected.label} needs float render targets on this GPU`}
