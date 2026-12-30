@@ -32,7 +32,7 @@ export const budgets: Budgets = {
     // A visualizer folder, its route and its enhanced look get these limits with no edit here. They are the
     // second-largest of the six visualizers measured on 2026-12-27, +5%, so at most one needs an exception per kind.
     bundleDefaults: [
-        // Second-largest standard code is bass-ink at 29.94 kB; dancing-character (29.95 kB) fits under it too.
+        // Largest standard code under it is bass-ink at 29.94 kB; dancing-character is over it, see the exception below.
         { match: 'viz:[^:]+', limit: 31.5 * KB, label: 'visualizer code default' },
         // Second-largest enhanced look is cubes at 5.71 kB.
         { match: 'viz:[^:]+:enhanced', limit: 6 * KB, label: 'visualizer enhanced default' },
@@ -46,7 +46,7 @@ export const budgets: Budgets = {
         '/lab': 146.5 * KB,
     },
     pageDefaults: [
-        // Second-largest visualizer page is dancing-character at 337.68 kB; bass-ink (349.02 kB) fits under it too.
+        // Second-largest visualizer page is dancing-character at 348.88 kB; bass-ink (349.02 kB) fits under it too.
         { match: '/[^/]+', limit: 354.75 * KB, label: 'visualizer page default' },
     ],
     exceptions: [
@@ -55,6 +55,12 @@ export const budgets: Budgets = {
             // Measured 2026-12-27 at 6.58 kB, +5%.
             limit: 7 * KB,
             reason: 'Its enhanced look replaces the scene output with a full-screen pass of its own (a 200-line fragment shader and its render-target and bloom pipeline) and adds a GPU dust layer, where the other looks tune a scene they already have.',
+        },
+        {
+            bundle: 'viz:dancing-character',
+            // Measured 2026-12-30 at 38.33 kB, +5%.
+            limit: 40.25 * KB,
+            reason: 'Its intensity show (moving heads, laser fans, formations, drop effects, camera moves and the opt-in strobe with its flash limits) runs in the standard look too, on top of the club, the character loading and the dance logic.',
         },
         {
             bundle: 'viz:dancing-character:assets',
