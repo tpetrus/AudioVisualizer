@@ -2,8 +2,9 @@
 
 How to add or change a concept in the DEV-only visualizer lab (`/lab`, `app/features/visualizers-lab/`). Every concept
 reacts to the same data as bass ink: the lab host runs bass ink's own reaction steps (`ReactionRig`,
-`app/features/visualizers/shared/reactions/rig/`) and hands their result to the concept. A concept never follows a band,
-detects a kick or smooths a level itself.
+`app/features/visualizers/shared/reactions/rig/`) and hands their result to the concept. A concept takes every
+level and every kick from there. It may ease its own motion (a paw swinging back, a body settling), but it does not follow
+bands or detect kicks itself.
 
 ## Add a concept
 1. Copy `app/features/visualizers-lab/starter/` to `visualizers-lab/<your-id>/` and rename its files and exports.
@@ -80,6 +81,9 @@ output settles after the music, and that spectrum-driven outputs hold under redu
 It can only check what you tell it:
 - Give each output its real range at the default sliders, and pick outputs that are seen, not a factor inside the maths.
 - List every scene-wide light in `sceneLight`. A light left out is not checked.
+- Name the high-band light in `glints` (it must rest at intensity 0) and the quick shakes in `wobbles` (reduced motion
+  must hold them).
+- Return every output that is seen from `read()`. One left out is not checked at all.
 - Name an output in `keeps` only when it must not come back, such as the palette a scene change left on, and say why.
 
 The prototype spec checks that the numbers reach the scene and that the scene frees everything (`app/test/labThree.ts`).
