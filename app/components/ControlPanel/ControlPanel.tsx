@@ -299,6 +299,7 @@ export function ControlPanel({
                                                                 className="py-2"
                                                                 label={definition.label}
                                                                 controlId={definition.key}
+                                                                hint={definition.hint}
                                                                 value={definition.type === 'range' ? value : undefined}
                                                                 action={
                                                                     // Hidden rather than removed, so the row keeps its width
