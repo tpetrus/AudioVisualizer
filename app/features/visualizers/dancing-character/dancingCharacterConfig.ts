@@ -409,3 +409,124 @@ export const ROOM_TUBE_SEGMENTS = 6;
 // The halo: a wider additive cylinder around each tube (radius multiple) at this opacity.
 export const ROOM_HALO_RADIUS_SCALE = 3;
 export const ROOM_HALO_OPACITY = 0.18;
+
+// ---- The music's intensity (dancingCharacterIntensity.ts) ----
+
+// The level may only rise and fall this fast (seconds for the whole 0..1 range), so it eases to rest when a source goes.
+export const INTENSITY_RISE_SECONDS = 1;
+export const INTENSITY_FALL_SECONDS = 2.5;
+// Added to the level at a peak: the section level is smoothed over seconds and tops out below 1 on a real track.
+export const INTENSITY_PEAK_LIFT = 0.15;
+// A build-up reaches its full effect after this many seconds (about four bars at 120 BPM) and lets go in the second.
+export const INTENSITY_BUILD_RAMP_SECONDS = 8;
+export const INTENSITY_BUILD_FALL_SECONDS = 1.5;
+// This long without sound ends a running drop's look.
+export const INTENSITY_SILENCE_SECONDS = 1;
+// The drop detector, set on the labeled tracks of .debug-in: before every real drop the bass presence sat under 0.15 for
+// 15 s or more and jumped over 0.3 with the first kick, while kick pauses in a groove never lost the bass. Under the
+// first value the bass counts as cut and over the second as back; between them nothing changes.
+export const DROP_CUT_PRESENCE = 0.2;
+export const DROP_BACK_PRESENCE = 0.3;
+// A cut this long arms the detector: a whole bar at 120 BPM, so one skipped beat or a fill does not. At the end of a
+// build-up (from DROP_BUILD_MIN on) half of it is enough, the classic one-bar gap before the drop at a fast tempo.
+export const DROP_CUT_SECONDS = 2;
+export const DROP_BUILD_CUT_SECONDS = 1;
+export const DROP_BUILD_MIN = 0.5;
+// A source that has not had any bass yet is in its intro, where the first kick is only the start of the song. After this
+// much of it (at least six bars) the kick is an arrival that deserves its moment.
+export const DROP_INTRO_SECONDS = 12;
+// Bass that shows up for less than this in the middle of a cut does not end it.
+export const DROP_CUT_TOLERANCE_SECONDS = 0.15;
+// An armed detector waits this long for the kick once the bass is back (a bassline often leads by a bar).
+export const DROP_ARMED_SECONDS = 3;
+// How long after a kick the bass may take to confirm it. Below the 250 ms a drop may be late.
+export const DROP_CONFIRM_SECONDS = 0.2;
+// How long the section tracker is told about the drop.
+export const DROP_CUE_SECONDS = 1;
+// At most one drop in this many seconds, and none in a new source's first seconds of sound: its first kick is not a drop.
+export const DROP_MIN_GAP_SECONDS = 8;
+export const DROP_LOCKOUT_SECONDS = 4;
+
+// ---- The show: what the intensity does to the lights and the camera (dancingCharacterShow.ts) ----
+
+// Above 1 the Intensity setting only makes the beams sweep and change formation faster. Brightness, dimming, the strobe
+// and the camera stop at their value for 1, so a higher setting never flashes or sways more.
+export const SHOW_MAX_INTENSITY = 1.5;
+// A drop's effects are over after this many seconds, and the peak look holds at least as long.
+export const SHOW_DROP_SECONDS = 6;
+// Time constants in seconds of the peak and build amounts. A drop opens everything almost at once; letting go takes
+// about three seconds to settle, which reads as the room cooling down.
+export const SHOW_PEAK_RISE_SECONDS = 0.6;
+export const SHOW_PEAK_FALL_SECONDS = 1;
+export const SHOW_BUILD_SECONDS = 0.6;
+export const SHOW_DROP_OPEN_SECONDS = 0.12;
+// Many songs sit at their peak from start to end, so the peak look starts at this share and the rest follows the level.
+export const SHOW_PEAK_MIN = 0.5;
+export const SHOW_PEAK_LEVEL_LOW = 0.6;
+export const SHOW_PEAK_LEVEL_HIGH = 0.95;
+// Added to the beams' sweep rate (a multiplier, 1 at rest) and swing (radians) by a full build-up and a full peak.
+export const SHOW_BUILD_RATE = 2;
+export const SHOW_PEAK_RATE = 2.6;
+export const SHOW_BUILD_ANGLE = 0.08;
+export const SHOW_PEAK_ANGLE = 0.22;
+// A drop throws the beams this much wider for a moment: it opens and closes over these time constants.
+export const SHOW_BURST_ANGLE = 0.14;
+export const SHOW_BURST_OPEN_SECONDS = 0.08;
+export const SHOW_BURST_CLOSE_SECONDS = 0.6;
+// The formation changes on a downbeat every this many bars, or every this many seconds while the bar is unknown, and
+// glides over these times (the short one right at a drop).
+export const SHOW_FORMATION_BARS = 4;
+export const SHOW_FORMATION_SECONDS = 8;
+export const SHOW_FORMATION_BLEND_SECONDS = 1.2;
+export const SHOW_FORMATION_DROP_BLEND_SECONDS = 0.4;
+// The peak amount from which the beams leave their calm drift for the formations.
+export const SHOW_FORMATION_PEAK = 0.3;
+// How much the floor, the spill lights and the room dim in calm music and at the end of a build-up.
+export const SHOW_CALM_DIM = 0.18;
+export const SHOW_BUILD_DIM = 0.35;
+// With the level under this the calm dimming fades out, so silence looks as it always has.
+export const SHOW_DIM_LEVEL = 0.2;
+// Photosensitivity: every brightness outside the flash limiter moves at most this much per second, and at most
+// ROOM_MAX_LUMA_STEP per frame. The extra lights fade out slower than they come in.
+export const SHOW_MAX_GAIN_PER_SECOND = 0.6;
+export const SHOW_RIG_FALL_PER_SECOND = 0.35;
+// The extra moving heads glow faintly through a build-up, so the peak does not come from nowhere, and the lasers join
+// only in the upper part of a peak.
+export const SHOW_RIG_BUILD_GAIN = 0.35;
+export const SHOW_LASER_PEAK = 0.7;
+// The camera at a full peak: how much faster an orbit runs (a multiplier on top of 1), how much lower it looks from
+// (radians, off CAMERA_ELEVATION) and the share of the distance it moves in, plus the push of a drop.
+export const SHOW_ORBIT_GAIN = 1.2;
+export const SHOW_ELEVATION = 0.07;
+export const SHOW_PEAK_PUSH = 0.04;
+export const SHOW_DROP_PUSH = 0.12;
+export const SHOW_DROP_PUSH_IN_SECONDS = 0.35;
+export const SHOW_DROP_PUSH_OUT_SECONDS = 1.6;
+// After the view is reset the camera's share of the show comes back over this time constant.
+export const SHOW_CAMERA_RETURN_SECONDS = 1.5;
+
+// The shockwave of a drop: one square ring that runs out over the floor in this many seconds (distances are fractions of
+// the floor's half width, as for the beat ripple) and lightens the tiles by up to the gain.
+export const SHOCKWAVE_SECONDS = 1;
+export const SHOCKWAVE_TRAVEL = 1.3;
+export const SHOCKWAVE_WIDTH = 0.2;
+export const SHOCKWAVE_GAIN = 0.8;
+// How far a build-up winds the floor's pattern in around the dancer, in turns of the color wheel from middle to edge.
+export const SHOW_PATTERN_WIND = 0.6;
+// A beam of the club fades out between these distances (meters) from the camera, once the sweep opens wide enough to
+// reach it; at rest the beams hang clear of every orbit.
+export const CLUB_CONE_NEAR_NONE = 0.6;
+export const CLUB_CONE_NEAR_FULL = 1.6;
+
+// ---- The opt-in strobe (dancingCharacterStrobe.ts) ----
+
+// Photosensitivity: strobe flashes and the limiter's flashes together start at most this many times in any second.
+export const STROBE_MAX_FLASHES_PER_SECOND = 8;
+// One burst starts no flash after the first time and is over by the second; between bursts there is a longer rest.
+export const STROBE_LAST_FLASH_SECONDS = 0.9;
+export const STROBE_BURST_SECONDS = 0.95;
+export const STROBE_REST_SECONDS = 2;
+// How long one flash is lit (at least one frame).
+export const STROBE_FLASH_SECONDS = 0.05;
+// How far a strobe flash lightens the floor, on top of the limiter's own lift.
+export const STROBE_FLOOR_LIFT = 0.3;
