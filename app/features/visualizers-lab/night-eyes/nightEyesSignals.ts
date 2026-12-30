@@ -1,8 +1,9 @@
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { followLevel } from '~/features/visualizers/shared/reactions/energyEnvelope';
 import { hash01 } from '~/features/visualizers/shared/reactions/hash01';
-import type { ShapeChangeState } from '~/features/visualizers/shared/reactions/shapeChanges';
 import { clamp01, idleSway, smooth01, transitionEnvelope } from '../core/cat/catMotion';
+import { bodySwell, fineMotion, innerPulse, kickLevel } from '../core/labReactions';
+import type { LabFrame } from '../core/labTypes';
 import { NIGHT_EYES_MIN_CATS } from './nightEyesControls';
 import { nightEyesIrisGain } from './nightEyesEyes';
 import { NIGHT_EYES_LATE_CAT, type NightEyesCat } from './nightEyesLayout';
@@ -22,6 +23,10 @@ const LATE_TURN_SECONDS = 1.15;
 // The fastest a head turns away, just above the steepest part of its own release.
 const LOOK_AWAY_PER_SECOND = 1.05;
 
+// How fast a kick's head bob dies away, and how far a head dips at a full one, in head units.
+const KICK_DECAY = 6;
+const BOB_DEPTH = 0.11;
+
 export interface NightEyesValues {
     // Cats shown, and a number that changes when the slots are reassigned.
     count: number;
@@ -34,6 +39,18 @@ export interface NightEyesValues {
     pose: Float32Array;
     // 0..1, lifts the sky.
     flash: number;
+    // 0..1, how strongly the stars twinkle with the highs.
+    glint: number;
+    // 0..1, swells the catchlight in every eye on the core pulse.
+    core: number;
+    // 0..1 how wide the crowd's pupils are, before each cat's own share.
+    pupil: number;
+    // How far the heads that bob are dipped, in head units.
+    bob: number;
+    // How fast the cats look about, 1 at a set's peak.
+    pace: number;
+    // 0..1, how far the crowd has turned to the camera, on average.
+    stare: number;
 }
 
 // Turns the signals into what each cat does. All state is preallocated for `maxCats`.
@@ -46,9 +63,10 @@ export class NightEyesMapper {
     // Where each cat's blink falls within the beat, 0..1 from left to right.
     private readonly offset: Float32Array;
     private dirty = true;
-    private pupil = 0;
     private kick = 0;
-    private hats = 0;
+    private fine = 0;
+    // The clock the wandering heads and eyes run on. Summed from the pace, so a change of phase never makes them jump.
+    private clock = 0;
     private readonly turn: Float32Array;
 
     constructor(maxCats: number) {
@@ -63,6 +81,12 @@ export class NightEyesMapper {
             eye: new Float32Array(maxCats * 4),
             pose: new Float32Array(maxCats * 4),
             flash: 0,
+            glint: 0,
+            core: 0,
+            pupil: 0,
+            bob: 0,
+            pace: 1,
+            stare: 0,
         };
     }
 
@@ -97,13 +121,10 @@ export class NightEyesMapper {
         this.dirty = false;
     }
 
-    map(
-        signals: Readonly<HubSignals>,
-        dtSeconds: number,
-        params: Readonly<Record<string, number>>,
-        shape: Readonly<ShapeChangeState>,
-    ): NightEyesValues {
+    map(signals: Readonly<HubSignals>, dtSeconds: number, frame: Readonly<LabFrame>): NightEyesValues {
         const values = this.values;
+        const { params, reactions } = frame;
+        const { shape } = reactions;
         const wanted = Math.round(Number.isFinite(params.cats) ? params.cats : this.maxCats);
         const count = Math.min(this.maxCats, Math.max(NIGHT_EYES_MIN_CATS, wanted));
         if (this.dirty || count !== values.count) this.select(count);
@@ -113,13 +134,19 @@ export class NightEyesMapper {
         const beat = Number.isFinite(signals.beatPosition) ? signals.beatPosition : 0;
         const reach = Math.max(0, Number.isFinite(params.reach) ? params.reach : 1);
         const amount = Math.max(0, Number.isFinite(params.blink) ? params.blink : 1);
-        const low = Math.max(clamp01(signals.sub), clamp01(signals.bass));
-        // The curve deepens the difference between a quiet and a loud low end, which the hub's bands keep close.
-        this.pupil = followLevel(this.pupil, clamp01(smooth01((low - 0.12) / 0.75) * reach), 0.05, 0.22, dt);
-        this.kick = followLevel(this.kick, clamp01(signals.kickStrength), 0.02, 0.1, dt);
-        this.hats = followLevel(this.hats, clamp01(signals.hats), 0.05, 0.4, dt);
+        values.pupil = clamp01(clamp01(bodySwell(frame)) * reach);
+        // A kick's level starts at once and ends at once on a source change, so the heads ease into and out of it.
+        this.kick = followLevel(this.kick, clamp01(kickLevel(reactions, KICK_DECAY)), 0.02, 0.1, dt);
+        // The texture layers flicker; ears that followed them frame by frame would snap.
+        this.fine = followLevel(this.fine, clamp01(fineMotion(reactions)), 0.05, 0.4, dt);
+        values.bob = BOB_DEPTH * this.kick;
+        values.pace = clamp01(reactions.phaseScale);
+        this.clock += dt * values.pace;
+        values.core = clamp01(innerPulse(reactions));
+        values.glint = clamp01(frame.glint);
         values.flash = clamp01(signals.flash);
 
+        let turned = 0;
         for (let slot = 0; slot < count; slot++) {
             const cat = values.order[slot];
             const seed = this.cats[cat].seed;
@@ -135,6 +162,7 @@ export class NightEyesMapper {
             );
             const turn = this.turn[cat];
             const away = 1 - turn;
+            turned += turn;
 
             let closed: number;
             if (late) {
@@ -150,30 +178,32 @@ export class NightEyesMapper {
             // Everyone holds their stare at a shape change.
             const openness = 1 - closed * Math.min(1, amount) * away;
 
-            const pupil = clamp01(0.04 + 0.96 * this.pupil * (0.85 + 0.3 * hash01(seed, 23, 2)));
+            const pupil = clamp01(0.04 + 0.96 * values.pupil * (0.85 + 0.3 * hash01(seed, 23, 2)));
             const at = slot * 4;
             values.eye[at] = openness;
             values.eye[at + 1] = pupil;
             values.eye[at + 2] = nightEyesIrisGain(pupil);
 
-            // A few cats twitch an ear now and then, more while the hats play.
+            // A few cats twitch an ear now and then, more while the fine layers play.
             const beatOfTwitch = time * 1.3 + hash01(seed, 23, 3);
             const window = Math.floor(beatOfTwitch);
             const phase = beatOfTwitch - window;
             const chosen = hash01(window, seed, 31);
-            const strength = chosen < 0.05 ? 0.6 : chosen < 0.3 ? this.hats : 0;
+            const strength = chosen < 0.05 ? 0.6 : chosen < 0.3 ? this.fine : 0;
             const side = hash01(window, seed, 37) < 0.5 ? -1 : 1;
             values.eye[at + 3] = side * strength * Math.sin(Math.PI * phase) * Math.abs(Math.sin(3 * Math.PI * phase));
 
             // Each cat watches something off to one side until it is called to the camera.
             const bias = (hash01(seed, 23, 4) < 0.5 ? -1 : 1) * (0.5 + 0.4 * hash01(seed, 23, 5));
-            const gazeX = Math.min(1, Math.max(-1, bias + 0.35 * idleSway(time * 1.2, seed)));
+            const gazeX = Math.min(1, Math.max(-1, bias + 0.35 * idleSway(this.clock * 1.2, seed)));
             values.pose[at] = gazeX * away;
-            values.pose[at + 1] = 0.7 * idleSway(time, seed + 101) * away;
-            values.pose[at + 2] = (0.42 * (hash01(seed, 23, 6) - 0.5) + 0.05 * idleSway(time * 0.7, seed + 7)) * away;
+            values.pose[at + 1] = 0.7 * idleSway(this.clock, seed + 101) * away;
+            values.pose[at + 2] =
+                (0.42 * (hash01(seed, 23, 6) - 0.5) + 0.05 * idleSway(this.clock * 0.7, seed + 7)) * away;
             const bobs = hash01(seed, 23, 7) < 0.3;
-            values.pose[at + 3] = 0.14 * turn - (bobs ? 0.11 * this.kick : 0) + 0.015 * idleSway(time * 1.6, seed + 13);
+            values.pose[at + 3] = 0.14 * turn - (bobs ? values.bob : 0) + 0.015 * idleSway(this.clock * 1.6, seed + 13);
         }
+        values.stare = turned / count;
         return values;
     }
 }

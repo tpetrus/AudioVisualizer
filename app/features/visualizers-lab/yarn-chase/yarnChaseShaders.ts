@@ -89,6 +89,7 @@ uniform vec2 uLook;
 uniform float uPupil;
 uniform float uOpen;
 uniform float uWhisker;
+uniform float uGlint;
 varying vec2 vWorld;
 ${SDF}
 const vec2 HEAD = vec2(${float(YARN_CHASE_HEAD.x)}, ${float(YARN_CHASE_HEAD.y)});
@@ -177,6 +178,8 @@ void main() {
     iris = mix(iris, vec3(1.0, 0.95, 0.80), 0.7 * cover(length(e - gaze * 0.6 - vec2(0.1, -0.08)) - 0.025));
     color = mix(color, vec3(0.015, 0.01, 0.025), cover(eye - 0.05));
     color = mix(color, iris, open);
+    // The highs swell the catch-light into a small sparkle.
+    color = mix(color, vec3(1.0), uGlint * open * cover(length(e - gaze * 0.6 - vec2(-0.11, 0.09)) - 0.09));
 
     // Whiskers reach past the cheeks, so they carry their own coverage.
     vec2 w = vec2(abs(h.x), h.y + 0.52);

@@ -87,6 +87,20 @@ describe('mapMercurySignals', () => {
         expect(map({ time: 10 }).orbit - start).toBeLessThan(1);
     });
 
+    it('neither shivers nor spins for a shape change under reduced motion', () => {
+        const script = new LabScript(true);
+        script.drive('high');
+        script.transition();
+        script.reactions.shape.transitionAge = 1;
+        const moving = { ...mapMercurySignals(script.signals, script.frame, createMercuryValues()) };
+        script.frame.reducedMotion = true;
+        const held = mapMercurySignals(script.signals, script.frame, createMercuryValues());
+        expect(moving.shiver).toBeGreaterThan(0);
+        expect(moving.spinY).toBeGreaterThan(1);
+        expect(held.shiver).toBe(0);
+        expect(held.spinY).toBe(0);
+    });
+
     it('writes into the object it is given', () => {
         const out = createMercuryValues();
         expect(mapMercurySignals(labTestSignals(), new LabScript(true).frame, out)).toBe(out);

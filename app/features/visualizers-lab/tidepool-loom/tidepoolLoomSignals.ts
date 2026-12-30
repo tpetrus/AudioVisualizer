@@ -1,4 +1,6 @@
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import { bodySwell, fineMotion, innerPulse, liveliness } from '../core/labReactions';
+import type { LabFrame } from '../core/labTypes';
 import { MAX_FORCE_ACCEL } from './tidepoolLoomLimits';
 import { flushRateFor, paletteMixFor } from './tidepoolLoomPalette';
 import { lissajous, type PathPoint } from './tidepoolLoomPath';
@@ -6,13 +8,11 @@ import { lissajous, type PathPoint } from './tidepoolLoomPath';
 // Where every music channel of the Tidepool Loom is wired. The result goes into a preallocated values object that the
 // simulation reads, so nothing is allocated per frame.
 
-// Dominant motion, from the ungated sub and bass bands and the beat and bar phases.
+// Dominant motion, from the bass swell and the beat and bar phases.
 const GYRE_ACCEL = 1.2;
-const GYRE_BASS_WEIGHT = 0.75;
-const GYRE_SUB_WEIGHT = 0.5;
-// The gyre's bass pigment orbits the pool center once per this many beats, at this distance from it.
+// The gyre's bass pigment orbits the pool center once per this many beats, at this distance from it at a set's peak.
 const EMITTER_BEATS_PER_TURN = 8;
-const EMITTER_RADIUS = 0.2;
+const EMITTER_ORBIT = 0.2;
 const BASS_DYE_RATE = 12;
 const SLOSH_ACCEL = 0.6;
 // The beat component of the slosh is weaker than the bar component, so the bar reads as the big swing.
@@ -35,6 +35,12 @@ const LEAD_PATH_SPEED = 0.6;
 const LEAD_DYE_RATE = 40;
 const LEAD_PUSH = 0.15;
 
+// The drop in the middle of the pool magnifies the film under it by up to this share on the core pulse. Below 1, so the
+// picture never folds over itself.
+const LENS_STRENGTH = 0.35;
+// How far the fine ripples on the highs shift the film, in pool widths.
+const RIPPLE_SHIFT = 0.004;
+
 // The only scene-wide brightness change: the display multiplier is 1 + FLASH_GAIN * flash.
 const FLASH_GAIN = 0.5;
 
@@ -53,7 +59,9 @@ export interface TidepoolLoomValues {
     sloshY: number;
     ringRadius: number;
     ringAccel: number;
-    // The bass pigment: where it is dropped and how much this frame (a gray dye amount).
+    // The bass pigment: how far from the center it orbits, where it is dropped and how much this frame (a gray dye
+    // amount).
+    emitterOrbit: number;
     emitterX: number;
     emitterY: number;
     emitterDye: number;
@@ -76,7 +84,10 @@ export interface TidepoolLoomValues {
     leadDyeB: number;
     leadPushX: number;
     leadPushY: number;
-    // Display: hat glints 0..1, the palette crossfade 0..1, the brightness multiplier and the extra dye decay.
+    // Display: the middle drop's magnification, the fine ripples' shift, high-band glints 0..1, the palette crossfade
+    // 0..1, the brightness multiplier and the extra dye decay.
+    lens: number;
+    ripple: number;
     glints: number;
     paletteMix: number;
     brightness: number;
@@ -96,6 +107,7 @@ export function createTidepoolLoomValues(): TidepoolLoomValues {
         sloshY: 0,
         ringRadius: 0,
         ringAccel: 0,
+        emitterOrbit: EMITTER_ORBIT,
         emitterX: 0.5,
         emitterY: 0.5,
         emitterDye: 0,
@@ -116,6 +128,8 @@ export function createTidepoolLoomValues(): TidepoolLoomValues {
         leadDyeB: 0,
         leadPushX: 0,
         leadPushY: 0,
+        lens: 0,
+        ripple: 0,
         glints: 0,
         paletteMix: 0,
         brightness: 1,
@@ -153,37 +167,45 @@ const hueColor: Rgb = { r: 0, g: 0, b: 0 };
 export function mapTidepoolLoomSignals(
     signals: Readonly<HubSignals>,
     dtSeconds: number,
+    frame: Readonly<LabFrame>,
     out: TidepoolLoomValues,
 ): TidepoolLoomValues {
     out.dt = dtSeconds;
     out.time = signals.time;
-    const { sub, bass } = signals;
+    const { reactions } = frame;
+    const body = bodySwell(frame);
+    // A warm-up is calmer than the peak: the water is pushed less hard and the pigment stays nearer the middle.
+    const lively = liveliness(reactions);
 
-    // sub and bass drive the big gyre; the pigment it carries is dropped on a point that orbits with the beats.
-    const drive = Math.min(1, GYRE_BASS_WEIGHT * bass + GYRE_SUB_WEIGHT * sub);
-    out.gyreAccel = Math.min(MAX_FORCE_ACCEL, GYRE_ACCEL * drive);
+    // The bass swell drives the big gyre; the pigment it carries is dropped on a point that orbits with the beats.
+    out.gyreAccel = Math.min(MAX_FORCE_ACCEL, GYRE_ACCEL * body * lively);
     const angle = (2 * Math.PI * signals.beatPosition) / EMITTER_BEATS_PER_TURN;
-    out.emitterX = 0.5 + EMITTER_RADIUS * Math.cos(angle);
-    out.emitterY = 0.5 + EMITTER_RADIUS * Math.sin(angle);
-    out.emitterDye = BASS_DYE_RATE * dtSeconds * Math.min(1, 0.5 * bass + 0.5 * sub);
+    out.emitterOrbit = EMITTER_ORBIT * reactions.phaseScale;
+    out.emitterX = 0.5 + out.emitterOrbit * Math.cos(angle);
+    out.emitterY = 0.5 + out.emitterOrbit * Math.sin(angle);
+    out.emitterDye = BASS_DYE_RATE * dtSeconds * body;
 
-    // The tempo slosh swings once per bar along x and once per beat, weaker, along y; the bands set its size.
-    const energy = Math.max(sub, bass);
-    out.sloshX = Math.min(MAX_FORCE_ACCEL, SLOSH_ACCEL * energy) * Math.sin(2 * Math.PI * signals.barPhase);
-    out.sloshY =
-        Math.min(MAX_FORCE_ACCEL, SLOSH_ACCEL * energy) * SLOSH_BEAT_SHARE * Math.cos(2 * Math.PI * signals.beatPhase);
+    // The tempo slosh swings once per bar along x and once per beat, weaker, along y; the swell sets its size.
+    const slosh = Math.min(MAX_FORCE_ACCEL, SLOSH_ACCEL * body * lively);
+    out.sloshX = slosh * Math.sin(2 * Math.PI * signals.barPhase);
+    out.sloshY = slosh * SLOSH_BEAT_SHARE * Math.cos(2 * Math.PI * signals.beatPhase);
 
-    // The kick's ring expands with its age and fades out over its life.
-    const ringLeft = 1 - signals.kickAge / RING_LIFE_SECONDS;
-    out.ringRadius = RING_SPEED * Math.min(signals.kickAge, RING_LIFE_SECONDS);
-    out.ringAccel = ringLeft > 0 ? Math.min(MAX_FORCE_ACCEL, RING_ACCEL * signals.kickStrength * ringLeft) : 0;
+    // The kick's ring expands with its age and fades out over its life. Before the first kick the age is SIGNAL_NEVER
+    // and the strength 0, so there is no ring.
+    const ringLeft = 1 - reactions.kickAge / RING_LIFE_SECONDS;
+    out.ringRadius = RING_SPEED * Math.min(reactions.kickAge, RING_LIFE_SECONDS);
+    out.ringAccel = ringLeft > 0 ? Math.min(MAX_FORCE_ACCEL, RING_ACCEL * reactions.kickStrength * ringLeft) : 0;
 
     mapCrack(signals, out);
     mapLead(signals, dtSeconds, out);
 
-    out.glints = signals.hats;
-    out.paletteMix = paletteMixFor(signals.sectionCount, signals.sectionAge);
-    out.flushRate = flushRateFor(signals.sectionAge);
+    out.lens = LENS_STRENGTH * innerPulse(reactions);
+    out.ripple = RIPPLE_SHIFT * fineMotion(reactions);
+    out.glints = frame.glint;
+    // A drop or a song change is the scene change: the palette flips and the pool flushes.
+    const { cue, transitionAge } = reactions.shape;
+    out.paletteMix = paletteMixFor(cue.transitionCount, transitionAge);
+    out.flushRate = flushRateFor(transitionAge);
     out.brightness = 1 + FLASH_GAIN * signals.flash;
     return out;
 }

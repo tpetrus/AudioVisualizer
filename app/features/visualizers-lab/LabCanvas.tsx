@@ -84,16 +84,6 @@ export function LabCanvas({ prototype, signalsRef, reactionsRef, onBudget, param
         // The source the reactions were learned from.
         let heard = analyserRef.current;
 
-        // A lost or different source is other music: both readers forget the old one. The clock and the beat travel go on,
-        // because concepts draw slow motion from them and both only ever increase.
-        const forgetSource = () => {
-            rig.resetSource();
-            const { time, beatPosition } = reader.signals;
-            reader.reset();
-            reader.signals.time = time;
-            reader.signals.beatPosition = beatPosition;
-        };
-
         const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
         // Without float targets a prototype that needs them is not created; the page shows a notice over an empty scene.
         const instance =
@@ -110,7 +100,9 @@ export function LabCanvas({ prototype, signalsRef, reactionsRef, onBudget, param
                 const source = analyserRef.current;
                 if (source !== heard) {
                     heard = source;
-                    forgetSource();
+                    // Other music: neither reader may carry the old one's levels into it.
+                    rig.resetSource();
+                    reader.forgetSource();
                 }
                 rigInput.analyser = source;
                 // The unclamped delta: the rig runs on real time, as in bass ink, and has its own limit for a stalled tab.

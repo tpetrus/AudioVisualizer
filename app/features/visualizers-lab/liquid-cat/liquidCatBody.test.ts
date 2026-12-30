@@ -16,6 +16,8 @@ const REST: LiquidCatValues = {
     tailSwing: 0,
     gloss: 1,
     exposure: 1,
+    glint: 0,
+    liveliness: 1,
 };
 
 describe('deformX', () => {

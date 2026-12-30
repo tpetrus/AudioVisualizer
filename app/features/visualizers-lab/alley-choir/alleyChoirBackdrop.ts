@@ -14,6 +14,8 @@ const DEPTH = 30;
 const SKY_SIZE = 260;
 
 const STAR = 0xfff1d6;
+// How much brighter a full glint makes the stars.
+const STAR_GLINT = 0.5;
 const FAR_ROOF = 0x66417a;
 const NEAR_ROOF = 0x3c2a62;
 const ROOF_EDGE = 0xc98a9a;
@@ -96,8 +98,11 @@ function fence(paint: AlleyChoirPaint): void {
 
 export class AlleyChoirBackdrop {
     private readonly halo: THREE.IUniform<number> = { value: 0 };
+    // The stars' own copy of the silhouette material, so a glint brightens them alone.
+    private readonly stars: THREE.MeshBasicMaterial;
 
-    constructor(scene: THREE.Scene, material: THREE.Material, stars: number) {
+    constructor(scene: THREE.Scene, material: THREE.MeshBasicMaterial, stars: number) {
+        this.stars = material.clone();
         const sky = new THREE.Mesh(
             new THREE.PlaneGeometry(SKY_SIZE, SKY_SIZE),
             new THREE.ShaderMaterial({
@@ -109,22 +114,26 @@ export class AlleyChoirBackdrop {
         );
         scene.add(sky);
 
-        const add = (order: number, draw: (paint: AlleyChoirPaint) => void) => {
+        const add = (order: number, draw: (paint: AlleyChoirPaint) => void, own: THREE.Material = material) => {
             const paint = new AlleyChoirPaint();
             draw(paint);
-            const mesh = new THREE.Mesh(paint.build(), material);
+            const mesh = new THREE.Mesh(paint.build(), own);
             mesh.renderOrder = order;
             scene.add(mesh);
         };
 
-        add(1, (paint) => {
-            for (let i = 0; i < stars; i++) {
-                const x = (hash01(3, i, 1) - 0.5) * 30;
-                const y = 2.5 + 11 * hash01(3, i, 2);
-                const size = 0.014 + 0.03 * hash01(3, i, 3) ** 3;
-                paint.fill(alleyChoirEllipse(x, y, size, size, 8), STAR, 0.35 + 0.6 * hash01(3, i, 4), 0.02);
-            }
-        });
+        add(
+            1,
+            (paint) => {
+                for (let i = 0; i < stars; i++) {
+                    const x = (hash01(3, i, 1) - 0.5) * 30;
+                    const y = 2.5 + 11 * hash01(3, i, 2);
+                    const size = 0.014 + 0.03 * hash01(3, i, 3) ** 3;
+                    paint.fill(alleyChoirEllipse(x, y, size, size, 8), STAR, 0.35 + 0.6 * hash01(3, i, 4), 0.02);
+                }
+            },
+            this.stars,
+        );
 
         const moon = new THREE.Mesh(
             new THREE.PlaneGeometry(ALLEY_CHOIR_MOON.radius * 4, ALLEY_CHOIR_MOON.radius * 4),
@@ -153,5 +162,10 @@ export class AlleyChoirBackdrop {
     // 0..1, how far flash lifts the moon's halo.
     setHalo(value: number): void {
         this.halo.value = value;
+    }
+
+    // 0..1, the high-band glint on the stars, which are too small to light the sky.
+    setGlint(value: number): void {
+        this.stars.color.setScalar(1 + STAR_GLINT * value);
     }
 }

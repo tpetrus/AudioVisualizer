@@ -251,6 +251,31 @@ describe('HubSignalReader', () => {
         expect(s.flash).toBe(0);
     });
 
+    it('forgets a source but keeps the clock, the beat travel and the flashes already seen', () => {
+        const { hub, layers, reader, step, s } = setup();
+        layers.set({ kick: 1, bassline: 1 });
+        const flashes = (count: number) => {
+            let granted = 0;
+            step();
+            for (let i = 0; i < count; i++) {
+                const before = s.flashBudget;
+                hit(hub, 'kick');
+                step();
+                if (s.flashBudget < before) granted++;
+            }
+            return granted;
+        };
+        expect(flashes(MAX_FLASHES_PER_SECOND)).toBe(MAX_FLASHES_PER_SECOND);
+        const { time, beatPosition } = s;
+
+        reader.forgetSource();
+        expect(s).toEqual({ ...createHubSignals(), time, beatPosition });
+        expect(flashes(MAX_FLASHES_PER_SECOND)).toBe(0);
+        expect(s.flash).toBe(0);
+        for (let i = 0; i < 65; i++) step();
+        expect(flashes(1)).toBe(1);
+    });
+
     it('allocates nothing per frame: the signals object is the same one', () => {
         const { step, reader } = setup();
         const signals = reader.signals;

@@ -35,6 +35,7 @@ void main() {
 
 export const NIGHT_SKY_FRAGMENT = `
 ${SKY_PARS}
+uniform float uGlint;
 varying vec2 vUv;
 
 void main() {
@@ -54,6 +55,8 @@ void main() {
     vec2 at = vec2(nightHash(id + 7.0), nightHash(id + 13.0)) * 0.6 + 0.2;
     float star = 1.0 - smoothstep(0.02, 0.13, distance(fract(cell), at));
     color += vec3(0.55, 0.65, 0.85) * star * step(0.93, pick) * smoothstep(0.35, 0.8, vUv.y) * (pick - 0.93) * 9.0;
+    // The highs brighten the stars themselves, which are too small to light the sky.
+    color += vec3(0.55, 0.65, 0.85) * star * step(0.93, pick) * smoothstep(0.35, 0.8, vUv.y) * uGlint * 0.6;
 
     // The moon: a disk with a few soft seas.
     float radius = 0.062;
@@ -136,6 +139,7 @@ void main() {
 
 export const NIGHT_CAT_FRAGMENT = `
 uniform float uFlash;
+uniform float uCore;
 varying vec2 vP;
 // (tint, eye kind, nearness 0..1, seed)
 varying vec4 vLook;
@@ -332,7 +336,9 @@ void main() {
     color = mix(color, ball, eyeMask);
     alpha = max(alpha, eyeMask);
 
-    float glint = 1.0 - smoothstep(0.032 - px, 0.032 + px, length(e - gaze * 0.4 - vec2(-0.07, 0.055)));
+    // The catchlight swells on the core pulse.
+    float spark = 0.032 * (1.0 + 0.6 * uCore);
+    float glint = 1.0 - smoothstep(spark - px, spark + px, length(e - gaze * 0.4 - vec2(-0.07, 0.055)));
     color = mix(color, vec3(0.94, 0.97, 1.0), glint * eyeMask * 0.95);
 
     // The glow adds light on top (premultiplied, no coverage). It follows the lids, so a blink dims its own eye only.

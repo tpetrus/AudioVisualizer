@@ -1,7 +1,8 @@
 import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { followLevel } from '~/features/visualizers/shared/reactions/energyEnvelope';
-import type { ShapeChangeState } from '~/features/visualizers/shared/reactions/shapeChanges';
 import { beatFraction, clamp01, idleSway, smooth01, transitionEnvelope } from '../core/cat/catMotion';
+import { bodySwell, fineMotion, innerPulse, liveliness } from '../core/labReactions';
+import type { LabFrame } from '../core/labTypes';
 import { YARN_CHASE_EYE_LIFT, YARN_CHASE_HEAD, YARN_CHASE_PAW_X, YARN_CHASE_SHOULDER } from './yarnChaseLayout';
 import { createYarnPathState, YARN_DENTS, YARN_PATH, yarnChasePath, type YarnPathState } from './yarnChasePath';
 
@@ -31,6 +32,10 @@ export interface YarnChaseValues {
     whisker: number;
     // The only scene-wide brightness (the backdrop); it follows flash alone.
     glow: number;
+    // 0..1, how far the highs brighten the catch-lights in its eyes: small local light.
+    glint: number;
+    // 0.75 in a warm-up to 1 at the set's peak: how high the ball hops and the paw taps.
+    liveliness: number;
 }
 
 const TAU = Math.PI * 2;
@@ -42,6 +47,10 @@ const UNRAVEL_PER_SECOND = 0.65;
 // The kick wave's height and the swing of the paw.
 const DENT_HEIGHT = 0.6;
 const BAT_WINDOW = 0.11;
+// A kick's strength follows its hit up for a moment, so its wave and swing keep growing this long.
+const KICK_RISE_SECONDS = 0.1;
+// How much further the core pulse widens the pupils.
+const PULSE_PUPIL = 0.25;
 // Places along the thread the cat considers when it looks for the piece nearest its paw.
 const WATCHED = 24;
 
@@ -75,34 +84,32 @@ export class YarnChaseMapper {
         wiggle: 0,
         whisker: 0,
         glow: 0,
+        glint: 0,
+        liveliness: 1,
     };
 
-    private bass = 0;
-    private hats = 0;
     private tension = 0;
     private bat = 0;
     private batStrength = 0;
-    private kickAge = SIGNAL_NEVER;
     private nextDent = 0;
+    // The wave of the newest kick, -1 before the first.
+    private newestDent = -1;
     // The paw's smoothed place before the taps and the bat are added.
     private restX = YARN_CHASE_PAW_X + 0.15;
     private restY = -1.45;
     private readonly point = { x: 0, y: 0, z: 0 };
 
-    update(
-        signals: Readonly<HubSignals>,
-        dtSeconds: number,
-        params: Readonly<Record<string, number>>,
-        shape: Readonly<ShapeChangeState>,
-    ): YarnChaseValues {
+    update(signals: Readonly<HubSignals>, dtSeconds: number, frame: Readonly<LabFrame>): YarnChaseValues {
+        const { params, reactions, shape } = frame;
         const dt = Number.isFinite(dtSeconds) ? Math.min(0.1, Math.max(0, dtSeconds)) : 0;
         const beat = Number.isFinite(signals.beatPosition) ? signals.beatPosition : 0;
         const time = Number.isFinite(signals.time) ? signals.time : 0;
         const v = this.values;
         const path = v.path;
 
-        this.bass = followLevel(this.bass, Math.max(level(signals.sub), level(signals.bass)), 0.08, 0.4, dt);
-        this.hats = followLevel(this.hats, level(signals.hats), 0.03, 0.18, dt);
+        const bass = level(bodySwell(frame));
+        const fine = level(fineMotion(reactions));
+        v.liveliness = level(liveliness(reactions));
         this.tension = followLevel(this.tension, level(shape.cue.tension), 0.25, 0.4, dt);
         // A drop can follow a song change while the ball still unravels, which restarts the envelope at 0. The ball then
         // keeps unraveling at its own pace until the new winding catches it, instead of bursting apart.
@@ -111,42 +118,46 @@ export class YarnChaseMapper {
             this.values.path.wind - UNRAVEL_PER_SECOND * dt,
         );
 
-        path.wave = 0.07 + 0.34 * this.bass * slider(params.wave);
+        path.wave = 0.07 + 0.34 * bass * slider(params.wave);
         path.phaseA = TAU * beatFraction(beat / 4);
         path.phaseB = TAU * beatFraction(beat / 6);
-        path.jitter = 0.062 * this.hats * slider(params.jitter);
+        path.jitter = 0.062 * fine * slider(params.jitter);
         path.phaseJitter = TAU * beatFraction(beat * 2);
         path.tangle = Math.min(1.5, this.tension * 1.15 * slider(params.tangle));
         path.wind = wind;
         // A hop on every beat, and a rocking roll that takes four beats.
-        path.bounce = 0.2 * Math.sin(Math.PI * beatFraction(beat));
-        path.roll = 0.4 * Math.sin(TAU * beatFraction(beat / 4));
+        path.bounce = 0.2 * v.liveliness * Math.sin(Math.PI * beatFraction(beat));
+        path.roll = 0.4 * v.liveliness * Math.sin(TAU * beatFraction(beat / 4));
 
-        this.kicks(signals, dt);
+        this.kicks(reactions, dt);
         this.paw(beat, time, dt);
-        this.face(beat, time, dt, wind);
+        const pulse = level(innerPulse(reactions));
+        this.face(beat, time, dt, wind, fine, 0.22 * bass + PULSE_PUPIL * pulse);
 
         v.glow = level(signals.flash);
+        v.glint = level(frame.glint);
         return v;
     }
 
     // A new kick starts a wave in the thread and a swing of the paw.
-    private kicks(signals: Readonly<HubSignals>, dt: number): void {
-        const age = Number.isFinite(signals.kickAge) ? Math.max(0, signals.kickAge) : SIGNAL_NEVER;
-        const strength = level(signals.kickStrength);
+    private kicks(reactions: LabFrame['reactions'], dt: number): void {
+        const age = Number.isFinite(reactions.kickAge) ? Math.max(0, reactions.kickAge) : SIGNAL_NEVER;
+        const strength = level(reactions.kickStrength);
         const dents = this.values.path.dents;
         for (let i = 0; i < YARN_DENTS; i++) dents[2 * i] = Math.min(100, dents[2 * i] + dt);
-        // The age restarts on every onset, but the strength is gated: an onset the gate rejected is not a kick, and must not
-        // swing the paw with the strength of the last real one.
-        if (age < this.kickAge && strength <= 0.05) this.batStrength = 0;
-        if (age < this.kickAge && age < 0.25 && strength > 0.05) {
-            // Even a soft kick gets a swing that can be seen.
-            this.batStrength = Math.min(1, 0.4 + strength);
-            dents[2 * this.nextDent] = age;
-            dents[2 * this.nextDent + 1] = DENT_HEIGHT * strength;
+        if (reactions.kickFired) {
+            this.newestDent = this.nextDent;
             this.nextDent = (this.nextDent + 1) % YARN_DENTS;
+            dents[2 * this.newestDent] = age;
+            dents[2 * this.newestDent + 1] = 0;
+            this.batStrength = 0;
         }
-        this.kickAge = age;
+        if (this.newestDent >= 0 && age < KICK_RISE_SECONDS && strength > 0) {
+            // Even a soft kick gets a swing that can be seen.
+            this.batStrength = Math.max(this.batStrength, Math.min(1, 0.4 + strength));
+            const at = 2 * this.newestDent + 1;
+            dents[at] = Math.max(dents[at], DENT_HEIGHT * strength);
+        }
         const swinging = age < BAT_WINDOW ? this.batStrength : 0;
         this.bat = followLevel(this.bat, swinging, 0.035, 0.17, dt);
     }
@@ -163,7 +174,7 @@ export class YarnChaseMapper {
         this.restY += (wantY - this.restY) * follow;
 
         // A small tap on every beat, so the paw keeps time without any kick.
-        const tap = (0.5 + 0.5 * Math.cos(TAU * beatFraction(beat))) ** 3;
+        const tap = v.liveliness * (0.5 + 0.5 * Math.cos(TAU * beatFraction(beat))) ** 3;
         v.pawX = this.restX + 0.08 * idleSway(time, 7) - 0.85 * this.bat;
         v.pawY = this.restY + 0.17 * tap + 0.95 * this.bat;
         v.pawAngle = 0.12 + 0.2 * tap + 0.75 * this.bat + 0.1 * idleSway(time, 11);
@@ -171,7 +182,8 @@ export class YarnChaseMapper {
         v.elbowY = (YARN_CHASE_SHOULDER.y + v.pawY) / 2 - 0.1;
     }
 
-    private face(beat: number, time: number, dt: number, wind: number): void {
+    // `widen` is how far the bass and the core pulse open the pupils.
+    private face(beat: number, time: number, dt: number, wind: number, fine: number, widen: number): void {
         const v = this.values;
         // The piece of thread closest to the paw.
         let nearX = v.pawX;
@@ -196,7 +208,7 @@ export class YarnChaseMapper {
         v.lookX += (lookX - v.lookX) * eyes;
         v.lookY += (lookY - v.lookY) * eyes;
 
-        v.pupil = clamp01(0.14 + 0.22 * this.bass + 0.6 * this.tension + wind);
+        v.pupil = clamp01(0.14 + widen + 0.6 * this.tension + wind);
 
         // The hunting wiggle: deep in a build the cat crouches and shakes its shoulders.
         const hunting = smooth01((this.tension - 0.3) / 0.4) * (1 - wind);
@@ -206,7 +218,7 @@ export class YarnChaseMapper {
         const curious = -0.11 * v.lookX + 0.07 * idleSway(time, 3);
         v.tilt += (curious - v.tilt) * (1 - Math.exp(-dt / 0.3));
 
-        const flick = this.hats * Math.sin(TAU * beatFraction(beat * 2));
+        const flick = fine * Math.sin(TAU * beatFraction(beat * 2));
         v.earLeft = 0.08 * idleSway(time, 1) + 0.22 * flick;
         v.earRight = 0.08 * idleSway(time, 2) - 0.14 * flick;
         v.whisker = 0.03 * idleSway(time * 2, 5) + 0.06 * flick + 0.08 * this.bat;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LabScript } from '~/test/labReactions';
 import { DETAIL } from '~/features/visualizers/shared/reactions/rig/reactionSignals';
-import { bodySwell, fineMotion, innerPulse, kickLevel } from './labReactions';
+import { bodySwell, fineMotion, innerPulse, kickLevel, liveliness } from './labReactions';
 
 describe('labReactions', () => {
     it("takes the body's swell from the mode's own", () => {
@@ -29,6 +29,14 @@ describe('labReactions', () => {
         reactions.corePulse = 0.8;
         reactions.phaseScale = 0.5;
         expect(innerPulse(reactions)).toBe(0.4);
+    });
+
+    it('is liveliest at the peak and never still', () => {
+        const { reactions } = new LabScript(true);
+        reactions.phaseScale = 1;
+        expect(liveliness(reactions)).toBe(1);
+        reactions.phaseScale = 0;
+        expect(liveliness(reactions)).toBe(0.5);
     });
 
     it('reads fine motion from the highs or the busiest layer, so both modes have some', () => {

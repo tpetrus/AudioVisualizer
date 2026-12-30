@@ -43,7 +43,12 @@ function create(context: LabContext): LabInstance {
     const { maxCats } = nightEyesBudgetFor(context.budget);
     const resting = restingLabFrame(nightEyesControls);
     const mapper = new NightEyesMapper(maxCats);
-    const uniforms = { uFlash: { value: 0 }, uAspect: { value: 1 } };
+    const uniforms = {
+        uFlash: { value: 0 },
+        uAspect: { value: 1 },
+        uGlint: { value: 0 },
+        uCore: { value: 0 },
+    };
 
     // One quad per cat. The attribute arrays for eyes and pose are the mapper's own, so what it computes is what is drawn.
     const quad = new THREE.PlaneGeometry(2, 2);
@@ -118,7 +123,7 @@ function create(context: LabContext): LabInstance {
     return {
         camera,
         update(signals: Readonly<HubSignals>, dtSeconds: number, frame: Readonly<LabFrame> = resting) {
-            const values = mapper.map(signals, dtSeconds, frame.params, frame.shape);
+            const values = mapper.map(signals, dtSeconds, frame);
             if (values.version !== version) {
                 version = values.version;
                 assignSlots();
@@ -126,6 +131,8 @@ function create(context: LabContext): LabInstance {
             eye.needsUpdate = true;
             pose.needsUpdate = true;
             uniforms.uFlash.value = values.flash;
+            uniforms.uGlint.value = values.glint;
+            uniforms.uCore.value = values.core;
 
             const time = Number.isFinite(signals.time) ? signals.time : 0;
             camera.position.set(0.32 * idleSway(time * 0.3, 1), 0.18 * idleSway(time * 0.3, 2), distance);

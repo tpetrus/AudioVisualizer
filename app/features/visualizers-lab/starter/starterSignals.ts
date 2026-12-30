@@ -51,12 +51,13 @@ export function mapStarterSignals(
     // Summed from the speed, so a change of the speed never makes the ring jump.
     out.speed = SPEED_BASE + SPEED_BY_PHASE * reactions.phaseScale;
     out.turn = (out.turn + out.speed * dtSeconds) % TAU;
-    // A whole turn ends where it began, so nothing jumps when the shape change is over.
+    // A whole turn ends where it began, so nothing jumps when the shape change is over. Reduced motion does without it,
+    // and without the beads' quick wobble.
     const { cue, transitionAge } = reactions.shape;
     const change = Math.min(1, transitionAge / cue.transitionSeconds);
-    out.flip = change < 1 ? TAU * change * change * (3 - 2 * change) : 0;
+    out.flip = change < 1 && !frame.reducedMotion ? TAU * change * change * (3 - 2 * change) : 0;
 
-    out.beads = 0.25 * fineMotion(reactions);
+    out.beads = frame.reducedMotion ? 0 : 0.25 * fineMotion(reactions);
     out.glint = frame.glint;
     out.background = BACKGROUND_BASE + BACKGROUND_FLASH * signals.flash;
     return out;

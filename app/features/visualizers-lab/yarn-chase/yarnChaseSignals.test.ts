@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { describeLabReactions, LabScript } from '~/test/labReactions';
 import { labTestSignals } from '~/test/labThree';
 import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
-import { createShapeChangeState } from '~/features/visualizers/shared/reactions/shapeChanges';
+import type { MutableReactionSignals } from '~/features/visualizers/shared/reactions/rig/reactionSignals';
+import { YARN_CHASE_CONTROLS } from './yarnChaseControls';
 import { PAW_U, YarnChaseMapper, type YarnChaseValues } from './yarnChaseSignals';
 import { yarnChasePath } from './yarnChasePath';
 
 const PARAMS = { wave: 1, jitter: 1, tangle: 1 };
 
+type Reactions = Partial<MutableReactionSignals>;
+
 interface Run {
     seconds?: number;
     fps?: number;
     signals?: (time: number) => Partial<HubSignals>;
+    reactions?: (time: number) => Reactions;
     params?: Record<string, number>;
     tension?: number;
     age?: (time: number) => number;
@@ -18,26 +23,51 @@ interface Run {
     each?: (values: YarnChaseValues, time: number) => void;
 }
 
+// A scripted host at the set's peak, where the chase is at full size.
+function host(): LabScript {
+    const script = new LabScript(true, YARN_CHASE_CONTROLS);
+    script.reactions.phaseScale = 1;
+    return script;
+}
+
 function run({
     seconds = 2,
     fps = 60,
     signals = () => ({}),
+    reactions = () => ({}),
     params = PARAMS,
     tension = 0,
     age = () => SIGNAL_NEVER,
     mapper = new YarnChaseMapper(),
     each,
 }: Run = {}) {
-    const resting = createShapeChangeState();
+    const script = host();
+    const { frame } = script;
+    frame.params = params;
+    script.reactions.shape.cue = { ...script.reactions.shape.cue, tension };
     const frames = Math.round(seconds * fps);
     for (let i = 1; i <= frames; i++) {
         const time = i / fps;
-        const shape = { cue: { ...resting.cue, tension }, transitionAge: age(time) };
+        Object.assign(script.reactions, reactions(time));
+        script.reactions.shape.transitionAge = age(time);
         const input = labTestSignals({ time, beatPosition: time * 2, ...signals(time) });
-        const values = mapper.update(input, 1 / fps, params, shape);
+        const values = mapper.update(input, 1 / fps, frame);
         each?.(values, time);
     }
     return mapper.values;
+}
+
+// A kick every `every` seconds, the first at `from`, each held at `strength` as the rig holds it.
+function kicks(every: number, { from = 0, strength = 1 } = {}) {
+    let count = 0;
+    return (time: number): Reactions => {
+        if (time < from) return {};
+        const hit = 1 + Math.floor((time - from) / every + 1e-9);
+        const kickFired = hit > count;
+        count = hit;
+        const kickAge = Math.max(0, time - from - (hit - 1) * every);
+        return { kickFired, kickCount: hit, kickStrength: strength, kickAge };
+    };
 }
 
 function numbers(values: YarnChaseValues): number[] {
@@ -73,26 +103,53 @@ function largestStep(options: Run): number {
     return most;
 }
 
-const kicks =
-    (every: number) =>
-    (time: number): Partial<HubSignals> => ({ kickAge: time % every, kickStrength: Math.exp(-(time % every) * 6) });
+describeLabReactions('Yarn Chase', {
+    controls: YARN_CHASE_CONTROLS,
+    create() {
+        const mapper = new YarnChaseMapper();
+        return {
+            step: (signals, dt, frame) => void mapper.update(signals, dt, frame),
+            read: () => {
+                const { path, ...values } = mapper.values;
+                const { wave, jitter, tangle, wind, bounce, roll } = path;
+                return { ...values, wave, jitter, tangle, wind, bounce, roll };
+            },
+        };
+    },
+    moves: {
+        swell: { output: 'wave', range: 0.34, direction: 1 },
+        kick: { output: 'pawY', range: 1.05, direction: 1 },
+        high: { output: 'jitter', range: 0.062, direction: 1 },
+        phase: { output: 'bounce', range: 0.2, direction: 1 },
+        cue: { output: 'wind', range: 1, direction: 1 },
+    },
+    sceneLight: ['glow'],
+});
 
 describe('YarnChaseMapper', () => {
-    it('throws bigger waves with more bass or sub, scaled by the wave slider', () => {
+    it('throws bigger waves with more swell, scaled by the wave slider', () => {
         const rest = run().path.wave;
-        expect(run({ signals: () => ({ bass: 1 }) }).path.wave).toBeGreaterThan(rest + 0.2);
-        expect(run({ signals: () => ({ sub: 1 }) }).path.wave).toBeGreaterThan(rest + 0.2);
-        const off = run({ signals: () => ({ bass: 1 }), params: { ...PARAMS, wave: 0 } });
+        expect(run({ reactions: () => ({ swell: 1 }) }).path.wave).toBeGreaterThan(rest + 0.2);
+        const off = run({ reactions: () => ({ swell: 1 }), params: { ...PARAMS, wave: 0 } });
         expect(off.path.wave).toBeCloseTo(rest);
     });
 
-    it('shakes the thread and the ears with hats, scaled by the jitter slider', () => {
-        const busy = run({ seconds: 2.1, signals: () => ({ hats: 1 }) });
+    it('shakes the thread and the ears with the fine layers, scaled by the jitter slider', () => {
+        const busy = run({ seconds: 2.1, reactions: () => ({ high: 1 }) });
         expect(busy.path.jitter).toBeGreaterThan(0.03);
         const quiet = run({ seconds: 2.1 });
         expect(quiet.path.jitter).toBe(0);
         expect(busy.earLeft).not.toBeCloseTo(quiet.earLeft);
-        expect(run({ signals: () => ({ hats: 1 }), params: { ...PARAMS, jitter: 0 } }).path.jitter).toBe(0);
+        expect(run({ reactions: () => ({ high: 1 }), params: { ...PARAMS, jitter: 0 } }).path.jitter).toBe(0);
+    });
+
+    it('widens the pupils on the core pulse, hops lower in a warm-up and glints the eyes', () => {
+        expect(run({ reactions: () => ({ corePulse: 1 }) }).pupil).toBeGreaterThan(run().pupil + 0.2);
+        const warmUp = run({ seconds: 2.25, reactions: () => ({ phaseScale: 0.5 }) });
+        expect(warmUp.path.bounce).toBeCloseTo(0.75 * run({ seconds: 2.25 }).path.bounce);
+        const script = host();
+        script.frame.glint = 0.6;
+        expect(new YarnChaseMapper().update(labTestSignals(), 1 / 60, script.frame).glint).toBe(0.6);
     });
 
     it('tangles, widens the pupils and wiggles as the build tension rises', () => {
@@ -119,29 +176,47 @@ describe('YarnChaseMapper', () => {
 
     it('swings the paw up on a kick, sends a wave along the thread and lets both settle', () => {
         const still = run({ seconds: 2.1 });
-        const hit = run({ seconds: 2.1, signals: (t) => (t > 2 ? { kickAge: t - 2, kickStrength: 1 } : {}) });
+        const hit = run({ seconds: 2.1, reactions: kicks(10, { from: 2 }) });
         expect(hit.pawY).toBeGreaterThan(still.pawY + 0.4);
         expect(hit.pawX).toBeLessThan(still.pawX - 0.3);
         expect(hit.path.dents[1]).toBeGreaterThan(0.3);
-        const later = run({ seconds: 4, signals: (t) => (t > 2 ? { kickAge: t - 2, kickStrength: 1 } : {}) });
+        const later = run({ seconds: 4, reactions: kicks(10, { from: 2 }) });
         expect(later.pawY).toBeCloseTo(run({ seconds: 4 }).pawY, 1);
         expect(later.path.dents[0]).toBeGreaterThan(1.5);
     });
 
-    it('keeps one wave per kick and ignores a kick too weak or too old to show', () => {
-        const busy = run({ seconds: 2, signals: kicks(0.4) });
+    it('keeps one wave per kick and does nothing for one with no strength or no start', () => {
+        const busy = run({ seconds: 2, reactions: kicks(0.4) });
         expect([busy.path.dents[1], busy.path.dents[3], busy.path.dents[5]].every((height) => height > 0)).toBe(true);
-        expect(run({ signals: () => ({ kickAge: 1, kickStrength: 1 }) }).path.dents[1]).toBe(0);
-        expect(run({ signals: () => ({ kickAge: 0.01, kickStrength: 0.01 }) }).path.dents[1]).toBe(0);
+        expect(run({ reactions: () => ({ kickAge: 1, kickStrength: 1 }) }).path.dents[1]).toBe(0);
+        expect(run({ reactions: () => ({ kickAge: 0.01, kickStrength: 1 }) }).path.dents[1]).toBe(0);
+        expect(run({ reactions: kicks(10, { strength: 0 }) }).path.dents[1]).toBe(0);
     });
 
-    it('does not swing at an onset the kick gate rejected, even after a real kick', () => {
-        const swing = (secondStrength: number) => {
+    it('grows the wave with a kick that is still rising, and lets it die when the source goes', () => {
+        const rising = run({
+            seconds: 0.1,
+            reactions: (time) => ({ kickFired: time < 0.02, kickAge: time, kickStrength: time < 0.05 ? 0.2 : 1 }),
+        });
+        expect(rising.path.dents[1]).toBeCloseTo(0.6);
+        const gone = run({
+            seconds: 4,
+            reactions: (time) =>
+                time < 1
+                    ? { kickFired: time < 0.02, kickAge: time, kickStrength: 1 }
+                    : { kickFired: false, kickAge: SIGNAL_NEVER, kickStrength: 0 },
+        });
+        expect(gone.pawY).toBeCloseTo(run({ seconds: 4 }).pawY, 1);
+    });
+
+    it('does not swing at a kick of no strength, even after a real one', () => {
+        const swing = (strength: number) => {
+            const first = kicks(10);
+            const second = kicks(10, { from: 1, strength });
             let highest = -Infinity;
             run({
                 seconds: 2,
-                signals: (time) =>
-                    time < 1 ? { kickAge: time, kickStrength: 1 } : { kickAge: time - 1, kickStrength: secondStrength },
+                reactions: (time) => (time < 1 ? first(time) : second(time)),
                 each: (values, time) => {
                     if (time > 1) highest = Math.max(highest, values.pawAngle);
                 },
@@ -169,9 +244,12 @@ describe('YarnChaseMapper', () => {
     });
 
     it('agrees between 30 and 60 fps', () => {
-        const signals = (time: number) => ({ bass: 0.8, hats: 0.5, ...kicks(1)(time) });
-        const slow = run({ seconds: 3.5, fps: 30, signals, tension: 0.6 });
-        const fast = run({ seconds: 3.5, fps: 60, signals, tension: 0.6 });
+        const reactions = () => {
+            const kick = kicks(1);
+            return (time: number) => ({ swell: 0.8, high: 0.5, ...kick(time) });
+        };
+        const slow = run({ seconds: 3.5, fps: 30, reactions: reactions(), tension: 0.6 });
+        const fast = run({ seconds: 3.5, fps: 60, reactions: reactions(), tension: 0.6 });
         expect(slow.path.wave).toBeCloseTo(fast.path.wave, 3);
         expect(slow.path.tangle).toBeCloseTo(fast.path.tangle, 3);
         expect(slow.pupil).toBeCloseTo(fast.pupil, 2);
@@ -181,10 +259,10 @@ describe('YarnChaseMapper', () => {
     });
 
     it('keeps moving in silence and on 30 seconds of steady bass', () => {
-        for (const signals of [() => ({}), () => ({ bass: 1, sub: 1 })]) {
+        for (const reactions of [() => ({}), () => ({ swell: 1 })]) {
             const mapper = new YarnChaseMapper();
-            const before = thread(run({ seconds: 29, signals, mapper }));
-            const after = thread(run({ seconds: 29.7, signals, mapper: new YarnChaseMapper() }));
+            const before = thread(run({ seconds: 29, reactions, mapper }));
+            const after = thread(run({ seconds: 29.7, reactions, mapper: new YarnChaseMapper() }));
             expect(numbers(mapper.values).every(Number.isFinite)).toBe(true);
             expect(Math.abs(after.y - before.y)).toBeGreaterThan(0.01);
         }
@@ -207,20 +285,18 @@ describe('YarnChaseMapper', () => {
     });
 
     it('stays finite for extreme and broken input', () => {
-        const wild = {
-            sub: Infinity,
-            bass: NaN,
-            hats: -5,
-            flash: 9,
-            kickAge: NaN,
-            kickStrength: Infinity,
-            beatPosition: NaN,
-            time: Infinity,
-        };
+        const wild = { flash: 9, beatPosition: NaN, time: Infinity };
+        const broken = { swell: NaN, high: Infinity, corePulse: NaN, phaseScale: -5, kickAge: NaN, kickFired: true };
         const mapper = new YarnChaseMapper();
-        run({ signals: () => wild, tension: NaN, age: () => NaN, mapper });
-        mapper.update(labTestSignals(wild), NaN, PARAMS, createShapeChangeState());
-        mapper.update(labTestSignals(), 0, PARAMS, createShapeChangeState());
+        run({
+            signals: () => wild,
+            reactions: () => ({ ...broken, kickStrength: Infinity }),
+            tension: NaN,
+            age: () => NaN,
+            mapper,
+        });
+        mapper.update(labTestSignals(wild), NaN, host().frame);
+        mapper.update(labTestSignals(), 0, host().frame);
         expect(numbers(mapper.values).every(Number.isFinite)).toBe(true);
     });
 
@@ -255,7 +331,7 @@ describe('YarnChaseMapper', () => {
 
     it('changes scene-wide brightness with flash only, however fast the kicks', () => {
         let brightest = 0;
-        run({ signals: kicks(1 / 6), each: (values) => (brightest = Math.max(brightest, values.glow)) });
+        run({ reactions: kicks(1 / 6), each: (values) => (brightest = Math.max(brightest, values.glow)) });
         expect(brightest).toBe(0);
         expect(run({ signals: () => ({ flash: 0.7 }) }).glow).toBe(0.7);
     });

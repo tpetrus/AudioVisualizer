@@ -96,6 +96,15 @@ export class HubSignalReader {
         this.hueWalk = 0;
     }
 
+    // Back to rest for a new source in a scene that goes on: the clock and the beat travel continue, because scenes draw
+    // slow motion from them, and so does the flash limit, because the visitor has just seen the old source's flashes.
+    forgetSource(): void {
+        const { time, beatPosition } = this.signals;
+        Object.assign(this.signals, createHubSignals(), { time, beatPosition });
+        this.started = false;
+        this.hueWalk = 0;
+    }
+
     private readBeat(snapshot: Readonly<AudioHubSnapshot>, dt: number): void {
         const s = this.signals;
         const { beat } = snapshot;

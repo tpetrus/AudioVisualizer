@@ -44,6 +44,7 @@ function create(context: LabContext): LabInstance {
         uEyes: { value: 1 },
         uGloss: { value: 1 },
         uExposure: { value: 1 },
+        uGlint: { value: 0 },
     };
     const material = new THREE.ShaderMaterial({
         uniforms,
@@ -80,6 +81,7 @@ function create(context: LabContext): LabInstance {
             uniforms.uEyes.value = values.eyes;
             uniforms.uGloss.value = values.gloss;
             uniforms.uExposure.value = values.exposure;
+            uniforms.uGlint.value = values.glint;
         },
         resize: fit,
         // The scene holds the only mesh, and the host disposes it with the scene.

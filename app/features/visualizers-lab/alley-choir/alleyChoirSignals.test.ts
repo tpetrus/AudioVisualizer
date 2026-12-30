@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { describeLabReactions, LabScript } from '~/test/labReactions';
 import { labTestSignals } from '~/test/labThree';
 import { defaultValues } from '~/components/ControlPanel/controls';
 import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
-import { createShapeChangeState } from '~/features/visualizers/shared/reactions/shapeChanges';
+import { DETAIL, type MutableReactionSignals } from '~/features/visualizers/shared/reactions/rig/reactionSignals';
 import { alleyChoirControls } from './alleyChoirControls';
 import {
     ALLEY_CHOIR_SIZE,
@@ -16,28 +17,85 @@ const PARAMS = defaultValues(alleyChoirControls);
 const DT = 1 / 60;
 const KITTEN = 4;
 
-function shapeAt(transitionAge: number) {
-    return { cue: createShapeChangeState().cue, transitionAge };
+type Reactions = Partial<MutableReactionSignals>;
+// What one moment plays: the hub fields the choir may read, the reactions, and the flash.
+type Moment = Partial<HubSignals> & { reactions?: Reactions };
+
+// Writes a moment's reactions into a fresh scripted host.
+function scripted({ reactions = {} }: Moment, { params = PARAMS as Record<string, number>, age = SIGNAL_NEVER }) {
+    const script = new LabScript(true, alleyChoirControls);
+    // The script starts in a warm-up; these specs look at the choir at full size unless a moment says otherwise.
+    Object.assign(script.reactions, { phaseScale: 1 }, reactions);
+    script.reactions.shape.transitionAge = age;
+    script.frame.params = params;
+    return script.frame;
 }
 
 // Runs `seconds` of frames; `at` gives the signals of each moment.
 function run(
     seconds: number,
-    at: (time: number) => Partial<HubSignals>,
+    at: (time: number) => Moment,
     { dt = DT, out = createAlleyChoirValues(), params = PARAMS as Record<string, number>, age = SIGNAL_NEVER } = {},
 ): AlleyChoirValues {
     const frames = Math.round(seconds / dt);
     for (let i = 1; i <= frames; i++) {
         const time = i * dt;
-        const signals = labTestSignals({ time, beatPosition: 2 * time, ...at(time) });
-        mapAlleyChoirSignals(signals, dt, params, shapeAt(age), out);
+        const moment = at(time);
+        const signals = labTestSignals({ time, beatPosition: 2 * time, ...moment });
+        mapAlleyChoirSignals(signals, dt, scripted(moment, { params, age }), out);
     }
     return out;
 }
 
-function one(signals: Partial<HubSignals>, out = createAlleyChoirValues(), params: Record<string, number> = PARAMS) {
-    return mapAlleyChoirSignals(labTestSignals(signals), DT, params, shapeAt(SIGNAL_NEVER), out);
+function one(moment: Moment, out = createAlleyChoirValues(), params: Record<string, number> = PARAMS) {
+    return mapAlleyChoirSignals(labTestSignals(moment), DT, scripted(moment, { params }), out);
 }
+
+// A kick `age` seconds after it started, the frame it starts on being age 0.
+function kick(age: number, count = 1, strength = 1): Moment {
+    return { reactions: { kickFired: age === 0, kickCount: count, kickStrength: strength, kickAge: age } };
+}
+
+const detail = (level: number) => {
+    const values = new Float32Array(4);
+    values[DETAIL.hats] = level;
+    return values;
+};
+
+// What each voice listens to.
+const VOICES: readonly Moment[] = [
+    { reactions: { swell: 0.8 } },
+    { reactions: { glow: 0.8 } },
+    { snareStrength: 0.8 },
+    { lead: 0.8 },
+    { reactions: { detail: detail(0.8) } },
+];
+
+describeLabReactions('Alley Choir', {
+    controls: alleyChoirControls,
+    create() {
+        const values = createAlleyChoirValues();
+        return {
+            step: (signals, dt, frame) => void mapAlleyChoirSignals(signals, dt, frame, values),
+            read: () => ({
+                tomOpen: values.cats[0].open,
+                tomHop: values.cats[0].hop,
+                tomHowl: values.cats[0].howl,
+                kittenOpen: values.cats[KITTEN].open,
+                swing: values.cats[0].swing,
+                halo: values.halo,
+            }),
+        };
+    },
+    moves: {
+        swell: { output: 'tomOpen', range: 1.2, direction: 1 },
+        kick: { output: 'tomHop', range: 0.22, direction: 1 },
+        high: { output: 'kittenOpen', range: 1.2, direction: 1 },
+        phase: { output: 'swing', range: 2, direction: 1 },
+        cue: { output: 'tomHowl', range: 1, direction: 1 },
+    },
+    sceneLight: ['halo'],
+});
 
 function expectFinite(values: AlleyChoirValues) {
     expect(Number.isFinite(values.halo)).toBe(true);
@@ -58,27 +116,36 @@ describe('alleyChoirBeatPulse', () => {
 });
 
 describe('mapAlleyChoirSignals', () => {
-    it.each([
-        ['sub', 0],
-        ['bass', 1],
-        ['snareStrength', 2],
-        ['lead', 3],
-        ['hats', 4],
-    ] as const)('opens the mouth and swells the chest of the cat that sings %s, and only that one', (key, index) => {
-        const quiet = run(0.5, () => ({}));
-        const loud = run(0.5, () => ({ [key]: 0.8 }));
-        for (let i = 0; i < ALLEY_CHOIR_SIZE; i++) {
-            if (i === index) {
-                expect(loud.cats[i].open).toBeGreaterThan(quiet.cats[i].open + 0.2);
-                expect(loud.cats[i].chest).toBeGreaterThan(quiet.cats[i].chest + 0.2);
-                expect(loud.cats[i].tilt).toBeGreaterThan(0.2);
-                expect(loud.cats[i].happy).toBe(true);
-            } else {
-                expect(loud.cats[i].open).toBeCloseTo(quiet.cats[i].open);
-                expect(loud.cats[i].happy).toBe(false);
+    it.each(VOICES.map((voice, index) => [index, voice] as const))(
+        'opens the mouth and swells the chest of cat %d on its own voice, and only that one',
+        (index, voice) => {
+            const quiet = run(0.5, () => ({}));
+            const loud = run(0.5, () => voice);
+            for (let i = 0; i < ALLEY_CHOIR_SIZE; i++) {
+                if (i === index) {
+                    expect(loud.cats[i].open).toBeGreaterThan(quiet.cats[i].open + 0.2);
+                    expect(loud.cats[i].chest).toBeGreaterThan(quiet.cats[i].chest + 0.2);
+                    expect(loud.cats[i].tilt).toBeGreaterThan(0.2);
+                    expect(loud.cats[i].happy).toBe(true);
+                } else {
+                    expect(loud.cats[i].open).toBeCloseTo(quiet.cats[i].open);
+                    expect(loud.cats[i].happy).toBe(false);
+                }
+                expect(loud.cats[i].open).toBeLessThanOrEqual(1.3);
             }
-            expect(loud.cats[i].open).toBeLessThanOrEqual(1.3);
-        }
+        },
+    );
+
+    it('gives the tom the smoother swell in the full-spectrum mode', () => {
+        const script = new LabScript(false, alleyChoirControls);
+        script.reactions.shellSwell = 1;
+        const out = mapAlleyChoirSignals(
+            labTestSignals({ beatPosition: 0.14 }),
+            DT,
+            script.frame,
+            createAlleyChoirValues(),
+        );
+        expect(out.cats[0].open).toBeGreaterThan(0.5);
     });
 
     it('hums with a small beat-timed mouth in silence', () => {
@@ -91,10 +158,11 @@ describe('mapAlleyChoirSignals', () => {
         }
     });
 
-    it('lets the sub and bass cats sing again on every beat of a steady level', () => {
-        const out = run(1, () => ({ sub: 0.7, bass: 0.7, lead: 0.7, beatPosition: 0 }));
+    it('lets the two bass cats sing again on every beat of a steady level', () => {
+        const steady = { reactions: { swell: 0.7, glow: 0.7 }, lead: 0.7 };
+        const out = run(1, () => ({ ...steady, beatPosition: 0 }));
         const onBeat = [out.cats[0].open, out.cats[1].open];
-        one({ sub: 0.7, bass: 0.7, lead: 0.7, beatPosition: 8.14 }, out);
+        one({ ...steady, beatPosition: 8.14 }, out);
         expect(out.cats[0].open).toBeGreaterThan(onBeat[0] + 0.2);
         expect(out.cats[1].open).toBeGreaterThan(onBeat[1] + 0.2);
     });
@@ -118,13 +186,13 @@ describe('mapAlleyChoirSignals', () => {
     });
 
     it('hops after a kick, staggered, and lands again', () => {
-        const out = one({ kickAge: 1 });
-        one({ kickAge: 0, kickStrength: 1 }, out);
+        const out = one({});
+        one(kick(0), out);
         let highest = 0;
         let stretched = 0;
         let squashed = 0;
         for (let i = 1; i < 30; i++) {
-            one({ kickAge: i * DT, kickStrength: 1 }, out);
+            one(kick(i * DT), out);
             highest = Math.max(highest, out.cats[0].hop);
             stretched = Math.max(stretched, out.cats[0].stretch);
             squashed = Math.min(squashed, out.cats[0].stretch);
@@ -136,37 +204,78 @@ describe('mapAlleyChoirSignals', () => {
         expect(out.cats[0].hop).toBe(0);
     });
 
+    it('grows a hop with a kick that is still rising, and finishes it when the source goes', () => {
+        const out = one({});
+        one(kick(0, 1, 0.1), out);
+        one(kick(DT, 1, 1), out);
+        expect(out.cats[0].hopSize).toBe(1);
+        let previous = out.cats[0].hop;
+        for (let i = 0; i < 30; i++) {
+            one({ reactions: { kickCount: 1, kickStrength: 0, kickAge: SIGNAL_NEVER } }, out);
+            expect(Math.abs(out.cats[0].hop - previous)).toBeLessThan(0.08);
+            previous = out.cats[0].hop;
+        }
+        expect(out.cats[0].hop).toBe(0);
+    });
+
     it('does not restart a hop in mid-air or brighten anything with fast kicks', () => {
         const out = createAlleyChoirValues();
         let previous = 0;
         for (let frame = 0; frame < 180; frame++) {
-            one({ kickAge: (frame % 10) * DT, kickStrength: 1, snareStrength: 1, beatPosition: frame / 30 }, out);
+            const moment = kick((frame % 10) * DT, 1 + Math.floor(frame / 10));
+            one({ ...moment, snareStrength: 1, beatPosition: frame / 30 }, out);
             expect(Math.abs(out.cats[0].hop - previous)).toBeLessThan(0.08);
             previous = out.cats[0].hop;
             expect(out.halo).toBe(0);
         }
     });
 
-    it('moves the halo only with flash', () => {
+    it('moves the halo only with flash, and glints the stars with the glint level', () => {
         expect(one({ flash: 0.6 }).halo).toBeCloseTo(0.6);
+        const script = new LabScript(true, alleyChoirControls);
+        script.frame.glint = 0.4;
+        const out = mapAlleyChoirSignals(labTestSignals(), DT, script.frame, createAlleyChoirValues());
+        expect(out.glint).toBe(0.4);
+        expect(out.halo).toBe(0);
     });
 
-    it('flicks the ears once per hat, staggered', () => {
+    it('calms the swings and hums in a warm-up and swells the chests on the core pulse', () => {
+        const calm = one({ beatPosition: 1, reactions: { phaseScale: 0.5 } });
+        const peak = one({ beatPosition: 1 });
+        expect(calm.cats[0].swing).toBeCloseTo(0.75 * peak.cats[0].swing);
+        const pulse = one({ beatPosition: 1, reactions: { corePulse: 1 } });
+        expect(pulse.cats[0].chest).toBeGreaterThan(peak.cats[0].chest + 0.2);
+    });
+
+    it('flicks the ears once per hit, staggered', () => {
+        const hat = { reactions: { detail: detail(0.9) } };
         const out = one({});
         const flicks: number[] = [];
         let started = 0;
         for (let i = 0; i < 40; i++) {
-            one({ hats: 0.9 }, out);
+            one(hat, out);
             flicks.push(out.cats[2].flick);
             if (out.cats[2].flick > 0 && (flicks.at(-2) ?? 0) === 0) started++;
         }
         expect(Math.max(...flicks)).toBeGreaterThan(0.9);
         expect(started).toBe(1);
-        one({ hats: 0 }, out);
-        one({ hats: 0.9 }, out);
-        one({ hats: 0.9 }, out);
+        one({}, out);
+        one(hat, out);
+        one(hat, out);
         expect(out.cats[2].flick).toBeGreaterThan(0);
         expect(out.cats[0].flick).toBe(0);
+    });
+
+    it('keeps flicking on the half beats while the highs stay up', () => {
+        const out = createAlleyChoirValues();
+        let started = 0;
+        let previous = 0;
+        for (let frame = 0; frame < 120; frame++) {
+            one({ reactions: { high: 0.8 }, beatPosition: frame / 30 }, out);
+            if (out.cats[2].flick > 0 && previous === 0) started++;
+            previous = out.cats[2].flick;
+        }
+        expect(started).toBeGreaterThanOrEqual(7);
     });
 
     it('keeps the eyes shut while the level hovers between the two thresholds', () => {
@@ -194,7 +303,7 @@ describe('mapAlleyChoirSignals', () => {
     });
 
     it('agrees at 30 and 60 frames per second', () => {
-        const at = (time: number) => ({ lead: time < 0.5 ? 0.9 : 0.1, sub: 0.6 });
+        const at = (time: number) => ({ lead: time < 0.5 ? 0.9 : 0.1, reactions: { swell: 0.6 } });
         const fast = run(1, at, { dt: 1 / 60 });
         const slow = run(1, at, { dt: 1 / 30 });
         for (let i = 0; i < ALLEY_CHOIR_SIZE; i++) {
@@ -205,10 +314,11 @@ describe('mapAlleyChoirSignals', () => {
 
     it('stays finite and moving through 30 seconds of steady bass, silence included', () => {
         for (const level of [0.9, 0]) {
-            const out = run(29, () => ({ sub: level, bass: level }));
+            const steady = { reactions: { swell: level, glow: level } };
+            const out = run(29, () => steady);
             const before = out.cats[0].swing;
             const open = out.cats[0].open;
-            run(0.3, () => ({ sub: level, bass: level, beatPosition: 58.6 }), { out });
+            run(0.3, () => ({ ...steady, beatPosition: 58.6 }), { out });
             expectFinite(out);
             expect(out.cats[0].swing).not.toBeCloseTo(before);
             expect(out.cats[0].open).not.toBeCloseTo(open);
@@ -216,10 +326,11 @@ describe('mapAlleyChoirSignals', () => {
     });
 
     it('does not jump when the lock changes or the bar phase jumps, and survives a huge beat position', () => {
-        const out = run(1, () => ({ sub: 0.5, locked: false, beatPosition: 1e5 }));
+        const half = { reactions: { swell: 0.5 } };
+        const out = run(1, () => ({ ...half, locked: false, beatPosition: 1e5 }));
         const open = out.cats[0].open;
         const swing = out.cats[0].swing;
-        one({ sub: 0.5, locked: true, barPhase: 0.7, beatPhase: 0.6, time: 1, beatPosition: 1e5 }, out);
+        one({ ...half, locked: true, barPhase: 0.7, beatPhase: 0.6, time: 1, beatPosition: 1e5 }, out);
         expect(out.cats[0].open).toBeCloseTo(open);
         expect(out.cats[0].swing).toBeCloseTo(swing);
         expectFinite(out);
@@ -227,16 +338,19 @@ describe('mapAlleyChoirSignals', () => {
 
     it('stays finite for broken input and a dt of 0', () => {
         const out = createAlleyChoirValues();
+        const script = new LabScript(true, alleyChoirControls);
+        Object.assign(script.reactions, { swell: Number.NaN, glow: Infinity, phaseScale: Number.NaN });
+        script.frame.glint = Number.NaN;
         const bad = labTestSignals({
-            sub: Number.NaN,
-            bass: Infinity,
+            snareStrength: Number.NaN,
+            lead: Infinity,
             beatPosition: Number.NaN,
             time: Infinity,
             flash: Number.NaN,
-            kickStrength: Number.NaN,
         });
         for (const dt of [0, Number.NaN, DT, 100]) {
-            mapAlleyChoirSignals(bad, dt, PARAMS, shapeAt(Number.NaN), out);
+            script.reactions.shape.transitionAge = Number.NaN;
+            mapAlleyChoirSignals(bad, dt, script.frame, out);
             expectFinite(out);
         }
     });
@@ -245,10 +359,11 @@ describe('mapAlleyChoirSignals', () => {
         // The second change starts 3 seconds after the first, the closest the set director allows.
         const out = createAlleyChoirValues();
         let before = 0;
+        const script = new LabScript(true, alleyChoirControls);
         for (let frame = 0; frame < 6 * 60; frame++) {
             const time = frame * DT;
-            const age = time < 3 ? time : time - 3;
-            mapAlleyChoirSignals(labTestSignals({ time, beatPosition: 2 * time }), DT, PARAMS, shapeAt(age), out);
+            script.reactions.shape.transitionAge = time < 3 ? time : time - 3;
+            mapAlleyChoirSignals(labTestSignals({ time, beatPosition: 2 * time }), DT, script.frame, out);
             expect(Math.abs(out.cats[KITTEN].howl - before)).toBeLessThan(0.08);
             before = out.cats[KITTEN].howl;
         }
@@ -273,6 +388,6 @@ describe('mapAlleyChoirSignals', () => {
 
     it('writes into the object it is given', () => {
         const out = createAlleyChoirValues();
-        expect(one({ bass: 1 }, out)).toBe(out);
+        expect(one(VOICES[0], out)).toBe(out);
     });
 });

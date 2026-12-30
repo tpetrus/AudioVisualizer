@@ -33,6 +33,7 @@ uniform float uRipplePhase;
 uniform float uEyes;
 uniform float uGloss;
 uniform float uExposure;
+uniform float uGlint;
 
 const vec3 GINGER = vec3(0.98, 0.56, 0.20);
 const vec3 GINGER_DEEP = vec3(0.80, 0.30, 0.10);
@@ -241,7 +242,8 @@ vec3 face(vec3 color, vec2 q) {
     vec2 pupil = vec2(0.075 + 0.35 * startled, 0.17);
     eye = mix(eye, INK, cover((length(e / pupil) - 1.0) * pupil.x));
     eye = mix(eye, INK, smoothstep(0.82, 0.95, iris));
-    eye += cover(length(vec2(q.x - sign(q.x) * 0.43, q.y) - vec2(-0.06, 0.09)) - 0.045);
+    // The highs swell the catch-light into a small sparkle.
+    eye += cover(length(vec2(q.x - sign(q.x) * 0.43, q.y) - vec2(-0.06, 0.09)) - 0.045 - 0.03 * uGlint);
     color = mix(color, eye, eyeball);
     // The lid's edge, and the closed eye.
     color = mix(color, INK, cover(abs(almond) - 0.022) * smoothstep(0.08, 0.2, open));

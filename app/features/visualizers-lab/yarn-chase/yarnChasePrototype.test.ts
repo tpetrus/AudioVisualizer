@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { LabScript } from '~/test/labReactions';
 import {
     createdGpuObjectCount,
     labTestContext,
@@ -41,7 +42,7 @@ describe('yarnChasePrototype', () => {
         expect(meshes.map((mesh) => mesh.renderOrder)).toEqual(meshes.map((_, index) => index));
         const frame = restingLabFrame(YARN_CHASE_CONTROLS);
         for (let i = 0; i < 30; i++) {
-            instance.update(labTestSignals({ bass: 0.8, time: i / 60, beatPosition: i / 30 }), 1 / 60, frame);
+            instance.update(labTestSignals({ time: i / 60, beatPosition: i / 30 }), 1 / 60, frame);
         }
         expect(createdGpuObjectCount()).toBeGreaterThan(0);
         await teardownLikeHost(instance, scene);
@@ -50,14 +51,17 @@ describe('yarnChasePrototype', () => {
 
     it('runs without a frame', () => {
         const { instance, uniform } = build();
-        instance.update(labTestSignals({ bass: 1 }), 1 / 60);
-        expect(uniform('uWave')).toBeGreaterThan(0.07);
+        instance.update(labTestSignals({ flash: 0.5 }), 1 / 60);
+        expect(uniform('uWave')).toBeCloseTo(0.07);
+        expect(uniform('uGlow')).toBe(0.5);
     });
 
     it('applies a slider value on the next frame', () => {
         const { instance, uniform } = build();
-        const signals = labTestSignals({ bass: 1 });
-        const frame = restingLabFrame(YARN_CHASE_CONTROLS);
+        const signals = labTestSignals();
+        const script = new LabScript(true, YARN_CHASE_CONTROLS);
+        script.drive('swell');
+        const { frame } = script;
         for (let i = 0; i < 30; i++) instance.update(signals, 1 / 60, frame);
         const before = uniform('uWave');
         instance.update(signals, 1 / 60, { ...frame, params: { ...frame.params, wave: 2 } });
