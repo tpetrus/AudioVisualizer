@@ -31,6 +31,7 @@ vi.mock('./spinningVortexView', () => ({
         render = vi.fn();
         renderHdr = vi.fn();
         targetSize = { width: 400, height: 300 };
+        phaseReadout = { ribTravel: 0, beamPhase: 0, timePhase: 0, glintTick: 0 };
         resize = vi.fn();
         dispose = vi.fn();
         constructor(
@@ -66,12 +67,13 @@ vi.mock('~/features/audio/devTelemetry', () => ({
 }));
 
 interface FakeView {
-    options: { tier: string; width: number; height: number; pixelRatio: number };
+    options: { tier: string; width: number; height: number; pixelRatio: number; reducedMotion: boolean };
     update: ReturnType<typeof vi.fn>;
     setTier: ReturnType<typeof vi.fn>;
     render: ReturnType<typeof vi.fn>;
     renderHdr: ReturnType<typeof vi.fn>;
     targetSize: { width: number; height: number };
+    phaseReadout: { ribTravel: number; beamPhase: number; timePhase: number; glintTick: number };
     resize: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
     camera: { aspect: number };
@@ -279,6 +281,30 @@ describe('useSpinningVortexScene', () => {
         const out = new Float32Array(6);
         (telemetry.register.mock.calls.at(-1)![2] as (out: Float32Array) => void)(out);
         expect(Array.from(out).every(Number.isFinite)).toBe(true);
+    });
+
+    it("appends the view's wrapped phases after the existing telemetry columns", () => {
+        const { view } = mount();
+        const [, columns, read] = telemetry.register.mock.calls.at(-1) as [string, string[], (out: number[]) => void];
+        expect(columns).toEqual([
+            'travel',
+            'wallHeave',
+            'kickGlow',
+            'strobe',
+            'mix',
+            'intensity',
+            'enhancedLoadMs',
+            'tier',
+            'ribTravel',
+            'beamPhase',
+            'glintTick',
+        ]);
+
+        Object.assign(view.phaseReadout, { ribTravel: 1.5, beamPhase: 2.5, glintTick: 7 });
+        const out = new Array<number>(columns.length).fill(-1);
+        read(out);
+
+        expect(out.slice(8)).toEqual([1.5, 2.5, 7]);
     });
 
     describe('music intensity', () => {
@@ -625,6 +651,17 @@ describe('useSpinningVortexScene', () => {
             await settle();
 
             expect(loaderMock.options[0]).toMatchObject({ reducedMotion: true });
+        });
+
+        it.each([true, false])('reads reduced motion (%s) once, for the view and the look alike', async (matches) => {
+            const matchMedia = vi.fn(() => ({ matches }));
+            vi.stubGlobal('matchMedia', matchMedia);
+            const { view } = mount({}, true);
+            await settle();
+
+            expect(view.options.reducedMotion).toBe(matches);
+            expect(loaderMock.options[0]).toMatchObject({ reducedMotion: matches });
+            expect(matchMedia).toHaveBeenCalledTimes(1);
         });
 
         it('tells the page when the enhanced look runs slowly, never in standard mode', async () => {
