@@ -1,7 +1,7 @@
 import type { AudioEngine } from '~/features/audio/audioEngine';
 import { DISPLAY_DELAY_MS, renderTime, type TimingSettings } from '~/features/audio/timingModel';
 import { hopSizeFor } from './onsetExtractor';
-import { RhythmAnalyzer } from './rhythmAnalyzer';
+import type { RhythmAnalyzer } from './rhythmAnalyzer';
 import { RHYTHM_PROCESSOR_NAME } from './rhythmConfig';
 import workletUrl from './rhythmProcessor.worklet?worker&url';
 import {
@@ -11,6 +11,12 @@ import {
     type RhythmState,
     createRhythmState,
 } from './types';
+
+type AnalyzerClass = typeof RhythmAnalyzer;
+
+// A dynamic import keeps the analysis (7.5 kB gzip) out of the entry chunk: nothing needs it before a source is
+// chosen, and it then loads alongside the worklet module, which the analysis has to wait for anyway.
+const importAnalyzer = async (): Promise<AnalyzerClass> => (await import('./rhythmAnalyzer')).RhythmAnalyzer;
 
 // Listens to the audio engine's analyser and keeps `state` describing the music's tempo, beat, meter and song
 // changes. Framework-free like AudioEngine: React reaches it through `subscribe` and the arrow-property getters
@@ -33,6 +39,8 @@ export class RhythmTracker {
     // Reused by every render-time read so the per-frame path allocates nothing.
     private readonly timing: TimingSettings = { displayDelayMs: DISPLAY_DELAY_MS, userSyncOffsetMs: 0 };
     private analyzer: RhythmAnalyzer | undefined;
+    // Set by the first load and kept, so every later source gets its analyzer at once, inside bind().
+    private Analyzer: AnalyzerClass | undefined;
     private node: AudioWorkletNode | undefined;
     // Raised on every bind and unbind. An async step that finds a different value than it started with has been
     // superseded (a quick source switch, or StrictMode's double mount) and must not attach anything.
@@ -44,7 +52,10 @@ export class RhythmTracker {
     private beatsPerBar: BeatsPerBar | undefined;
     private songChangeCount = 0;
 
-    // The current analyzer, undefined before a bind. Read-only, for DEV telemetry.
+    // `loadAnalyzer` exists for specs.
+    constructor(private readonly loadAnalyzer: () => Promise<AnalyzerClass> = importAnalyzer) {}
+
+    // The current analyzer, undefined until the first source's has loaded. Read-only, for DEV telemetry.
     get analysis(): RhythmAnalyzer | undefined {
         return this.analyzer;
     }
@@ -159,28 +170,40 @@ export class RhythmTracker {
         // Only a source that was actually analysed counts as a song change: the first bind, and StrictMode's
         // second bind of the same analyser, have heard nothing yet.
         const heardSomething = this.analyzer !== undefined && this.analyzer.framesProcessed > 0;
-        const frameRate = context.sampleRate / hopSizeFor(context.sampleRate);
-        this.analyzer = new RhythmAnalyzer(frameRate, this.state);
+        // Undefined for the first source only: its analyzer is created below, once the class has loaded. The state is
+        // still untouched then, so there is nothing to reset before that.
+        this.analyzer = this.createAnalyzer(context);
         if (heardSomething) {
-            this.analyzer.hardReset(true);
+            this.analyzer?.hardReset(true);
         }
         this.publish();
         // Before the first batch of this source can arrive, so listeners never mix frames of two sources.
         this.notifyFeatureListeners(undefined);
 
         const generation = ++this.generation;
-        this.loadModule(context)
+        Promise.all([this.loadModule(context), this.loadAnalyzerClass()])
             .then(() => {
                 if (generation !== this.generation) {
                     return;
                 }
+                this.analyzer ??= this.createAnalyzer(context);
                 this.attachNode(analyser, generation);
             })
             .catch((error: unknown) => {
                 if (generation === this.generation) {
-                    console.error('RhythmTracker could not start the audio worklet', error);
+                    console.error('RhythmTracker could not start the analysis', error);
                 }
             });
+    }
+
+    private createAnalyzer(context: BaseAudioContext): RhythmAnalyzer | undefined {
+        return this.Analyzer && new this.Analyzer(context.sampleRate / hopSizeFor(context.sampleRate), this.state);
+    }
+
+    // Kept even when the bind that asked was superseded, so the next one has it. A failed load is retried on the next
+    // bind, because nothing is remembered.
+    private async loadAnalyzerClass(): Promise<void> {
+        this.Analyzer ??= await this.loadAnalyzer();
     }
 
     private attachNode(analyser: AnalyserNode, generation: number): void {
