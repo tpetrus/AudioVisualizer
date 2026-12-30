@@ -1,29 +1,15 @@
 import { reactionConfig } from '~/features/visualizers/shared/reactions/reactionConfig';
+import { rigConfig } from '~/features/visualizers/shared/reactions/rig/rigConfig';
 
 // Every tunable of the Bass Ink visualizer in one place, so tuning never means hunting through modules. All times are
 // scene-clock seconds. The values are starting points chosen from the design; tuning happens against real tracks. The
-// reactions other visualizers share keep their values in shared/reactions/reactionConfig.ts and are the same objects here.
+// reactions other visualizers share keep their values in shared/reactions/reactionConfig.ts and shared/reactions/rig/rigConfig.ts
+// and are the same objects here.
 
 export const bassInkConfig = {
     energy: reactionConfig.energy,
-    motion: {
-        // Lock only when the tempo is trusted, and release at a lower value so the lock does not chatter.
-        enterConfidence: 0.6,
-        exitConfidence: 0.4,
-        // Blending between free and locked motion takes this long, so a lock change never looks like a cut.
-        weightEaseSeconds: 1.5,
-        // One breath every 4 s when no tempo is known.
-        freeBreathingSeconds: 4,
-        // How strongly a locked clock is pulled toward the real bar position (per second, times the phase error).
-        correctionRate: 1.5,
-        // The pull never changes the phase step by more than this fraction of the base step, so it cannot stall or jump.
-        maxCorrectionFraction: 0.5,
-        // The beat punch reaches its peak this far into the beat (a fraction of it): fast enough to read as the hit,
-        // slow enough that it never snaps ...
-        punchAttack: 0.06,
-        // ... and decays at this rate per beat, so it is mostly gone by the next eighth note.
-        punchDecay: 5,
-    },
+    // The breathing clock is part of the shared rig.
+    motion: rigConfig.motion,
     chroma: {
         // How the dominant pitch is followed.
         ...reactionConfig.pitch,
@@ -87,25 +73,12 @@ export const bassInkConfig = {
         shellTilt: [0.5, -0.35, 0.2] as readonly number[],
     },
     sectionPhase: reactionConfig.sectionPhase,
-    // The bass presence that gates the standard look's shell, smoothed (presenceShaper.ts) so the shape follows the
-    // bass without frame-to-frame jitter.
-    presenceShaper: {
-        // The shell's own gate starts at presenceLo (0.06): under it the shell is at rest anyway, so the shaper treats it
-        // as no bass and the trough stays flat at 0.
-        floor: 0.06,
-        // Fast enough that a bass entry reaches the shell within two or three frames, so the peaks stay on the music.
-        attackSeconds: 0.03,
-        // About a sixteenth note at 128 bpm: the small dips inside a held bass note are bridged instead of shown.
-        holdSeconds: 0.1,
-        // The fall after a peak is a smooth curve that reaches a flat 0 about half a second after the bass goes (a beat
-        // at 128 bpm), not a ripple and not a tail that drags into the next note.
-        releaseSeconds: 0.2,
-    },
+    // The smoothed presence that gates the standard look's shell, also the rig's.
+    presenceShaper: rigConfig.presenceShaper,
     bounce: reactionConfig.bounce,
     corePulse: reactionConfig.corePulse,
 };
 
-export type MotionConfig = typeof bassInkConfig.motion;
 export type ChromaConfig = typeof bassInkConfig.chroma;
 export type BrightnessConfig = typeof bassInkConfig.brightness;
 export type FormationsConfig = typeof bassInkConfig.formations;

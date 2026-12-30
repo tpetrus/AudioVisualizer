@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createRhythmState, type RhythmState } from '~/features/rhythm/types';
-import { bassInkConfig } from './bassInkConfig';
+import { rigConfig } from './rigConfig';
 import { advance, beatPunch, createMotionClock } from './motionClock';
 
 const DT = 1 / 60;
-const config = bassInkConfig.motion;
+const config = rigConfig.motion;
 const FREE_RATE = 1 / config.freeBreathingSeconds;
 
 function lockedState(barPhase: number, bpm = 120): RhythmState {

@@ -1,4 +1,5 @@
 import { reactionConfig } from '~/features/visualizers/shared/reactions/reactionConfig';
+import { rigConfig } from '~/features/visualizers/shared/reactions/rig/rigConfig';
 
 // Tunables of the Bass Ink scene (the cloud, its shaders and the camera), kept apart from bassInkConfig, which holds the
 // set-logic tunables. Distances are world units; the unit formations have radius about 1 and are scaled by `radius`.
@@ -78,14 +79,8 @@ export const bassInkSceneConfig = {
         // Peak of a bass glow at full swell. Smaller than a kick flash (0.35): every bass pulse glows, so it is only a
         // lift, and it goes through the BrightnessMix's soft cap and the governor like every other flash.
         glowAmount: 0.25,
-        // The focused look's kicks (LayerKicks): a shockwave starts when the hub's kick layer rises through kickArm, once
-        // it has fallen below kickRearm since the last, and at most every kickMinIntervalSeconds (5 a second). The levels
-        // are the cubes' ring trigger's. A shockwave is displacement; the flash a kick asks for still goes through the
-        // governor's limit like every other.
-        kickArm: 0.25,
-        kickRearm: 0.15,
-        kickMinIntervalSeconds: 0.2,
-        kickFollowSeconds: 0.06,
+        // The focused look's kick trigger levels (kickArm and the rest) are the shared rig's.
+        ...rigConfig.kicks,
     },
     wave: {
         // Kick shockwave: world units per second the front travels, so it crosses the cloud in about a second.
@@ -100,28 +95,10 @@ export const bassInkSceneConfig = {
         maxDisplacement: 0.8,
     },
     spectrum: {
-        // 48 log-spaced frequencies from the sub-bass to the air band: enough for distinct waves, few enough to blur.
-        columns: 48,
-        lowHz: 35,
-        highHz: 12000,
+        // How each frequency's level is measured is the shared rig's (SpectrumLevels); only how it is drawn is here.
+        ...rigConfig.spectrum,
         // About 0.8 s of history at 60 fps, so a wave takes that long to roll from the rim to the center.
         rows: 48,
-        // Gaussian blur across neighboring frequencies (in columns), so a single bin becomes a rounded hill.
-        blurSigma: 1.2,
-        // Each frequency is measured between its running average (over this many seconds) and its recent peak, so the
-        // highs move as much as the bass and every band shows its own rhythm. The peak falls about 15 percent a second.
-        meanSeconds: 1.5,
-        peakDecay: 0.997,
-        // A frequency below this byte level (near the analyser's floor) never moves, so silence stays flat ...
-        peakFloor: 40,
-        // ... and a frequency that barely varies is not blown up into big jumps by a tiny peak-to-average range.
-        minRange: 25,
-        // Levels this little above a frequency's average do not move, so the steady part of a sound stays still and
-        // only what changes makes a wave.
-        knee: 0.1,
-        // A frequency rises within a frame or two of getting louder and falls back more slowly, like the trio bars.
-        attackSeconds: 0.03,
-        releaseSeconds: 0.22,
         // World units a point on the rim moves outward at full level (less toward the center), so the outline becomes
         // the spectrum without leaving the view.
         amplitude: 0.65,
@@ -133,10 +110,9 @@ export const bassInkSceneConfig = {
         // follows the mid band.
         base: 0.03,
         midGain: 0.1,
-        // The mid band is followed with these time constants (seconds), so the swirl grows over a busy passage and
-        // settles in a quiet one rather than jumping on each snare or clap.
-        midAttackSeconds: 0.3,
-        midReleaseSeconds: 1.2,
+        // The rig follows the mid band with these time constants (seconds).
+        midAttackSeconds: rigConfig.texture.midAttackSeconds,
+        midReleaseSeconds: rigConfig.texture.midReleaseSeconds,
         // How fast the swirl evolves, per second.
         speed: 0.6,
         // At full tension the points shiver by this much (world units): the build trembles before the drop.
@@ -150,9 +126,9 @@ export const bassInkSceneConfig = {
         // a flash has to change by to count (WCAG 2.3.1), however fast the hats are. The scene also scales the high
         // band by the flash intensity, so 0 turns the glints off.
         amplitude: 0.5,
-        // The high band is followed the same way: the glints shimmer with the hats' density, not flicker per hat.
-        attackSeconds: 0.15,
-        releaseSeconds: 0.6,
+        // The rig follows the high band with these.
+        attackSeconds: rigConfig.texture.highAttackSeconds,
+        releaseSeconds: rigConfig.texture.highReleaseSeconds,
     },
     sprite: {
         // World size of one point; about 2.5 px at the default camera on a 900 px tall view.
@@ -365,8 +341,8 @@ export const bassInkSceneConfig = {
         // screen; -0.06 keeps the swing's flattest view at about 0.18 rad, clear of a line. framing.test.ts checks it.
         tilt: -0.06,
     },
-    // A long stall (tab switch, debugger) must not make the clock, the envelopes or the fades jump.
-    maxFrameDeltaSeconds: 0.1,
+    // The longest step one frame may take; the shared rig clamps with the same value.
+    maxFrameDeltaSeconds: rigConfig.maxFrameDeltaSeconds,
 };
 
 export type SpectrumConfig = typeof bassInkSceneConfig.spectrum;

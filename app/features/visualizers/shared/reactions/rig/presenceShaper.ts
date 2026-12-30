@@ -1,7 +1,7 @@
-import { bassInkConfig } from './bassInkConfig';
+import { rigConfig } from './rigConfig';
 
 // The bass presence the standard look's shell is gated by, smoothed so the shape stops jittering. The hub's presence
-// moves a little every frame, and the shell's gate (presenceLo to presenceHi in bassInkSceneConfig.swell) turns those
+// moves a little every frame, and the shell's gate (presenceLo to presenceHi in reactionConfig.swell) turns those
 // small moves into visible size changes. This keeps what the eye should see and drops the rest: a presence under the
 // floor is no bass at all, so troughs are flat at exactly 0; a rise is followed fast, so a peak keeps its height and
 // timing; the top is held for a moment and then released along a smooth curve that lands on 0, so the small dips inside a peak and the
@@ -24,7 +24,7 @@ export interface PresenceShaper {
     reset(): void;
 }
 
-export function createPresenceShaper(config: PresenceShaperConfig = bassInkConfig.presenceShaper): PresenceShaper {
+export function createPresenceShaper(config: PresenceShaperConfig = rigConfig.presenceShaper): PresenceShaper {
     let value = 0;
     let holdLeft = 0;
     return {

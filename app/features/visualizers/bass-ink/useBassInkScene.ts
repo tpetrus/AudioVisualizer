@@ -7,8 +7,6 @@ import { BassInkPost, type PostSettings } from './bassInkPost';
 import { bassInkSceneConfig } from './bassInkSceneConfig';
 import type { PalettePair } from './bassInkTypes';
 import { createSectionReadout, type SectionReadout } from './bassInkBounce';
-import { createPresenceShaper } from './presenceShaper';
-import { LayerKicks } from './bassInkBass';
 import { BrightnessMix } from './brightnessMix';
 import { advanceHuePhase, writeCustomPalette } from './bassInkColor';
 import { formationOuterRadius, grownFitScale } from './framing';
@@ -25,39 +23,20 @@ import { TunnelTurn } from './aurora/tunnelTurn';
 import { TunnelWarp } from './aurora/tunnelWarp';
 import { richLevelFor } from './aurora/auroraCurtainConfig';
 import { InkCloud } from './inkCloud';
-import { KickRing } from './kickRing';
-import { advance, beatPunch, createMotionClock } from './motionClock';
 import { isSoftwareRenderer, maxPointSize, pointCountFor } from './renderBudget';
 import { SpectrumField } from './spectrumField';
 import { SprayPool, SprayTrigger } from './sprayPool';
 import { ViewSwing, type ViewAngles } from './viewSwing';
-import {
-    createGateBump,
-    createSwellBump,
-    swellFromBump,
-    type BassSwell,
-} from '~/features/visualizers/shared/reactions/bassSwell';
-import { createCorePulse } from '~/features/visualizers/shared/reactions/corePulse';
-import {
-    bassBinCount,
-    bassLevel,
-    EnergyTracker,
-    followLevel,
-} from '~/features/visualizers/shared/reactions/energyEnvelope';
-import { glidePhaseScale, phaseScaleFor } from '~/features/visualizers/shared/reactions/phaseScale';
 import { FORMATION_COUNT } from '~/features/visualizers/shared/reactions/reactionTypes';
-import { SetDirector } from '~/features/visualizers/shared/reactions/setDirector';
-import { createBandLevelState, readBandLevels, type BandLevels } from '~/features/visualizers/shared/bandLevels';
-import { createBassFrame, type BassSourceReader } from '~/features/audio/hub/bassTypes';
+import { ReactionRig, type ReactionRigInput } from '~/features/visualizers/shared/reactions/rig/reactionRig';
+import { rigConfig } from '~/features/visualizers/shared/reactions/rig/rigConfig';
+import type { BassSourceReader } from '~/features/audio/hub/bassTypes';
 import type { AudioHubReader } from '~/features/audio/hub/types';
 import type { AudioHubLayersReader } from '~/features/audio/hub/layers/types';
-import { stepFocusedBands, stepFocusedRipple, stepFocusedStars, stepFocusedTexture } from './inkFocused';
-import type { FocusedTexture } from './inkFocused';
+import { stepFocusedRipple } from './inkFocused';
 import { registerTelemetryProbe, tickTelemetry } from '~/features/audio/devTelemetry';
 import { onRecordingClock } from '~/features/audio/devRecordingClock';
-import { createBassGateState, stepBassGate } from '~/features/rhythm/bassGate';
 import type { RhythmTracker } from '~/features/rhythm/rhythmTracker';
-import { createOnsetRate, createSectionEnergyTracker, type SectionEnergyInput } from '~/features/rhythm/sectionEnergy';
 import { useLatestRef } from '~/hooks/useLatestRef';
 import { type SceneSize, useThreeScene } from '~/hooks/useThreeScene';
 import { createOrbitView } from '~/lib/three/orbitView';
@@ -71,10 +50,6 @@ const MAX_PIXEL_RATIO = 2;
 const DENSITY_SETTLE_SECONDS = 0.25;
 // The fit follows a change of target (a formation baked mid-fade) with this time constant, so the size never jumps.
 const FIT_FOLLOW_SECONDS = 0.15;
-// How long the outline eases after a switch between the focused and the standard look: a few of the field's release
-// times, so the rim moves to its new shape over a moment rather than in one frame.
-const SWITCH_EASE_SECONDS = 0.5;
-
 interface BassInkSceneOptions {
     // Still owned for the spectrum field and the energy level; the gate's bass comes from the hub.
     analyser: AnalyserNode | undefined;
@@ -130,7 +105,7 @@ export function useBassInkScene(
     const [section] = useState<SectionReadout>(createSectionReadout);
 
     useThreeScene(containerRef, ({ scene, renderer, size, signal }) => {
-        const { camera: cameraConfig, maxFrameDeltaSeconds } = bassInkSceneConfig;
+        const { camera: cameraConfig } = bassInkSceneConfig;
         const camera = new THREE.PerspectiveCamera(
             cameraConfig.fov,
             size.width / size.height,
@@ -191,36 +166,9 @@ export function useBassInkScene(
             phaseTarget: 0,
             phaseWeight: 0,
         };
-        // The aurora's own song-energy drive reads absolute mid and high levels (not the hub's peak-scaled bands), with its
-        // own preallocated buffers so it does not disturb the ink's band reading.
+        // The aurora's own song-energy drive reads the rig's absolute mid and high levels (not the hub's peak-scaled bands).
         const auroraDrive = createAuroraDriveState();
-        const auroraBandState = createBandLevelState(bassInkSceneConfig.orbit.columns);
-        const auroraBandLevels: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
-        // The section energy and the core's pulse, all preallocated.
-        const sectionTracker = createSectionEnergyTracker();
-        const onsetRate = createOnsetRate();
-        const sectionInput: SectionEnergyInput = {
-            bassLevel: 0,
-            mid: 0,
-            high: 0,
-            bassPresent: 0,
-            onsetRate: 0,
-            songChangeCount: 0,
-            drop: false,
-        };
-        // The core's gated pulse on high-band hits and sweeps (corePulse.ts), used by both looks.
-        const corePulse = createCorePulse();
-        // The standard look's shell: the tuned presence-gated swell, but gated by a smoothed presence so the shape does
-        // not jitter with the hub's frame-to-frame presence. Its own swell, so the focused look and the glow, spray and
-        // ripple keep reading the unsmoothed one.
-        const presenceShaper = createPresenceShaper();
-        const shellSwellOut: BassSwell = { swell: 0, glow: 0, raw: 0 };
-        let shapedPresence = 0;
         const sectionReadout = section;
-        // The scale shown, glided toward the section phase's value so a phase change never steps the core's pulse.
-        let phaseScaleShown = 1;
-        // The core pulse's output this frame, before the phase scale (also a probe column).
-        let corePulseOut = 0;
         const auroraState = createAuroraState();
         const auroraUniforms = createAuroraUniforms();
         const silentBands = new Float32Array(hub.snapshot.bands.length);
@@ -236,8 +184,6 @@ export function useBassInkScene(
         const orbitTarget = new THREE.Vector3();
         let orbitAngle = 0;
         let orbitSpeed = 0;
-        const bandState = createBandLevelState(orbitConfig.columns);
-        const bandLevels: BandLevels = { bass: 0, mids: 0, highs: 0, combined: 0 };
         let combinedLevel = 0;
         const placeCamera = () => {
             writeOrbitPose(camera.position, orbitAngle, orbitConfig.tilt, cameraConfig.distance);
@@ -274,42 +220,21 @@ export function useBassInkScene(
         // recording's own `t` clock.
         const sceneBuiltMs = import.meta.env.DEV ? performance.now() : NaN;
 
-        // Set logic: all of it framework-free and preallocated.
-        const energy = new EnergyTracker();
-        const kickRing = new KickRing();
-        // The focused look's kicks, from the hub's kick layer (see LayerKicks), and which source the ring last read.
-        const layerKicks = new LayerKicks();
-        let kicksFromLayer = false;
-        // The focused look's breathing phase: free-running, so it never follows a tempo the tracker learned. In the
-        // standard look it follows the clock's, and in the focused look the clock is put where it is, so a switch either
-        // way carries on from where the breath was.
-        let freeBreath = 0;
-        // How much of the beat punch shows: 1 in the standard look, 0 in the focused one, ramped over a switch's ease so
-        // the cloud never steps in size.
-        let punchShare = 1;
-        const director = new SetDirector();
-        const clock = createMotionClock();
-        const brightnessMix = new BrightnessMix();
-        // Shared with the dancing character: learns where the bassline's kick sits in the beat and pulses there.
-        const bassGate = createBassGateState();
-        // The snapshot is only refreshed by update(), so it may be stale (the hub started, or this page was left and
-        // revisited). Catch up first so the first frame does not read an old gate bass.
-        hub.update();
-        // The bass envelope over the hub's gate-input bass, the same one the dancing character uses. A new source gets a
-        // fresh one so the old source's levels are not carried over; it is replaced only then, never per frame.
-        // One frame, filled in place each animation frame; the envelope reads its presence from it.
-        const bassFrame = createBassFrame();
-        const newBump = () => createGateBump(bassFrame);
-        let bump = newBump();
-        // The swell's own envelope over the same input (createSwellBump): it sizes the cloud, so a quiet bass
-        // still moves it. Replaced with the gate's.
-        const newSwellBump = () => createSwellBump(bassFrame);
-        let swellBump = newSwellBump();
-        let lastSwellBump = 0;
-        // True while a source feeds the envelope, so one that goes away and comes back starts afresh too.
-        let bumpHasSource = false;
+        // The steps from the audio to the reactions, shared with the lab: framework-free and preallocated. The field is the
+        // rig's spectrum too, so the levels carry over a switch between the looks.
         const field = new SpectrumField();
-        // The focused look: the shell's ripple for the field and the texture levels, preallocated.
+        const rig = new ReactionRig({ hub, layers: layersReader, bassSource, rhythm, spectrum: field });
+        const reactions = rig.signals;
+        const { kickRing } = rig;
+        const rigInput: ReactionRigInput = {
+            analyser: undefined,
+            rawDeltaSeconds: 0,
+            focused: false,
+            reducedMotion: false,
+            layersWanted: false,
+        };
+        const brightnessMix = new BrightnessMix();
+        // The focused look: the shell's ripple for the field, preallocated.
         const focusedTargets = new Float32Array(field.columns);
         // The core's weight in the focused look (coreInertia.ts): its own swell, followed as a heavy body.
         const coreSwellBody = createInertia();
@@ -319,13 +244,10 @@ export function useBassInkScene(
         let coreBody = 0;
         // Seconds left in which the field still eases after a switch between the looks (see the switch below).
         let switchEaseSeconds = 0;
-        // The focused look's star levels (stepFocusedStars), preallocated.
-        const starLevels = new Float32Array(DUST_SPARK_GROUPS);
-        const focusedTexture: FocusedTexture = { mid: 0, high: 0 };
         let focusedMode = valuesRef.current.focused;
         // The oldest row a point reads, as a texture-coordinate distance back from the newest one.
         const spectrumSpan = (field.rows - 1) / field.rows;
-        const cue = director.cue;
+        const { cue } = reactions.shape;
 
         const { core: coreConfig, dust: dustConfig, spray: sprayConfig } = bassInkSceneConfig;
         // The core takes its points out of the shell's, so the two together draw what the shell alone used to.
@@ -477,22 +399,8 @@ export function useBassInkScene(
         // Compared with the cue's counter each frame to notice a new transition without events or allocation.
         let seenTransitions = cue.transitionCount;
 
-        // Audio state, rebuilt whenever the analyser changes.
-        let boundAnalyser: AnalyserNode | undefined;
-        let spectrum = new Uint8Array(0);
-        let bassBins = 1;
-        let sceneTime = 0;
-        let lastLevel = 0;
         let lastBrightness = 0;
         let lastKickStrength = 0;
-        let lastGateBass = 0;
-        // The bass swell and glow derived from lastGateBass each frame; preallocated so nothing is created per frame.
-        const swellOut: BassSwell = { swell: 0, glow: 0, raw: 0 };
-        // The hub's gate bass before the envelope, kept to tell a weak hub signal from a weak envelope in telemetry.
-        let lastGateRaw = 0;
-        // Followed mid and high band levels for the swirl and the glints.
-        let midLevel = 0;
-        let highLevel = 0;
 
         // DEV only: reports the set logic's latest values to the telemetry recorder.
         let unregisterProbe: (() => void) | undefined;
@@ -554,28 +462,28 @@ export function useBassInkScene(
                     'corePulse',
                 ],
                 (out) => {
-                    out[0] = lastLevel;
+                    out[0] = rig.bassLevel;
                     out[1] = lastBrightness;
-                    out[2] = energy.fast;
-                    out[3] = energy.slow;
-                    out[4] = energy.ratio;
+                    out[2] = reactions.energy.fast;
+                    out[3] = reactions.energy.slow;
+                    out[4] = reactions.energy.ratio;
                     out[5] = rhythm.state.novelty;
-                    out[6] = director.phaseCode;
+                    out[6] = rig.director.phaseCode;
                     out[7] = cue.tension;
                     out[8] = brightnessMix.grantCount;
-                    out[9] = clock.beatLockWeight;
+                    out[9] = rig.clock.beatLockWeight;
                     out[10] = kickRing.count;
                     out[11] = cue.transitionCount;
                     out[12] = cue.formationIndex;
                     out[13] = rhythm.state.tempoConfidence;
                     out[14] = rhythm.state.beatCount;
-                    out[15] = midLevel;
-                    out[16] = bassGate.open ? 1 : 0;
-                    out[17] = lastGateBass;
-                    out[18] = lastGateRaw;
+                    out[15] = reactions.mid;
+                    out[16] = rig.gateOpen ? 1 : 0;
+                    out[17] = rig.gateIn;
+                    out[18] = rig.gateRaw;
                     out[19] = onRecordingClock(sceneBuiltMs, analyserRef.current?.context.currentTime);
-                    out[20] = swellOut.swell;
-                    out[21] = swellOut.glow;
+                    out[20] = reactions.swell;
+                    out[21] = reactions.glow;
                     // The applied radius over the base radius, and the color cycle's position.
                     out[22] = fit;
                     out[23] = huePhase;
@@ -614,20 +522,20 @@ export function useBassInkScene(
                     // How calm the music is for the aurora (1 no drum movement, 0 a busy groove; 0 while it is off).
                     out[40] = valuesRef.current.aurora ? auroraUniforms.calm : 0;
                     // The gate bump's unshaped value (what the glow, the ripple and the spray read) and the swell bump.
-                    out[41] = swellOut.raw;
-                    out[42] = lastSwellBump;
+                    out[41] = reactions.rawSwell;
+                    out[42] = rig.swellBump;
                     // The aurora's song energy, tempo rate and drift phase (0 while it is off).
                     const auroraShown = valuesRef.current.aurora;
                     out[43] = auroraShown ? auroraInput.energy : 0;
                     out[44] = auroraShown ? auroraInput.tempoRate : 0;
                     out[45] = auroraShown ? auroraUniforms.drift : 0;
-                    out[46] = sectionTracker.state.level;
-                    out[47] = sectionTracker.state.trend;
-                    out[48] = sectionTracker.state.phase;
-                    out[49] = corePulse.gateOpen ? 1 : 0;
+                    out[46] = reactions.section.level;
+                    out[47] = reactions.section.trend;
+                    out[48] = reactions.section.phase;
+                    out[49] = reactions.coreGate ? 1 : 0;
                     // The smoothed presence the standard shell is gated by, beside the hub's own (bass-source `presence`).
-                    out[50] = shapedPresence;
-                    out[51] = corePulseOut;
+                    out[50] = rig.shapedPresence;
+                    out[51] = reactions.corePulse;
                 },
             );
         }
@@ -705,17 +613,6 @@ export function useBassInkScene(
             reportEnhanced('ready');
         };
 
-        const bindAudio = (source: AnalyserNode) => {
-            spectrum = new Uint8Array(source.frequencyBinCount);
-            bassBins = bassBinCount(source.context.sampleRate, source.fftSize, bassInkConfig.energy.bassCutoffHz);
-            // A different source is different music: forget the old loudness history.
-            energy.reset();
-            field.reset();
-            bump = newBump();
-            swellBump = newSwellBump();
-            boundAnalyser = source;
-        };
-
         // Last, so a setup that throws leaves no listener behind: useThreeScene only calls dispose on a handle it got, and
         // it does not abort the signal when the setup throws.
         motionQuery?.addEventListener('change', onMotionChange);
@@ -735,149 +632,39 @@ export function useBassInkScene(
                 if (!locked && wasLocked) orbit.checkChanged();
                 wasLocked = locked;
 
-                // The scene clock sums clamped deltas, so a stall cannot make the envelopes or the fades jump.
-                const dt = Math.min(delta / 1000, maxFrameDeltaSeconds);
-                sceneTime += dt;
-                // The gate keeps its own clock and needs the real gap, made finite and at least 0 (the dancer's rule).
-                const rawDt = delta / 1000;
-                const gateDt = Number.isFinite(rawDt) ? Math.max(rawDt, 0) : 0;
-                const now = sceneTime;
-
-                // Focused reacts to the hub's layers; full reads the analyser's spectrum as before. A switch seeds the
-                // field's averages afresh (full only), and the levels carry over: the ripple is written as is, so for
-                // its first frames after a switch it eases in like the spectrum would, rather than snapping the rim.
+                // Focused reacts to the hub's layers; full reads the analyser's spectrum. The rig carries the levels over a
+                // switch; the ripple is written as is, so for its first frames after a switch it eases in like the
+                // spectrum would, rather than snapping the rim.
                 const focused = values.focused;
                 if (focused !== focusedMode) {
                     focusedMode = focused;
-                    field.reset();
-                    switchEaseSeconds = SWITCH_EASE_SECONDS;
+                    switchEaseSeconds = rigConfig.switchEaseSeconds;
                 }
-                // The layers are opt-in, so they are read only while something uses them: the focused look, or the
-                // aurora, which measures its calm with the percussive balance. Updating the reader also brings the hub
-                // up to this render time, so the gate bass below and the layers share one snapshot and the later
-                // hub.update() is a no-op.
-                // Every bass field describes the render time (the sync offset included); read it once, first.
-                bassSource.read(bassFrame);
-                if (focused || values.aurora) layersReader.update();
-
                 const source = analyserRef.current;
-                if (source) {
-                    // A new source: keep the scene and just rebind.
-                    if (source !== boundAnalyser) {
-                        bindAudio(source);
-                    }
-                    bumpHasSource = true;
-                    source.getByteFrequencyData(spectrum);
-                    lastLevel = bassLevel(spectrum, bassBins);
-                    const binHz = source.context.sampleRate / source.fftSize;
-                    // Both looks: the absolute mid and high levels feed the section energy (and the aurora).
-                    readBandLevels(spectrum, binHz, orbitConfig.bandEdges, auroraBandState, auroraBandLevels);
-                    if (focused) {
-                        // The spectrum above is read only for the bass level the set director's energy follows. The
-                        // field is written below, once this frame's swell is known.
-                        stepFocusedBands(layersReader.layers, bandLevels, bassFrame.bassEnv);
-                    } else {
-                        field.update(spectrum, binHz, dt);
-                        readBandLevels(spectrum, binHz, orbitConfig.bandEdges, bandState, bandLevels);
-                    }
-                } else {
-                    lastLevel = 0;
-                    bandLevels.combined = 0;
-                    auroraBandLevels.mids = 0;
-                    auroraBandLevels.highs = 0;
-                    field.fade(dt);
-                    if (bumpHasSource) {
-                        // The old source's levels must not seed the envelope of whatever comes next.
-                        bump = newBump();
-                        swellBump = newSwellBump();
-                        bumpHasSource = false;
-                        sectionTracker.reset();
-                        onsetRate.reset();
-                        corePulse.reset();
-                        presenceShaper.reset();
-                    }
-                }
-                energy.update(lastLevel, dt);
-
-                rhythm.updatePhase();
-                hub.update();
-                const state = rhythm.state;
-                const lockedBreath = advance(clock, state, dt);
-                // Focused learns nothing about the beat: it breathes at the free rate, with no beat punch below and
-                // kicks from the hub's kick layer. The clock is set to the shown breath (its only write outside
-                // advance), so back in the standard look it starts from there and its bounded correction brings it onto
-                // the beat over the next breaths instead of jumping.
-                if (focused) {
-                    freeBreath = (freeBreath + dt / bassInkConfig.motion.freeBreathingSeconds) % 1;
-                    clock.phase = freeBreath;
-                } else {
-                    freeBreath = lockedBreath;
-                }
-                const breathing = freeBreath;
-                lastGateRaw = source ? bassFrame.gateInput : 0;
-                lastGateBass = source ? bump.step(lastGateRaw, dt) : 0;
-                lastSwellBump = source ? swellBump.step(lastGateRaw, dt) : 0;
-                swellFromBump(lastGateBass, lastSwellBump, source ? bassFrame.presence : 0, swellOut);
-                shapedPresence = source ? presenceShaper.step(bassFrame.presence, dt) : 0;
-                swellFromBump(lastGateBass, lastSwellBump, shapedPresence, shellSwellOut);
-                // The section energy and the core pulse. The tracker hears the analyser's absolute levels only while there
-                // is a source; the core pulse gets zeros without one, which closes its gate and lets it fall to rest.
-                const presence = source ? bassFrame.presence : 0;
-                if (source) {
-                    sectionInput.bassLevel = lastLevel;
-                    sectionInput.mid = auroraBandLevels.mids;
-                    sectionInput.high = auroraBandLevels.highs;
-                    sectionInput.bassPresent = presence;
-                    sectionInput.onsetRate = onsetRate.step(state.bandOnsets, dt);
-                    sectionInput.songChangeCount = state.songChangeCount;
-                    sectionInput.drop = cue.phase === 'drop';
-                    sectionTracker.step(sectionInput, dt);
-                }
-                phaseScaleShown = glidePhaseScale(
-                    phaseScaleShown,
-                    phaseScaleFor(sectionTracker.state.phase, bassInkConfig.sectionPhase.enabled),
-                    dt,
-                );
-                // The core pulses on high-band hits and sweeps behind the loudness gate. It is stepped exactly once a
-                // frame: the standard look lets it follow the shell's swell loosely, while the focused look keeps the
-                // swell on the heavy body and gives the pulse none, so the pulse only adds on top of the body.
-                corePulseOut = corePulse.step(
-                    dt,
-                    source ? state.bandOnsets[2] : 0,
-                    source ? auroraBandLevels.highs : 0,
-                    source ? energy.fast : 0,
-                    focused ? 0 : shellSwellOut.swell,
-                    reducedMotion,
-                );
-                sectionReadout.level = sectionTracker.state.level;
-                sectionReadout.trend = sectionTracker.state.trend;
-                sectionReadout.phase = sectionTracker.state.phase;
-                sectionReadout.coreGate = corePulse.gateOpen ? 1 : 0;
+                rigInput.analyser = source;
+                rigInput.rawDeltaSeconds = delta / 1000;
+                rigInput.focused = focused;
+                rigInput.reducedMotion = reducedMotion;
+                // The aurora measures its calm with the layers' percussive balance.
+                rigInput.layersWanted = values.aurora;
+                rig.step(rigInput);
+                const { now, dt } = rig;
+                const { state } = rhythm;
+                const swell = focused ? reactions.swell : reactions.shellSwell;
+                sectionReadout.level = reactions.section.level;
+                sectionReadout.trend = reactions.section.trend;
+                sectionReadout.phase = reactions.section.phase;
+                sectionReadout.coreGate = reactions.coreGate ? 1 : 0;
                 if (source && focused) {
                     // The shell's only outline is a ripple on this frame's swell, written as is: the swell is already
                     // smooth, and the field's own release made the shell fall later than the core.
                     // Under reduced motion the lobes hold still; they still rise and fall with the swell.
-                    stepFocusedRipple(swellOut.raw, reducedMotion ? 0 : now, focusedTargets);
+                    stepFocusedRipple(reactions.rawSwell, reducedMotion ? 0 : now, focusedTargets);
                     field.write(focusedTargets, dt, switchEaseSeconds > 0);
                 }
                 switchEaseSeconds = Math.max(0, switchEaseSeconds - dt);
-                // The gate trusts the beat exactly when the breathing clock does, so the two never disagree about the
-                // tempo. It steps in both looks (its telemetry), but only the standard look's kicks come from it.
-                stepBassGate(lastGateBass, state, clock.locked, bassGate, gateDt);
-                // The layers are read only in the focused look; the standard look feeds 0, which re-arms the trigger.
-                layerKicks.step(focused ? bassFrame.kickStrength : 0, now);
-                if (focused !== kicksFromLayer) {
-                    kicksFromLayer = focused;
-                    kickRing.resync(focused ? layerKicks : bassGate);
-                }
-                const kickFired = kickRing.update(focused ? layerKicks : bassGate, now);
-                if (focused && !kickFired && layerKicks.following) {
-                    kickRing.raiseNewest(layerKicks.bumpTarget);
-                }
-                if (kickFired) {
-                    lastKickStrength = kickRing.strengths[(kickRing.count - 1) % kickRing.strengths.length];
-                }
-                director.update(state, energy, now);
+                // The strength a flash asks for is the kick's own first frame; the ring raises it for a moment after.
+                if (reactions.kickFired) lastKickStrength = reactions.kickStrength;
 
                 // A density change rebuilds the cloud, but only once the slider has rested, so dragging it does not
                 // recompile the shader on every step. The wait counts scene time, so no timer outlives the scene. A
@@ -907,7 +694,7 @@ export function useBassInkScene(
                     builtTotal = wantedPoints;
                     enhancedLook?.setMaterials(currentMaterials());
                     cloud.setViewport(pixelHeight(viewHeight), cameraConfig.fov);
-                    cloud.setSwell(focused ? swellOut.swell : shellSwellOut.swell);
+                    cloud.setSwell(swell);
                     cloud.object.rotation.set(
                         bassInkSceneConfig.cloud.tilt + viewAngles.tilt,
                         drift + viewAngles.yaw,
@@ -970,8 +757,8 @@ export function useBassInkScene(
                     // the aurora turns calm, as the other inputs go to zero.
                     auroraInput.percussive = source ? layersReader.layers.percussive : 0;
                     stepAuroraDrive(
-                        auroraBandLevels.mids,
-                        auroraBandLevels.highs,
+                        rig.absoluteBands.mids,
+                        rig.absoluteBands.highs,
                         state.bpm,
                         state.tempoConfidence,
                         dt,
@@ -980,7 +767,7 @@ export function useBassInkScene(
                         // The set's phase leads the aurora (dim and slow in warm-up and cool-down, brightest at the
                         // peak). With no source, or with the kill switch off, no phase is given and the aurora fades
                         // back to following the music's energy alone.
-                        source && bassInkConfig.sectionPhase.enabled ? sectionTracker.state.phase : undefined,
+                        source && bassInkConfig.sectionPhase.enabled ? reactions.section.phase : undefined,
                     );
                     mapAurora(auroraInput, auroraState, auroraUniforms);
                     aurora.setTints(paletteShown);
@@ -990,47 +777,25 @@ export function useBassInkScene(
                 // The turns read the drift the tunnel shows (the mapper's plus the warp's), so a warp counts as fast too.
                 tunnelTurn.step(dt, auroraUniforms.drift + tunnelWarp.phase, auroraOn && !reducedMotion);
 
-                brightnessMix.update(cue, kickFired, lastKickStrength, now, dt, values.intensity);
+                brightnessMix.update(cue, reactions.kickFired, lastKickStrength, now, dt, values.intensity);
                 // After the kick flash, so a kick and a bass pulse on one frame share the soft cap in that order.
-                brightnessMix.requestBassGlow(swellOut.glow, now, values.intensity);
+                brightnessMix.requestBassGlow(reactions.glow, now, values.intensity);
                 lastBrightness = brightnessMix.level;
 
-                const { turbulence, sparkle } = bassInkSceneConfig;
-                if (focused) {
-                    stepFocusedTexture(layersReader.layers, focusedTexture);
-                }
-                midLevel = followLevel(
-                    midLevel,
-                    focused ? focusedTexture.mid : state.bandOnsets[1],
-                    turbulence.midAttackSeconds,
-                    turbulence.midReleaseSeconds,
-                    dt,
-                );
-                highLevel = followLevel(
-                    highLevel,
-                    focused ? focusedTexture.high : state.bandOnsets[2],
-                    sparkle.attackSeconds,
-                    sparkle.releaseSeconds,
-                    dt,
-                );
                 // The glints add a little light, so they follow the flash intensity like every other brightness term.
-                cloud.setTexture(midLevel, highLevel * values.intensity, values.turbulence);
-                core.setTexture(midLevel, highLevel * values.intensity, values.turbulence);
-                // The punch fades with the bass, so a breakdown with the bass pulled out calms down with it.
+                cloud.setTexture(reactions.mid, reactions.high * values.intensity, values.turbulence);
+                core.setTexture(reactions.mid, reactions.high * values.intensity, values.turbulence);
                 cloud.setSpectrum(field.texture, field.headCoordinate, spectrumSpan);
                 core.setSpectrum(field.texture, field.headCoordinate, spectrumSpan);
-                const punchStep = dt / SWITCH_EASE_SECONDS;
-                punchShare = focused ? Math.max(0, punchShare - punchStep) : Math.min(1, punchShare + punchStep);
-                const punch = punchShare > 0 ? beatPunch(clock) * Math.min(1, energy.ratio) * punchShare : 0;
                 // The core takes the swell with more weight in the focused look, so the two shapes move in step but look
                 // like two materials. There the heavy body follows the swell only while the pulse's gate is open (so
                 // silence lets the core rest), and the shown core is the larger of that body and the high-band pulse.
                 // The standard look shows the pulse itself (scaled by the section phase) and holds the body there, so
                 // the focused look picks up without a jump; for the ease after a switch the body keeps following, so the
                 // core settles onto the pulse rather than snapping to it. (The focused look has no beat punch.)
-                const pulseShown = corePulseOut * phaseScaleShown;
+                const pulseShown = reactions.corePulse * reactions.phaseScale;
                 if (focused) {
-                    coreBody = stepInertia(coreSwellBody, corePulse.gateOpen ? swellOut.swell : 0, dt);
+                    coreBody = stepInertia(coreSwellBody, reactions.coreGate ? reactions.swell : 0, dt);
                     coreSwell = Math.max(coreBody, pulseShown);
                 } else if (switchEaseSeconds > 0) {
                     coreBody = stepInertia(coreSwellBody, pulseShown, dt);
@@ -1040,10 +805,10 @@ export function useBassInkScene(
                     coreSwell = pulseShown;
                     holdInertia(coreSwellBody, pulseShown);
                 }
-                cloud.setPunch(punch);
-                core.setPunch(punch);
+                cloud.setPunch(reactions.beatPunch);
+                core.setPunch(reactions.beatPunch);
                 // The shell keeps the tuned swell (smoothed presence, no phase scale); the core above takes the pulse.
-                cloud.setSwell(focused ? swellOut.swell : shellSwellOut.swell);
+                cloud.setSwell(swell);
                 core.setSwell(coreSwell);
                 // One body in the focused look: the shell's kickwave runs faster by the core's size, and a little slower
                 // by how much more the core swells than the shell right now, so the two rims as drawn this frame (the
@@ -1053,12 +818,12 @@ export function useBassInkScene(
                 // standard look keeps both at their own. Here, after a density rebuild, so a new cloud never renders a
                 // frame without it.
                 const shellWave =
-                    (1 + bassInkSceneConfig.cloud.swellAmplitude * swellOut.swell) /
+                    (1 + bassInkSceneConfig.cloud.swellAmplitude * reactions.swell) /
                     ((1 + coreConfig.swellAmplitude * coreBody) * coreConfig.radiusScale);
                 cloud.setResponse(focused ? shellWave : 1, 1);
                 core.setResponse(1, focused ? 0 : 1);
-                cloud.update(cue, breathing, kickRing, paletteShown, lastBrightness, now);
-                core.update(cue, breathing, kickRing, paletteShown, lastBrightness, now);
+                cloud.update(cue, reactions.breath, kickRing, paletteShown, lastBrightness, now);
+                core.update(cue, reactions.breath, kickRing, paletteShown, lastBrightness, now);
                 applyFit(dt);
                 // The cloud turns slowly; rotating the object (not the camera) keeps the orbit's reset position.
                 drift += values.cameraDrift * cameraConfig.driftSpeed * dt;
@@ -1070,7 +835,7 @@ export function useBassInkScene(
 
                 // The camera's orbit: unlocked means the orbit controls own the camera, so nothing is written and
                 // nothing advances.
-                combinedLevel = smoothCombined(combinedLevel, bandLevels.combined, dt);
+                combinedLevel = smoothCombined(combinedLevel, reactions.bands.combined, dt);
                 if (locked) {
                     orbitSpeed = orbitAngularSpeed(combinedLevel, values.cameraDrift, orbitSpeed, dt, reducedMotion);
                     orbitAngle = stepOrbitAngle(orbitAngle, orbitSpeed, dt);
@@ -1085,10 +850,10 @@ export function useBassInkScene(
                 }
 
                 // A bass hit throws points off the shell, from where its points are now (its local, unrotated space).
-                if (sprayTrigger.step(swellOut.raw, now)) {
+                if (sprayTrigger.step(reactions.rawSwell, now)) {
                     // Bursts leave from the drawn (squeezed) surface; the cap at 1 keeps them inside the rest radius.
                     const surface = Number.isFinite(cloud.surfaceScale) ? Math.min(1, cloud.surfaceScale) : 1;
-                    spray.emit(cloud, shellRadius * surface, sprayPerBurst, now, swellOut.raw);
+                    spray.emit(cloud, shellRadius * surface, sprayPerBurst, now, reactions.rawSwell);
                 }
                 // With the hyperspeed tunnel on, the specks fly off into orbit with its streaks (contract C7). Reduced motion
                 // keeps them plain: the orbit is added motion. The level eases both ways, so switching the style or the
@@ -1105,8 +870,7 @@ export function useBassInkScene(
                 // With reduced motion the stars get no levels, so they settle back to the plain slow twinkle: the
                 // sparks make single points flicker faster, which is motion the user asked not to see.
                 const sparking = focused && !reducedMotion;
-                if (sparking) stepFocusedStars(layersReader.layers, starLevels);
-                dust.update(now, highLevel, paletteShown, sparking ? starLevels : undefined);
+                dust.update(now, reactions.high, paletteShown, sparking ? reactions.detail : undefined);
 
                 postSettings.trails = values.trails;
                 postSettings.glow = values.glow;

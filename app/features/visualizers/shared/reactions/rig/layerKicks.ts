@@ -1,4 +1,4 @@
-import { bassInkSceneConfig } from './bassInkSceneConfig';
+import { rigConfig } from './rigConfig';
 
 // The focused look's kicks. The standard look's come from the shared bass gate, which learns where in the beat the
 // bassline's kick lands and pulses there on the tracker's beat clock; in a DJ set, where a song can stop and another
@@ -27,7 +27,7 @@ export class LayerKicks {
         if (!Number.isFinite(level) || !Number.isFinite(nowSeconds)) {
             return;
         }
-        const { kickArm, kickRearm, kickMinIntervalSeconds, kickFollowSeconds } = bassInkSceneConfig.bass;
+        const { kickArm, kickRearm, kickMinIntervalSeconds, kickFollowSeconds } = rigConfig.kicks;
         const rose = this.previous < kickArm && level >= kickArm;
         this.previous = level;
         if (level < kickRearm) {
