@@ -184,7 +184,10 @@ export class AudioEngine {
         const stream = await navigator.mediaDevices.getDisplayMedia({ audio: VOICE_PROCESSING_OFF, video: true });
         if (stream.getAudioTracks().length === 0) {
             stream.getTracks().forEach((track) => track.stop());
-            throw new Error('No audio was shared. Choose a screen or tab and enable "Share system audio".');
+            throw new Error(
+                'No audio was shared. Choose a screen or tab and enable "Share system audio". If your browser has no ' +
+                    'such option, use an audio input device instead, or open this page in Chrome or Edge.',
+            );
         }
 
         // Only audio is needed; drop the video track.

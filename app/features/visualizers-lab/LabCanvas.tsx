@@ -71,7 +71,9 @@ export function LabCanvas({ prototype, signalsRef, onBudget, paramsRef }: LabCan
                 layersReader.update();
                 reader.read(hub.snapshot, layersReader.layers, dt);
                 if (bass.bind(analyserRef.current)) shapes.resetSource();
-                shapes.step(bass.read(), rhythm.state, dt);
+                // The unclamped delta: the director runs on real time, as in bass ink, even below 30 fps. It has its own
+                // limit for a stalled tab.
+                shapes.step(bass.read(), rhythm.state, deltaMs / 1000);
                 if (paramsRef) frame.params = paramsRef.current;
                 instance?.update(reader.signals, dt, frame);
             },

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { stubGltfImageElement } from './loadDancerGlb.testing';
+import { SECTION_PHASE, type SectionPhase } from '~/features/rhythm/sectionEnergy';
 import { createRhythmState } from '~/features/rhythm/types';
 import type { RhythmState } from '~/features/rhythm/types';
 import { dancingCharacterControls, type DancingCharacterSettings } from './dancingCharacterControls';
@@ -22,10 +23,13 @@ import {
     CLUB_REDUCED_MOTION_FLASH_STRENGTH,
     DOLLY_MAX_FRACTION,
     NOMINAL_CHARACTER_SIZE,
+    ROOM_HALF_EXTENT,
+    SHOW_DROP_SECONDS,
 } from './dancingCharacterConfig';
 import { pickDances } from './dancingCharacterAssets';
 import { DEFAULT_CHARACTER_ID, findCharacter } from './characterRegistry';
 import { ClubSet } from './dancingCharacterClub';
+import { REST_SHOW_FRAME } from './dancingCharacterShowFrame';
 import { DancingCharacterScene, type DancingCharacterFrame } from './dancingCharacterScene';
 
 // The real gate, with its calls recorded: a spec below checks which dt the scene hands it.
@@ -216,8 +220,10 @@ describe('constructor', () => {
         // Hemisphere, key and rim, plus the club's two color-spill lights.
         expect(scene.children.filter((child) => (child as THREE.Light).isLight)).toHaveLength(5);
         // The LED floor (one instanced mesh), the plane under its seams, its frame's four bars and four spotlight cones.
-        expect(scene.children.filter((child) => (child as THREE.Mesh).isMesh)).toHaveLength(10);
-        expect(scene.children.filter((child) => (child as THREE.InstancedMesh).isInstancedMesh)).toHaveLength(1);
+        // The show's own meshes (extra beams, lasers, jets, smoke) are there too, but hidden.
+        const shown = scene.children.filter((child) => child.visible);
+        expect(shown.filter((child) => (child as THREE.Mesh).isMesh)).toHaveLength(10);
+        expect(shown.filter((child) => (child as THREE.InstancedMesh).isInstancedMesh)).toHaveLength(1);
         expect(dancing.lookTarget.toArray()).toEqual([0, 0, 0]);
 
         // Written at azimuth 0, slightly above the look target, and looking at the origin.
@@ -1113,7 +1119,7 @@ describe('club', () => {
 
         dancing.update(makeFrame({ bass: 0.2 }));
 
-        expect(update).toHaveBeenCalledWith(undefined, 0, CALM_DANCE_WEIGHT, expect.any(Number));
+        expect(update).toHaveBeenCalledWith(undefined, 0, CALM_DANCE_WEIGHT, expect.any(Number), REST_SHOW_FRAME);
     });
 
     it('lowers the flash strength only under reduced motion', () => {
@@ -1127,6 +1133,131 @@ describe('club', () => {
         new DancingCharacterScene(new THREE.Scene(), makeCamera(), settings(), { reducedMotion: true });
         expect(setFlashStrength).toHaveBeenCalledWith(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
         expect(setReducedMotion).toHaveBeenCalledWith(true);
+    });
+});
+
+describe('the show', () => {
+    const peakSignal = () => ({
+        level: 1,
+        phase: SECTION_PHASE.peak as SectionPhase,
+        build: 0,
+        dropCount: 0,
+        dropAge: Infinity,
+    });
+    // The children of the scene that are drawn now.
+    const drawn = (scene: THREE.Scene) => scene.children.filter((child) => child.visible).length;
+
+    it('lights the extra beams at a peak and plays the jets and smoke of a drop for six seconds', () => {
+        const { scene, dancing } = setup();
+        const rest = drawn(scene);
+        const intensity = peakSignal();
+        run(dancing, 300, () => makeFrame({ intensity }));
+        // Both moving heads and lasers; the heads' cores belong to the enhanced look.
+        expect(drawn(scene)).toBe(rest + 2);
+        dancing.showStage.setDetail('enhanced');
+        run(dancing, 1, () => makeFrame({ intensity }));
+        expect(drawn(scene)).toBe(rest + 3);
+
+        intensity.dropCount = 1;
+        run(dancing, 30, () => makeFrame({ intensity }));
+        expect(drawn(scene)).toBe(rest + 5);
+        run(dancing, SHOW_DROP_SECONDS * 60, () => makeFrame({ intensity }));
+        expect(drawn(scene)).toBe(rest + 3);
+        dancing.dispose();
+        expect(scene.children).toHaveLength(0);
+    });
+
+    it('draws nothing new at Intensity 0, and follows the slider on the next frame', () => {
+        const { scene, dancing } = setup();
+        const rest = drawn(scene);
+        const intensity = { ...peakSignal(), dropCount: 1 };
+        run(dancing, 120, () => makeFrame({ intensity, settings: settings({ intensity: 0, strobe: true }) }));
+        expect(drawn(scene)).toBe(rest);
+        run(dancing, 1, () => makeFrame({ intensity }));
+        expect(drawn(scene)).toBeGreaterThan(rest);
+        run(dancing, 1, () => makeFrame({ intensity, settings: settings({ intensity: 0 }) }));
+        expect(drawn(scene)).toBe(rest);
+    });
+
+    it('drops to the calm pace on the next frame when reduced motion is switched on, and comes back after', () => {
+        const { scene, dancing } = setup({ strobe: true });
+        const strength = vi.spyOn(ClubSet.prototype, 'setFlashStrength');
+        const rest = drawn(scene);
+        const intensity = { ...peakSignal() };
+        const frame = () => makeFrame({ intensity, settings: settings({ strobe: true }) });
+        run(dancing, 300, frame);
+        intensity.dropCount = 1;
+        run(dancing, 10, frame);
+        dancing.setReducedMotion(true);
+        expect(strength).toHaveBeenLastCalledWith(CLUB_REDUCED_MOTION_FLASH_STRENGTH);
+        run(dancing, 1, frame);
+        expect(drawn(scene)).toBe(rest);
+        expect(dancing.show).toMatchObject({ sweepRate: 1, orbitGain: 1, strobe: 0, strobeActive: false });
+        dancing.setReducedMotion(false);
+        expect(strength).toHaveBeenLastCalledWith(1);
+        run(dancing, 60, frame);
+        expect(drawn(scene)).toBeGreaterThan(rest);
+    });
+
+    it.each([0.75, 1])('keeps the whole dancer framed, above the floor and in the room at zoom %s', (zoom) => {
+        for (const aspect of [16 / 9, 9 / 16]) {
+            const { camera, dancing } = setup({ zoom, bassCameraStrength: 0 }, aspect);
+            const { width, height, depth } = NOMINAL_CHARACTER_SIZE;
+            const box = new THREE.Box3().setFromCenterAndSize(
+                new THREE.Vector3(),
+                new THREE.Vector3(width, height, depth),
+            );
+            const intensity = peakSignal();
+            for (let i = 0; i < 900; i++) {
+                if (i % 480 === 100) intensity.dropCount++;
+                dancing.update(makeFrame({ intensity, settings: settings({ zoom, bassCameraStrength: 0 }) }));
+                if (i % 10 === 0) expectBoxInView(box, camera);
+                expect(camera.position.y).toBeGreaterThan(box.min.y + 0.5);
+                if (aspect > 1) {
+                    expect(Math.hypot(camera.position.x, camera.position.z)).toBeLessThan(ROOM_HALF_EXTENT);
+                }
+            }
+        }
+    });
+
+    it('orbits faster at a peak only if the orbit is on', () => {
+        const turned = (autoOrbit: boolean, loud: boolean) => {
+            const { camera, dancing } = setup({ autoOrbit });
+            const frame = () =>
+                makeFrame({ intensity: loud ? peakSignal() : undefined, settings: settings({ autoOrbit }) });
+            run(dancing, 600, frame);
+            const from = azimuthOf(camera);
+            run(dancing, 60, frame);
+            return Math.abs(Math.atan2(Math.sin(azimuthOf(camera) - from), Math.cos(azimuthOf(camera) - from)));
+        };
+        expect(turned(true, true)).toBeGreaterThan(turned(true, false) * 1.8);
+        expect(turned(false, true)).toBeCloseTo(0, 6);
+    });
+
+    it('leaves an unlocked camera alone, and clears its offsets on a reset view', () => {
+        const { camera, dancing } = setup();
+        const start = camera.position.clone();
+        const intensity = peakSignal();
+        run(dancing, 600, () => makeFrame({ intensity }));
+        const before = camera.position.clone();
+        intensity.dropCount = 1;
+        run(dancing, 120, () => makeFrame({ intensity, cameraLocked: false }));
+        expect(camera.position.equals(before)).toBe(true);
+        dancing.resetOrbit();
+        expect(camera.position.distanceTo(start)).toBeLessThan(1e-9);
+        // It eases back in rather than jumping.
+        run(dancing, 1, () => makeFrame({ intensity }));
+        expect(camera.position.distanceTo(start)).toBeLessThan(0.05);
+    });
+
+    it('drops the running effects when the dance starts over for a new source', () => {
+        const { dancing } = setup();
+        const intensity = { ...peakSignal(), dropCount: 1 };
+        run(dancing, 10, () => makeFrame({ intensity }));
+        expect(dancing.show.dropAge).toBeLessThan(1);
+        dancing.restartDance();
+        run(dancing, 1, () => makeFrame({ intensity }));
+        expect(dancing.show.dropAge).toBe(Infinity);
     });
 });
 
