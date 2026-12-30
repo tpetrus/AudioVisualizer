@@ -42,13 +42,13 @@ export function LabPage({ prototypes = LAB_PROTOTYPES }: LabPageProps) {
             )}
             {/* The width leaves room for the sliders on the right; under `sm` they sit at the bottom instead. */}
             <div className="absolute left-3 top-3 flex flex-col gap-2 pr-3 sm:max-w-[calc(100%-20rem)]">
-                <nav aria-label="Prototypes" className="flex flex-wrap gap-2">
+                {/* On its own dark plate, so the labels stay readable over a bright scene. */}
+                <nav aria-label="Prototypes" className="flex w-fit flex-wrap gap-2 rounded-ui bg-surface-1/80 p-1">
                     {prototypes.map((prototype) => (
                         <Button
                             key={prototype.id}
                             size="sm"
                             variant="ghost"
-                            className="bg-surface-1/80"
                             aria-pressed={prototype.id === selected?.id}
                             onClick={() => setSearchParams({ p: prototype.id }, { replace: true })}
                         >
