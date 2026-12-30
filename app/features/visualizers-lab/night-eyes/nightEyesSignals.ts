@@ -19,6 +19,8 @@ const TURN_ATTACK = 0.35;
 const TURN_HOLD = 2;
 const TURN_RELEASE = 1.5;
 const LATE_TURN_SECONDS = 1.15;
+// The fastest a head turns away, just above the steepest part of its own release.
+const LOOK_AWAY_PER_SECOND = 1.05;
 
 export interface NightEyesValues {
     // Cats shown, and a number that changes when the slots are reassigned.
@@ -125,13 +127,11 @@ export class NightEyesMapper {
 
             const delay = late ? LATE_TURN_SECONDS : 0.3 * hash01(seed, 23, 1);
             const age = shape.transitionAge - delay;
-            // Followed, so a transition that restarts the age cannot snap a head back.
-            this.turn[cat] = followLevel(
-                this.turn[cat],
+            // A second change can restart the envelope while a cat still stares. It then looks away at its own pace until
+            // the new turn catches it, instead of flicking its head.
+            this.turn[cat] = Math.max(
                 transitionEnvelope(age, TURN_ATTACK, TURN_HOLD, TURN_RELEASE),
-                0.07,
-                0.12,
-                dt,
+                this.turn[cat] - LOOK_AWAY_PER_SECOND * dt,
             );
             const turn = this.turn[cat];
             const away = 1 - turn;

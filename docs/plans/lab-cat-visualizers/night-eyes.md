@@ -6,7 +6,8 @@ Open `/lab?p=night-eyes`. Code: `app/features/visualizers-lab/night-eyes/`.
 ## What to watch for
 
 - Pupils open from thin slits to nearly round as the low end rises. The iris brightens and the lids open a little to
-  make up for it, so the crowd should never pulse like one lamp.
+  make up for most of it, so the crowd should never pulse like one lamp. The brightest irises clip, so at full bass the
+  drawn iris light is about a fifth lower than in a quiet part (it would be half without the compensation).
 - A blink wave crosses the crowd from left to right once per beat. No more than a quarter of the pairs are ever closed.
 - The large amber cat at the front left always blinks late, slowly, every other beat.
 - At a drop or a song change every pair turns to the camera, holds for about two seconds and drifts away again. The late

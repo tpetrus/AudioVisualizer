@@ -79,7 +79,8 @@ describe('NightEyesMapper pupils', () => {
         for (let slot = 0; slot < 28; slot++) expect(far[slot * 4 + 1]).toBeLessThanOrEqual(1);
     });
 
-    it('keep the light of the crowd steady while the bass swings', () => {
+    // The numbers sent to the shader, before the canvas clips the brightest irises (see the concept's note).
+    it('keep the computed light of the crowd steady while the bass swings', () => {
         const place = new Float32Array(48 * 4);
         const { step, mapper } = rig({ cats: 48, blink: 0 });
         step();
@@ -204,10 +205,19 @@ describe('NightEyesMapper shape change', () => {
 
     it('does not snap when a new change restarts the age', () => {
         const { mapper, step } = rig();
-        for (let i = 0; i < 90; i++) step({}, i / 60);
-        const before = read(mapper, 1, 'pose', 3);
-        step({}, 0);
-        expect(Math.abs(read(mapper, 1, 'pose', 3) - before)).toBeLessThan(0.03);
+        // The second change starts 3 seconds after the first, the closest the set director allows. Rise follows the turn.
+        let before = 0;
+        let biggest = 0;
+        let lowest = 1;
+        for (let i = 0; i < 300; i++) {
+            step({}, i < 180 ? i / 60 : (i - 180) / 60);
+            const rise = read(mapper, 1, 'pose', 3);
+            if (i > 0) biggest = Math.max(biggest, Math.abs(rise - before));
+            if (i > 170 && i < 220) lowest = Math.min(lowest, rise);
+            before = rise;
+        }
+        expect(biggest).toBeLessThan(0.014);
+        expect(lowest).toBeGreaterThan(0.02);
     });
 });
 

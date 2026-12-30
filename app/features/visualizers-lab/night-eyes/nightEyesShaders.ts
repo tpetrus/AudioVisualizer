@@ -60,9 +60,9 @@ void main() {
     float px = fwidth(p.y) + 1e-5;
     float disk = 1.0 - smoothstep(radius - px, radius + px, toMoon);
     vec2 m = (p - moon) / radius;
-    float seas = smoothstep(0.55, 0.1, distance(m, vec2(-0.3, 0.2))) * 0.6
-        + smoothstep(0.4, 0.05, distance(m, vec2(0.25, -0.15))) * 0.5
-        + smoothstep(0.3, 0.05, distance(m, vec2(-0.1, -0.5))) * 0.4;
+    float seas = (1.0 - smoothstep(0.1, 0.55, distance(m, vec2(-0.3, 0.2)))) * 0.6
+        + (1.0 - smoothstep(0.05, 0.4, distance(m, vec2(0.25, -0.15)))) * 0.5
+        + (1.0 - smoothstep(0.05, 0.3, distance(m, vec2(-0.1, -0.5)))) * 0.4;
     vec3 face = mix(vec3(0.88, 0.90, 0.86), vec3(0.66, 0.71, 0.76), seas);
     color = mix(color, face, disk);
 
