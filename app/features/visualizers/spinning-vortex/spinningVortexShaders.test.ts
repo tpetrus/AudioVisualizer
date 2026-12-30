@@ -18,6 +18,8 @@ import {
     RIB_PULSE_SPEED,
 } from './spinningVortexShaders';
 import { VORTEX_PALETTE_GLSL } from './spinningVortexPalette';
+import * as config from './spinningVortexConfig';
+import shaderSource from './spinningVortexShaders.ts?raw';
 
 // GLSL leaves smoothstep undefined when edge0 >= edge1, so every site is read from the source and its first two
 // arguments, when they are literals or declared float constants, are compared.
@@ -435,5 +437,59 @@ describe('MARCH_FRAGMENT edges', () => {
         const body = fn.slice(0, fn.indexOf('\n}\n'));
         expect(body).toMatch(/float onBox = clamp\(1\.0 - abs\(length\(max\(box, 0\.0\)\)/);
         expect(body).toMatch(/return e \* e \* \(3\.0 - 2\.0 \* e\) \* onBox;/);
+    });
+});
+
+// The GLSL functions that have a TypeScript twin in spinningVortexClearance.ts. Their geometry numbers are read from the
+// shader's source text, before injection, because a hard-coded number that happens to equal a config value would look
+// the same in the finished GLSL.
+const TWIN_FUNCTIONS = [
+    'float ribCell(float z)',
+    'float oct(vec2 v)',
+    'void variantParts(',
+    'float variantSdf(',
+    'float map(vec3 p)',
+];
+
+// Numbers that are part of the code's shape and not tuning: halves and ones, and the three variant ids.
+const STRUCTURAL = new Set(['0', '1', '2', '0.0', '0.5', '1.0', '2.0']);
+
+// The literals in a piece of shader source that did not come from the config, and any placeholder that is not a config
+// value written out by glslFloat or toExponential.
+function strayNumbers(body: string): string[] {
+    const code = body.replace(/\/\/.*$/gm, '');
+    const stray: string[] = [];
+    const rest = code.replace(/\$\{([^}]*)\}/g, (placeholder, inner: string) => {
+        const name = /^(?:glslFloat\((\w+)\)|(\w+)\.toExponential\(\))$/.exec(inner);
+        if (!name || typeof (config as Record<string, unknown>)[name[1] ?? name[2]] !== 'number') {
+            stray.push(placeholder);
+        }
+        return ' ';
+    });
+    // Digits inside names such as vec2 or cz2 are not literals.
+    for (const [literal] of rest.matchAll(/(?<![\w.])\d+(?:\.\d*)?(?:e[-+]?\d+)?/g)) {
+        if (!STRUCTURAL.has(literal)) stray.push(literal);
+    }
+    return stray;
+}
+
+function functionSource(signature: string): string {
+    const source = shaderSource.replaceAll('\r', '');
+    const start = source.indexOf(`\n${signature}`);
+    const end = source.indexOf('\n}\n', start);
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    return source.slice(start, end);
+}
+
+describe('MARCH_FRAGMENT and the CPU port share their numbers', () => {
+    it.each(TWIN_FUNCTIONS)('takes every geometry number of %s from the config', (signature) => {
+        expect(strayNumbers(functionSource(signature))).toEqual([]);
+    });
+
+    it('catches a hard-coded number, one equal to a config value, and a placeholder that is not from the config', () => {
+        expect(strayNumbers('a * 0.7 + vec2(cz2, 1.0) // 0.9')).toEqual(['0.7']);
+        expect(strayNumbers('x > 1e-12 ? 3.2 : ${glslFloat(NAVE_RADIUS)}')).toEqual(['1e-12', '3.2']);
+        expect(strayNumbers('${glslFloat(3.3)} ${AXIS_OFFSET.toExponential()}')).toEqual(['${glslFloat(3.3)}']);
     });
 });

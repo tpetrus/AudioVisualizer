@@ -1,4 +1,10 @@
 import {
+    ARCH_DIAMOND_BLEND,
+    ARCH_DIAMOND_FLOOR,
+    ARCH_DIAMOND_WIDTH,
+    AXIS_EPSILON,
+    AXIS_OFFSET,
+    BLEND_EPSILON,
     CLEARANCE_RADIUS,
     CLEARANCE_SOFTNESS,
     HELIX_PITCH,
@@ -6,7 +12,12 @@ import {
     HELIX_RIB_INSET,
     HELIX_RIB_RADIUS,
     HELIX_SCALE,
+    NAVE_HEIGHT,
+    NAVE_RADIUS,
+    NAVE_SDF_SCALE,
+    OCT_DIAGONAL,
     RIB_SPACING,
+    RING_RIB_DEPTH,
     RING_RIB_HALF_WIDTH,
     TWO_PI,
     WINDOW_ARC_OFFSET,
@@ -123,37 +134,37 @@ float ribCell(float z) {
 
 // The octagonal cross section: flat floor, vault and sides, with the corners cut at 45 degrees.
 float oct(vec2 v) {
-    return max(max(abs(v.x), abs(v.y)), (abs(v.x) + abs(v.y)) * 0.70710678);
+    return max(max(abs(v.x), abs(v.y)), (abs(v.x) + abs(v.y)) * ${glslFloat(OCT_DIAGONAL)});
 }
 
 // The nave's own shape for one variant, as two parts so the material can tell them apart. Both are positive in the open
 // space and negative inside stone: wall is the octagonal wall (variant 1 also cuts its lancet windows into it) and
 // rib is every rib of the variant, hard-edged stone beams that stand in the nave.
 void variantParts(vec3 p, float cz, int id, out float wall, out float rib) {
-    float radius = 3.2 + uWallHeave;
-    float height = 3.0 + uVaultHeave;
+    float radius = ${glslFloat(NAVE_RADIUS)} + uWallHeave;
+    float height = ${glslFloat(NAVE_HEIGHT)} + uVaultHeave;
     vec2 q = p.xy;
     float len;
     if (id == 2) {
         // Pointed arches: a blend between the octagon and a diamond cross section.
-        len = mix(oct(q * vec2(1.0, radius / height)), (abs(q.x) + max(q.y, 0.0) * radius / height) * 0.82
-            + max(-q.y, 0.0) * 0.6, 0.55);
+        len = mix(oct(q * vec2(1.0, radius / height)), (abs(q.x) + max(q.y, 0.0) * radius / height) * ${glslFloat(ARCH_DIAMOND_WIDTH)}
+            + max(-q.y, 0.0) * ${glslFloat(ARCH_DIAMOND_FLOOR)}, ${glslFloat(ARCH_DIAMOND_BLEND)});
     } else {
         len = oct(q * vec2(1.0, radius / height));
     }
-    wall = (radius - len) * 0.7;
+    wall = (radius - len) * ${glslFloat(NAVE_SDF_SCALE)};
     // Ring ribs: a box in (z, radial) space with a square profile, standing 0.55 plus the push inward from the wall.
     // The 0.7 keeps the gradient at or below 1 like the wall's.
-    float depth = 0.55 + uRibPush;
+    float depth = ${glslFloat(RING_RIB_DEPTH)} + uRibPush;
     vec2 box = abs(vec2(cz, len - (radius - 0.5 * depth))) - vec2(RING_RIB_HALF_WIDTH, 0.5 * depth);
-    rib = (length(max(box, 0.0)) + min(max(box.x, box.y), 0.0)) * 0.7;
+    rib = (length(max(box, 0.0)) + min(max(box.x, box.y), 0.0)) * ${glslFloat(NAVE_SDF_SCALE)};
     if (id == 0) {
         // Three ice ribs wind along the wall. The angle is folded into one sector around the nearest rib, so the
         // ribs repeat exactly, and the sideways distance is measured along the wall (tilted by the pitch) at the
         // point's own radius, which keeps the distance finite near the axis instead of blowing up there.
         float ringRadius = radius - HELIX_RIB_INSET;
         float phase = HELIX_PITCH * (p.z + uRibTravel);
-        float ang = atan(p.y, dot(p.xy, p.xy) > 1e-12 ? p.x : 1e-6) - phase;
+        float ang = atan(p.y, dot(p.xy, p.xy) > ${AXIS_EPSILON.toExponential()} ? p.x : ${AXIS_OFFSET.toExponential()}) - phase;
         ang = mod(ang + 0.5 * HELIX_SECTOR, HELIX_SECTOR) - 0.5 * HELIX_SECTOR;
         float along = ang * min(len, ringRadius) / sqrt(1.0 + ringRadius * ringRadius * HELIX_PITCH * HELIX_PITCH);
         float helix = (length(vec2(len - ringRadius, along)) - HELIX_RIB_RADIUS) * HELIX_SCALE;
@@ -164,12 +175,12 @@ void variantParts(vec3 p, float cz, int id, out float wall, out float rib) {
         // open space, so it can only add open distance behind the wall surface: max() with the wall never puts stone in
         // the nave. Away from the surface the slot is smaller than the wall's own distance, so it does not show there.
         float cz2 = ribCell(p.z + 0.5 * uSpacing);
-        float ang = atan(p.y, dot(p.xy, p.xy) > 1e-12 ? p.x : 1e-6);
+        float ang = atan(p.y, dot(p.xy, p.xy) > ${AXIS_EPSILON.toExponential()} ? p.x : ${AXIS_OFFSET.toExponential()});
         ang = mod(ang + 0.5 * WINDOW_SECTOR, WINDOW_SECTOR) - 0.5 * WINDOW_SECTOR;
         float along = ang * min(len, radius);
         float slot = min(WINDOW_ARC_RADIUS - length(vec2(cz2 - WINDOW_ARC_OFFSET, along)),
             WINDOW_ARC_RADIUS - length(vec2(cz2 + WINDOW_ARC_OFFSET, along)));
-        float recess = min(slot, radius + WINDOW_DEPTH - len) * 0.7;
+        float recess = min(slot, radius + WINDOW_DEPTH - len) * ${glslFloat(NAVE_SDF_SCALE)};
         wall = max(wall, recess);
     }
 }
@@ -196,7 +207,7 @@ float map(vec3 p) {
     p.xy = twist * p.xy;
     float cz = ribCell(p.z);
     float d = variantSdf(p, cz, int(uFrom + 0.5));
-    if (uMix > 0.001) {
+    if (uMix > ${glslFloat(BLEND_EPSILON)}) {
         d = mix(d, variantSdf(p, cz, int(uTo + 0.5)), uMix);
     }
     // Keep the camera's line clear of stone: the line is straight in the world, so in the twisted frame it is the sway
@@ -250,14 +261,14 @@ vec3 variantTint(float id) {
 // half width), so the outline sits exactly on the stone's corners and needs no screen-space derivative, which would be
 // undefined across a silhouette. The band widens with the distance, so far ribs keep a visible, unaliased outline.
 float ribProfileEdgeFor(vec3 tp, int id, float width) {
-    float radius = 3.2 + uWallHeave;
-    float height = 3.0 + uVaultHeave;
+    float radius = ${glslFloat(NAVE_RADIUS)} + uWallHeave;
+    float height = ${glslFloat(NAVE_HEIGHT)} + uVaultHeave;
     vec2 q = tp.xy;
     float len = oct(q * vec2(1.0, radius / height));
     if (id == 2) {
-        len = mix(len, (abs(q.x) + max(q.y, 0.0) * radius / height) * 0.82 + max(-q.y, 0.0) * 0.6, 0.55);
+        len = mix(len, (abs(q.x) + max(q.y, 0.0) * radius / height) * ${glslFloat(ARCH_DIAMOND_WIDTH)} + max(-q.y, 0.0) * ${glslFloat(ARCH_DIAMOND_FLOOR)}, ${glslFloat(ARCH_DIAMOND_BLEND)});
     }
-    float depth = 0.55 + uRibPush;
+    float depth = ${glslFloat(RING_RIB_DEPTH)} + uRibPush;
     vec2 box = abs(vec2(ribCell(tp.z), len - (radius - 0.5 * depth))) - vec2(RING_RIB_HALF_WIDTH, 0.5 * depth);
     // On a face one coordinate is about 0 and the other is minus the distance to the nearest edge along that face. The
     // falloff is smoothstep's polynomial written out, because width (always above 0) is not a constant the edge check in
