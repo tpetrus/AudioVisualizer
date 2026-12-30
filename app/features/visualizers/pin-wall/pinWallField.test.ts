@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPinGrid, fillHeightField, patternRelief, stepSprings } from './pinWallField';
+import { createPinGrid, fillHeightField, KNEE_START, patternRelief, softKnee, stepSprings } from './pinWallField';
 import { createPinWallFrame } from './pinWallSignals';
 import { ZONE_PROFILE_SIZE } from './pinWallZones';
 
@@ -93,6 +93,22 @@ describe('fillHeightField', () => {
         // And it drifts with the along phase.
         const drifted = heightsFor((f) => (f.alongPhase = 0.5), profile);
         expect(drifted).not.toEqual(lifted);
+    });
+});
+
+describe('softKnee', () => {
+    it('passes low heights through, squeezes the rest and never reaches 1', () => {
+        expect(softKnee(-0.5)).toBe(0);
+        expect(softKnee(NaN)).toBe(0);
+        expect(softKnee(0.4)).toBe(0.4);
+        expect(softKnee(KNEE_START)).toBe(KNEE_START);
+        expect(softKnee(1)).toBeGreaterThan(0.9);
+        expect(softKnee(2)).toBeLessThan(1);
+        for (let h = 0.01; h < 2; h += 0.01) {
+            const step = softKnee(h) - softKnee(h - 0.01);
+            expect(step).toBeGreaterThan(0);
+            expect(step).toBeLessThanOrEqual(0.01 + 1e-9);
+        }
     });
 });
 
