@@ -27,13 +27,28 @@ describe('pinWallControls', () => {
 
     it('takes its defaults and depth range from the config', () => {
         expect(defaultValues(pinWallControls)).toEqual({
+            intensity: 1,
             stiffness: STIFFNESS_DEFAULT,
             depth: DEPTH_DEFAULT,
             relief: 1,
+            cameraMotion: 1,
             quality: 'auto',
         });
         const depth = pinWallControls.find((control) => control.key === 'depth');
         expect(depth?.type === 'range' && [depth.min, depth.max]).toEqual([DEPTH_MIN, DEPTH_MAX]);
+    });
+
+    it('has Intensity under Response and Camera motion under Look, 0 to 1 in both panels', () => {
+        for (const controls of [pinWallControls, pinWallEnhancedControls]) {
+            expect(controls.find((control) => control.key === 'intensity')).toMatchObject({
+                section: 'Response',
+                ...{ min: 0, max: 1, step: 0.05, default: 1 },
+            });
+            expect(controls.find((control) => control.key === 'cameraMotion')).toMatchObject({
+                section: 'Look',
+                ...{ min: 0, max: 1, step: 0.05, default: 1 },
+            });
+        }
     });
 
     it('offers auto, low and high quality', () => {
