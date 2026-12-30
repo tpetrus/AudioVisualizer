@@ -449,7 +449,17 @@ describe('InkCloud', () => {
             expect(cloud.surfaceScale).toBeGreaterThan(1);
             cloud.setPunch(1);
             cloud.update(cue, 0.25, kicks, palette, 0.1, 0);
-            expect(Number.isFinite(cloud.surfaceScale)).toBe(true);
+            // Every factor at once, at a quarter breath (the sine's peak), so dropping any one of them fails.
+            const c = bassInkSceneConfig.cloud;
+            const breath = (uniformOf(cloud, 'uBreath') as number) * 2 * Math.PI;
+            expect(Math.abs(Math.sin(breath))).toBeGreaterThan(0.1);
+            expect(cloud.surfaceScale).toBeCloseTo(
+                (1 + c.breathingAmplitude * Math.sin(breath)) *
+                    (1 + (uniformOf(cloud, 'uPunchAmp') as number)) *
+                    (1 + c.swellAmplitude),
+                9,
+            );
+            expect(uniformOf(cloud, 'uPunchAmp')).toBeGreaterThan(0);
         });
 
         it('takes the spectrum field through setSpectrum', () => {

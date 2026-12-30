@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dustFragmentShader, dustVertexShader } from '../../meshes/dustShaders';
-import { inkFragmentShader, inkVertexShader } from '../../meshes/inkShaders';
+import { FRAGMENT_TINT, inkFragmentShader, inkVertexShader } from '../../meshes/inkShaders';
 import { sprayFragmentShader, sprayVertexShader } from '../sprayShaders';
 import type { BassInkPost } from '../bassInkPost';
 import { DustField } from '../dustField';
@@ -730,6 +730,12 @@ describe('shaders', () => {
 
     it.each(pairs)('%s: the fragment stage has no time or music input', (_name, _vertex, fragment) => {
         expect(fragment).not.toMatch(/uTime|uKick|uSpectrum|uHigh\b|uMid\b|uSwell\b|uPunch|uBreath/);
+    });
+
+    it("tints the ink with the standard shader's own string, so its red-flash guard holds in both looks", () => {
+        expect(inkFragmentShader).toContain(FRAGMENT_TINT);
+        expect(shaders.enhancedInkFragmentShader).toContain(FRAGMENT_TINT);
+        expect(shaders.enhancedInkFragmentShader.match(/kickScale =/g)).toHaveLength(1);
     });
 
     // Every input the music or time can reach is a standard uniform, so a variant may only add constant `uEnh*` ones.

@@ -155,6 +155,64 @@ describe('Dialog', () => {
         expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     });
 
+    it('keeps focus inside when the backdrop of a non-closable dialog is pressed', async () => {
+        render(
+            <Dialog title="T" closable={false} onClose={() => {}}>
+                <button type="button">Inside</button>
+            </Dialog>,
+        );
+        const inside = screen.getByRole('button', { name: 'Inside' });
+        inside.focus();
+        await userEvent.click(screen.getByRole('dialog').parentElement as HTMLElement);
+        expect(inside).toHaveFocus();
+    });
+
+    it('answers Escape in the topmost of two stacked dialogs only', async () => {
+        const closeLower = vi.fn();
+        const closeUpper = vi.fn();
+        const lower = (
+            <Dialog title="Lower" onClose={closeLower}>
+                x
+            </Dialog>
+        );
+        const { rerender } = render(<>{lower}</>);
+        rerender(
+            <>
+                {lower}
+                <Dialog title="Upper" onClose={closeUpper}>
+                    y
+                </Dialog>
+            </>,
+        );
+        await userEvent.keyboard('{Escape}');
+        expect(closeUpper).toHaveBeenCalledTimes(1);
+        expect(closeLower).not.toHaveBeenCalled();
+
+        // With the upper one gone, the lower one answers again.
+        rerender(<>{lower}</>);
+        await userEvent.keyboard('{Escape}');
+        expect(closeLower).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves Tab to a dialog opened inside it', async () => {
+        const nested = (open: boolean) => (
+            <Dialog title="Outer" onClose={() => {}}>
+                {open && (
+                    <Dialog title="Inner" closable={false} onClose={() => {}}>
+                        <button type="button">First</button>
+                        <button type="button">Last</button>
+                    </Dialog>
+                )}
+            </Dialog>
+        );
+        const { rerender } = render(nested(false));
+        rerender(nested(true));
+        // The inner dialog's last control is the outer one's last too, so the outer trap would pull focus to its Close.
+        screen.getByRole('button', { name: 'Last' }).focus();
+        await userEvent.tab();
+        expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
+    });
+
     it('appends className to the panel', () => {
         render(
             <Dialog title="T" onClose={() => {}} className="max-w-sm">
