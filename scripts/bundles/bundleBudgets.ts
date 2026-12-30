@@ -10,15 +10,16 @@ const KB = 1000;
 
 export const budgets: Budgets = {
     bundles: {
-        // Measured 2026-12-27 at 137.66 kB, +5% and 1 kB for the manifest entry of each new visualizer.
-        shell: 145.75 * KB,
+        // Measured 2026-12-27 at 130.38 kB, +5% and 1 kB for the manifest entry of each new visualizer.
+        shell: 138 * KB,
         // Measured 2026-12-27 at 12.72 kB, +5% and 1 kB for a new visualizer's landing card.
         landing: 14.5 * KB,
         // Measured 2026-12-27 at 1.61 kB, +5% and 1 kB, because 5% of so little is less than one small component. App
         // code loaded after the first page: the audio guard, the /lab redirect and the slow-frame notice.
         app: 2.75 * KB,
-        // Measured 2026-12-27 at 14.43 kB: the rhythm worklet, the audio hub and the bass gate.
-        audio: 15.25 * KB,
+        // Measured 2026-12-27 at 21.95 kB: the rhythm worklet, the rhythm analyzer (7.51 kB, moved here from the shell),
+        // the audio hub and the bass gate. All of it loads once a source is chosen.
+        audio: 23.25 * KB,
         // Measured 2026-12-27 at 155.49 kB: the one chunk that holds three.js, which the bundler also fills with the
         // settings panel, the stats readouts and the hub layers, so growth in those counts here too.
         three: 163.5 * KB,
@@ -39,14 +40,14 @@ export const budgets: Budgets = {
         { match: 'viz:[^:]+:assets', limit: 2000 * KB, label: 'visualizer assets default' },
     ],
     pages: {
-        // Measured 2026-12-27 at 150.37 kB, +5% and 1 kB. This is what a first visit downloads.
-        '/': 159 * KB,
-        // Measured 2026-12-27 at 146.72 kB. A production redirect stub, so it should stay near the shell.
-        '/lab': 154.25 * KB,
+        // Measured 2026-12-27 at 143.36 kB, +5% and 1 kB. This is what a first visit downloads.
+        '/': 151.75 * KB,
+        // Measured 2026-12-27 at 139.45 kB. A production redirect stub, so it should stay near the shell.
+        '/lab': 146.5 * KB,
     },
     pageDefaults: [
-        // Second-largest visualizer page is dancing-character at 344.73 kB; bass-ink (356.07 kB) fits under it too.
-        { match: '/[^/]+', limit: 362 * KB, label: 'visualizer page default' },
+        // Second-largest visualizer page is dancing-character at 337.68 kB; bass-ink (349.02 kB) fits under it too.
+        { match: '/[^/]+', limit: 354.75 * KB, label: 'visualizer page default' },
     ],
     exceptions: [
         {

@@ -277,8 +277,9 @@ AudioEngine analyser ─▶ AudioWorkletNode (rhythmProcessor.worklet.ts: OnsetE
   (`export const rhythmTracker`). Its constructor touches no browser API (index.html is prerendered); `start(engine)` and
   `dispose()` are called by `RhythmProvider`'s effect. It subscribes to the engine and, whenever `engine.getAnalyser()`
   changes, creates an `AudioWorkletNode` in the analyser's context and taps it with `analyser.connect(node)`. The
-  engine's graph is never altered. The worklet module is added once per `AudioContext`, and a generation counter stops
-  a slow `addModule` from attaching a stale node after a quick source switch or StrictMode's double mount. Unbinding
+  engine's graph is never altered. The worklet module is added once per `AudioContext`, and `RhythmAnalyzer` is
+  imported with the first source and kept, so later sources get theirs at once. A generation counter stops a slow load of
+  either from attaching a stale node after a quick source switch or StrictMode's double mount. Unbinding
   disconnects the node in try/catch (the old context may be closed) and removes the port listener.
 - The worklet is loaded with Vite's `?worker&url` import. `npm run build` emits it into `build/client/assets/`; in dev
   Vite serves it as a module. The worklet global scope has no `window`; `sampleRate` and `currentFrame` are globals there.
@@ -406,9 +407,20 @@ download, against its own limit. There is no total limit, so a failure names the
   `/* @__PURE__ */` or move it into the guarded function, as `devTelemetry.ts` does.
 - **Lazy loading.** Routes and enhanced looks are already split. A landing card prefetches its route's JS and CSS on
   hover, focus or touch (`VisualizationCard.tsx`), unless the browser asks to save data; `e2e/lazyLoading.spec.ts`
-  checks from the graph that `/` loads no three.js or visualizer code and a visualizer loads no other one. Split further
-  only what neither the first frame nor the first interaction needs and what saves at least 3 kB gzip from a page's
-  up-front download, then lower that page's limit in the same PR. A lazy scene part checks `signal.aborted` after each `await`.
+  checks from the graph that `/` loads no three.js, visualizer or rhythm analysis code and a visualizer loads no other
+  one. Split further only what neither the first frame nor the first interaction needs and what saves at least 3 kB gzip
+  from a page's up-front download, then lower that page's limit in the same PR. A lazy scene part checks
+  `signal.aborted` after each `await`.
+- **What the 2026-12-27 audit split and left.** It measured, for every module, what a page stops downloading up front
+  if that module becomes lazy. `RhythmAnalyzer` qualified (a 7.5 kB chunk, 7.3 kB off every page): `RhythmTracker` now imports it with
+  the first audio source, next to the worklet module it waits for anyway. These stayed static:
+  - `AudioSourceDialog` (about 4.6 kB): it is the first interaction on `/` and on a deep link with no saved source, and
+    a visitor coming from `/` already has it.
+  - Spinning vortex's shaders (9.4 kB), dancing character's model loading (about 16 kB, mostly `GLTFLoader`) and club,
+    bass ink's post-processing (6.9 kB), cubes' focused reactions (5.1 kB, on by default) and pin wall's scene (5.1 kB):
+    the first frame needs them.
+  - `OrbitControls` (4.4 kB) and the control panel (3.2 kB): the first interaction needs them.
+  - Everything else is under 3 kB.
 
 ## 8. Enhanced graphics preference: `app/features/settings/`
 An opt-in richer look for the dancing character (reflective floor, image-based lighting and a more detailed boiler room around the floor), the cubes (bloom,
