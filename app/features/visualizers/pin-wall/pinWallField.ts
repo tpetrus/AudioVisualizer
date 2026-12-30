@@ -219,6 +219,17 @@ export function fillHeightField(
     }
 }
 
+// Where the soft knee starts. Below it a height passes through unchanged; above it the rest of the range is squeezed in,
+// so a loud chorus still shows its hits instead of flattening against a hard stop. The result stays below 1.
+export const KNEE_START = 0.75;
+
+export function softKnee(height: number): number {
+    if (!(height > 0)) return 0;
+    if (height <= KNEE_START) return height;
+    const room = 1 - KNEE_START;
+    return 1 - room * Math.exp(-(height - KNEE_START) / room);
+}
+
 // Moves the first `count` pins toward their targets as damped springs, in place. Semi-implicit Euler is stable while
 // step * sqrt(stiffness) < 2; the step splits dt into pieces of at most 1/60, so any stiffness under 7200 holds even
 // for the largest frame delta the host passes on (1/30).
