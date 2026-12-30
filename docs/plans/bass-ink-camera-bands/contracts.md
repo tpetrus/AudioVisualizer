@@ -54,8 +54,9 @@ export class ViewSwing {
 ## C2a channel cap and red guard (follow-up BCB-F1, `../meshes/inkShaders.ts` only)
 
 - Red guard: before the bass mix, the kick tint is scaled by `kickScale = 1 - smoothstep(0.7, 0.8, redShare)`, where
-  `redShare = uCore.r / max(uCore.r + uCore.g + uCore.b, 1e-4)`. With a core whose red share is at least 0.8 (the
-  WCAG 2.3.1 saturated-red definition) the kick ring adds no tint at all, so it cannot become a red flash; the ramp
+  `redShare` is the larger of the palette core's and the point's own gradient color's `r / max(r + g + b, 1e-4)`. Where
+  either is at least 0.8 (the WCAG 2.3.1 saturated-red definition) the kick ring adds no tint at all, so it cannot flash
+  a point to or from saturated red; the ramp
   from 0.7 keeps a blend between palettes from popping. The glint tint is unchanged.
 - Channel cap: after the luminance rescale, let `b` be the gradient color and `r` the rescaled tinted color. If any
   channel of `r` is above 1, the result is `mix(b, r, s)` with `s = min over channels with r_k > 1 of
@@ -64,4 +65,4 @@ export class ViewSwing {
   exceeds 1 nothing changes.
 - `bandColor` keeps its signature and does the same maths, so the specs check: max channel at most 1 (within 1e-6) for
   extreme palettes, luminance preserved within 1e-6 including capped cases, unchanged output where no cap applies, and
-  no kick tint for a core with red share at least 0.8.
+  no kick tint for a core or a gradient color with red share at least 0.8.
