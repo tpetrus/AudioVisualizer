@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { restingLabFrame } from '../core/labFrame';
 import type { LabContext, LabInstance, LabPrototype } from '../core/labTypes';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { mercuryFoundryBudgetFor } from './mercuryFoundryBudget';
@@ -21,6 +22,8 @@ export interface MercuryUniforms {
     uSpin: THREE.IUniform<THREE.Vector4>;
     uRippleFront: THREE.IUniform<number>;
     uRippleAmp: THREE.IUniform<number>;
+    uBelt: THREE.IUniform<number>;
+    uShiver: THREE.IUniform<number>;
     uSeam: THREE.IUniform<number>;
     uSparkle: THREE.IUniform<number>;
     uLead: THREE.IUniform<number>;
@@ -37,6 +40,8 @@ export function createMercuryUniforms(glintCells: number): MercuryUniforms {
         uSpin: { value: new THREE.Vector4(1, 0, 1, 0) },
         uRippleFront: { value: 0 },
         uRippleAmp: { value: 0 },
+        uBelt: { value: 0 },
+        uShiver: { value: 0 },
         uSeam: { value: 0 },
         uSparkle: { value: 0 },
         uLead: { value: 0 },
@@ -81,6 +86,7 @@ function create(context: LabContext): LabInstance {
     const budget = mercuryFoundryBudgetFor(context.budget);
     const uniforms = createMercuryUniforms(budget.glintCells);
     const values = createMercuryValues();
+    const resting = restingLabFrame();
     const palette = new PaletteMixer();
 
     const background = new THREE.Color(0xe6e8ea);
@@ -107,14 +113,16 @@ function create(context: LabContext): LabInstance {
 
     return {
         camera,
-        update(signals: Readonly<HubSignals>) {
-            const v = mapMercurySignals(signals, values);
+        update(signals: Readonly<HubSignals>, _dtSeconds, frame = resting) {
+            const v = mapMercurySignals(signals, frame, values);
             uniforms.uSwell.value = v.swell;
             uniforms.uSpike.value = v.spike;
             uniforms.uSharp.value = v.spikeSharpness;
             uniforms.uSpin.value.set(Math.cos(v.spinY), Math.sin(v.spinY), Math.cos(v.spinX), Math.sin(v.spinX));
             uniforms.uRippleFront.value = v.rippleFront;
             uniforms.uRippleAmp.value = v.rippleAmp;
+            uniforms.uBelt.value = v.belt;
+            uniforms.uShiver.value = v.shiver;
             uniforms.uSeam.value = v.seam;
             uniforms.uSparkle.value = v.sparkle;
             uniforms.uLead.value = v.lead;

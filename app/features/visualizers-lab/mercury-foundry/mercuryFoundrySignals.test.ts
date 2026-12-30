@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest';
+import { describeLabReactions, LabScript } from '~/test/labReactions';
 import { labTestSignals } from '~/test/labThree';
+import type { MutableReactionSignals } from '~/features/visualizers/shared/reactions/rig/reactionSignals';
 import { createMercuryValues, mapMercurySignals, MERCURY_ENV_BASE } from './mercuryFoundrySignals';
 import { MERCURY_FRAGMENT_EMISSIVE } from './mercuryFoundryShaders';
 
-function map(values: Parameters<typeof labTestSignals>[0]) {
-    return mapMercurySignals(labTestSignals(values), createMercuryValues());
+function map(signals: Parameters<typeof labTestSignals>[0], reactions: Partial<MutableReactionSignals> = {}) {
+    const { frame, reactions: scripted } = new LabScript(true);
+    Object.assign(scripted, reactions);
+    frame.glint = scripted.high;
+    return mapMercurySignals(labTestSignals(signals), frame, createMercuryValues());
 }
+
+describeLabReactions('Mercury Foundry', {
+    create() {
+        const values = createMercuryValues();
+        return {
+            step: (signals, _dt, frame) => void mapMercurySignals(signals, frame, values),
+            read: () => ({ ...values, tilt: Math.abs(values.spinX) }),
+        };
+    },
+    moves: {
+        swell: { output: 'spike', range: 1.2, direction: 1 },
+        kick: { output: 'punch', range: 0.07, direction: 1 },
+        high: { output: 'shiver', range: 0.022, direction: 1 },
+        phase: { output: 'tilt', range: 0.7, direction: 1 },
+        cue: { output: 'spinY', range: Math.PI * 2, direction: 1 },
+    },
+    sceneLight: ['envIntensity'],
+});
 
 describe('mapMercurySignals', () => {
     it('is calm at rest', () => {
@@ -20,16 +43,18 @@ describe('mapMercurySignals', () => {
         expect(v.envIntensity).toBe(MERCURY_ENV_BASE);
     });
 
-    it('swells the blob with sub and bass', () => {
-        expect(map({ sub: 1 }).swell).toBeGreaterThan(0);
-        expect(map({ bass: 1 }).swell).toBeGreaterThan(0);
+    it('swells the blob, and grows and sharpens the spikes, with the bass swell', () => {
+        const rest = map({});
+        const loud = map({}, { swell: 1 });
+        expect(loud.swell).toBeGreaterThan(rest.swell);
+        expect(loud.spike).toBeGreaterThan(rest.spike);
+        expect(loud.spikeSharpness).toBeGreaterThan(rest.spikeSharpness);
     });
 
-    it('grows and sharpens the spikes with bass, and lengthens them with sub', () => {
-        const rest = map({});
-        expect(map({ bass: 1 }).spike).toBeGreaterThan(rest.spike);
-        expect(map({ bass: 1 }).spikeSharpness).toBeGreaterThan(rest.spikeSharpness);
-        expect(map({ sub: 1 }).spike).toBeGreaterThan(rest.spike);
+    it('swells the equator with the core pulse, larger at the peak of a set', () => {
+        const warmUp = map({}, { corePulse: 1, phaseScale: 0.5 });
+        expect(warmUp.belt).toBeGreaterThan(0);
+        expect(map({}, { corePulse: 1, phaseScale: 1 }).belt).toBeGreaterThan(warmUp.belt);
     });
 
     it('turns the spike field with the bar and the beat', () => {
@@ -40,31 +65,20 @@ describe('mapMercurySignals', () => {
     });
 
     it('sends a kick ripple outward and fades it, with a punch', () => {
-        const fresh = map({ kickStrength: 1, kickAge: 0.05 });
-        const later = map({ kickStrength: 1, kickAge: 0.5 });
+        const fresh = map({}, { kickStrength: 1, kickAge: 0.05 });
+        const later = map({}, { kickStrength: 1, kickAge: 0.5 });
         expect(fresh.rippleAmp).toBeGreaterThan(later.rippleAmp);
         expect(later.rippleFront).toBeGreaterThan(fresh.rippleFront);
         expect(fresh.punch).toBeGreaterThan(0);
         expect(fresh.punch).toBeGreaterThan(later.punch);
     });
 
-    it('shows no ripple for a kick that never happened', () => {
-        expect(map({ kickStrength: 0, kickAge: 1e3 }).rippleAmp).toBe(0);
-        expect(map({ kickStrength: 1, kickAge: -5 }).rippleFront).toBe(0);
-    });
-
-    it('lights the seams with the snare, the glints with hats and the band with the lead', () => {
+    it('lights the seams with the snare, the glints with the highs and the band with the lead', () => {
         expect(map({ snareStrength: 0.8 }).seam).toBe(0.8);
-        expect(map({ hats: 0.6 }).sparkle).toBe(0.6);
+        expect(map({}, { high: 0.6 }).sparkle).toBe(0.6);
         const lead = map({ lead: 0.7, leadHue: 0.3 });
         expect(lead.lead).toBe(0.7);
         expect(lead.leadHue).toBe(0.3);
-    });
-
-    it('moves scene-wide brightness only with flash', () => {
-        const busy = map({ sub: 1, bass: 1, kickStrength: 1, kickAge: 0, snareStrength: 1, hats: 1, lead: 1 });
-        expect(busy.envIntensity).toBe(MERCURY_ENV_BASE);
-        expect(map({ flash: 1 }).envIntensity).toBeGreaterThan(MERCURY_ENV_BASE);
     });
 
     it('orbits the camera slowly with time', () => {
@@ -75,7 +89,7 @@ describe('mapMercurySignals', () => {
 
     it('writes into the object it is given', () => {
         const out = createMercuryValues();
-        expect(mapMercurySignals(labTestSignals({ bass: 1 }), out)).toBe(out);
+        expect(mapMercurySignals(labTestSignals(), new LabScript(true).frame, out)).toBe(out);
     });
 });
 
@@ -90,7 +104,7 @@ describe('the light kicks, snares and hats can add', () => {
     };
 
     it('stays under a flash, averaged over the blob, at full snare and hats', () => {
-        const loud = map({ kickStrength: 1, kickAge: 0, snareStrength: 1, snareAge: 0, hats: 1 });
+        const loud = map({ snareStrength: 1, snareAge: 0 }, { kickStrength: 1, kickAge: 0, high: 1 });
         // Each family of seams covers about as much of the sphere as its half width in cells.
         const seamCover = 2 * shaderNumber(/smoothstep\(0\.0, ([\d.]+), lat\)/);
         const seams = shaderNumber(/seam \* uSeam \* ([\d.]+)/) * loud.seam * seamCover;
