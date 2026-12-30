@@ -1,7 +1,8 @@
+import { FRAGMENT_TINT } from '../../meshes/inkShaders';
 import { sprayOrbitDeclarations, sprayOrbitFunctions } from '../sprayShaders';
 
 // Enhanced variants of the bass-ink shaders. They live only in the lazy chunk and are swapped onto the materials by
-// bassInkEnhanced.ts; the standard strings in meshes/ stay byte-identical. Each variant keeps every uniform and varying
+// bassInkEnhanced.ts; the standard strings in meshes/ do not depend on them. Each variant keeps every uniform and varying
 // of its standard shader and the same motion, color and timing maths, and adds `uEnh*` uniforms that are constants from
 // bassInkEnhancedConfig.ts. Nothing here reads the time or the music for brightness: `uBrightness` stays the only global
 // brightness input, and the added shape and depth terms are static per point, so they cannot add a flash.
@@ -202,19 +203,8 @@ void main() {
     vec3 color = mix(uCore, uEdge, vRadial);
 `;
 
-// The same luminance-preserving tint as the standard shader (the red guard, the luminance rescale and the channel cap).
-const INK_FRAGMENT_TINT = /*glsl*/ `
-    vec3 base = color;
-    float lumaBase = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    float kickScale = 1.0 - smoothstep(0.7, 0.8, uCore.r / max(uCore.r + uCore.g + uCore.b, 0.0001));
-    color = mix(color, uCore, vBass * kickScale);
-    color = mix(color, mix(uEdge, vec3(1.0), uHighWhite), vHigh);
-    float lumaTinted = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    if (lumaBase > 0.0001 && lumaTinted > 0.0001) {
-        color *= lumaBase / lumaTinted;
-    }
-    vec3 room = mix(vec3(1.0), (1.0 - base) / max(color - base, vec3(0.000001)), step(vec3(1.0), color));
-    color = mix(base, color, clamp(min(room.x, min(room.y, room.z)), 0.0, 1.0));
+// The sprite's hot core, whitened after the standard tint (its red guard, luminance rescale and channel cap).
+const INK_FRAGMENT_CORE = /*glsl*/ `
     color = mix(color, vec3(1.0), uEnhCoreWhite * hot);
 `;
 
@@ -229,7 +219,8 @@ const INK_FRAGMENT_ALPHA = /*glsl*/ `
 export const enhancedInkFragmentShader = [
     INK_FRAGMENT_HEADER,
     INK_FRAGMENT_SPRITE,
-    INK_FRAGMENT_TINT,
+    FRAGMENT_TINT,
+    INK_FRAGMENT_CORE,
     INK_FRAGMENT_ALPHA,
 ].join('');
 
