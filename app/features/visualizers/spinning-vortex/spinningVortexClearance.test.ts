@@ -122,10 +122,18 @@ describe('sceneDistance clearance', () => {
     });
 
     it('follows the sway through the twist at depth: the tube is straight in the world', () => {
-        const input = inputs({ swayX: 0.2, swayY: 0.1, twist: 0.06 });
-        // World point (0.2, 0.1, z) for any z is on the line, so it must be clear.
-        for (const z of [0, 3, 9, 20]) {
-            expect(sceneDistance({ x: 0.2, y: 0.1, z }, 1, 1, 0, input)).toBeGreaterThanOrEqual(CLEARANCE_RADIUS);
+        // No variant puts stone near the line at the sways the music reaches, so the tube is only visible in the
+        // distance when the line is pushed into the wall: a sway of one nave radius does that, so there the carved tube
+        // is all that keeps the line clear. A tube rotated the wrong way misses the line and leaves it in stone.
+        const input = inputs({ swayX: 3.2, twist: 0.06 });
+        // Midway between two ring ribs (z + ribTravel = 2 mod 4), at the largest twist.
+        for (const z of [2, 6, 10, 18]) {
+            const p = { x: 3.2, y: 0, z };
+            for (const v of [0, 2]) {
+                // The test bites only where the nave alone would not be clear.
+                expect(sceneDistanceUncleared(p, v, v, 0, input)).toBeLessThan(CLEARANCE_RADIUS);
+                expect(sceneDistance(p, v, v, 0, input)).toBeGreaterThanOrEqual(CLEARANCE_RADIUS);
+            }
         }
         const path = pathXY(10, 0.06, 0.2, 0.1);
         expect(Math.hypot(path.x, path.y)).toBeCloseTo(Math.hypot(0.2, 0.1), 12);
