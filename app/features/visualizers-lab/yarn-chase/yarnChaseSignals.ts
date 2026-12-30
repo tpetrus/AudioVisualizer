@@ -136,6 +136,9 @@ export class YarnChaseMapper {
         const strength = level(signals.kickStrength);
         const dents = this.values.path.dents;
         for (let i = 0; i < YARN_DENTS; i++) dents[2 * i] = Math.min(100, dents[2 * i] + dt);
+        // The age restarts on every onset, but the strength is gated: an onset the gate rejected is not a kick, and must not
+        // swing the paw with the strength of the last real one.
+        if (age < this.kickAge && strength <= 0.05) this.batStrength = 0;
         if (age < this.kickAge && age < 0.25 && strength > 0.05) {
             // Even a soft kick gets a swing that can be seen.
             this.batStrength = Math.min(1, 0.4 + strength);

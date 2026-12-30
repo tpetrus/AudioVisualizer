@@ -139,7 +139,7 @@ void main() {
     float rim = smoothstep(-0.13, 0.0, d);
     color += rim * vec3(0.50, 0.34, 0.36) * (0.45 + 0.55 * smoothstep(-2.5, 1.5, p.y));
     // The chin separates the head from the chest.
-    float chin = smoothstep(0.07, 0.0, abs(head)) * cover(body + 0.08) * smoothstep(-0.4, -0.9, h.y);
+    float chin = (1.0 - smoothstep(0.0, 0.07, abs(head))) * cover(body + 0.08) * (1.0 - smoothstep(-0.9, -0.4, h.y));
     color += chin * vec3(0.16, 0.11, 0.17);
 
     // Inner ears.

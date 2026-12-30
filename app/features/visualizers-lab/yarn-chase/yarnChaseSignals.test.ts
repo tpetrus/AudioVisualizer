@@ -135,6 +135,22 @@ describe('YarnChaseMapper', () => {
         expect(run({ signals: () => ({ kickAge: 0.01, kickStrength: 0.01 }) }).path.dents[1]).toBe(0);
     });
 
+    it('does not swing at an onset the kick gate rejected, even after a real kick', () => {
+        const swing = (secondStrength: number) => {
+            let highest = -Infinity;
+            run({
+                seconds: 2,
+                signals: (time) =>
+                    time < 1 ? { kickAge: time, kickStrength: 1 } : { kickAge: time - 1, kickStrength: secondStrength },
+                each: (values, time) => {
+                    if (time > 1) highest = Math.max(highest, values.pawAngle);
+                },
+            });
+            return highest;
+        };
+        expect(swing(1)).toBeGreaterThan(swing(0) + 0.3);
+    });
+
     it('taps on every beat and keeps the eyes on the thread without any kick', () => {
         let low = Infinity;
         let high = -Infinity;
