@@ -190,7 +190,7 @@ float box(vec2 p, vec2 size, float soft) {
 vec3 wet(vec3 base, vec3 n) {
     float key = dot(n, normalize(vec3(-0.45, 0.75, 0.55)));
     vec3 color = base * (0.62 + 0.46 * smoothstep(-0.5, 1.0, key));
-    color = mix(color, base * vec3(0.72, 0.42, 0.42), 0.55 * smoothstep(0.15, -0.9, key));
+    color = mix(color, base * vec3(0.72, 0.42, 0.42), 0.55 * (1.0 - smoothstep(-0.9, 0.15, key)));
     float rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
     color += rim * vec3(0.16, 0.24, 0.24) * uGloss;
 
@@ -277,7 +277,7 @@ vec3 paintCat(vec2 p, vec3 behind, out float alpha) {
     // Hat ripples: fine rings that run out from the belly and stay off the head and tail.
     vec2 center = p - vec2(-0.1, 0.45 * uSquash);
     float reach = length(center);
-    float rings = sin(reach * 46.0 - uRipplePhase * 2.0) * uRipple * smoothstep(1.3, 0.2, reach);
+    float rings = sin(reach * 46.0 - uRipplePhase * 2.0) * uRipple * (1.0 - smoothstep(0.2, 1.3, reach));
 
     vec2 field = catField(p);
     alpha = cover(field.x);

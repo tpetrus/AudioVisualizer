@@ -9,8 +9,8 @@ import { liquidCatControls } from './liquidCatControls';
 import { LIQUID_CAT_FRAGMENT, LIQUID_CAT_VERTEX } from './liquidCatShaders';
 import { LiquidCatMotion } from './liquidCatSignals';
 
-// What must stay in the picture: the widest pose at a full sag and the tallest one, around this height.
-const VIEW_WIDTH = 3.7;
+// What must stay in the picture: the widest pose at the largest sag and the tallest one, around this height.
+const VIEW_WIDTH = 4.5;
 const VIEW_HEIGHT = 2.7;
 const VIEW_CENTER_Y = 0.85;
 const FOV = 35;
