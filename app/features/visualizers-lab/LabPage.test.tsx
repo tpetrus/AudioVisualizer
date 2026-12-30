@@ -10,11 +10,16 @@ import { RhythmProvider } from '~/features/rhythm/RhythmProvider';
 import { asEngine, asTracker, FakeAudioEngine, FakeRhythmTracker } from '~/test/fakeEngines';
 import { AudioHubContext } from '~/features/audio/hub/useAudioHub';
 import { AudioHubLayersContext } from '~/features/audio/hub/layers/useAudioHubLayers';
+import { BassSourceContext } from '~/features/audio/hub/useBassSource';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
+import { FakeBassSource } from '~/test/fakeBassSource';
 import { installFakeResizeObserver } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
-import { describeTempo, LAB_DATA_VALUE, LabPage } from './LabPage';
+import { describePhase, describeTempo, LAB_DATA_VALUE, LabPage } from './LabPage';
+import { LAB_SETTING_CONTROLS } from './core/labSettings';
+import { bassInkControls } from '~/features/visualizers/bass-ink/bassInkControls';
+import { createReactionSignals } from '~/features/visualizers/shared/reactions/rig/reactionSignals';
 import { LAB_PROTOTYPES } from './core/prototypes';
 import { createHubSignals } from '~/features/visualizers/hub-signals/hubSignals';
 import type { LabInstance, LabPrototype } from './core/labTypes';
@@ -37,6 +42,7 @@ interface Made {
 describe('LabPage', () => {
     let layers: FakeAudioHubLayers;
     let made: Made[];
+    let bass: FakeBassSource;
 
     function prototype(id: string, label: string, needsFloatTargets?: boolean): LabPrototype {
         return {
@@ -64,7 +70,7 @@ describe('LabPage', () => {
                         <MemoryRouter initialEntries={[route]}>
                             <AudioHubContext.Provider value={layers.hub}>
                                 <AudioHubLayersContext.Provider value={layers}>
-                                    {children}
+                                    <BassSourceContext.Provider value={bass}>{children}</BassSourceContext.Provider>
                                 </AudioHubLayersContext.Provider>
                             </AudioHubContext.Provider>
                         </MemoryRouter>
@@ -83,6 +89,7 @@ describe('LabPage', () => {
     beforeEach(() => {
         layers = new FakeAudioHubLayers(new FakeAudioHub());
         made = [];
+        bass = new FakeBassSource();
         installFakeResizeObserver();
     });
 
@@ -188,13 +195,6 @@ describe('LabPage', () => {
             expect(lastParams()).toEqual({ sag: 1.5, gloss: 0.5 });
         });
 
-        it('show no panel for a prototype without them', () => {
-            renderPage('/lab?p=gamma', sliding());
-
-            expect(screen.queryByRole('region', { name: 'Prototype settings' })).toBeNull();
-            expect(lastParams()).toEqual({});
-        });
-
         it('can be hidden and shown again', async () => {
             const user = userEvent.setup();
             renderPage('/lab', sliding());
@@ -204,7 +204,48 @@ describe('LabPage', () => {
             expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
 
             await user.click(screen.getByRole('button', { name: 'Show sliders' }));
-            expect(screen.getAllByRole('slider')).toHaveLength(2);
+            expect(screen.getAllByRole('slider')).toHaveLength(3);
+            expect(screen.getByRole('checkbox', { name: 'Focused' })).toBeInTheDocument();
+        });
+    });
+
+    describe('the settings every concept shares', () => {
+        const lastFrame = () => {
+            FakeRenderer.last.renderFrame(0);
+            return vi.mocked(made[made.length - 1].instance.update).mock.lastCall![2]!;
+        };
+
+        it("are bass ink's own, and no concept has a slider of the same key", () => {
+            for (const control of LAB_SETTING_CONTROLS) {
+                expect(bassInkControls.find(({ key }) => key === control.key)).toEqual(control);
+                for (const { id, controls } of LAB_PROTOTYPES) {
+                    expect(
+                        (controls ?? []).map(({ key }) => key),
+                        id,
+                    ).not.toContain(control.key);
+                }
+            }
+        });
+
+        it('show for a concept without sliders, reach the next frame and survive a switch without a rebuild', async () => {
+            const user = userEvent.setup();
+            renderPage('/lab?p=gamma', prototypes());
+            const focused = screen.getByRole('checkbox', { name: 'Focused' });
+            const intensity = screen.getByRole('slider', { name: 'Flash intensity' });
+            expect(focused).toBeChecked();
+            expect(intensity).toHaveValue('0.7');
+            expect(lastFrame().settings).toEqual({ focused: true, intensity: 0.7 });
+
+            await user.click(focused);
+            fireEvent.change(intensity, { target: { value: '0' } });
+            expect(lastFrame().settings).toEqual({ focused: false, intensity: 0 });
+            expect(made).toHaveLength(1);
+
+            await user.click(screen.getByRole('button', { name: 'Alpha' }));
+            expect(lastFrame().settings).toEqual({ focused: false, intensity: 0 });
+
+            await user.click(screen.getByRole('button', { name: 'Reset' }));
+            expect(lastFrame().settings).toEqual({ focused: true, intensity: 0.7 });
         });
     });
 
@@ -212,6 +253,7 @@ describe('LabPage', () => {
         vi.useFakeTimers();
         renderPage('/lab', prototypes());
         layers.set({ bassline: 0.5, kick: 0.25 });
+        expect(screen.getByText('Section phase: unknown')).toBeInTheDocument();
         Object.assign(layers.hub.snapshot.beat, { tempo: 127.6, locked: true, phase: 0.5 });
 
         FakeRenderer.last.renderFrame(0);
@@ -220,6 +262,9 @@ describe('LabPage', () => {
         expect((screen.getByRole('meter', { name: 'Bassline' }) as HTMLMeterElement).value).toBe(0.5);
         expect((screen.getByRole('meter', { name: 'Kick' }) as HTMLMeterElement).value).toBe(0.25);
         expect(screen.getByText('Tempo: 128 BPM, locked')).toBeInTheDocument();
+        expect(screen.getByRole('meter', { name: 'Swell' })).toBeInTheDocument();
+        expect(screen.getByRole('meter', { name: 'Core pulse' })).toBeInTheDocument();
+        expect(screen.getByText('Section phase: warm-up')).toBeInTheDocument();
     });
 
     it('reads the readout as empty while no canvas is mounted', () => {
@@ -240,5 +285,14 @@ describe('describeTempo', () => {
         expect(describeTempo(signals)).toBe('Tempo: unknown');
         signals.tempo = 140;
         expect(describeTempo(signals)).toBe('Tempo: 140 BPM');
+    });
+});
+
+describe('describePhase', () => {
+    it('names the phase of the set', () => {
+        const reactions = createReactionSignals();
+        reactions.section.phase = 2;
+        expect(describePhase(reactions)).toBe('Section phase: peak');
+        expect(describePhase(null)).toBe('Section phase: unknown');
     });
 });

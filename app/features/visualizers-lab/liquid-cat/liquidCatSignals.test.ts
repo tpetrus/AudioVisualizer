@@ -12,6 +12,7 @@ type Change = { params?: Record<string, number>; transitionAge?: number; transit
 function frameOf({ params, transitionAge, transitionCount = 0, next = 1 }: Change = {}): LabFrame {
     const rest = restingLabFrame(liquidCatControls);
     return {
+        ...rest,
         params: { ...rest.params, ...params },
         shape: {
             cue: { ...rest.shape.cue, transitionCount, nextFormationIndex: next },

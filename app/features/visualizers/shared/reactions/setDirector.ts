@@ -21,7 +21,7 @@ export class SetDirector {
         transitionCount: 0,
     };
     private readonly config: DirectorConfig;
-    private readonly pitch: DominantPitch;
+    private pitch: DominantPitch;
     private started = false;
     private lastNow = 0;
     private phaseStart = 0;
@@ -133,6 +133,21 @@ export class SetDirector {
             cue.tension = Math.max(0, cue.tension - dt / this.tensionFallSeconds);
         }
         return cue;
+    }
+
+    // For a host whose source went away or was replaced: the build, the tension, a waiting song change and the pitch came
+    // from the old music, and the next sound would otherwise complete them as a false drop. What is shown stays: the
+    // formation, a running transition and the counters.
+    resetSource(): void {
+        this.setPhase('groove', this.lastNow);
+        this.cue.tension = 0;
+        this.pitch = new DominantPitch();
+        // The next update takes the tracker's count as it finds it.
+        this.songChangeLatched = false;
+        this.pendingDeadline = -1;
+        this.cueHeldSince = this.dipSince = this.softDipSince = this.surgeSince = -1;
+        this.soundSince = this.silentSince = -1;
+        this.buildMinRatio = Infinity;
     }
 
     private updateGroove(state: ReactionRhythm, energy: EnergyEnvelope, now: number): void {

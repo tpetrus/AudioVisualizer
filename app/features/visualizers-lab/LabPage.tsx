@@ -4,9 +4,13 @@ import { Button } from '~/components/ui';
 import { LabCanvas } from './LabCanvas';
 import { LabControls } from './LabControls';
 import { useLabParams } from './useLabParams';
+import { useLabSettings } from './useLabSettings';
+import { innerPulse } from './core/labReactions';
 import { findPrototype, LAB_PROTOTYPES } from './core/prototypes';
 import type { LabBudget, LabPrototype } from './core/labTypes';
+import { SECTION_PHASE_LABELS } from '~/features/rhythm/sectionEnergy';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import type { ReactionSignals } from '~/features/visualizers/shared/reactions/rig/reactionSignals';
 
 // DEV only (docs/plans/visualizer-lab): a page to compare the concept prototypes on the current audio source. The /lab
 // route reaches it only through an `import.meta.env.DEV`-guarded lazy import, so production has none of it; e2e/lab.spec.ts
@@ -26,6 +30,8 @@ export function LabPage({ prototypes = LAB_PROTOTYPES }: LabPageProps) {
     const selected = findPrototype(prototypes, searchParams.get('p'));
     const [budget, setBudget] = useState<LabBudget | undefined>(undefined);
     const signalsRef = useRef<HubSignals | null>(null);
+    const reactionsRef = useRef<ReactionSignals | null>(null);
+    const { settings, settingsRef, setSetting, resetSettings } = useLabSettings();
     const { values, paramsRef, setValue, reset } = useLabParams(selected);
     const unsupported = selected?.needsFloatTargets === true && budget !== undefined && !budget.halfFloat;
 
@@ -36,8 +42,10 @@ export function LabPage({ prototypes = LAB_PROTOTYPES }: LabPageProps) {
                     key={selected.id}
                     prototype={selected}
                     signalsRef={signalsRef}
+                    reactionsRef={reactionsRef}
                     onBudget={setBudget}
                     paramsRef={paramsRef}
+                    settingsRef={settingsRef}
                 />
             )}
             {/* The width leaves room for the sliders on the right; under `sm` they sit at the bottom instead. */}
@@ -56,9 +64,21 @@ export function LabPage({ prototypes = LAB_PROTOTYPES }: LabPageProps) {
                         </Button>
                     ))}
                 </nav>
-                <LabReadout signalsRef={signalsRef} />
+                <LabReadout signalsRef={signalsRef} reactionsRef={reactionsRef} />
             </div>
-            <LabControls controls={selected?.controls} values={values} onChange={setValue} onReset={reset} />
+            {selected && (
+                <LabControls
+                    settings={settings}
+                    onSettingChange={setSetting}
+                    controls={selected.controls}
+                    values={values}
+                    onChange={setValue}
+                    onReset={() => {
+                        resetSettings();
+                        reset();
+                    }}
+                />
+            )}
             {/* Always rendered, so a screen reader announces the notice when it appears. */}
             <div role="status" className="absolute inset-x-0 bottom-6 text-center text-sm text-text">
                 {unsupported && `${selected.label} needs float render targets on this GPU`}
@@ -80,29 +100,50 @@ const READOUT_ROWS: ReadonlyArray<{ label: string; read: (signals: HubSignals) =
     { label: 'Flash', read: (s) => s.flash },
 ];
 
+// The meters of what the shared reactions make of them.
+const REACTION_ROWS: ReadonlyArray<{ label: string; read: (reactions: ReactionSignals) => number }> = [
+    { label: 'Swell', read: (r) => r.swell },
+    { label: 'Core pulse', read: innerPulse },
+];
+
 // Shows whether each signal fired, so a quiet channel reads as a fact about the music rather than the prototype (risk
 // K6). It writes the meters directly from a timer: per-frame values never go into React state.
-function LabReadout({ signalsRef }: { signalsRef: RefObject<HubSignals | null> }) {
+function LabReadout({
+    signalsRef,
+    reactionsRef,
+}: {
+    signalsRef: RefObject<HubSignals | null>;
+    reactionsRef: RefObject<ReactionSignals | null>;
+}) {
     const metersRef = useRef<Array<HTMLMeterElement | null>>([]);
     const tempoRef = useRef<HTMLParagraphElement>(null);
+    const phaseRef = useRef<HTMLParagraphElement>(null);
 
     useEffect(() => {
         const timer = window.setInterval(() => {
             const signals = signalsRef.current;
+            const reactions = reactionsRef.current;
             READOUT_ROWS.forEach((row, index) => {
                 const meter = metersRef.current[index];
                 if (meter) meter.value = signals ? row.read(signals) : 0;
             });
+            REACTION_ROWS.forEach((row, index) => {
+                const meter = metersRef.current[READOUT_ROWS.length + index];
+                if (meter) meter.value = reactions ? row.read(reactions) : 0;
+            });
+            if (phaseRef.current) {
+                phaseRef.current.textContent = describePhase(reactions);
+            }
             if (tempoRef.current) {
                 tempoRef.current.textContent = describeTempo(signals);
             }
         }, READOUT_INTERVAL_MS);
         return () => window.clearInterval(timer);
-    }, [signalsRef]);
+    }, [signalsRef, reactionsRef]);
 
     return (
         <div className="flex w-48 flex-col gap-1 rounded-ui bg-surface-1/80 p-2 text-xs text-text-muted">
-            {READOUT_ROWS.map((row, index) => (
+            {[...READOUT_ROWS, ...REACTION_ROWS].map((row, index) => (
                 <label key={row.label} className="flex items-center justify-between gap-2">
                     {row.label}
                     <meter
@@ -116,6 +157,7 @@ function LabReadout({ signalsRef }: { signalsRef: RefObject<HubSignals | null> }
                     />
                 </label>
             ))}
+            <p ref={phaseRef}>{describePhase(null)}</p>
             <p ref={tempoRef}>{describeTempo(null)}</p>
         </div>
     );
@@ -124,4 +166,9 @@ function LabReadout({ signalsRef }: { signalsRef: RefObject<HubSignals | null> }
 export function describeTempo(signals: Readonly<HubSignals> | null): string {
     if (!signals || signals.tempo <= 0) return 'Tempo: unknown';
     return `Tempo: ${Math.round(signals.tempo)} BPM${signals.locked ? ', locked' : ''}`;
+}
+
+// Where the set is, as the shared reactions see it.
+export function describePhase(reactions: ReactionSignals | null): string {
+    return `Section phase: ${reactions ? SECTION_PHASE_LABELS[reactions.section.phase] : 'unknown'}`;
 }

@@ -1,11 +1,12 @@
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { RangeControl } from '~/components/ControlPanel/controls';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import type { ReactionSignals } from '~/features/visualizers/shared/reactions/rig/reactionSignals';
 import type { ShapeChangeState } from '~/features/visualizers/shared/reactions/shapeChanges';
 
 // Contracts C2 and C3 of docs/plans/visualizer-lab (frozen by the orchestrator). Contract C1, the signals every
-// prototype reads, now lives in ~/features/visualizers/hub-signals/hubSignalTypes. The sliders and LabFrame are contract
-// C1 of docs/plans/lab-cat-visualizers.
+// prototype reads, now lives in ~/features/visualizers/hub-signals/hubSignalTypes. The sliders are contract C1 of
+// docs/plans/lab-cat-visualizers, and LabFrame is contract C3 of docs/plans/lab-bass-ink-data.
 
 // Contract C2: one concept of the lab. `create` builds its content in `scene` (or in its own targets) once.
 export interface LabPrototype {
@@ -35,12 +36,36 @@ export interface LabContext {
     pixelRatio: number;
 }
 
+// The two settings every concept shares, kept for the page session so concepts are compared under the same ones.
+export interface LabSettings {
+    // Which data the reactions come from: the hub's musical layers (true) or the full spectrum (false), as in bass ink.
+    readonly focused: boolean;
+    // 0..1, how strong the scene-wide flash and the high-band glints are; 0 turns them off.
+    readonly intensity: number;
+}
+
 // What the host passes beside the signals: one object, reused every frame.
+//
+// A concept takes its bass, kicks, mids, highs, detail, spectrum, section phase and cue from `reactions` and nowhere else,
+// so it reacts as bass ink does and the Focused setting changes all of it. From HubSignals it may still read time,
+// beatPhase, barPhase, beatPosition, tempo, locked, snareStrength, snareAge, lead, leadHue, brightness, sectionCount,
+// sectionAge and flash. docs/agents/lab-concepts.md suggests what to drive with each.
+//
+// Light: exposure, environment, background and any other large-area light change only with HubSignals.flash, which the
+// host has already scaled by the intensity. High-band light uses `glint`. The kick, the core pulse, the spectrum and the
+// glow have no flash limit, so they may drive motion, size and small local light only.
 export interface LabFrame {
     // The slider values by control key; the controls' defaults until the owner moves one.
     readonly params: Readonly<Record<string, number>>;
-    // The set director's cue and the age of its latest shape change (a drop or a song change), as in bass ink.
+    // The set director's cue and the age of its latest shape change (a drop or a song change): `reactions.shape`.
     readonly shape: Readonly<ShapeChangeState>;
+    // Bass ink's reactions to the music (contract C2).
+    readonly reactions: ReactionSignals;
+    readonly settings: LabSettings;
+    // The visitor prefers less motion: hold what the detail and the spectrum drive. Followed live.
+    readonly reducedMotion: boolean;
+    // 0..1, `reactions.high` scaled by the intensity: the level for glints and other high-band light.
+    readonly glint: number;
 }
 
 export interface LabInstance {

@@ -264,14 +264,15 @@ export class ReactionRig {
     }
 
     // Forgets everything learned from the source and puts the signals at rest, for a host whose source went away or was
-    // replaced. The director stays, so picking a source again does not force a shape change, and so do the clock, the
-    // breath and the kick count.
+    // replaced. The director keeps the shape it shows and forgets only the build it was in, so picking a source again does
+    // not force a shape change. The clock, the breath and the kick count go on.
     resetSource(): void {
         const { out } = this;
         this.boundAnalyser = undefined;
         this.forgetBass();
         this.bumpHasSource = false;
         this.energy.reset();
+        this.director.resetSource();
         this.spectrum.clear();
         this.bandState = createBandLevelState(rigConfig.bands.columns);
         this.absoluteState = createBandLevelState(rigConfig.bands.columns);

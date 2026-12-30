@@ -74,6 +74,19 @@ npm run debug:viz -- --dir "C:/Music/samples" --track song.mp3 --viz cubes --sec
   Record them with separate `debug:viz` runs (fresh page loads) or with `--reselect N` (one page, the track chosen again
   each time).
 
+## Lab concepts
+`--viz` also takes the id of a lab concept (`LAB_PROTOTYPES` in `app/features/visualizers-lab/core/prototypes.ts`), for
+example `--viz mercury-foundry`; the run opens `/lab?p=<id>`. An unknown name prints every valid one, lab ids marked
+`(lab)`. A spec fails if a lab id and a landing visualizer ever share a name.
+
+- `--toggle <label>` works: the lab shows the concept's settings directly, with no settings button to open.
+- `--then`, `--reselect` above 1 and `--character` are refused before anything starts, because they need the landing
+  page cards or the full settings panel. Use separate runs.
+- A lab run exits 1 with the first message when the page logs a console error or an uncaught error at any time. The CSV,
+  if there is one, is written first. Nothing is ignored. Landing visualizers are not judged this way.
+- After the recording, a warning is printed for each of `lab.swell` and `lab.kicks` (a running count) that is missing or
+  never rises. It does not change the exit code.
+
 ## Notes from implementation
 - Telemetry rows are written only while the engine has a source; after a track ends the engine stops and no rows are
   added. The CLI also trims rows after the first backward step in `t`.
