@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeDevice } from '~/test/fakeMedia';
 import { renderWithProviders } from '~/test/renderWithProviders';
 import { startFileSource } from '../devFileSource';
@@ -11,6 +11,10 @@ vi.mock('../devFileSource', () => ({ startFileSource: vi.fn(async () => ({})) })
 const microphone = createFakeDevice({ deviceId: 'mic', label: 'Microphone' });
 const stereoMix = createFakeDevice({ deviceId: 'mix', label: 'Stereo Mix' });
 
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
 describe('SourceChooser', () => {
     it('offers both ways to capture and the setup guide', () => {
         renderWithProviders(<SourceChooser showIntro={false} onStarted={vi.fn()} />);
@@ -20,6 +24,19 @@ describe('SourceChooser', () => {
         expect(screen.getByRole('button', { name: 'Share audio' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Choose device' })).toBeEnabled();
         expect(screen.getByText('How do I set up Stereo Mix?')).toBeInTheDocument();
+    });
+
+    it('points Firefox users to an input device, since Firefox cannot share audio', () => {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0',
+        );
+        renderWithProviders(<SourceChooser showIntro={false} onStarted={vi.fn()} />);
+
+        expect(screen.getByRole('button', { name: 'Share audio' })).toBeDisabled();
+        expect(screen.getByText(/Firefox can't share audio/)).toBeInTheDocument();
+        expect(screen.queryByText(/enable "Share system audio"/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/The screen\/tab audio option/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Choose device' })).toBeEnabled();
     });
 
     it('shows the introduction only on first use', () => {
