@@ -35,6 +35,16 @@ npm run debug:viz -- --dir "C:/Music/samples" --track song.mp3 --viz cubes --sec
   `eval:rhythm` reads) and the summary also judges the tempo against it, octave-normalized. Without a sidecar the tempo
   block is printed as a report with no pass or fail.
 - `npm run debug:repeat -- <a.csv> <b.csv> [...] [--bpm N]` compares two or more recordings of one track on track time.
+  After the tempo lines, and before the verdict (which stays last), a reaction section compares every reaction column
+  that all the recordings have, matched by name under the `bass-ink.` or `lab.` prefix (a table with any `bass-ink.`
+  column uses that one), so a lab recording can be held against a bass-ink one. It covers only the track time they all
+  share. Levels (`swell`, `glow`, `rawSwell`, `gateIn`, `gateRaw`, `corePulse`, `mid`, `high`, `flash`, `fast`, `slow`,
+  `ratio`, `secLevel`, `secTrend`, `tension`) get each run's time-weighted mean, maximum and share of time above 0.05,
+  then the median and 95th percentile of the difference between runs over 0.25 s bins and the difference of the means.
+  States (`coreGate`, `secPhase`, `phase`, `focused`) count the share of time not 0 and the number of changes.
+  Counters (`kicks`, `transitions`) list the events (the first 12 times), the difference in their number, and how each
+  run's events pair with run 1's within 150 ms (share of the larger count, median absolute offset). Columns that only
+  some recordings have are named as skipped. The section has no pass or fail.
 - `npm run replay:gate -- <telemetry.csv> --rule NAME` feeds a recording's `in`, `beatPhase`, `tempoLocked`, `beatCount` and
   `songChanges` columns into the real `stepBassGate` and prints the first open time, the delay after lock and the open
   share, next to the opening the recording's own `gateOpen` column shows. `--rule current` is the shipped rule; the

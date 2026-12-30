@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { parseCsv } from './csv';
 import { parseRepeatArgs, REPEAT_USAGE } from './args';
+import { compareReactions, formatReactionReport, insertBeforeVerdict } from './reactionReport';
 import { compareRuns, describeRunDeviations, formatRepeatReport } from './repeatReport';
 
 function fail(reason: string): never {
@@ -43,7 +44,8 @@ try {
     const lines = formatRepeatReport(comparison);
     // The reference lines go before the verdict so that stays the last line.
     if (bpm !== undefined) lines.splice(lines.length - 1, 0, ...describeRunDeviations(comparison.medianBpms, bpm));
-    console.log(lines.join('\n'));
+    const reactions = formatReactionReport(compareReactions(tables));
+    console.log(insertBeforeVerdict(lines, reactions).join('\n'));
 } catch (error) {
     fail(reasonOf(error));
 }
