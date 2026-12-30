@@ -1,8 +1,11 @@
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import type { RangeControl } from '~/components/ControlPanel/controls';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import type { ShapeChangeState } from '~/features/visualizers/shared/reactions/shapeChanges';
 
 // Contracts C2 and C3 of docs/plans/visualizer-lab (frozen by the orchestrator). Contract C1, the signals every
-// prototype reads, now lives in ~/features/visualizers/hub-signals/hubSignalTypes.
+// prototype reads, now lives in ~/features/visualizers/hub-signals/hubSignalTypes. The sliders and LabFrame are contract
+// C1 of docs/plans/lab-cat-visualizers.
 
 // Contract C2: one concept of the lab. `create` builds its content in `scene` (or in its own targets) once.
 export interface LabPrototype {
@@ -13,6 +16,9 @@ export interface LabPrototype {
     // True when the prototype needs float or half-float color render targets; without them the lab shows a notice
     // instead of creating it.
     readonly needsFloatTargets?: boolean;
+    // Sliders the lab shows while this prototype is selected: a module-level constant. Their values reach update()
+    // through LabFrame.params.
+    readonly controls?: readonly RangeControl[];
     create(context: LabContext): LabInstance;
 }
 
@@ -29,11 +35,20 @@ export interface LabContext {
     pixelRatio: number;
 }
 
+// What the host passes beside the signals: one object, reused every frame.
+export interface LabFrame {
+    // The slider values by control key; the controls' defaults until the owner moves one.
+    readonly params: Readonly<Record<string, number>>;
+    // The set director's cue and the age of its latest shape change (a drop or a song change), as in bass ink.
+    readonly shape: Readonly<ShapeChangeState>;
+}
+
 export interface LabInstance {
     // The camera the host renders with; the host keeps its aspect ratio in step with the canvas.
     camera: PerspectiveCamera;
-    // Called once per frame with the frame's signals and the frame delta in seconds, clamped to 0..SIGNAL_MAX_DT.
-    update(signals: Readonly<HubSignals>, dtSeconds: number): void;
+    // Called once per frame with the frame's signals and the frame delta in seconds, clamped to 0..SIGNAL_MAX_DT. The
+    // host always passes `frame`; an instance that reads it falls back to restingLabFrame without one.
+    update(signals: Readonly<HubSignals>, dtSeconds: number, frame?: Readonly<LabFrame>): void;
     // Draws the frame instead of renderer.render(scene, camera), for prototypes that own their pass order.
     render?(): void;
     // The canvas's new size in CSS pixels and the renderer's pixel ratio.

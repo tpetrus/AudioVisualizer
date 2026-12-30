@@ -3,20 +3,36 @@ import { render } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AudioProvider } from '~/features/audio/AudioProvider';
+import { RhythmProvider } from '~/features/rhythm/RhythmProvider';
+import { asEngine, asTracker, FakeAudioEngine, FakeRhythmTracker } from '~/test/fakeEngines';
 import { AudioHubContext } from '~/features/audio/hub/useAudioHub';
 import { AudioHubLayersContext } from '~/features/audio/hub/layers/useAudioHubLayers';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import { installFakeResizeObserver, type InstalledResizeObservers } from '~/test/fakeResizeObserver';
 import { FakeRenderer } from '~/test/fakeThree';
+import { asWebAudio, FakeAnalyserNode } from '~/test/fakeWebAudio';
+import type { RangeControl } from '~/components/ControlPanel/controls';
 import { LabCanvas } from './LabCanvas';
 import { type LabInstance, type LabPrototype } from './core/labTypes';
-import { SIGNAL_MAX_DT, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import { SIGNAL_MAX_DT, SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 
 vi.mock('three', async (importOriginal) => {
     const { threeFakes } = await import('~/test/fakeThree');
     return { ...(await importOriginal<typeof import('three')>()), ...threeFakes };
 });
+
+const SAG: RangeControl = {
+    type: 'range',
+    key: 'sag',
+    label: 'Sag',
+    section: 'Cat',
+    min: 0,
+    max: 2,
+    step: 0.1,
+    default: 0.5,
+};
 
 function fakeInstance(withRender = false): LabInstance {
     return {
@@ -35,17 +51,25 @@ function fakePrototype(instance: LabInstance, needsFloatTargets?: boolean): LabP
 describe('LabCanvas', () => {
     let layers: FakeAudioHubLayers;
     let resizes: InstalledResizeObservers;
+    let engine: FakeAudioEngine;
+    let tracker: FakeRhythmTracker;
 
     beforeEach(() => {
         layers = new FakeAudioHubLayers(new FakeAudioHub());
         resizes = installFakeResizeObserver();
+        engine = new FakeAudioEngine();
+        tracker = new FakeRhythmTracker();
     });
 
     function wrapper({ children }: { children: ReactNode }) {
         return (
-            <AudioHubContext.Provider value={layers.hub}>
-                <AudioHubLayersContext.Provider value={layers}>{children}</AudioHubLayersContext.Provider>
-            </AudioHubContext.Provider>
+            <AudioProvider engine={asEngine(engine)}>
+                <RhythmProvider tracker={asTracker(tracker)}>
+                    <AudioHubContext.Provider value={layers.hub}>
+                        <AudioHubLayersContext.Provider value={layers}>{children}</AudioHubLayersContext.Provider>
+                    </AudioHubContext.Provider>
+                </RhythmProvider>
+            </AudioProvider>
         );
     }
 
@@ -86,6 +110,53 @@ describe('LabCanvas', () => {
         expect(signals.bassline).toBe(0.6);
         // Without its own render, the host draws the scene with the instance's camera.
         expect(FakeRenderer.last.render).toHaveBeenCalledWith(expect.any(THREE.Scene), instance.camera);
+    });
+
+    it('passes one reused frame with the latest slider values, without rebuilding the scene', () => {
+        const instance = fakeInstance();
+        const prototype: LabPrototype = { ...fakePrototype(instance), controls: [SAG] };
+        const paramsRef = { current: { sag: 1 } };
+        render(<LabCanvas prototype={prototype} paramsRef={paramsRef} />, { wrapper });
+
+        FakeRenderer.last.renderFrame(0);
+        const frames = vi.mocked(instance.update).mock.calls;
+        expect(frames[0][2]?.params).toBe(paramsRef.current);
+        paramsRef.current = { sag: 1.5 };
+        FakeRenderer.last.renderFrame(16);
+
+        expect(frames[1][2]?.params).toEqual({ sag: 1.5 });
+        expect(frames[1][2]).toBe(frames[0][2]);
+        expect(prototype.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes the defaults of the controls without a paramsRef', () => {
+        const instance = fakeInstance();
+        render(<LabCanvas prototype={{ ...fakePrototype(instance), controls: [SAG] }} />, { wrapper });
+
+        FakeRenderer.last.renderFrame(0);
+
+        expect(vi.mocked(instance.update).mock.calls[0][2]?.params).toEqual({ sag: 0.5 });
+    });
+
+    it('starts a shape change when the bass of the captured source drops out and returns', () => {
+        engine.setAnalyser(asWebAudio<AnalyserNode>(new FakeAnalyserNode()));
+        const instance = fakeInstance();
+        render(<LabCanvas prototype={fakePrototype(instance)} />, { wrapper });
+        const [owned] = engine.ownedEntries;
+        let level = 0;
+        owned.node!.getByteFrequencyData.mockImplementation((out: Uint8Array) => out.fill(level));
+        const shape = () => vi.mocked(instance.update).mock.lastCall![2]!.shape;
+
+        for (let frame = 0; frame < 45 * 60; frame++) {
+            const cut = frame >= 24 * 60 && frame < 32 * 60;
+            level = cut ? 25 : 140;
+            tracker.state.bandOnsets[0] = cut ? 0 : 1;
+            FakeRenderer.last.renderFrame((frame * 1000) / 60);
+            if (frame === 24 * 60) expect(shape().transitionAge).toBe(SIGNAL_NEVER);
+        }
+
+        expect(shape().cue.transitionCount).toBe(1);
+        expect(shape().transitionAge).toBeLessThan(20);
     });
 
     it('lets an instance draw its own frames', () => {

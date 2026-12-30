@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AudioProvider } from '~/features/audio/AudioProvider';
+import { RhythmProvider } from '~/features/rhythm/RhythmProvider';
+import { asEngine, asTracker, FakeAudioEngine, FakeRhythmTracker } from '~/test/fakeEngines';
 import { AudioHubContext } from '~/features/audio/hub/useAudioHub';
 import { AudioHubLayersContext } from '~/features/audio/hub/layers/useAudioHubLayers';
 import { FakeAudioHub } from '~/test/fakeAudioHub';
@@ -15,11 +18,16 @@ import { describeTempo, LAB_DATA_VALUE, LabPage } from './LabPage';
 import { LAB_PROTOTYPES } from './core/prototypes';
 import { createHubSignals } from '~/features/visualizers/hub-signals/hubSignals';
 import type { LabInstance, LabPrototype } from './core/labTypes';
+import type { RangeControl } from '~/components/ControlPanel/controls';
 
 vi.mock('three', async (importOriginal) => {
     const { threeFakes } = await import('~/test/fakeThree');
     return { ...(await importOriginal<typeof import('three')>()), ...threeFakes };
 });
+
+function slider(key: string, value: number): RangeControl {
+    return { type: 'range', key, label: key, section: 'Cat', min: 0, max: 2, step: 0.1, default: value };
+}
 
 interface Made {
     id: string;
@@ -48,17 +56,26 @@ describe('LabPage', () => {
         };
     }
 
-    function renderPage(route: string, prototypes: readonly LabPrototype[]) {
-        function Wrapper({ children }: { children: ReactNode }) {
+    function providers(route: string) {
+        return function Wrapper({ children }: { children: ReactNode }) {
             return (
-                <MemoryRouter initialEntries={[route]}>
-                    <AudioHubContext.Provider value={layers.hub}>
-                        <AudioHubLayersContext.Provider value={layers}>{children}</AudioHubLayersContext.Provider>
-                    </AudioHubContext.Provider>
-                </MemoryRouter>
+                <AudioProvider engine={asEngine(new FakeAudioEngine())}>
+                    <RhythmProvider tracker={asTracker(new FakeRhythmTracker())}>
+                        <MemoryRouter initialEntries={[route]}>
+                            <AudioHubContext.Provider value={layers.hub}>
+                                <AudioHubLayersContext.Provider value={layers}>
+                                    {children}
+                                </AudioHubLayersContext.Provider>
+                            </AudioHubContext.Provider>
+                        </MemoryRouter>
+                    </RhythmProvider>
+                </AudioProvider>
             );
-        }
-        return render(<LabPage prototypes={prototypes} />, { wrapper: Wrapper });
+        };
+    }
+
+    function renderPage(route: string, prototypes: readonly LabPrototype[]) {
+        return render(<LabPage prototypes={prototypes} />, { wrapper: providers(route) });
     }
 
     const prototypes = () => [prototype('alpha', 'Alpha'), prototype('beta', 'Beta'), prototype('gamma', 'Gamma')];
@@ -129,18 +146,66 @@ describe('LabPage', () => {
     });
 
     it('uses the registered prototypes by default', () => {
-        render(
-            <MemoryRouter>
-                <AudioHubContext.Provider value={layers.hub}>
-                    <AudioHubLayersContext.Provider value={layers}>
-                        <LabPage />
-                    </AudioHubLayersContext.Provider>
-                </AudioHubContext.Provider>
-            </MemoryRouter>,
-        );
+        render(<LabPage />, { wrapper: providers('/lab') });
 
         const nav = screen.getByRole('navigation', { name: 'Prototypes' });
         expect(nav.querySelectorAll('button')).toHaveLength(LAB_PROTOTYPES.length);
+    });
+
+    describe('sliders', () => {
+        const sliding = () => [
+            { ...prototype('alpha', 'Alpha'), controls: [slider('sag', 1), slider('gloss', 0.5)] },
+            { ...prototype('beta', 'Beta'), controls: [slider('sag', 1)] },
+            prototype('gamma', 'Gamma'),
+        ];
+        const lastParams = () => {
+            FakeRenderer.last.renderFrame(0);
+            return vi.mocked(made[made.length - 1].instance.update).mock.lastCall![2]!.params;
+        };
+
+        it('reach the next frame without a rebuild, and reset to the defaults', async () => {
+            const user = userEvent.setup();
+            renderPage('/lab', sliding());
+            expect(lastParams()).toEqual({ sag: 1, gloss: 0.5 });
+
+            fireEvent.change(screen.getByRole('slider', { name: 'sag' }), { target: { value: '1.5' } });
+            expect(lastParams()).toEqual({ sag: 1.5, gloss: 0.5 });
+            expect(screen.getByText('1.5')).toBeInTheDocument();
+
+            await user.click(screen.getByRole('button', { name: 'Reset' }));
+            expect(lastParams()).toEqual({ sag: 1, gloss: 0.5 });
+            expect(made).toHaveLength(1);
+        });
+
+        it('keep their values per prototype through a switch and back', async () => {
+            const user = userEvent.setup();
+            renderPage('/lab', sliding());
+            fireEvent.change(screen.getByRole('slider', { name: 'sag' }), { target: { value: '1.5' } });
+
+            await user.click(screen.getByRole('button', { name: 'Beta' }));
+            expect(lastParams()).toEqual({ sag: 1 });
+            await user.click(screen.getByRole('button', { name: 'Alpha' }));
+            expect(lastParams()).toEqual({ sag: 1.5, gloss: 0.5 });
+        });
+
+        it('show no panel for a prototype without them', () => {
+            renderPage('/lab?p=gamma', sliding());
+
+            expect(screen.queryByRole('region', { name: 'Prototype settings' })).toBeNull();
+            expect(lastParams()).toEqual({});
+        });
+
+        it('can be hidden and shown again', async () => {
+            const user = userEvent.setup();
+            renderPage('/lab', sliding());
+
+            await user.click(screen.getByRole('button', { name: 'Hide sliders' }));
+            expect(screen.queryByRole('slider')).toBeNull();
+            expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
+
+            await user.click(screen.getByRole('button', { name: 'Show sliders' }));
+            expect(screen.getAllByRole('slider')).toHaveLength(2);
+        });
     });
 
     it('shows the live signals in the readout a few times a second', () => {
