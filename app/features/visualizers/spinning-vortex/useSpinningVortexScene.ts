@@ -97,11 +97,16 @@ export function useSpinningVortexScene(
     useThreeScene(containerRef, ({ renderer, size, signal }) => {
         const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
         const isSoftware = isSoftwareRenderer(renderer);
+        // Read once per scene and shared by the view (the rib strobe) and the enhanced look (its flash and fade), so they
+        // never disagree. Neither has a live switch, so a change applies the next time the page is opened.
+        const reducedMotion =
+            typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const view = new SpinningVortexView(renderer, {
             width: size.width,
             height: size.height,
             pixelRatio,
             tier: resolveTier(valuesRef.current.quality, isSoftware),
+            reducedMotion,
         });
         const reader = new HubSignalReader();
         // Filled in place each frame from the control values.
@@ -143,10 +148,6 @@ export function useSpinningVortexScene(
         let steppedDown = false;
         // The tier the last frame used, for the DEV telemetry probe.
         let probedTier: SpinningVortexTier = 'full';
-        // Read once per look: the look has no live reduced-motion switch, so a change applies on the next toggle.
-        const reducedMotion =
-            typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
         // A new look phase is a new thing to measure, so every status change restarts the monitor's warm-up.
         const reportStatus = (status: EnhancedGraphicsStatus | undefined) => {
             monitor.restartWarmup();
@@ -233,7 +234,19 @@ export function useSpinningVortexScene(
             const probed = createSpinningVortexValues();
             unregisterProbe = registerTelemetryProbe(
                 'spinning-vortex',
-                ['travel', 'wallHeave', 'kickGlow', 'strobe', 'mix', 'intensity', 'enhancedLoadMs', 'tier'],
+                [
+                    'travel',
+                    'wallHeave',
+                    'kickGlow',
+                    'strobe',
+                    'mix',
+                    'intensity',
+                    'enhancedLoadMs',
+                    'tier',
+                    'ribTravel',
+                    'beamPhase',
+                    'glintTick',
+                ],
                 (out) => {
                     mapSpinningVortexSignals(reader.signals, probed);
                     out[0] = probed.travel;
@@ -245,6 +258,11 @@ export function useSpinningVortexScene(
                     out[6] = loadMs;
                     // 2 full, 1 medium, 0 low, so a recording shows when the slow-frame step-down happened.
                     out[7] = TIER_CODE[probedTier];
+                    // The wrapped phases the shader got, so a recording shows the flight itself and a wrap or a stall.
+                    const phases = view.phaseReadout;
+                    out[8] = phases.ribTravel;
+                    out[9] = phases.beamPhase;
+                    out[10] = phases.glintTick;
                 },
             );
         }

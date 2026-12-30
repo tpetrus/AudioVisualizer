@@ -1,8 +1,21 @@
 // @vitest-environment jsdom
 import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '~/test/renderWithProviders';
 import { VisualizationCard } from './VisualizationCard';
+
+// Records the props every Link receives, then renders the real one.
+const linkProps = vi.hoisted(() => [] as { prefetch?: string }[]);
+vi.mock('react-router', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('react-router')>();
+    return {
+        ...actual,
+        Link: (props: React.ComponentProps<typeof actual.Link>) => {
+            linkProps.push(props);
+            return <actual.Link {...props} />;
+        },
+    };
+});
 
 describe('VisualizationCard', () => {
     it('links to the visualizer', () => {
@@ -64,5 +77,35 @@ describe('VisualizationCard', () => {
         const img = screen.getByRole('img', { name: 'Cubes' });
         expect(img).not.toHaveAttribute('fetchpriority');
         expect(img).not.toHaveAttribute('loading');
+    });
+
+    describe('prefetching the visualizer', () => {
+        // A MemoryRouter has no framework context, so React Router prefetches nothing here; the prop handed to the
+        // link is what this spec can check. The e2e spec (e2e/lazyLoading.spec.ts) checks the real requests.
+        const prefetchProp = () => linkProps.at(-1)?.prefetch;
+
+        afterEach(() => {
+            Object.defineProperty(navigator, 'connection', { value: undefined, configurable: true });
+        });
+
+        it('starts on intent (hover, focus or touch) by default', () => {
+            renderWithProviders(<VisualizationCard to="/cubes" title="Cubes" image="/cubes.png" />);
+
+            expect(prefetchProp()).toBe('intent');
+        });
+
+        it('does not prefetch when the connection says to save data', () => {
+            Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true });
+            renderWithProviders(<VisualizationCard to="/cubes" title="Cubes" image="/cubes.png" />);
+
+            expect(prefetchProp()).toBe('none');
+        });
+
+        it('still prefetches when saveData is off', () => {
+            Object.defineProperty(navigator, 'connection', { value: { saveData: false }, configurable: true });
+            renderWithProviders(<VisualizationCard to="/cubes" title="Cubes" image="/cubes.png" />);
+
+            expect(prefetchProp()).toBe('intent');
+        });
     });
 });

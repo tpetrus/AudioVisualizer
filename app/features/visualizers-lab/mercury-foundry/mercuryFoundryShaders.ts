@@ -62,7 +62,8 @@ export const MERCURY_FRAGMENT_EMISSIVE = /* glsl */ `
     vec3 d = normalize(vMercuryDir);
     // Snare: thin bright latitude and longitude seams.
     float lat = abs(fract(asin(clamp(d.y, -1.0, 1.0)) * 3.8197) - 0.5);
-    float lon = abs(fract(atan(d.z, d.x) * 0.9549) - 0.5);
+    // atan(0, 0) is undefined in GLSL, which is where both arguments land at the poles.
+    float lon = abs(fract(atan(d.z, d.x + 1e-5) * 0.9549) - 0.5);
     float seam = max(1.0 - smoothstep(0.0, 0.03, lat), 1.0 - smoothstep(0.0, 0.03, lon));
     totalEmissiveRadiance += vec3(1.0) * seam * uSeam * 1.2;
 

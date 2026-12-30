@@ -277,8 +277,9 @@ AudioEngine analyser ─▶ AudioWorkletNode (rhythmProcessor.worklet.ts: OnsetE
   (`export const rhythmTracker`). Its constructor touches no browser API (index.html is prerendered); `start(engine)` and
   `dispose()` are called by `RhythmProvider`'s effect. It subscribes to the engine and, whenever `engine.getAnalyser()`
   changes, creates an `AudioWorkletNode` in the analyser's context and taps it with `analyser.connect(node)`. The
-  engine's graph is never altered. The worklet module is added once per `AudioContext`, and a generation counter stops
-  a slow `addModule` from attaching a stale node after a quick source switch or StrictMode's double mount. Unbinding
+  engine's graph is never altered. The worklet module is added once per `AudioContext`, and `RhythmAnalyzer` is
+  imported with the first source and kept, so later sources get theirs at once. A generation counter stops a slow load of
+  either from attaching a stale node after a quick source switch or StrictMode's double mount. Unbinding
   disconnects the node in try/catch (the old context may be closed) and removes the port listener.
 - The worklet is loaded with Vite's `?worker&url` import. `npm run build` emits it into `build/client/assets/`; in dev
   Vite serves it as a module. The worklet global scope has no `window`; `sampleRate` and `currentFrame` are globals there.
@@ -349,6 +350,28 @@ folder, never from another visualizer's folder:
   DEV switch were retired in S10; the layers' own `kick` and `bassline` remain for the layers' other readers.
   See `docs/agents/bass-isolation-research.md` for what each reader reads today.
 
+### The dancer's intensity show
+`dancing-character` reacts to how intense the music is, in three layers that each have one job:
+`dancingCharacterIntensity.ts` turns section levels, the kick and the bass presence into `{ level, phase, build, dropCount,
+dropAge }` (no look in it); `dancingCharacterShow.ts` is the only writer of the one `ShowFrame`
+(`dancingCharacterShowFrame.ts`); the club, `dancingCharacterShowRig.ts`, `dancingCharacterDropEffects.ts` and the camera
+only read it. At `REST_SHOW_FRAME`, which is also what Intensity 0 gives, the picture is the one recorded in
+`dancingCharacterGolden.json`; never regenerate that file to make a change pass.
+
+Photosensitivity rules, all covered by `dancingCharacterFlashSafety.test.ts` and `dancingCharacterStrobe.test.ts`: every
+ordinary flash goes through the club's one limiter (3 a second), every other light moves at most
+`SHOW_MAX_GAIN_PER_SECOND`, and the opt-in strobe shares one budget of 8 starts a second with the limiter. Reduced motion,
+also when it is switched on mid-scene, takes away everything that moves on the next frame. A new light source has to join the
+luminance model in the first spec.
+
+The strobe is asked about once: `StrobePrompt.tsx` shows a photosensitivity warning on the first visit to the page, with
+"Keep strobe off" focused. `strobePreference.ts` keeps the answer in `localStorage` under `audioVisualizer.strobe` (`'true'`
+or `'false'`; absent means never answered, and anything but `'true'` reads as off). Escape, the close button and the
+backdrop store off, while leaving the page without an answer asks again next time. The Strobe checkbox and Reset all write
+the same key. It is not asked under reduced motion or when storage cannot be written, and it waits while the audio source
+dialog of `RequireAudio` is open (`useAudioDialogOpen`). The E2E fixtures (`e2e/promptSeen.ts`) and the dev capture tools
+store `'false'` first, so it never covers their pages.
+
 ### How a visualizer consumes it
 Through the audio hub: `useAudioHub()` in the page, `hub.update()` in `update()`, then `hub.snapshot.beat` and its
 counters (`useCubesScene.ts`, the downbeat accent of the full-spectrum grid). Reading the tracker directly (`useRhythm()`, `rhythm.updatePhase()`,
@@ -373,6 +396,54 @@ overlay `components/RhythmStats/RhythmStats.tsx` (checkbox "Show rhythm stats" i
   each production deploy, the `@smoke` tests against the live site (`smoke.yml`, triggered by Cloudflare's
   "Workers Builds" check run on `main`).
 
+## 7a. Bundles and loading: `scripts/bundles/`
+`npm run size` charges every file of `build/client` to one named bundle and checks each bundle, and each page's up-front
+download, against its own limit. There is no total limit, so a failure names the part of the app that grew.
+
+- **Ownership by source path** (`bundleMap.ts`). `app` (root, layout, the `/lab` redirect stub, components, hooks
+  without three, settings, fullscreen, React and React Router), `landing`, `audio` (audio and rhythm, without the hub and
+  the dev modules), `hub` (`features/audio/hub`), `three`, `viz-shared` (`visualizers/meshes`, `visualizers/shared`,
+  `visualizers/hub-signals`, `lib/three`, `useThreeScene`), `dev-only`, and for every other folder under
+  `features/visualizers/`, automatically, `viz:<name>`, `viz:<name>:enhanced` (its `enhanced/` code) and
+  `viz:<name>:assets` (its models and textures), with its route module. A shipped module nobody owns fails the check.
+- **Charging by the load graph.** The client build writes `build/client/bundle-graph.json` (`bundleGraphPlugin.ts`) from
+  Rolldown's own chunk data. A chunk the root route loads statically is `shell`, one the landing route loads is
+  `landing`, whatever its file name; a chunk holding code of two visualizers fails. The rest is charged by its contents:
+  a visualizer's code to that visualizer, audio and hub code to `audio`, other app code loaded later (the audio guard,
+  the `/lab` redirect, the slow-frame notice; also landing code the landing page loads on demand, and hub code the bundler
+  puts in the same chunk) to `app`, and shared visualizer code or `three/addons` to `viz-shared`.
+  `three` is the whole chunk that holds three.js, and the bundler puts the settings panel, the stats readouts and the hub
+  layers in it, so growth in those shows up there. Pages sum the static import closure
+  of their route chunks from the React Router manifest, so moving code into a shared chunk cannot hide it.
+- **Limits** (`bundleBudgets.ts`) are gzip bytes for JS and CSS and raw bytes for media, measured plus about 5%. A new
+  visualizer gets default limits with no edit; a heavier one needs an `exceptions` entry with a reason.
+- **Boundaries.** `app`, `landing` and `audio` may import one another, but not three.js, `viz-shared` or a visualizer
+  (and the hub only dynamically). `viz-shared` never imports a visualizer. A visualizer never imports another one, and
+  its enhanced look only through a dynamic import. Code two visualizers need moves to `visualizers/shared/`. An import
+  through a file that ships no code itself but re-exports (an `index.ts`) or loads others for their side effects counts
+  as an import of every shipped module that file leads to, because the bundler does not say which names are used; import
+  from the module's own file if that is too much. Type-only and spec imports are not in the build, so they are free.
+- **Dev-only code never ships.** `features/audio/dev*.ts`, `features/dev-scope` and `features/visualizers-lab` may be
+  imported statically, with every call guarded by `import.meta.env.DEV`, but nothing of them may survive tree-shaking:
+  module-level state that the production build keeps (an array spread, a call) fails the check. Mark such an initializer
+  `/* @__PURE__ */` or move it into the guarded function, as `devTelemetry.ts` does.
+- **Lazy loading.** Routes and enhanced looks are already split. A landing card prefetches its route's JS and CSS on
+  hover, focus or touch (`VisualizationCard.tsx`), unless the browser asks to save data; `e2e/lazyLoading.spec.ts`
+  checks from the graph that `/` loads no three.js, visualizer or rhythm analysis code and a visualizer loads no other
+  one. Split further only what neither the first frame nor the first interaction needs and what saves at least 3 kB gzip
+  from a page's up-front download, then lower that page's limit in the same PR. A lazy scene part checks
+  `signal.aborted` after each `await`.
+- **What the 2026-12-27 audit split and left.** It measured, for every module, what a page stops downloading up front
+  if that module becomes lazy. `RhythmAnalyzer` qualified (a 7.5 kB chunk, 7.3 kB off every page): `RhythmTracker` now imports it with
+  the first audio source, next to the worklet module it waits for anyway. These stayed static:
+  - `AudioSourceDialog` (about 4.6 kB): it is the first interaction on `/` and on a deep link with no saved source, and
+    a visitor coming from `/` already has it.
+  - Spinning vortex's shaders (9.4 kB), dancing character's model loading (about 16 kB, mostly `GLTFLoader`) and club,
+    bass ink's post-processing (6.9 kB), cubes' focused reactions (5.1 kB, on by default) and pin wall's scene (5.1 kB):
+    the first frame needs them.
+  - `OrbitControls` (4.4 kB) and the control panel (3.2 kB): the first interaction needs them.
+  - Everything else is under 3 kB.
+
 ## 8. Enhanced graphics preference: `app/features/settings/`
 An opt-in richer look for the dancing character (reflective floor, image-based lighting and a more detailed boiler room around the floor), the cubes (bloom,
 backdrop and fog, GPU grid waves and shatter, particles, beat motion) and the trio color wave (bloom, denser bars,
@@ -386,7 +457,9 @@ swap their look in place (see "Swap in place (cubes)" and "Trio: no rebuild" bel
   `Switch` with visible On/Off, a description and a `status` live region) and is shown in two places. The landing page
   renders it between the audio line and the cards; the cubes and dancer pages pass it to `ControlPanel` through the
   `header` slot, so it is the first block whenever the panel is open. `useCapabilityHint` runs one lazy, shared capability
-  probe (it creates and releases a throwaway WebGL context after idle) and only adds a "Recommended" badge while the
+  probe (it creates and releases a throwaway WebGL context in a worker, `capabilityProbe.worker.ts`, because making the
+  context on the main thread was a 250 to 360 ms long task that cost the landing page's Lighthouse total blocking time
+  score; browsers without WebGL 2 in a worker fall back to the main thread after idle) and only adds a "Recommended" badge while the
   preference is off; it never turns the preference on.
 - **First-visit prompt:** `landing/EnhancedGraphicsPrompt.tsx` offers the look once, in a `Dialog`, only when the probe
   passes, no preference is stored, the seen flag `audioVisualizer.enhancedGraphicsPromptSeen` is absent, storage can be

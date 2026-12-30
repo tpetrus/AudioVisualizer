@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { labTestSignals } from '~/test/labThree';
 import { SIGNAL_MAX_DT, SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { MAX_FORCE_ACCEL } from './tidepoolLoomLimits';
+import { DISPLAY_FRAGMENT } from './tidepoolLoomShaders';
 import {
     createTidepoolLoomValues,
     hash01,
@@ -102,6 +103,17 @@ describe('mapTidepoolLoomSignals', () => {
         expect(Math.atan2(out.crackBy - out.crackAy, out.crackBx - out.crackAx)).not.toBeCloseTo(firstAngle);
     });
 
+    it('does not crack for a snare that sounded before mounting, and does for the next one', () => {
+        const out = createTidepoolLoomValues();
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.8, snareAge: 0.05 }), DT, out);
+        expect(out.crackFire).toBe(false);
+        expect(out.crackDye).toBe(0);
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.7, snareAge: 0.067 }), DT, out);
+        expect(out.crackFire).toBe(false);
+        mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.8, snareAge: 0.01 }), DT, out);
+        expect(out.crackFire).toBe(true);
+    });
+
     it('ignores a snare onset whose layer is too weak', () => {
         const out = createTidepoolLoomValues();
         mapTidepoolLoomSignals(labTestSignals({ snareStrength: 0.01, snareAge: 0.01 }), DT, out);
@@ -178,6 +190,29 @@ describe('mapTidepoolLoomSignals', () => {
     });
 });
 
+describe('the light hats can add', () => {
+    // A tenth of full luminance: the change WCAG starts to count as a flash.
+    const FLASH_THRESHOLD = 0.1;
+
+    // uGlints is the one display uniform the hats drive; the kick and the snare only move and dye the water, and the
+    // whole-frame multiplier follows the flash alone (the spec above).
+    it('stays under a flash, averaged over the frame, at full hats', () => {
+        const sparkle = /sparkle \* ([\d.]+) \* uGlints \* \(([\d.]+) \+ cover\)/.exec(DISPLAY_FRAGMENT);
+        const power = /pow\(hash21\(cell \+ floor\(uTime \* [\d.]+\)\), ([\d.]+)\)/.exec(DISPLAY_FRAGMENT);
+        expect(sparkle).not.toBeNull();
+        expect(power).not.toBeNull();
+        const n = Number(power![1]);
+        // The strongest a cell gets (cover is at most 1). The display clamps at full luminance, so the mean over cells of
+        // min(1, k h^n), for a hash h spread evenly over 0..1, is h0 / (n + 1) + (1 - h0) with h0 where k h^n reaches 1.
+        const k = Number(sparkle![1]) * map({ hats: 1 }).glints * (Number(sparkle![2]) + 1);
+        const h0 = Math.min(1, k ** (-1 / n));
+        const added = (k * h0 ** (n + 1)) / (n + 1) + (1 - h0);
+
+        expect(added).toBeGreaterThan(0);
+        expect(added).toBeLessThanOrEqual(FLASH_THRESHOLD);
+    });
+});
+
 describe('hash01', () => {
     it('is deterministic and within 0..1', () => {
         for (let n = 0; n < 50; n++) {
@@ -201,5 +236,21 @@ describe('hueToRgb', () => {
         expect(rgb).toEqual({ r: 0, g: 0, b: 1 });
         hueToRgb(1, rgb);
         expect(rgb).toEqual({ r: 1, g: 0, b: 0 });
+    });
+
+    it('follows the HSV wheel between the primaries', () => {
+        const rgb = { r: 0, g: 0, b: 0 };
+        for (let i = -20; i <= 100; i++) {
+            const hue = i / 80;
+            // The textbook form at full saturation and value: each channel is 1 - clamp(min(k, 4 - k), 0, 1).
+            const channel = (n: number) => {
+                const k = (n + (hue - Math.floor(hue)) * 6) % 6;
+                return 1 - Math.max(0, Math.min(k, 4 - k, 1));
+            };
+            hueToRgb(hue, rgb);
+            expect(rgb.r).toBeCloseTo(channel(5), 12);
+            expect(rgb.g).toBeCloseTo(channel(3), 12);
+            expect(rgb.b).toBeCloseTo(channel(1), 12);
+        }
     });
 });

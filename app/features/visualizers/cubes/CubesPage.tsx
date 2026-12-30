@@ -7,6 +7,7 @@ import { FullscreenLayer } from '~/features/fullscreen/FullscreenLayer';
 import { useFullscreen } from '~/hooks/useFullscreen';
 import { ControlPanel } from '~/components/ControlPanel/ControlPanel';
 import { CUBES_ANALYSER } from './cubesAnalyser';
+import type { AnalyserSettings } from '~/features/audio/types';
 import { useAnalyser } from '~/features/audio/useAudioState';
 import { useRhythm } from '~/features/rhythm/rhythmTrackerContext';
 import { REACTION_ANALYSER } from '~/features/visualizers/shared/reactions/reactionAnalyser';
@@ -22,13 +23,15 @@ import { useEnhancedGraphics } from '~/features/settings/useEnhancedGraphics';
 import { isSlowNoticeDismissed } from '~/features/settings/frameRateMonitor';
 import { SlowFrameNotice } from '~/features/settings/SlowFrameNotice';
 
+// useAnalyser acquires a node while it has settings and releases it once it has none; its overloads only do not say
+// that they may change. Without settings it returns the engine's shared tap, which the caller has to leave alone.
+const useSwitchableAnalyser: (options: AnalyserSettings | undefined) => AnalyserNode | undefined = useAnalyser;
+
 export function CubesPage() {
     const containerRef = useRef<HTMLDivElement>(null);
     const fullscreenRef = useRef<HTMLDivElement>(null);
     const fullscreen = useFullscreen(fullscreenRef);
     const analyser = useAnalyser(CUBES_ANALYSER);
-    // The spectrum the focused reactions listen to, with the settings they were tuned on (the columns need another).
-    const reactionAnalyser = useAnalyser(REACTION_ANALYSER);
     const rhythm = useRhythm();
     const hub = useAudioHub();
     const layersReader = useAudioHubLayers();
@@ -37,6 +40,10 @@ export function CubesPage() {
     // Holds the superset of values (the Enhanced controls too), so toggling never loses a setting; the panel shows the
     // Enhanced section only while the flag is on.
     const { values, valuesRef, setValue, resetAll } = useControlValues(cubesEnhancedControls);
+    // The spectrum the focused reactions listen to, with the settings they were tuned on (the columns need another). Its
+    // node exists only while Focused is on; the scene reads it through a ref, so the switch does not rebuild anything.
+    const switched = useSwitchableAnalyser(values.focused ? REACTION_ANALYSER : undefined);
+    const reactionAnalyser = values.focused ? switched : undefined;
     // Locked by default: the picture can't be dragged, rotated or zoomed until the lock button is clicked.
     const [cameraLocked, setCameraLocked] = useState(true);
     // True once the view has been moved away from its starting position (shows the reset-view button).

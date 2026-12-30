@@ -1,6 +1,7 @@
 import type { HubLayers } from '~/features/audio/hub/layers/types';
 import { followLevel } from '~/features/visualizers/shared/reactions/energyEnvelope';
 import { hash01 } from '~/features/visualizers/shared/reactions/hash01';
+import { CUBE_MATERIAL, type CubeMaterialVariant } from './cubesMaterialVariant';
 
 // The focused cubes' glints, bass-ink's stars on the grid: each resting cube may belong to one texture layer (the hats,
 // the high band, the mid band or the lead), and twinkles while that layer plays. They only add light to resting cubes, so
@@ -16,9 +17,14 @@ const RELEASE_SECONDS = 0.3;
 export const GLINT_PEAK = 0.15;
 export const GLINT_MEAN_MAX = 0.03;
 // In the enhanced look the material also emits the instance color (fxEmissive in cubesEnhancedShaders.ts), so a glint
-// shows more than once over. This scale keeps color plus emission inside the caps above; a spec checks it against the
-// look's own numbers, which are not imported here because they load lazily with it.
-export const ENHANCED_GLINT_SCALE = 0.8;
+// shows more than once over. These scales keep color plus emission inside the caps above for each cube material, the
+// opaque one emitting far more than the glass; a spec checks them against the look's own numbers, which are not imported
+// here because they load lazily with it.
+export const ENHANCED_GLINT_SCALES: Readonly<Record<CubeMaterialVariant, number>> = {
+    glass: 0.8,
+    opaqueEmissive: 0.5,
+};
+export const ENHANCED_GLINT_SCALE = ENHANCED_GLINT_SCALES[CUBE_MATERIAL];
 // The share of cubes that can glint; the rest never do, so the glints read as points and not as a lit grid.
 const GLINT_SHARE = 0.6;
 // Twinkles a second at a quiet and at a full layer.
@@ -91,6 +97,13 @@ export class CubesGlints {
             for (let i = 0; i < light.length; i++) light[i] *= dim;
         }
         return light;
+    }
+
+    // Takes over the levels and twinkle clocks of the glints of another grid size, so a resize neither blinks them out
+    // nor restarts their twinkles.
+    carryFrom(previous: CubesGlints): void {
+        this.levels.set(previous.levels);
+        this.clocks.set(previous.clocks);
     }
 
     // Puts every glint out at once.

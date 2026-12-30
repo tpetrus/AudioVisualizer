@@ -6,6 +6,8 @@ import { animates } from './motion';
 export interface DialogProps {
     title: ReactNode;
     onClose: () => void;
+    // Id of the text a screen reader reads after the title, for a dialog whose message must not be missed (a warning).
+    describedBy?: string;
     closable?: boolean;
     children: ReactNode;
     className?: string;
@@ -27,6 +29,9 @@ function reachable(element: HTMLElement): boolean {
 // How long the leaving animation runs (--animate-dialog-out in app.css).
 const CLOSE_MS = 140;
 
+// The open dialogs, oldest first. Every one listens on the document, so without this one Escape would close them all.
+const openDialogs: symbol[] = [];
+
 const DialogCloseContext = createContext<(() => void) | undefined>(undefined);
 
 // For a button inside a dialog that closes it (Done, Not now): returns the dialog's animated close, which ends by
@@ -36,13 +41,24 @@ export function useDialogClose(fallback: () => void): () => void {
 }
 
 // Mounted means open, so callers render it conditionally and there is no open prop.
-export function Dialog({ title, onClose, closable = true, children, className }: DialogProps) {
+export function Dialog({ title, onClose, describedBy, closable = true, children, className }: DialogProps) {
     const titleId = useId();
     const dialogRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
+    const [stackKey] = useState(() => Symbol('dialog'));
     const [closing, setClosing] = useState(false);
     const [height, setHeight] = useState<number>();
     const [scrollable, setScrollable] = useState(false);
+
+    // Only the newest dialog answers the keyboard; the ones under it wait.
+    const isTopmost = useCallback(() => openDialogs[openDialogs.length - 1] === stackKey, [stackKey]);
+
+    useEffect(() => {
+        openDialogs.push(stackKey);
+        return () => {
+            openDialogs.splice(openDialogs.indexOf(stackKey), 1);
+        };
+    }, [stackKey]);
 
     // Plays the leaving animation, then reports the close; the caller unmounts the dialog in onClose.
     const close = useCallback(() => {
@@ -66,13 +82,13 @@ export function Dialog({ title, onClose, closable = true, children, className }:
 
     useEffect(() => {
         const onKeyDown = (event: globalThis.KeyboardEvent) => {
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && isTopmost()) {
                 close();
             }
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
-    }, [close]);
+    }, [close, isTopmost]);
 
     // The panel's height follows its content through a CSS transition, so switching views or opening a section
     // resizes the dialog smoothly instead of jumping. Padding is included because the panel is border-box.
@@ -114,7 +130,8 @@ export function Dialog({ title, onClose, closable = true, children, className }:
 
     // The backdrop hides the page but does not stop Tab from leaving, so the first and last controls wrap here.
     const trapTab = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (event.key !== 'Tab') {
+        // A dialog opened from inside this one bubbles its keys here, but its focus is not ours to wrap.
+        if (event.key !== 'Tab' || !isTopmost()) {
             return;
         }
         const dialog = event.currentTarget;
@@ -142,6 +159,12 @@ export function Dialog({ title, onClose, closable = true, children, className }:
             className={`fixed inset-0 z-[1050] flex items-center justify-center bg-black/75 p-4 motion-reduce:animate-none ${
                 closing ? 'animate-fade-out' : 'animate-fade-in'
             }`}
+            onMouseDown={(event) => {
+                // Pressing the backdrop would move focus to the page behind, where Tab is no longer trapped.
+                if (event.target === event.currentTarget) {
+                    event.preventDefault();
+                }
+            }}
             onClick={(event) => {
                 if (event.target === event.currentTarget) {
                     close();
@@ -155,6 +178,7 @@ export function Dialog({ title, onClose, closable = true, children, className }:
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
+                aria-describedby={describedBy}
                 tabIndex={-1}
                 onKeyDown={trapTab}
                 style={{ height }}

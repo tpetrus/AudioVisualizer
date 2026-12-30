@@ -89,6 +89,9 @@ vi.mock('./dancingCharacterScene', () => ({
         // What the enhanced look fits its shadow camera to.
         readonly danceBounds = { min: {}, max: {} };
         clipPhase = 0;
+        readonly show = { strobe: 0.5 };
+        readonly showStage = { materials: [], setDetail: vi.fn() };
+        readonly setReducedMotion = vi.fn();
         constructor(
             readonly scene: unknown,
             readonly camera: unknown,
@@ -97,6 +100,15 @@ vi.mock('./dancingCharacterScene', () => ({
         ) {
             scenes.push(this as unknown as Record<string, unknown>);
         }
+    },
+}));
+
+// Reads the picture back from the GPU, which the fake renderer does not have; it has its own spec.
+vi.mock('./dancingCharacterFrameLuma', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./dancingCharacterFrameLuma')>()),
+    FrameLuma: class {
+        readonly measure = vi.fn();
+        readonly dispose = vi.fn();
     },
 }));
 
@@ -176,6 +188,7 @@ class ClockTracker implements BassTracker {
 
 interface Props {
     analyser: AnalyserNode | undefined;
+    levelsAnalyser?: AnalyserNode | undefined;
     cameraLocked: boolean;
     reducedMotion?: boolean;
     registry?: readonly CharacterEntry[];
@@ -217,9 +230,10 @@ function mountScene(initial: Partial<Props> = {}, { real }: MountOptions = {}) {
     const onSlowFrames = vi.fn();
 
     const hook = renderHook(
-        ({ analyser, cameraLocked, reducedMotion, registry }: Props) =>
+        ({ analyser, levelsAnalyser, cameraLocked, reducedMotion, registry }: Props) =>
             useDancingCharacterScene(containerRef, {
                 analyser,
+                levelsAnalyser,
                 rhythm: asTracker(tracker),
                 valuesRef,
                 cameraLocked,
@@ -798,6 +812,113 @@ describe('useDancingCharacterScene', () => {
         });
     });
 
+    describe('intensity', () => {
+        // A node whose spectrum is loud everywhere.
+        const loudNode = (): AnalyserNode => {
+            const node = new FakeAnalyserNode(new FakeAudioContext());
+            node.getByteFrequencyData.mockImplementation((target: Uint8Array) => target.fill(220));
+            return asWebAudio<AnalyserNode>(node);
+        };
+        // The frames hold the one live signal, so a spec reads it after the frames it is about.
+        const signal = () => character().frames.at(-1)!.intensity!;
+        const play = (renderer: FakeRenderer, from: number, seconds: number): number => {
+            const end = from + seconds * 1000;
+            for (let t = from; t < end; t += 20) renderer.renderFrame(t);
+            return end;
+        };
+
+        it('reads its own analyser and the bass source, and counts a drop after a bass cut', () => {
+            const levelsAnalyser = loudNode();
+            const { renderer, bass } = mountScene({ analyser: loudNode(), levelsAnalyser });
+            const fake = bass as FakeBassSource;
+            fake.set({ presence: 1, kickOnset: 1 });
+            let t = play(renderer, 0, 6);
+            expect(signal().level).toBeGreaterThan(0.3);
+            expect(levelsAnalyser.getByteFrequencyData).toHaveBeenCalled();
+
+            fake.set({ presence: 0, kickOnset: 0 });
+            t = play(renderer, t, 4);
+            expect(signal().dropCount).toBe(0);
+            fake.set({ presence: 1, kickOnset: 1 });
+            play(renderer, t, 0.02);
+            expect(signal().dropCount).toBe(1);
+            expect(signal().dropAge).toBeLessThan(0.05);
+        });
+
+        it('forgets a bass cut and a running drop over a gap such as a hidden tab', () => {
+            const { renderer, bass } = mountScene({ analyser: loudNode(), levelsAnalyser: loudNode() });
+            const fake = bass as FakeBassSource;
+            fake.set({ presence: 1, kickOnset: 1 });
+            let t = play(renderer, 0, 6);
+            fake.set({ presence: 0, kickOnset: 0 });
+            t = play(renderer, t, 4);
+            fake.set({ presence: 1, kickOnset: 1 });
+            renderer.renderFrame(t + 60_000);
+            expect(signal().dropCount).toBe(0);
+
+            t = play(renderer, t + 60_020, 6);
+            fake.set({ presence: 0, kickOnset: 0 });
+            t = play(renderer, t, 4);
+            fake.set({ presence: 1, kickOnset: 1 });
+            t = play(renderer, t, 1);
+            expect(signal().dropAge).toBeLessThan(2);
+            renderer.renderFrame(t + 60_000);
+            expect(signal().dropAge).toBe(Infinity);
+        });
+
+        it('starts afresh for a new source and eases to rest without one', () => {
+            const { renderer, rerender, bass } = mountScene({ analyser: loudNode(), levelsAnalyser: loudNode() });
+            const fake = bass as FakeBassSource;
+            fake.set({ presence: 1 });
+            let t = play(renderer, 0, 6);
+            fake.set({ presence: 0 });
+            t = play(renderer, t, 4);
+            // The new source's first kick comes out of the old one's bass cut, and must not read as its drop.
+            rerender({ analyser: loudNode(), levelsAnalyser: loudNode(), cameraLocked: true });
+            fake.set({ presence: 1, kickOnset: 1 });
+            t = play(renderer, t, 1);
+            expect(signal().dropCount).toBe(0);
+
+            rerender({ analyser: undefined, levelsAnalyser: undefined, cameraLocked: true });
+            play(renderer, t, 4);
+            expect(signal().level).toBe(0);
+        });
+    });
+
+    describe('reduced motion while the page is open', () => {
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        it('follows the preference live and stops listening on teardown', () => {
+            const listeners = new Set<(event: { matches: boolean }) => void>();
+            vi.stubGlobal('matchMedia', () => ({
+                matches: false,
+                addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) =>
+                    listeners.add(listener),
+                removeEventListener: (_type: string, listener: (event: { matches: boolean }) => void) =>
+                    listeners.delete(listener),
+            }));
+            const { unmount } = mountScene({ reducedMotion: false });
+            const scene = scenes.at(-1) as { setReducedMotion: ReturnType<typeof vi.fn> };
+            for (const listener of listeners) listener({ matches: true });
+            expect(scene.setReducedMotion).toHaveBeenLastCalledWith(true);
+            for (const listener of listeners) listener({ matches: false });
+            expect(scene.setReducedMotion).toHaveBeenLastCalledWith(false);
+            unmount();
+            expect(listeners.size).toBe(0);
+        });
+    });
+
+    it("builds the show's hidden shaders once a character is in, before reporting ready", async () => {
+        const { renderer, statuses } = mountScene();
+        expect(renderer.compile).not.toHaveBeenCalled();
+        loads[0].resolve(makeAssets());
+        await flush();
+        expect(renderer.compile).toHaveBeenCalledTimes(1);
+        expect(statuses.at(-1)).toBe('ready');
+    });
+
     describe('telemetry probe', () => {
         beforeEach(() => {
             telemetry.register.mockClear();
@@ -854,6 +975,12 @@ describe('useDancingCharacterScene', () => {
                 'phaseOnsets',
                 'sceneBuiltAt',
                 'modelParsedAt',
+                'showLevel',
+                'showPhase',
+                'showDropCount',
+                'showStrobe',
+                'frameLuma',
+                ...Array.from({ length: 12 }, (_, i) => `luma${i}`),
             ]);
         });
 
@@ -1175,6 +1302,7 @@ describe('useDancingCharacterScene', () => {
                     { current: null },
                     {
                         analyser: undefined,
+                        levelsAnalyser: undefined,
                         rhythm: asTracker(new FakeRhythmTracker()),
                         valuesRef: { current: defaultValues(dancingCharacterControls) },
                         cameraLocked: true,

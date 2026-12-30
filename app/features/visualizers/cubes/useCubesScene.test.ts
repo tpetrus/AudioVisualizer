@@ -16,6 +16,7 @@ import * as bands from './bands';
 import * as cubesFocused from './cubesFocused';
 import { CubeGrid } from './cubeGrid';
 import { cubesEnhancedControls, type CubesEnhancedControlValues } from './cubesControls';
+import { CubesGlints } from './cubesGlints';
 import type { CubesEnhancedLookOptions } from './enhanced/cubesEnhancedTypes';
 import type { LoadCubesEnhancedResult } from './enhanced/loadCubesEnhanced';
 import frozenUnfocused from './cubesUnfocused.frozen.json';
@@ -583,6 +584,54 @@ describe('useCubesScene', () => {
             expect(Math.max(...added)).toBeLessThanOrEqual(0.151);
             stubReducedMotion();
             expect(run(1).light).toEqual(quiet.light);
+        });
+
+        // The glint levels as each frame found and left them, from whichever grid's glints the scene steps.
+        function watchGlints() {
+            const step = CubesGlints.prototype.step;
+            const seen: { glints: CubesGlints; before: number[]; after: number[] }[] = [];
+            const spy = vi.spyOn(CubesGlints.prototype, 'step').mockImplementation(function (
+                this: CubesGlints,
+                ...args
+            ) {
+                const before = Array.from(this.levels);
+                const light = step.apply(this, args);
+                seen.push({ glints: this, before, after: Array.from(this.levels) });
+                return light;
+            });
+            return { seen, restore: () => spy.mockRestore() };
+        }
+
+        it('keeps the glint levels over a resize', () => {
+            const { seen, restore } = watchGlints();
+            const { frame, layers, resizes } = mountScene();
+            layers.set({ hats: 1, high: 1, mid: 1, lead: 1 });
+            const time = play(frame, 0, 30);
+            const last = seen.at(-1)!;
+            expect(Math.min(...last.after)).toBeGreaterThan(0.9);
+
+            resizes.resize(1200, 600);
+            frame(time + 16);
+
+            expect(seen.at(-1)!.glints).not.toBe(last.glints);
+            expect(seen.at(-1)!.before).toEqual(last.after);
+            restore();
+        });
+
+        it('starts the glints dark on a changed source', () => {
+            const { seen, restore } = watchGlints();
+            const first = createAnalyser();
+            const { frame, layers, rerender } = mountScene({ analyser: first.node });
+            layers.set({ hats: 1, high: 1, mid: 1, lead: 1 });
+            const time = play(frame, 0, 30);
+            layers.set({ hats: 0, high: 0, mid: 0, lead: 0 });
+
+            rerender({ analyser: createAnalyser().node, cameraLocked: true });
+            frame(time + 16);
+
+            // Without the reset they would only have begun their slow release.
+            expect(seen.at(-1)!.after).toEqual([0, 0, 0, 0]);
+            restore();
         });
 
         it('changes the pattern after a song change, keeps it over a resize, and returns to columns with Focused off', () => {
