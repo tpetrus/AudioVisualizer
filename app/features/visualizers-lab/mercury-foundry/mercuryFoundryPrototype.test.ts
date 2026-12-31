@@ -7,6 +7,7 @@ import {
     teardownLikeHost,
     undisposedGpuObjects,
 } from '~/test/labThree';
+import { LabScript } from '~/test/labReactions';
 import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { applyMercuryShader, createMercuryUniforms, mercuryFoundryPrototype } from './mercuryFoundryPrototype';
 
@@ -43,10 +44,8 @@ describe('mercuryFoundryPrototype', () => {
 
         const states = [
             {},
-            { sub: 0.9, bass: 0.9, barPhase: 0.4, beatPhase: 0.2, time: 1 },
-            { kickStrength: 1, kickAge: 0.02, time: 2 },
+            { barPhase: 0.4, beatPhase: 0.2, time: 1 },
             { snareStrength: 1, snareAge: 0.02, time: 3 },
-            { hats: 1, time: 4 },
             { lead: 1, leadHue: 0.6, time: 5 },
             { sectionCount: 1, sectionAge: 0.2, time: 6 },
             { sectionCount: 1, sectionAge: SIGNAL_NEVER, time: 7 },
@@ -81,11 +80,13 @@ describe('mercuryFoundryPrototype', () => {
         expect(scene.environment).toBeNull();
     });
 
-    it('swells and punches the blob on a kick', () => {
+    it('punches the blob on a kick', () => {
         const scene = new THREE.Scene();
         const instance = mercuryFoundryPrototype.create(labTestContext(scene));
         const blob = scene.children[0];
-        instance.update(labTestSignals({ kickStrength: 1, kickAge: 0 }), 1 / 60);
+        const script = new LabScript(true);
+        script.kick();
+        instance.update(labTestSignals(), 1 / 60, script.frame);
         expect(blob.scale.x).toBeGreaterThan(1);
         instance.update(labTestSignals(), 1 / 60);
         expect(blob.scale.x).toBe(1);

@@ -9,6 +9,9 @@ uniform float uSharp;
 uniform vec4 uSpin;
 uniform float uRippleFront;
 uniform float uRippleAmp;
+uniform float uBelt;
+uniform float uShiver;
+uniform float uTime;
 varying vec3 vMercuryDir;
 const vec3 NEEDLES[6] = vec3[6](
     vec3(0.0, 1.0, 0.0),
@@ -35,7 +38,10 @@ for (int i = 0; i < 6; i++) {
 // The ring leaves the pole (+y) and travels outward with the kick's age.
 float ringAngle = acos(clamp(mercuryN.y, -1.0, 1.0));
 float ring = exp(-pow((ringAngle - uRippleFront) * 5.0, 2.0));
-float push = uSwell + uSpike * min(needles, 1.0) + uRippleAmp * ring;
+// The core pulse swells the equator; the highs run a fine, quick shiver over the whole surface.
+float belt = exp(-pow(mercuryN.y * 3.5, 2.0));
+float shiver = sin(dot(mercuryN, vec3(23.0, 31.0, 19.0)) + uTime * 11.0);
+float push = uSwell + uSpike * min(needles, 1.0) + uRippleAmp * ring + uBelt * belt + uShiver * shiver;
 vec3 transformed = position + normal * push;
 `;
 
@@ -67,7 +73,7 @@ export const MERCURY_FRAGMENT_EMISSIVE = /* glsl */ `
     float seam = max(1.0 - smoothstep(0.0, 0.03, lat), 1.0 - smoothstep(0.0, 0.03, lon));
     totalEmissiveRadiance += vec3(1.0) * seam * uSeam * 1.2;
 
-    // Hats: small glints at grazing angles, which flicker with time.
+    // Highs: small glints at grazing angles, which flicker with time.
     float grazing = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
     float cell = mercuryHash(floor(d * uGlintCells) + floor(uTime * 12.0));
     float glint = step(0.93, cell) * grazing;

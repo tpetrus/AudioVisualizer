@@ -18,6 +18,8 @@ const LAB_MARKERS = [
     'Alley Choir',
     'Yarn Chase',
     'Liquid Cat',
+    // The concept to copy, which the lab itself does not list either.
+    'Lab Starter',
     'visualizer-lab',
 ];
 
