@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { LayerKicks } from './bassInkBass';
-import { bassInkSceneConfig } from './bassInkSceneConfig';
+import { LayerKicks } from './layerKicks';
+import { rigConfig } from './rigConfig';
 
 describe('LayerKicks', () => {
-    const { kickArm, kickRearm, kickMinIntervalSeconds } = bassInkSceneConfig.bass;
+    const { kickArm, kickRearm, kickMinIntervalSeconds } = rigConfig.kicks;
 
     it('starts a kick when the layer rises through the arm level, once per hit, with its value', () => {
         const kicks = new LayerKicks();
@@ -35,7 +35,7 @@ describe('LayerKicks', () => {
     });
 
     it('follows the hit up to its peak for kickFollowSeconds, then holds it', () => {
-        const { kickFollowSeconds } = bassInkSceneConfig.bass;
+        const { kickFollowSeconds } = rigConfig.kicks;
         const kicks = new LayerKicks();
         kicks.step(0, 0);
         kicks.step(0.3, 0.01);

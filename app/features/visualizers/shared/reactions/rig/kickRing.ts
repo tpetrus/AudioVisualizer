@@ -1,5 +1,17 @@
 import type { BassGateState } from '~/features/rhythm/bassGate';
-import { KICK_SLOTS, type KickRingView } from './bassInkTypes';
+
+// How many recent kicks the shader sums as shockwaves.
+export const KICK_SLOTS = 8;
+
+// The kick ring as the scene and the cloud read it. Slots are written round-robin; an empty slot has a start time of
+// -1e6 (so its wave is long gone) and strength 0.
+export interface KickRingView {
+    // KICK_SLOTS start times (scene seconds) and 0..1 strengths.
+    readonly times: Float32Array;
+    readonly strengths: Float32Array;
+    // Monotonic count of recorded kicks.
+    readonly count: number;
+}
 
 // Start time of an empty slot: so far in the past that its shockwave is long gone.
 const EMPTY_TIME = -1e6;
@@ -8,7 +20,7 @@ const EMPTY_TIME = -1e6;
 export type KickSource = Pick<BassGateState, 'bumpCount' | 'bumpTarget' | 'weight'>;
 
 // Turns a source's pulses into discrete kicks and remembers the latest KICK_SLOTS of them. The standard look's source is
-// the bass gate, below; the focused look's is the hub's kick layer (LayerKicks in bassInkBass.ts), which learns nothing
+// the bass gate, below; the focused look's is the hub's kick layer (LayerKicks in layerKicks.ts), which learns nothing
 // about the beat.
 //
 // The raw kick onset also fires on syncopated bass notes, toms and claps, which made the cloud twitch off the beat
@@ -25,6 +37,13 @@ export class KickRing implements KickRingView {
     // does not count the difference between the two counters as a kick.
     resync(gate: KickSource): void {
         this.seenBumps = Number.isFinite(gate.bumpCount) ? gate.bumpCount : undefined;
+    }
+
+    // Forgets every recorded kick, for a new source. The count keeps rising, so a reader that compares counters never takes
+    // the reset for a kick, and the source must be resynced by the caller.
+    clear(): void {
+        this.times.fill(EMPTY_TIME);
+        this.strengths.fill(0);
     }
 
     // Raises the newest kick's strength to `strength` (0..1) if that is more, for a source whose strength follows its hit

@@ -7,7 +7,7 @@ import { FakeAudioHub } from '~/test/fakeAudioHub';
 import { FakeAudioHubLayers } from '~/test/fakeAudioHubLayers';
 import type { BandLevels } from '~/features/visualizers/shared/bandLevels';
 import { BASS_PRESENCE, createGateBump } from '~/features/visualizers/shared/reactions/bassSwell';
-import { stepFocusedBands } from './inkFocused';
+import { stepFocusedBands } from '~/features/visualizers/shared/reactions/rig/focusedLayers';
 
 const DT = 1 / 60;
 const SOURCE = {} as AnalyserNode;

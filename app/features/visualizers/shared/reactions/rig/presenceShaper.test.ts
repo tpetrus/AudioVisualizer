@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bassInkConfig } from './bassInkConfig';
+import { rigConfig } from './rigConfig';
 import { createPresenceShaper } from './presenceShaper';
 
 const DT = 1 / 60;
@@ -90,7 +90,7 @@ describe('createPresenceShaper', () => {
         shaper.reset();
         expect(shaper.value).toBe(0);
         const instant = createPresenceShaper({
-            ...bassInkConfig.presenceShaper,
+            ...rigConfig.presenceShaper,
             attackSeconds: 0,
             holdSeconds: 0,
             releaseSeconds: 0,

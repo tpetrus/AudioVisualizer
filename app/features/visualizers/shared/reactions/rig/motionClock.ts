@@ -1,8 +1,8 @@
 import type { RhythmState } from '~/features/rhythm/types';
-import { bassInkConfig, type MotionConfig } from './bassInkConfig';
+import { rigConfig, type MotionConfig } from './rigConfig';
 
 // The breathing clock of the cloud (plan C3). `phase` is what drives motion; it is only ever advanced, never assigned
-// (except by bass ink's focused look, which sets it to its free breath so a switch back does not jump),
+// (except by the rig's focused mode, which sets it to its free breath so a switch back does not jump),
 // so a tempo lock appearing or disappearing changes the speed but cannot make the cloud jump.
 export interface MotionClock {
     // 0..1 breathing phase.
@@ -16,7 +16,7 @@ export interface MotionClock {
     readonly config: MotionConfig;
 }
 
-export function createMotionClock(config: MotionConfig = bassInkConfig.motion): MotionClock {
+export function createMotionClock(config: MotionConfig = rigConfig.motion): MotionClock {
     return { phase: 0, beatLockWeight: 0, locked: false, beatsPerBreath: 4, config };
 }
 

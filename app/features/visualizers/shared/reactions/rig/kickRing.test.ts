@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KICK_SLOTS } from './bassInkTypes';
-import { KickRing, type KickSource } from './kickRing';
+import { KICK_SLOTS, KickRing, type KickSource } from './kickRing';
 
 function gate(bumpCount: number, bumpTarget = 1, weight = 1): KickSource {
     return { bumpCount, bumpTarget, weight };

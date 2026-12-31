@@ -7,7 +7,7 @@ import type { DirectorCue } from '~/features/visualizers/shared/reactions/reacti
 import { writeFormation } from './formations';
 import { InkCloud } from './inkCloud';
 import { depthFade, inkVertexShader } from '../meshes/inkShaders';
-import { KickRing } from './kickRing';
+import { KickRing } from '~/features/visualizers/shared/reactions/rig/kickRing';
 
 const POINTS = 50000;
 const SEED = 7;
