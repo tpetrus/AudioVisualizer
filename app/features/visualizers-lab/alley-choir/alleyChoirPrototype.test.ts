@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { LabScript } from '~/test/labReactions';
 import {
     createdGpuObjectCount,
     labTestContext,
@@ -42,17 +43,15 @@ describe('alleyChoirPrototype', () => {
         const instance = alleyChoirPrototype.create(labTestContext(scene, { budget: { tier } }));
         expect(cats(scene)).toHaveLength(5);
 
+        const script = new LabScript(true, alleyChoirControls);
         for (let i = 0; i < 30; i++) {
-            const signals = labTestSignals({
-                sub: 0.8,
-                lead: i < 15 ? 0.9 : 0,
-                hats: i % 10 === 0 ? 1 : 0,
-                kickStrength: 1,
-                kickAge: (i % 12) / 60,
-                time: i / 60,
-                beatPosition: i / 30,
-            });
-            instance.update(signals, 1 / 60);
+            if (i % 12 === 0) script.kick();
+            script.drive('swell');
+            script.reactions.high = i % 10 === 0 ? 1 : 0;
+            const signals = labTestSignals({ lead: i < 15 ? 0.9 : 0, time: i / 60, beatPosition: i / 30 });
+            instance.update(signals, 1 / 60, script.frame);
+            script.advance();
+            script.reactions.kickFired = false;
         }
         expect(cats(scene)[0].position.y).not.toBeNaN();
 
@@ -94,7 +93,10 @@ describe('alleyChoirPrototype', () => {
             });
             return value;
         };
-        instance.update(labTestSignals({ kickStrength: 1, snareStrength: 1 }), 1 / 60);
+        const script = new LabScript(true, alleyChoirControls);
+        script.kick();
+        script.frame.glint = 1;
+        instance.update(labTestSignals({ snareStrength: 1 }), 1 / 60, script.frame);
         expect(halo()).toBe(0);
         instance.update(labTestSignals({ flash: 0.5 }), 1 / 60);
         expect(halo()).toBe(0.5);

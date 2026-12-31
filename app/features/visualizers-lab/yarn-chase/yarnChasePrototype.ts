@@ -52,6 +52,7 @@ function create(context: LabContext): LabInstance {
         uPupil: { value: 0 },
         uOpen: { value: 1 },
         uWhisker: { value: 0 },
+        uGlint: { value: 0 },
         uPaw: { value: new THREE.Vector2() },
         uElbow: { value: new THREE.Vector2() },
         uAngle: { value: 0 },
@@ -132,8 +133,9 @@ function create(context: LabContext): LabInstance {
     return {
         camera,
         update(signals: Readonly<HubSignals>, dtSeconds: number, frame: Readonly<LabFrame> = resting) {
-            const v = mapper.update(signals, dtSeconds, frame.params, frame.shape);
+            const v = mapper.update(signals, dtSeconds, frame);
             uniforms.uGlow.value = v.glow;
+            uniforms.uGlint.value = v.glint;
             uniforms.uHead.value.set(v.headX, v.headY);
             uniforms.uTilt.value = v.tilt;
             uniforms.uWiggle.value = v.wiggle;

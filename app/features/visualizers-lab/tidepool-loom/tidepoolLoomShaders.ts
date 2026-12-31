@@ -145,8 +145,9 @@ void main() {
 `;
 
 // The oil-on-water look from above. The dye's length is the film thickness, which a cosine palette turns into
-// interference colors (two palettes crossfaded by uPaletteMix); the lead's pigment tints it. Hat glints are small
-// specular sparkles; the only whole-frame change is the uBrightness multiplier, which follows the flash alone.
+// interference colors (two palettes crossfaded by uPaletteMix); the lead's pigment tints it. The core pulse swells a
+// drop in the middle that magnifies the film (uLens), the highs ripple it (uRipple) and their glints are small specular
+// sparkles; the only whole-frame change is the uBrightness multiplier, which follows the flash alone.
 export const DISPLAY_FRAGMENT = /* glsl */ `
 uniform sampler2D tDye;
 uniform sampler2D tVelocity;
@@ -154,6 +155,8 @@ uniform vec2 uTexel;
 uniform vec2 uViewScale;
 uniform float uPaletteMix;
 uniform float uTime;
+uniform float uLens;
+uniform float uRipple;
 uniform float uGlints;
 uniform float uBrightness;
 varying vec2 vUv;
@@ -172,6 +175,9 @@ vec3 palette(float t) {
 
 void main() {
     vec2 uv = 0.5 + (vUv - 0.5) * uViewScale;
+    vec2 fromCenter = uv - 0.5;
+    uv -= fromCenter * uLens * exp(-dot(fromCenter, fromCenter) / 0.012);
+    uv += uRipple * vec2(sin(uv.y * 70.0 + uTime * 9.0), sin(uv.x * 63.0 - uTime * 8.0));
     vec3 dye = texture2D(tDye, uv).rgb;
     vec2 velocity = texture2D(tVelocity, uv).xy;
     float thickness = length(dye);

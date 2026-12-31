@@ -8,7 +8,7 @@ import {
     teardownLikeHost,
     undisposedGpuObjects,
 } from '~/test/labThree';
-import { SIGNAL_NEVER } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import { LabScript } from '~/test/labReactions';
 import { tidepoolLoomPrototype } from './tidepoolLoomPrototype';
 
 vi.mock('three', async (importOriginal) => {
@@ -18,18 +18,26 @@ vi.mock('three', async (importOriginal) => {
 
 function runFrames(instance: ReturnType<typeof tidepoolLoomPrototype.create>) {
     const dt = 1 / 60;
+    const script = new LabScript(true);
+    const { reactions, frame } = script;
     const states = [
         {},
-        { sub: 0.8, bass: 1, beatPhase: 0.3, barPhase: 0.6, beatPosition: 3, time: 1 },
-        { kickStrength: 1, kickAge: 0.05, time: 1.1 },
+        { beatPhase: 0.3, barPhase: 0.6, beatPosition: 3, time: 1 },
+        { time: 1.1 },
         { snareStrength: 0.9, snareAge: 0.01, time: 1.2 },
-        { snareStrength: 0.8, snareAge: 0.02, hats: 0.8, time: 1.3 },
+        { snareStrength: 0.8, snareAge: 0.02, time: 1.3 },
         { lead: 1, leadHue: 0.4, time: 1.4 },
-        { sectionCount: 1, sectionAge: 0.2, time: 1.5 },
-        { sectionCount: 1, sectionAge: SIGNAL_NEVER, flash: 1, time: 3 },
+        { time: 1.5 },
+        { flash: 1, time: 3 },
     ];
-    for (const state of states) {
-        instance.update(labTestSignals(state), dt);
+    for (const [i, state] of states.entries()) {
+        // The reactions arrive one after another beside the hub's own events.
+        if (i === 1) script.drive('swell');
+        if (i === 2) script.drive('kick');
+        if (i === 4) script.drive('high');
+        if (i === 6) script.drive('cue');
+        frame.glint = reactions.high;
+        instance.update(labTestSignals(state), dt, frame);
         instance.render?.();
     }
 }

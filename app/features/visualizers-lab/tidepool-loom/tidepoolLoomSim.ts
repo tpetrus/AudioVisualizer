@@ -164,6 +164,8 @@ export class TidepoolLoomSim {
             uViewScale: { value: this.viewScale },
             uPaletteMix: { value: 0 },
             uTime: { value: 0 },
+            uLens: { value: 0 },
+            uRipple: { value: 0 },
             uGlints: { value: 0 },
             uBrightness: { value: 1 },
         });
@@ -379,6 +381,8 @@ export class TidepoolLoomSim {
         uniforms.tVelocity.value = this.velocity.read.texture;
         uniforms.uPaletteMix.value = values.paletteMix;
         uniforms.uTime.value = values.time;
+        uniforms.uLens.value = values.lens;
+        uniforms.uRipple.value = values.ripple;
         uniforms.uGlints.value = values.glints;
         uniforms.uBrightness.value = values.brightness;
         this.pass(this.display, null);

@@ -21,6 +21,8 @@ describeLabReactions('Lab Starter', {
         cue: { output: 'flip', range: Math.PI * 2, direction: 1 },
     },
     sceneLight: ['background'],
+    glints: ['glint'],
+    wobbles: ['beads'],
 });
 
 describe('mapStarterSignals', () => {
@@ -32,5 +34,17 @@ describe('mapStarterSignals', () => {
         expect(core).toBeGreaterThan(createStarterValues().core);
         frame.params = { swell: 2 };
         expect(mapStarterSignals(signals, 0, frame, createStarterValues()).body).toBeGreaterThan(body);
+    });
+
+    it('holds the wobble and the turn of a scene change under reduced motion', () => {
+        const script = new LabScript(true, starterControls);
+        script.drive('high');
+        script.transition();
+        script.reactions.shape.transitionAge = 1;
+        const moving = { ...mapStarterSignals(script.signals, 0, script.frame, createStarterValues()) };
+        expect(Math.min(moving.beads, moving.flip)).toBeGreaterThan(0);
+        script.frame.reducedMotion = true;
+        const held = mapStarterSignals(script.signals, 0, script.frame, createStarterValues());
+        expect([held.beads, held.flip]).toEqual([0, 0]);
     });
 });

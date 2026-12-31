@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultValues } from '~/components/ControlPanel/controls';
+import { LabScript } from '~/test/labReactions';
 import {
     createdGpuObjectCount,
     labTestContext,
@@ -37,9 +38,14 @@ describe('liquidCatPrototype', () => {
         const { tailPoints } = liquidCatBudgetFor({ tier });
         expect(material.defines.TAIL_POINTS).toBe(tailPoints);
         expect(material.uniforms.uTail.value).toHaveLength(tailPoints * 3);
+        const script = new LabScript(true, liquidCatControls);
+        script.drive('swell');
+        script.drive('high');
+        script.kick();
         for (let i = 0; i < 30; i++) {
-            instance.update(labTestSignals({ bass: 1, hats: 1, time: i / 60, beatPosition: i / 30 }), 1 / 60);
+            instance.update(labTestSignals({ time: i / 60, beatPosition: i / 30 }), 1 / 60, script.frame);
         }
+        expect(material.uniforms.uRipple.value).toBe(1);
         instance.resize(400, 200, 2);
         expect(instance.camera.aspect).toBe(2);
 

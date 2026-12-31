@@ -57,9 +57,10 @@ function create(context: LabContext): LabInstance {
     return {
         camera,
         update(signals: Readonly<HubSignals>, dtSeconds: number, frame: Readonly<LabFrame> = resting) {
-            mapAlleyChoirSignals(signals, dtSeconds, frame.params, frame.shape, values);
+            mapAlleyChoirSignals(signals, dtSeconds, frame, values);
             for (let i = 0; i < cats.length; i++) cats[i].pose(values.cats[i]);
             backdrop.setHalo(values.halo);
+            backdrop.setGlint(values.glint);
         },
         resize,
         // Everything is a mesh in the scene, so disposeScene frees it.

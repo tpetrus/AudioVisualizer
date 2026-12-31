@@ -1,10 +1,11 @@
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { followLevel } from '~/features/visualizers/shared/reactions/energyEnvelope';
-import type { ShapeChangeState } from '~/features/visualizers/shared/reactions/shapeChanges';
 import { beatFraction, clamp01, idleSway, smooth01, transitionEnvelope } from '../core/cat/catMotion';
+import { bodySwell, fineMotion, innerPulse, liveliness } from '../core/labReactions';
+import type { LabFrame } from '../core/labTypes';
 
-// The five singers in signal order: the fat tom (sub), the tall one (bass), the scruffy one (snare), the sleek one (lead)
-// and the kitten (hats).
+// The five singers in voice order: the fat tom (the bass swell), the tall one (the quicker bass glow), the scruffy one
+// (the snare), the sleek one (the lead) and the kitten (the fine layers).
 export const ALLEY_CHOIR_SIZE = 5;
 
 export interface AlleyChoirCatValues {
@@ -33,6 +34,8 @@ export interface AlleyChoirCatValues {
     level: number;
     hopAge: number;
     hopSize: number;
+    // The count of the kick this hop answers.
+    hopKick: number;
     flickAge: number;
 }
 
@@ -40,8 +43,13 @@ export interface AlleyChoirValues {
     readonly cats: readonly AlleyChoirCatValues[];
     // 0..1, lifts the moon's halo: the only scene-wide brightness, and only flash moves it.
     halo: number;
-    lastKickAge: number;
-    hatsArmed: boolean;
+    // 0..1, how much the stars glint on the highs: small local light.
+    glint: number;
+    // 0.75 in a warm-up to 1 at the set's peak: how big the hums, the swings and the hops get.
+    liveliness: number;
+    // What the ear flicks remember between frames.
+    flickArmed: boolean;
+    halfBeat: number;
 }
 
 // Each cat's place in the beat, so the hums do not move in unison.
@@ -61,9 +69,14 @@ const KITTEN = 4;
 
 const ATTACK_SECONDS = 0.035;
 const RELEASE_SECONDS = 0.22;
+const SHAPED_RELEASE_SECONDS = 0.1;
 const HOP_SECONDS = 0.27;
 const HOP_HEIGHT = 0.22;
 const FLICK_SECONDS = 0.2;
+// A kick's strength follows its hit up for a moment, so a hop keeps growing this long.
+const KICK_RISE_SECONDS = 0.1;
+// How much further the core pulse swells the chests.
+const PULSE_CHEST = 0.3;
 const RESTING_TIMER = 10;
 
 function createCatValues(): AlleyChoirCatValues {
@@ -83,6 +96,7 @@ function createCatValues(): AlleyChoirCatValues {
         level: 0,
         hopAge: RESTING_TIMER,
         hopSize: 0,
+        hopKick: 0,
         flickAge: RESTING_TIMER,
     };
 }
@@ -91,8 +105,10 @@ export function createAlleyChoirValues(): AlleyChoirValues {
     return {
         cats: Array.from({ length: ALLEY_CHOIR_SIZE }, createCatValues),
         halo: 0,
-        lastKickAge: 0,
-        hatsArmed: true,
+        glint: 0,
+        liveliness: 1,
+        flickArmed: true,
+        halfBeat: 0,
     };
 }
 
@@ -104,22 +120,34 @@ export function alleyChoirBeatPulse(beatPosition: number): number {
     return phase < rise ? smooth01(phase / rise) : smooth01(1 - (phase - rise) / (1 - rise));
 }
 
-function signalFor(signals: Readonly<HubSignals>, index: number): number {
-    if (index === 0) return signals.sub;
-    if (index === 1) return signals.bass;
-    if (index === 2) return signals.snareStrength;
-    if (index === 3) return signals.lead;
-    return signals.hats;
+// The level that drives one voice. The rig already shapes its own values, so only the raw snare and lead are followed
+// here, to give those two mouths the same soft attack and release.
+function voiceLevel(
+    signals: Readonly<HubSignals>,
+    frame: Readonly<LabFrame>,
+    cat: Readonly<AlleyChoirCatValues>,
+    index: number,
+    dt: number,
+): number {
+    if (index < 2 || index === KITTEN) {
+        let shaped = fineMotion(frame.reactions);
+        if (index === 0) shaped = bodySwell(frame);
+        else if (index === 1) shaped = frame.reactions.glow;
+        // These end at once when the source goes away; the mouths close instead of snapping shut.
+        return followLevel(cat.level, clamp01(shaped), 0, SHAPED_RELEASE_SECONDS, dt);
+    }
+    const raw = index === 2 ? signals.snareStrength : signals.lead;
+    return followLevel(cat.level, clamp01(raw), ATTACK_SECONDS, RELEASE_SECONDS, dt);
 }
 
 // Writes the choir's poses for one frame into `out`.
 export function mapAlleyChoirSignals(
     signals: Readonly<HubSignals>,
     dtSeconds: number,
-    params: Readonly<Record<string, number>>,
-    shape: Readonly<ShapeChangeState>,
+    frame: Readonly<LabFrame>,
     out: AlleyChoirValues,
 ): AlleyChoirValues {
+    const { params, reactions, shape } = frame;
     const dt = dtSeconds > 0 ? Math.min(0.1, dtSeconds) : 0;
     const mouth = Math.max(0, params.mouth);
     const chest = Math.max(0, params.chest);
@@ -128,23 +156,28 @@ export function mapAlleyChoirSignals(
     const time = Number.isFinite(signals.time) ? signals.time : 0;
     const pulse = alleyChoirBeatPulse(beat);
 
-    // A newer kick shows as an age that went down.
-    const newKick = signals.kickAge < out.lastKickAge;
-    out.lastKickAge = signals.kickAge;
-    // The hats layer is re-armed only once it has fallen, so one hit flicks the ears once.
-    const newHat = out.hatsArmed && signals.hats > 0.3;
-    if (newHat) out.hatsArmed = false;
-    else if (signals.hats < 0.18) out.hatsArmed = true;
+    out.liveliness = clamp01(liveliness(reactions));
+    const inner = clamp01(innerPulse(reactions));
+
+    // The ears flick as the fine layers come up, and again on every half beat while they stay busy: in the
+    // full-spectrum mode the highs are followed too slowly to fall between one hit and the next.
+    const fine = fineMotion(reactions);
+    const halfBeat = Math.floor(beat * 2);
+    // A flick is a quick shake, which reduced motion holds still.
+    const newFlick = !frame.reducedMotion && fine > 0.3 && (out.flickArmed || halfBeat !== out.halfBeat);
+    out.halfBeat = halfBeat;
+    if (fine > 0.3) out.flickArmed = false;
+    else if (fine < 0.18) out.flickArmed = true;
 
     for (let i = 0; i < ALLEY_CHOIR_SIZE; i++) {
         const cat = out.cats[i];
-        cat.level = followLevel(cat.level, clamp01(signalFor(signals, i)), ATTACK_SECONDS, RELEASE_SECONDS, dt);
-        // Sub and bass stay up on a steady bassline, so their two cats attack again on every beat instead of hanging
-        // open.
+        cat.level = voiceLevel(signals, frame, cat, i, dt);
+        // The swell and the glow stay up on a steady bassline, so their two cats attack again on every beat instead of
+        // hanging open.
         const sustained = i < 2 ? 0.45 + 0.55 * pulse : 1;
         const sing = clamp01(cat.level * 1.35) * sustained;
         const humWave = 0.5 - 0.5 * Math.cos(Math.PI * 2 * (beatFraction(beat) + HUM_OFFSET[i]));
-        const hum = 0.1 + 0.16 * humWave;
+        const hum = 0.1 + 0.16 * humWave * out.liveliness;
         // A drop can follow a song change while the kitten still howls, which restarts the envelope at 0. The floor lets
         // the old howl die at its own pace instead of snapping shut.
         cat.howl = Math.max(
@@ -159,26 +192,30 @@ export function mapAlleyChoirSignals(
         const sung = hum + (1 - hum) * sing;
         cat.open = (sung + (1.3 - sung) * cat.howl) * mouth;
         const swell = sing + 0.14 * humWave;
-        cat.chest = (swell + (1.25 - swell) * cat.howl) * chest;
+        cat.chest = (swell + (1.25 - swell) * cat.howl + PULSE_CHEST * inner * (1 - cat.howl)) * chest;
         const thrown = 0.75 * sing;
         cat.tilt = thrown + (1 - thrown) * cat.howl;
 
         // One whole swing every four beats.
-        cat.swing = Math.sin((Math.PI / 2) * (beat % 4) + SWAY_OFFSET[i]) * sway;
+        cat.swing = Math.sin((Math.PI / 2) * (beat % 4) + SWAY_OFFSET[i]) * sway * out.liveliness;
         cat.lean = 0.5 * cat.swing;
 
         cat.hopAge = Math.min(RESTING_TIMER, cat.hopAge + dt);
         // A cat in the air finishes its hop before it starts another, so fast kicks never snap it back down.
-        if (newKick && signals.kickStrength > 0.05 && cat.hopAge >= HOP_SECONDS) {
+        if (reactions.kickFired && cat.hopAge >= HOP_SECONDS) {
             cat.hopAge = -HOP_DELAY[i];
-            cat.hopSize = clamp01(signals.kickStrength);
+            cat.hopSize = 0;
+            cat.hopKick = reactions.kickCount;
+        }
+        if (cat.hopKick === reactions.kickCount && reactions.kickAge < KICK_RISE_SECONDS) {
+            cat.hopSize = Math.max(cat.hopSize, clamp01(reactions.kickStrength));
         }
         const flight = cat.hopAge > 0 && cat.hopAge < HOP_SECONDS ? cat.hopAge / HOP_SECONDS : 0;
-        cat.hop = HOP_HEIGHT * cat.hopSize * Math.sin(Math.PI * flight);
+        cat.hop = HOP_HEIGHT * cat.hopSize * out.liveliness * Math.sin(Math.PI * flight);
         cat.stretch = cat.hopSize * Math.sin(Math.PI * 2 * flight);
 
         cat.flickAge = Math.min(RESTING_TIMER, cat.flickAge + dt);
-        if (newHat && cat.flickAge >= FLICK_SECONDS) cat.flickAge = -FLICK_DELAY[i];
+        if (newFlick && cat.flickAge >= FLICK_SECONDS) cat.flickAge = -FLICK_DELAY[i];
         const flicked = cat.flickAge > 0 && cat.flickAge < FLICK_SECONDS ? cat.flickAge / FLICK_SECONDS : 0;
         cat.flick = Math.sin(Math.PI * flicked);
 
@@ -190,5 +227,6 @@ export function mapAlleyChoirSignals(
         cat.look = Math.max(-1, Math.min(1, 1.5 * idleSway(time, i + 1)));
     }
     out.halo = clamp01(signals.flash);
+    out.glint = clamp01(frame.glint);
     return out;
 }

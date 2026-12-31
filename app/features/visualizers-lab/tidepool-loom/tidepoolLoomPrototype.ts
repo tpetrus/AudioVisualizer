@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { restingLabFrame } from '~/features/visualizers-lab/core/labFrame';
 import type { LabContext, LabInstance, LabPrototype } from '~/features/visualizers-lab/core/labTypes';
 import type { HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
 import { tidepoolLoomBudget } from './tidepoolLoomBudget';
@@ -6,7 +7,8 @@ import { createTidepoolLoomValues, mapTidepoolLoomSignals } from './tidepoolLoom
 import { TidepoolLoomSim } from './tidepoolLoomSim';
 
 // Tidepool Loom: a pool of oil on water seen from above. The bass turns a big gyre and the tempo sloshes it, the kick
-// sends a shock ring out, the snare cracks thin streaks, the hats glint, and the lead draws a colored filament.
+// sends a shock ring out, the snare cracks thin streaks, the core pulse swells a drop in the middle, the highs ripple
+// and glint, the lead draws a colored filament, and a drop or a song change flushes the pool into the other palette.
 //
 // The instance draws its own frames (render), so nothing goes into context.scene; the sim owns everything it creates.
 export const tidepoolLoomPrototype: LabPrototype = {
@@ -24,13 +26,14 @@ export const tidepoolLoomPrototype: LabPrototype = {
             context.height,
         );
         const values = createTidepoolLoomValues();
+        const resting = restingLabFrame();
         // The host needs a camera for its aspect bookkeeping even though the sim draws the picture itself.
         const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
 
         return {
             camera,
-            update(signals: Readonly<HubSignals>, dtSeconds: number) {
-                mapTidepoolLoomSignals(signals, dtSeconds, values);
+            update(signals: Readonly<HubSignals>, dtSeconds: number, frame = resting) {
+                mapTidepoolLoomSignals(signals, dtSeconds, frame, values);
             },
             render() {
                 sim.render(values);

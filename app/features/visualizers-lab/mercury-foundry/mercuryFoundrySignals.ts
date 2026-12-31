@@ -86,12 +86,13 @@ export function mapMercurySignals(
     out.spike = 1.2 * body;
     // Bass sharpens the needles as well as lengthening them.
     out.spikeSharpness = 24 + 80 * body;
-    // A shape change adds one whole turn, so it ends where the bar's own turn is and nothing jumps.
+    // A shape change adds one whole turn, so it ends where the bar's own turn is and nothing jumps. Reduced motion does
+    // without it, and without the shiver.
     const turn = smooth01(reactions.shape.transitionAge / reactions.shape.cue.transitionSeconds);
-    out.spinY = TAU * (signals.barPhase + (turn < 1 ? turn : 0));
+    out.spinY = TAU * (signals.barPhase + (turn < 1 && !frame.reducedMotion ? turn : 0));
     out.spinX = (TILT_BASE + TILT_BY_PHASE * reactions.phaseScale) * Math.sin(TAU * signals.beatPhase);
     out.belt = BELT_HEIGHT * innerPulse(reactions);
-    out.shiver = SHIVER_HEIGHT * fineMotion(reactions);
+    out.shiver = frame.reducedMotion ? 0 : SHIVER_HEIGHT * fineMotion(reactions);
 
     // Before the first kick the age is SIGNAL_NEVER and the strength 0, so there is no ring.
     out.rippleFront = Math.min(SIGNAL_NEVER, reactions.kickAge) * RIPPLE_SPEED;

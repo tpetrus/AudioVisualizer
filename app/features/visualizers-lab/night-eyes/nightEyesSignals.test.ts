@@ -1,37 +1,52 @@
 import { describe, expect, it } from 'vitest';
 import { SIGNAL_NEVER, type HubSignals } from '~/features/visualizers/hub-signals/hubSignalTypes';
+import type { MutableReactionSignals } from '~/features/visualizers/shared/reactions/rig/reactionSignals';
+import { describeLabReactions, LabScript } from '~/test/labReactions';
 import { labTestSignals } from '~/test/labThree';
-import { restingLabFrame } from '../core/labFrame';
+import type { LabFrame } from '../core/labTypes';
 import { nightEyesControls } from './nightEyesControls';
 import { nightEyesCrowdLight } from './nightEyesEyes';
 import { layoutNightEyes } from './nightEyesLayout';
 import { NightEyesMapper } from './nightEyesSignals';
 
 const CATS = layoutNightEyes(16 / 9, 48);
-const DEFAULTS = restingLabFrame(nightEyesControls).params;
-const NEVER = restingLabFrame(nightEyesControls).shape;
+// The most the crowd's mean ear twitch can show at the default count, with the fine layers full.
+const EARS_RANGE = 0.28;
 
-// Drives a mapper on a clock: `signals` is asked for the values at each time.
+// The reactions a case sets by hand.
+type Scripted = Partial<MutableReactionSignals>;
+
+// A frame at the set's peak, where the cats are as lively as they get, with the sliders and reactions asked for.
+function frameWith(params: Record<string, number> = {}, reactions: Scripted = {}) {
+    const script = new LabScript(true, nightEyesControls);
+    Object.assign(script.reactions, { phaseScale: 1 }, reactions);
+    script.frame.shape = script.reactions.shape;
+    script.frame.params = { ...script.frame.params, ...params };
+    script.frame.glint = script.reactions.high;
+    return script.frame;
+}
+
+// Drives a mapper on a clock: `step` is asked for the hub values and the reactions at each time.
 function rig(params: Record<string, number> = {}, fps = 60) {
     const mapper = new NightEyesMapper(48);
     mapper.setCrowd(CATS);
-    const settings = { ...DEFAULTS, ...params };
+    const frame = frameWith(params);
+    const rest = { ...frame.reactions };
     let time = 0;
-    const step = (values: Partial<HubSignals> = {}, age = SIGNAL_NEVER) => {
+    const step = (reactions: Scripted = {}, age = SIGNAL_NEVER, values: Partial<HubSignals> = {}) => {
         time += 1 / fps;
-        return mapper.map(
-            labTestSignals({ time, beatPosition: time * 2, ...values }),
-            1 / fps,
-            settings,
-            age === SIGNAL_NEVER ? NEVER : { cue: NEVER.cue, transitionAge: age },
-        );
+        const shape = { cue: rest.shape.cue, transitionAge: age };
+        Object.assign(frame.reactions, rest, { shape }, reactions);
+        return mapper.map(labTestSignals({ time, beatPosition: time * 2, ...values }), 1 / fps, frame);
     };
-    const run = (seconds: number, values: Partial<HubSignals> = {}) => {
-        let result = step(values);
-        for (let i = 1; i < Math.round(seconds * fps); i++) result = step(values);
+    const run = (seconds: number, reactions: Scripted = {}) => {
+        let result = step(reactions);
+        for (let i = 1; i < Math.round(seconds * fps); i++) result = step(reactions);
         return result;
     };
-    return { mapper, step, run, settings };
+    // The slider values, which a case may change between steps.
+    const settings = frame.params as Record<string, number>;
+    return { mapper, step, run, settings, frame };
 }
 
 // One channel of the cat's slot.
@@ -45,6 +60,42 @@ function closedCount(eye: Float32Array, count: number): number {
     for (let slot = 0; slot < count; slot++) if (eye[slot * 4] < 0.5) closed++;
     return closed;
 }
+
+describeLabReactions('Night Eyes', {
+    controls: nightEyesControls,
+    create() {
+        const mapper = new NightEyesMapper(48);
+        mapper.setCrowd(CATS);
+        return {
+            step: (signals, dt, frame) => void mapper.map(signals, dt, frame),
+            read: () => {
+                const { count, eye, pose, pupil, bob, pace, stare, glint, core, flash } = mapper.values;
+                let [ears, open, iris, gaze, tilt, rise] = [0, 0, 0, 0, 0, 0];
+                for (let at = 0; at < count * 4; at += 4) {
+                    ears += Math.abs(eye[at + 3]) / count;
+                    open += eye[at] / count;
+                    iris += eye[at + 2] / count;
+                    gaze += pose[at] / count;
+                    tilt += pose[at + 2] / count;
+                    rise += pose[at + 3] / count;
+                }
+                return { pupil, bob, ears, open, iris, gaze, tilt, rise, pace, stare, glint, core, flash };
+            },
+        };
+    },
+    moves: {
+        swell: { output: 'pupil', range: 1, direction: 1 },
+        kick: { output: 'bob', range: 0.11, direction: 1 },
+        high: { output: 'ears', range: EARS_RANGE, direction: 1 },
+        phase: { output: 'pace', range: 0.5, direction: 1 },
+        cue: { output: 'stare', range: 1, direction: 1 },
+    },
+    sceneLight: ['flash'],
+    glints: ['glint'],
+    wobbles: ['ears'],
+    // The gaze wanders on a clock of its own, which runs faster in a fuller section and so ends up elsewhere.
+    keeps: ['gaze', 'tilt', 'rise'],
+});
 
 describe('NightEyesMapper crowd', () => {
     it('shows the slider count, farthest first, within its limits', () => {
@@ -70,12 +121,11 @@ describe('NightEyesMapper crowd', () => {
 });
 
 describe('NightEyesMapper pupils', () => {
-    it('widen with sub or bass, as far as the reach slider allows', () => {
-        const quiet = rig().run(1, { bass: 0.1 }).eye[1];
-        expect(rig().run(1, { bass: 0.9 }).eye[1]).toBeGreaterThan(quiet + 0.5);
-        expect(rig().run(1, { sub: 0.9 }).eye[1]).toBeGreaterThan(quiet + 0.5);
-        expect(rig({ reach: 0 }).run(1, { bass: 1 }).eye[1]).toBeCloseTo(0.04, 5);
-        const far = rig({ reach: 1.5 }).run(1, { bass: 1 }).eye;
+    it('widen with the bass swell, as far as the reach slider allows', () => {
+        const quiet = rig().run(1, { swell: 0.1 }).eye[1];
+        expect(rig().run(1, { swell: 0.9 }).eye[1]).toBeGreaterThan(quiet + 0.5);
+        expect(rig({ reach: 0 }).run(1, { swell: 1 }).eye[1]).toBeCloseTo(0.04, 5);
+        const far = rig({ reach: 1.5 }).run(1, { swell: 1 }).eye;
         for (let slot = 0; slot < 28; slot++) expect(far[slot * 4 + 1]).toBeLessThanOrEqual(1);
     });
 
@@ -91,8 +141,8 @@ describe('NightEyesMapper pupils', () => {
         let low = Infinity;
         let high = 0;
         for (let i = 0; i < 600; i++) {
-            const bass = 0.5 - 0.5 * Math.cos(i / 20);
-            const light = nightEyesCrowdLight(place, step({ bass }).eye, 48, 14);
+            const swell = 0.5 - 0.5 * Math.cos(i / 20);
+            const light = nightEyesCrowdLight(place, step({ swell }).eye, 48, 14);
             low = Math.min(low, light);
             high = Math.max(high, light);
         }
@@ -100,9 +150,10 @@ describe('NightEyesMapper pupils', () => {
     });
 
     it('agree at 30 and 60 fps', () => {
-        const slow = rig({}, 30).run(0.2, { bass: 0.8 });
-        const fast = rig({}, 60).run(0.2, { bass: 0.8 });
+        const slow = rig({}, 30).run(0.2, { swell: 0.8, kickStrength: 1, kickAge: 0, high: 1 });
+        const fast = rig({}, 60).run(0.2, { swell: 0.8, kickStrength: 1, kickAge: 0, high: 1 });
         expect(slow.eye[1]).toBeCloseTo(fast.eye[1], 5);
+        expect(slow.bob).toBeCloseTo(fast.bob, 5);
     });
 });
 
@@ -110,10 +161,10 @@ describe('NightEyesMapper blinks', () => {
     // 200 BPM, with the busiest blink setting.
     it('never close more than a quarter of the pairs, whatever the count', () => {
         for (let cats = 12; cats <= 48; cats++) {
-            const { mapper, settings } = rig({ cats, blink: 1.5 });
+            const { mapper, frame } = rig({ cats, blink: 1.5 });
             let most = 0;
             for (let i = 0; i < 1500; i++) {
-                const values = mapper.map(labTestSignals({ beatPosition: i * 0.011 }), 1 / 60, settings, NEVER);
+                const values = mapper.map(labTestSignals({ beatPosition: i * 0.011 }), 1 / 60, frame);
                 most = Math.max(most, closedCount(values.eye, values.count));
             }
             expect(most).toBeGreaterThan(0);
@@ -123,10 +174,10 @@ describe('NightEyesMapper blinks', () => {
 
     it('move continuously, also across beats and far into a session', () => {
         for (const start of [0, 1e5]) {
-            const { mapper, settings } = rig({ cats: 48 });
+            const { mapper, frame } = rig({ cats: 48 });
             const before = new Float32Array(48);
             for (let i = 0; i <= 600; i++) {
-                const values = mapper.map(labTestSignals({ beatPosition: start + i * 0.01 }), 1 / 60, settings, NEVER);
+                const values = mapper.map(labTestSignals({ beatPosition: start + i * 0.01 }), 1 / 60, frame);
                 for (let slot = 0; slot < 48; slot++) {
                     const open = values.eye[slot * 4];
                     if (i > 0) expect(Math.abs(open - before[slot])).toBeLessThan(0.12);
@@ -137,9 +188,9 @@ describe('NightEyesMapper blinks', () => {
     });
 
     it('cross the crowd from left to right once a beat', () => {
-        const { mapper, settings } = rig({ cats: 48, blink: 1.5 });
+        const { mapper, frame } = rig({ cats: 48, blink: 1.5 });
         const xAt = (beat: number) => {
-            const values = mapper.map(labTestSignals({ beatPosition: beat }), 1 / 60, settings, NEVER);
+            const values = mapper.map(labTestSignals({ beatPosition: beat }), 1 / 60, frame);
             const closed = [...values.order].filter((cat, slot) => cat !== 0 && values.eye[slot * 4] < 0.5);
             return closed.reduce((sum, cat) => sum + CATS[cat].x, 0) / closed.length;
         };
@@ -162,10 +213,10 @@ describe('NightEyesMapper blinks', () => {
     });
 
     it('leave the late cat slow and behind the wave', () => {
-        const { mapper, settings } = rig();
+        const { mapper, frame } = rig();
         let shut = 0;
         for (let i = 0; i < 200; i++) {
-            mapper.map(labTestSignals({ beatPosition: i * 0.01 }), 1 / 60, settings, NEVER);
+            mapper.map(labTestSignals({ beatPosition: i * 0.01 }), 1 / 60, frame);
             if (read(mapper, 0, 'eye', 0) < 0.5) shut++;
         }
         // Closed for about half a beat in every two, far longer than the 0.14 of the others.
@@ -222,37 +273,69 @@ describe('NightEyesMapper shape change', () => {
 });
 
 describe('NightEyesMapper accents and robustness', () => {
-    it('bobs a few heads on a kick and twitches ears with the hats', () => {
+    it('bobs a few heads on a kick and twitches ears with the fine layers', () => {
         const still = rig().run(1).pose.slice();
-        const kicked = rig().run(1, { kickStrength: 1 }).pose;
+        const kicked = rig().run(1, { kickStrength: 1, kickAge: 0 }).pose;
         const bobbed = still.filter((rise, i) => i % 4 === 3 && kicked[i] < rise - 0.05).length;
         expect(bobbed).toBeGreaterThan(2);
         expect(bobbed).toBeLessThan(18);
 
-        const ears = (hats: number) => {
-            const { mapper, step } = rig();
+        const ears = (high: number, intensity = 1) => {
+            const { mapper, step, frame } = rig();
+            frame.settings = { focused: true, intensity };
+            frame.glint = high * intensity;
             let sum = 0;
             for (let i = 0; i < 600; i++) {
-                step({ hats });
+                step({ high });
                 for (let slot = 0; slot < mapper.values.count; slot++) sum += Math.abs(mapper.values.eye[slot * 4 + 3]);
             }
             return sum;
         };
         expect(ears(1)).toBeGreaterThan(2 * ears(0));
+        // The ears are motion, so turning the flash off keeps them.
+        expect(ears(1, 0)).toBe(ears(1));
+    });
+
+    it('lets a kick die away, and eases the heads back when the reactions go to rest', () => {
+        const { step, run } = rig();
+        const hit = run(0.1, { kickStrength: 1, kickAge: 0 }).bob;
+        expect(run(0.5, { kickStrength: 1, kickAge: 1 }).bob).toBeLessThan(hit / 4);
+        const full = run(0.2, { kickStrength: 1, kickAge: 0 }).bob;
+        const eased = step().bob;
+        expect(eased).toBeGreaterThan(full / 2);
+        expect(run(1).bob).toBeLessThan(0.001);
+    });
+
+    it('looks about more slowly in a warm-up than at the peak', () => {
+        const gaze = (phaseScale: number) => {
+            const { run } = rig();
+            const before = run(1, { phaseScale }).pose.slice();
+            const after = run(0.5, { phaseScale }).pose;
+            return before.reduce((sum, value, i) => sum + Math.abs(after[i] - value), 0);
+        };
+        expect(gaze(0.5)).toBeLessThan(gaze(1));
+    });
+
+    it('passes the glint and the core pulse on', () => {
+        const { step, frame } = rig();
+        frame.glint = 0.4;
+        const values = step({ corePulse: 0.8, phaseScale: 0.5 });
+        expect(values.glint).toBeCloseTo(0.4);
+        expect(values.core).toBeCloseTo(0.4);
     });
 
     it('changes scene-wide light only through flash, even with fast kicks', () => {
         const { step } = rig();
         for (let i = 0; i < 120; i++)
-            expect(step({ kickStrength: i % 10 === 0 ? 1 : 0, snareStrength: 1 }).flash).toBe(0);
-        expect(step({ flash: 0.6 }).flash).toBeCloseTo(0.6);
+            expect(step({ kickStrength: i % 10 === 0 ? 1 : 0, kickAge: 0, corePulse: 1 }).flash).toBe(0);
+        expect(step({}, SIGNAL_NEVER, { flash: 0.6 }).flash).toBeCloseTo(0.6);
     });
 
     it('keeps moving through silence and 30 s of steady bass', () => {
-        for (const values of [{}, { bass: 1, sub: 1 }]) {
+        for (const reactions of [{}, { swell: 1 }]) {
             const { run } = rig();
-            const before = run(29, values).pose.slice();
-            const after = run(1, values).pose;
+            const before = run(29, reactions).pose.slice();
+            const after = run(1, reactions).pose;
             expect(after).not.toEqual(before);
             expect(after.every(Number.isFinite)).toBe(true);
         }
@@ -260,11 +343,12 @@ describe('NightEyesMapper accents and robustness', () => {
 
     it('does not jump when the lock comes or goes or barPhase jumps', () => {
         const { step } = rig();
-        for (let i = 0; i < 60; i++) step({ bass: 0.5 });
-        const before = step({ bass: 0.5, locked: false, barPhase: 0.1 });
+        for (let i = 0; i < 60; i++) step({ swell: 0.5 });
+        const before = step({ swell: 0.5 }, SIGNAL_NEVER, { locked: false, barPhase: 0.1 });
         const eye = before.eye.slice();
         const pose = before.pose.slice();
-        const after = step({ bass: 0.5, locked: true, tempo: 128, barPhase: 0.9, beatPhase: 0.7 });
+        const locked = { locked: true, tempo: 128, barPhase: 0.9, beatPhase: 0.7 };
+        const after = step({ swell: 0.5 }, SIGNAL_NEVER, locked);
         for (let i = 0; i < 28 * 4; i++) {
             expect(Math.abs(after.pose[i] - pose[i])).toBeLessThan(0.05);
             if (i % 4 === 1) expect(Math.abs(after.eye[i] - eye[i])).toBeLessThan(0.01);
@@ -274,19 +358,29 @@ describe('NightEyesMapper accents and robustness', () => {
     it('stays finite for input that is not', () => {
         const mapper = new NightEyesMapper(24);
         mapper.setCrowd(layoutNightEyes(1, 24));
-        const bad = labTestSignals({ time: NaN, beatPosition: Infinity, bass: NaN, sub: Infinity, kickStrength: NaN });
-        for (const dt of [NaN, 0, -1]) {
-            const values = mapper.map(
-                bad,
-                dt,
+        const bad = labTestSignals({ time: NaN, beatPosition: Infinity, flash: NaN });
+        const frame: LabFrame = {
+            ...frameWith(
                 { cats: Infinity, reach: NaN, blink: NaN },
                 {
-                    cue: NEVER.cue,
-                    transitionAge: NaN,
+                    swell: NaN,
+                    kickStrength: NaN,
+                    kickAge: NaN,
+                    high: NaN,
+                    corePulse: Infinity,
+                    phaseScale: NaN,
+                    shape: { cue: new LabScript(true).reactions.shape.cue, transitionAge: NaN },
                 },
-            );
+            ),
+            glint: NaN,
+        };
+        for (const dt of [NaN, 0, -1]) {
+            const values = mapper.map(bad, dt, frame);
             expect(values.eye.every(Number.isFinite)).toBe(true);
             expect(values.pose.every(Number.isFinite)).toBe(true);
+            for (const value of [values.pupil, values.bob, values.pace, values.glint, values.core, values.flash]) {
+                expect(Number.isFinite(value)).toBe(true);
+            }
         }
     });
 });

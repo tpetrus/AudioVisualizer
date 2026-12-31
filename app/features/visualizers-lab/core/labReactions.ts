@@ -28,3 +28,9 @@ export function fineMotion(reactions: ReactionSignals): number {
     for (let i = 0; i < DETAIL_COUNT; i++) level = Math.max(level, reactions.detail[i]);
     return level;
 }
+
+// 0.5..1, how lively everything is, for the size of idle and beat motion: 0.75 in a warm-up or a cool-down, 1 at the
+// set's peak. It never goes low enough to freeze a concept.
+export function liveliness(reactions: ReactionSignals): number {
+    return 0.5 + 0.5 * reactions.phaseScale;
+}

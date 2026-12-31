@@ -8,6 +8,7 @@ import {
     teardownLikeHost,
     undisposedGpuObjects,
 } from '~/test/labThree';
+import { LabScript } from '~/test/labReactions';
 import { restingLabFrame } from '../core/labFrame';
 import { nightEyesControls } from './nightEyesControls';
 import { nightEyesCrowdLight } from './nightEyesEyes';
@@ -65,6 +66,19 @@ describe('nightEyesPrototype', () => {
         expect(undisposedGpuObjects()).toEqual([]);
     });
 
+    it('hands the glint and the core pulse to the shaders', () => {
+        const scene = new THREE.Scene();
+        const instance = nightEyesPrototype.create(labTestContext(scene));
+        const { uniforms } = (scene.children[0] as THREE.Mesh).material as THREE.ShaderMaterial;
+        const { signals, reactions, frame } = new LabScript(true, nightEyesControls);
+        reactions.corePulse = reactions.phaseScale = 1;
+        frame.glint = 0.6;
+        instance.update(signals, 1 / 60, frame);
+        expect(uniforms.uGlint.value).toBeCloseTo(0.6);
+        expect(uniforms.uCore.value).toBe(1);
+        instance.dispose();
+    });
+
     it('draws from the arrays it computes, sorted back to front, with a steady light', () => {
         const scene = new THREE.Scene();
         const instance = nightEyesPrototype.create(labTestContext(scene));
@@ -72,8 +86,10 @@ describe('nightEyesPrototype', () => {
         const frame = { ...restingLabFrame(), params: { cats: 48, reach: 1, blink: 0 } };
         expect(frame.shape.transitionAge).toBe(SIGNAL_NEVER);
 
-        const light = (bass: number) => {
-            for (let i = 0; i < 90; i++) instance.update(labTestSignals({ bass }), 1 / 60, frame);
+        const { reactions } = new LabScript(true);
+        const light = (swell: number) => {
+            reactions.swell = swell;
+            for (let i = 0; i < 90; i++) instance.update(labTestSignals(), 1 / 60, { ...frame, reactions });
             const eye = attribute(geometry, 'aEye');
             return nightEyesCrowdLight(attribute(geometry, 'aPlace'), eye, 48, instance.camera.position.z);
         };

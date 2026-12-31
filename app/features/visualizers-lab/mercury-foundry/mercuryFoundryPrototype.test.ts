@@ -111,6 +111,16 @@ describe('mercuryFoundryPrototype', () => {
         expect(shader.fragmentShader).toContain('uSeam');
         expect(shader.fragmentShader).toContain('mercuryHash(floor');
         expect(shader.uniforms).toHaveProperty('uSpike');
+
+        // What the reactions move must reach the program, not only the mapped values.
+        const script = new LabScript(true);
+        for (const input of ['swell', 'kick', 'high'] as const) script.drive(input);
+        script.reactions.corePulse = 1;
+        script.frame.glint = 1;
+        instance.update(labTestSignals({ time: 1 }), 1 / 60, script.frame);
+        for (const name of ['uSwell', 'uSpike', 'uRippleAmp', 'uBelt', 'uShiver', 'uSparkle', 'uTime']) {
+            expect(shader.uniforms[name].value, name).toBeGreaterThan(0);
+        }
         instance.dispose();
     });
 });
