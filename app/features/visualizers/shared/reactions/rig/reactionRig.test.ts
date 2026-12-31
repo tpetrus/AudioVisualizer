@@ -259,6 +259,31 @@ describe('ReactionRig', () => {
             }
         });
 
+        it('does not hand a build over to the next source as a drop', () => {
+            bench.play(900, true);
+            // The kick leaves while the music goes on: a breakdown, which the director reads as a build.
+            for (let i = 0; i < 1200 && bench.rig.director.cue.phase !== 'build'; i++) {
+                bench.bass.set({ kickStrength: 0, gateInput: 0 });
+                bench.layers.set({ kick: 0 });
+                bench.tracker.state.bandOnsets.fill(0);
+                bench.tracker.state.novelty = 1;
+                bench.analyser?.setByteFrequencyData(new Array<number>(1024).fill(70));
+                bench.step(true);
+            }
+            const { cue } = bench.rig.signals.shape;
+            expect(cue.phase).toBe('build');
+            const transitions = cue.transitionCount;
+
+            bench.rig.resetSource();
+            bench.analyser = new FakeAnalyserNode(new FakeAudioContext());
+            bench.tracker.state.novelty = 0;
+            bench.play(120, true);
+            expect(cue.phase).toBe('groove');
+            expect(cue.tension).toBe(0);
+            expect(cue.transitionCount).toBe(transitions);
+            expect(bench.rig.signals.section.phase).toBe(0);
+        });
+
         it('makes no kick of its own', () => {
             for (const focused of [true, false]) {
                 bench.play(300, focused);

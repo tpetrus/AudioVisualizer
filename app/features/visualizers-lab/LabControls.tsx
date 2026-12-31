@@ -1,21 +1,37 @@
 import { useState } from 'react';
 import { ControlInput } from '~/components/ControlPanel/ControlInput';
-import type { RangeControl } from '~/components/ControlPanel/controls';
+import type { ControlDefinition, ControlValue, RangeControl } from '~/components/ControlPanel/controls';
 import { Button, SettingRow } from '~/components/ui';
+import { LAB_SETTING_CONTROLS } from './core/labSettings';
+import type { LabSettings } from './core/labTypes';
 
 export interface LabControlsProps {
-    // Undefined or empty for a prototype without sliders, which shows no panel.
+    // The settings every prototype shares.
+    settings: LabSettings;
+    onSettingChange: (key: string, value: ControlValue) => void;
+    // The selected prototype's own sliders; undefined or empty for one without any.
     controls: readonly RangeControl[] | undefined;
     values: Readonly<Record<string, number>>;
     onChange: (key: string, value: number) => void;
+    // Puts both groups back at their defaults.
     onReset: () => void;
 }
 
-// The selected prototype's sliders, top right and clear of the switcher (bottom right on a narrow window, where the
-// switcher needs the full width). Hiding them stays in force across a switch, so the concepts can be compared clean.
-export function LabControls({ controls, values, onChange, onReset }: LabControlsProps) {
+// The shared settings and below them the selected prototype's sliders, top right and clear of the switcher (bottom right
+// on a narrow window, where the switcher needs the full width). Hiding them stays in force across a switch, so the
+// concepts can be compared clean.
+export function LabControls({ settings, onSettingChange, controls, values, onChange, onReset }: LabControlsProps) {
     const [hidden, setHidden] = useState(false);
-    if (!controls || controls.length === 0) return null;
+    const row = (control: ControlDefinition, value: ControlValue, change: (value: ControlValue) => void) => (
+        <SettingRow
+            key={control.key}
+            controlId={control.key}
+            label={control.label}
+            value={typeof value === 'number' ? value : undefined}
+        >
+            <ControlInput definition={control} value={value} onChange={change} />
+        </SettingRow>
+    );
 
     return (
         <section
@@ -34,20 +50,14 @@ export function LabControls({ controls, values, onChange, onReset }: LabControls
             </div>
             {!hidden && (
                 <div className="flex w-72 flex-col gap-2">
-                    {controls.map((control) => (
-                        <SettingRow
-                            key={control.key}
-                            controlId={control.key}
-                            label={control.label}
-                            value={values[control.key]}
-                        >
-                            <ControlInput
-                                definition={control}
-                                value={values[control.key]}
-                                onChange={(value) => onChange(control.key, Number(value))}
-                            />
-                        </SettingRow>
-                    ))}
+                    {LAB_SETTING_CONTROLS.map((control) =>
+                        row(control, settings[control.key as keyof LabSettings], (value) =>
+                            onSettingChange(control.key, value),
+                        ),
+                    )}
+                    {controls?.map((control) =>
+                        row(control, values[control.key], (value) => onChange(control.key, Number(value))),
+                    )}
                 </div>
             )}
         </section>

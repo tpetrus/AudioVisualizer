@@ -428,6 +428,46 @@ describe('SetDirector', () => {
         expect(new Set(seen).size).toBeGreaterThan(2);
     });
 
+    describe('resetSource', () => {
+        it('forgets a build, so the next music does not complete it as a drop', () => {
+            const rig = new Rig();
+            rig.enterBuild();
+            rig.run(4);
+            expect(rig.cue.phase).toBe('build');
+            expect(rig.cue.tension).toBeGreaterThan(0);
+
+            rig.director.resetSource();
+            expect(rig.cue.phase).toBe('groove');
+            expect(rig.cue.tension).toBe(0);
+            rig.drop();
+            expect(rig.cue.phase).toBe('groove');
+            expect(rig.cue.transitionCount).toBe(0);
+        });
+
+        it('forgets a waiting song change and takes the next count as it is', () => {
+            const rig = new Rig();
+            rig.run(1);
+            rig.state.songChangeCount++;
+            rig.step();
+            expect(rig.director.songChangePending).toBe(true);
+            rig.director.resetSource();
+            rig.state.songChangeCount = 0;
+            rig.run(config.coalesceSeconds + 1);
+            expect(rig.cue.transitionCount).toBe(0);
+        });
+
+        it('keeps the shape shown and lets a running transition finish', () => {
+            const rig = new Rig();
+            rig.enterBuild();
+            rig.drop();
+            const { transitionCount, nextFormationIndex } = rig.cue;
+            rig.director.resetSource();
+            expect(rig.cue.transitionCount).toBe(transitionCount);
+            rig.run(config.transitionSeconds + 0.1);
+            expect(rig.cue.formationIndex).toBe(nextFormationIndex);
+        });
+    });
+
     it('handles a time that does not advance', () => {
         const rig = new Rig();
         rig.director.update(rig.state, rig.energy, 5);

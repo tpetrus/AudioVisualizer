@@ -45,7 +45,7 @@ describe('nightEyesPrototype', () => {
         instance.update(labTestSignals(), 1 / 60);
         expect(geometry.instanceCount).toBe(Math.min(28, cap));
 
-        const frame = { params: { ...resting.params, cats: 48 }, shape: resting.shape };
+        const frame = { ...resting, params: { ...resting.params, cats: 48 } };
         instance.update(labTestSignals({ time: 1, flash: 1 }), 1 / 60, frame);
         expect(geometry.instanceCount).toBe(cap);
 
@@ -69,7 +69,7 @@ describe('nightEyesPrototype', () => {
         const scene = new THREE.Scene();
         const instance = nightEyesPrototype.create(labTestContext(scene));
         const geometry = crowdOf(scene);
-        const frame = { params: { cats: 48, reach: 1, blink: 0 }, shape: restingLabFrame().shape };
+        const frame = { ...restingLabFrame(), params: { cats: 48, reach: 1, blink: 0 } };
         expect(frame.shape.transitionAge).toBe(SIGNAL_NEVER);
 
         const light = (bass: number) => {

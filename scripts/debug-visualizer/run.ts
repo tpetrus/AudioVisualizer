@@ -15,6 +15,7 @@ import { chooseReference, listAudioFiles, parseArgs, playFolderName, scheduleSho
 import { dancerMarksLines } from './dancerMarks';
 import { parseBpmSidecar, summarizeTempo } from './tempoReport';
 import { createPlaybackStart } from './playbackStart';
+import { deadColumnWarnings, findTarget, resolveRequest, type TargetKind } from './targets';
 
 const SERVER_TIMEOUT_MS = 60_000;
 const PLAYBACK_TIMEOUT_MS = 30_000;
@@ -108,8 +109,25 @@ function num(value: number): string {
     return String(Math.round(value * 100) / 100);
 }
 
+// Collects the first console error or uncaught error of the page. A lab concept is a prototype under work, so a run
+// whose numbers look fine but that threw on the way must not pass. Nothing is ignored.
+function watchPageErrors(page: Page): () => string | undefined {
+    let first: string | undefined;
+    page.on('console', (message) => {
+        if (message.type() !== 'error') return;
+        // A failed request's message does not say which resource it was; the location does.
+        const { url } = message.location();
+        first ??= `${message.text().split('\n')[0]}${url ? ` (${url})` : ''}`;
+    });
+    page.on('pageerror', (error) => {
+        first ??= error.message.split('\n')[0];
+    });
+    return () => (first === undefined ? undefined : `The lab page logged an error: ${first}`);
+}
+
 interface PlayOptions {
     viz: string;
+    kind: TargetKind;
     track: string;
     requestedSeconds: number | undefined;
     from: number;
@@ -136,7 +154,8 @@ interface PlayOptions {
 // user would. A window marker set beforehand proves the page and its audio engine survived, because a reload would
 // silently turn the run into two fresh page loads and defeat the order check it exists for.
 async function navigateTo(page: Page, origin: string, name: string): Promise<void> {
-    const title = VISUALIZATIONS.find((visualization) => visualization.to === `/${name}`)?.title;
+    const path = findTarget(name)?.path;
+    const title = VISUALIZATIONS.find((visualization) => visualization.to === path)?.title;
     if (title === undefined) throw new UserError(`Unknown visualizer "${name}".`);
     const marker = Math.random().toString(36).slice(2);
     await page.evaluate((value) => {
@@ -296,6 +315,7 @@ async function applyCharacter(page: Page, character: string | undefined): Promis
 async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
     const {
         viz,
+        kind,
         track,
         requestedSeconds,
         from,
@@ -438,6 +458,7 @@ async function recordPlay(page: Page, options: PlayOptions): Promise<number> {
     console.log(summarizeTelemetry(table, { maxLines: 20 }).join('\n'));
     console.log(summarizeTempo(table, { referenceBpm: reference }).join('\n'));
     for (const line of dancerMarksLines(table)) console.log(line);
+    if (kind === 'lab') for (const line of deadColumnWarnings(table)) console.log(line);
     return lastPosition;
 }
 
@@ -474,11 +495,8 @@ async function main(): Promise<void> {
             `Unknown track "${track}". Audio files in ${dir}: ${audioFiles.length ? audioFiles.join(', ') : '(none)'}`,
         );
     }
-    const names = VISUALIZATIONS.map((visualization) => visualization.to.replace(/^\//, ''));
-    if (!names.includes(viz)) fail(`Unknown visualizer "${viz}". Valid names: ${names.join(', ')}`);
-    if (then !== undefined && !names.includes(then)) {
-        fail(`Unknown visualizer "${then}". Valid names: ${names.join(', ')}`);
-    }
+    const target = resolveRequest({ viz, then, reselect, character });
+    if (typeof target === 'string') fail(target);
 
     // A sidecar beside the track gives the tempo the report is judged against. A bad one is a warning, not an error.
     const trackPath = join(dirPath, track);
@@ -532,6 +550,8 @@ async function main(): Promise<void> {
         });
     }
 
+    // Set once a lab page is open; says nothing for a landing visualizer, whose runs do not judge page errors.
+    let pageError: () => string | undefined = () => undefined;
     try {
         server = spawn(
             process.execPath,
@@ -553,7 +573,8 @@ async function main(): Promise<void> {
         const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
         // Answered, so the dancer's strobe question never covers the page.
         await page.addInitScript((key) => localStorage.setItem(key, 'false'), STROBE_KEY);
-        await page.goto(`${origin}/${viz}`);
+        if (target.kind === 'lab') pageError = watchPageErrors(page);
+        await page.goto(`${origin}${target.path}`);
         // The context is new, so its storage starts empty and the engine's saved setting dies with it: nothing of the
         // developer's own browser profile is touched. The hook exists once the recorder has attached.
         if (noNormalize) {
@@ -585,6 +606,8 @@ async function main(): Promise<void> {
             if (play === 1) await applyCharacter(page, character);
             lastPosition = await recordPlay(page, {
                 viz: play === 2 && then !== undefined ? then : viz,
+                // --then only runs between landing visualizers, so both plays are the kind of --viz.
+                kind: target.kind,
                 track,
                 requestedSeconds,
                 from,
@@ -601,6 +624,15 @@ async function main(): Promise<void> {
                 character: play === 1 ? character : undefined,
             });
         }
+        // Thrown after the recording, so its CSV is already written.
+        const logged = pageError();
+        if (logged !== undefined) throw new UserError(logged);
+    } catch (error) {
+        // A broken concept can also show up as a run that stalls or records nothing; the page error is then the cause,
+        // so it is what gets reported.
+        const logged = pageError();
+        if (logged === undefined) throw error;
+        throw new UserError(logged);
     } finally {
         await cleanup();
     }
